@@ -1,0 +1,113 @@
+{
+  "name": "model picks the speaker (choose)",
+  "flow": {
+    "schema": 1,
+    "type": "flow",
+    "id": "model-picks-the-speaker-choose",
+    "name": "model picks the speaker (choose)",
+    "models": {
+      "default": {
+        "provider": "system"
+      },
+      "fast": {
+        "provider": "system"
+      }
+    },
+    "participants": {
+      "triage": {
+        "kind": "llm",
+        "name": "triage",
+        "prompt": "You are triage.",
+        "description": "triage."
+      },
+      "billing": {
+        "kind": "llm",
+        "name": "billing",
+        "prompt": "You are billing.",
+        "description": "billing."
+      },
+      "tech": {
+        "kind": "llm",
+        "name": "tech",
+        "prompt": "You are tech.",
+        "description": "tech."
+      }
+    },
+    "conversations": {
+      "c": {
+        "participants": [
+          "triage",
+          "billing",
+          "tech"
+        ],
+        "start": {
+          "speaker": "triage",
+          "message": "{input.text}"
+        },
+        "routing": {
+          "transitions": [
+            {
+              "when": {
+                "kind": "not",
+                "condition": {
+                  "kind": "from",
+                  "participant": "triage"
+                }
+              },
+              "then": {
+                "kind": "terminate",
+                "reason": "answered"
+              },
+              "id": "t0"
+            }
+          ],
+          "default": {
+            "kind": "choose",
+            "among": [
+              "billing",
+              "tech"
+            ],
+            "by": {
+              "model": "fast"
+            }
+          }
+        },
+        "max_turns": 4
+      }
+    },
+    "agent": {
+      "name": "model-picks-the-speaker-choose",
+      "entry": "c"
+    }
+  },
+  "input": {
+    "text": "help: mail outage?"
+  },
+  "script": {
+    "triage": [
+      {
+        "text": "wifi broken"
+      }
+    ],
+    "tech": [
+      {
+        "text": "reboot router"
+      }
+    ]
+  },
+  "picks": {
+    "model:fast": [
+      "tech"
+    ]
+  },
+  "expect": {
+    "trace": [
+      "[c #1] triage: wifi broken",
+      "[c #2] tech: reboot router",
+      "[c] end: answered (success)"
+    ],
+    "output": {
+      "result": "reboot router"
+    }
+  }
+}

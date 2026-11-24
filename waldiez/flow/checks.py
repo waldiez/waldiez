@@ -1,0 +1,440 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The checks a JSON Schema cannot make: that a flow's parts refer to each other.
+
+The schema checks each object's shape on its own. This pass checks the flow
+as a whole: every id it names exists; speakers, routed participants and
+choices belong to their conversation; sub-conversations do not call each
+other in a cycle; every template names something that exists where it is
+rendered, and every context key read is one the conversation starts with or
+something in it writes.
+
+Every problem is collected, each with the JSON pointer of where it is.
+"""
+
+from collections.abc import Callable, Container, Iterator
+from dataclasses import dataclass, field
+
+from pydantic import JsonValue
+
+from .errors import Problem
+from .model import (
+    AllAny,
+    ByModel,
+    ByParticipant,
+    Choose,
+    Condition,
+    ContextEquals,
+    Conversation,
+    Flow,
+    From,
+    FunctionParticipant,
+    HumanParticipant,
+    LlmParticipant,
+    Not,
+    Participant,
+    Target,
+    ToConversation,
+    ToolCalled,
+    ToParticipant,
+)
+from .templates import leaves, placeholders
+
+#: The names a template may start with.
+ROOTS = ("input", "context", "last", "previous", "results", "result")
+
+#: For each context key a conversation can hold, the field names known for each
+#: of its writers; None for a writer whose value may have any fields.
+Writers = dict[str, list[frozenset[str] | None]]
+
+
+@dataclass(frozen=True)
+class Scope:
+    """What a template can see where it is rendered."""
+
+    #: The conversation whose context and turns are in reach; None outside one.
+    conversation: str | None
+    #: Whether a turn has been taken (``{last.*}``).
+    last: bool
+    #: Whether this is the flow's output (``{result}``).
+    result: bool = False
+
+
+@dataclass
+class _Checker:
+    flow: Flow
+    problems: list[Problem] = field(default_factory=list[Problem])
+
+    def error(self, pointer: str, message: str) -> None:
+        self.problems.append(Problem(pointer, message))
+
+    def warn(self, pointer: str, message: str) -> None:
+        self.problems.append(Problem(pointer, message, "warning"))
+
+    def run(self) -> list[Problem]:
+        for pid, part in self.flow.participants.items():
+            self.check_participant(pid, part)
+        for cid, conv in self.flow.conversations.items():
+            self.check_conversation(cid, conv)
+        self.check_cycles()
+        self.check_sequence()
+        self.check_templates()
+        self.check_unused()
+        return self.problems
+
+    # ── references ────────────────────────────────────────────────────────────
+
+    def need(self, at: str, ref: str | None, among: Container[str], what: str) -> None:
+        """An error at ``at`` unless ``ref`` (when given) is one of ``among``."""
+        if ref is not None and ref not in among:
+            self.error(at, f"no {what} {ref!r}")
+
+    def member(self, at: str, pid: str | None, members: set[str]) -> None:
+        """An error at ``at`` unless ``pid`` (when given) is in the conversation."""
+        if pid is not None and pid not in members:
+            self.error(at, f"{pid!r} is not a participant of this conversation")
+
+    def check_participant(self, pid: str, part: Participant) -> None:
+        at = f"/participants/{pid}"
+        models, tools = self.flow.models, self.flow.tools
+        if isinstance(part, LlmParticipant):
+            self.need(f"{at}/model", part.model, models, "model")
+            for i, tool in enumerate(part.tools):
+                self.need(f"{at}/tools/{i}", tool, tools, "tool")
+        elif isinstance(part, FunctionParticipant):
+            self.need(f"{at}/tool", part.tool, tools, "tool")
+        if isinstance(part, LlmParticipant | HumanParticipant) and part.handoffs is not None:
+            for i, to in enumerate(part.handoffs.to):
+                if to == pid:
+                    self.error(f"{at}/handoffs/to/{i}", "a participant cannot hand off to itself")
+                else:
+                    self.need(f"{at}/handoffs/to/{i}", to, self.flow.participants, "participant")
+
+    def check_conversation(self, cid: str, conv: Conversation) -> None:
+        at = f"/conversations/{cid}"
+        members = set(conv.participants)
+        for i, pid in enumerate(conv.participants):
+            self.need(f"{at}/participants/{i}", pid, self.flow.participants, "participant")
+        self.member(f"{at}/start/speaker", conv.start.speaker, members)
+        seen: set[str] = set()
+        for i, tr in enumerate(conv.routing.transitions):
+            here = f"{at}/routing/transitions/{i}"
+            if tr.id in seen:
+                self.error(f"{here}/id", f"transition id {tr.id!r} is used twice")
+            seen.add(tr.id)
+            self.check_condition(f"{here}/when", tr.when, cid, members)
+            self.check_target(f"{here}/then", tr.then, members)
+        if conv.routing.default is not None:
+            self.check_target(f"{at}/routing/default", conv.routing.default, members)
+        if conv.result.source == "participant":
+            self.member(f"{at}/result/participant", conv.result.participant, members)
+        if conv.result.summary is not None:
+            self.need(
+                f"{at}/result/summary/model",
+                conv.result.summary.model,
+                self.flow.models,
+                "model",
+            )
+
+    def check_condition(self, at: str, cond: Condition, cid: str, members: set[str]) -> None:
+        if isinstance(cond, From):
+            self.member(f"{at}/participant", cond.participant, members)
+        elif isinstance(cond, ToolCalled):
+            self.need(f"{at}/tool", cond.tool, self.flow.tools, "tool")
+        elif isinstance(cond, ContextEquals):
+            message = self.context_problem(cid, cond.key.split("."))
+            if message:
+                self.error(f"{at}/key", f"context {cond.key!r}: {message}")
+        elif isinstance(cond, AllAny):
+            for i, sub in enumerate(cond.of):
+                self.check_condition(f"{at}/of/{i}", sub, cid, members)
+        elif isinstance(cond, Not):
+            self.check_condition(f"{at}/condition", cond.condition, cid, members)
+
+    def check_target(self, at: str, tgt: Target, members: set[str]) -> None:
+        if isinstance(tgt, ToParticipant):
+            self.member(f"{at}/participant", tgt.participant, members)
+        elif isinstance(tgt, Choose):
+            for i, pid in enumerate(tgt.among):
+                self.member(f"{at}/among/{i}", pid, members)
+            if isinstance(tgt.by, ByModel):
+                self.need(f"{at}/by/model", tgt.by.model, self.flow.models, "model")
+            elif isinstance(tgt.by, ByParticipant):
+                self.need(
+                    f"{at}/by/participant",
+                    tgt.by.participant,
+                    self.flow.participants,
+                    "participant",
+                )
+        elif isinstance(tgt, ToConversation):
+            self.need(
+                f"{at}/conversation",
+                tgt.conversation,
+                self.flow.conversations,
+                "conversation",
+            )
+            if tgt.return_to is not None:
+                self.check_target(f"{at}/return_to", tgt.return_to, members)
+
+    def check_cycles(self) -> None:
+        calls = {
+            cid: sorted({c for c in _called(conv) if c in self.flow.conversations})
+            for cid, conv in self.flow.conversations.items()
+        }
+        done: set[str] = set()
+        for cid in calls:
+            if cid in done:
+                continue
+            # Each conversation is explored once, so each cycle is found once.
+            for cycle in _cycles(cid, calls, [cid], done):
+                self.error(
+                    f"/conversations/{cycle[-2]}/routing",
+                    "sub-conversations call each other in a cycle: " + " → ".join(cycle),
+                )
+
+    def check_sequence(self) -> None:
+        agent = self.flow.agent
+        places = [
+            ("/agent/entry", agent.entry),
+            *((f"/agent/then/{i}", c) for i, c in enumerate(agent.then)),
+        ]
+        seen: set[str] = set()
+        for at, cid in places:
+            if cid in seen:
+                self.error(at, f"{cid!r} is already in the sequence; each conversation runs once")
+            else:
+                self.need(at, cid, self.flow.conversations, "conversation")
+            seen.add(cid)
+
+    # ── templates ─────────────────────────────────────────────────────────────
+
+    def check_templates(self) -> None:
+        for cid, conv in self.flow.conversations.items():
+            for at, text, last in _conversation_texts(cid, conv):
+                self.check_text(at, text, Scope(cid, last=last))
+        for pid, part in self.flow.participants.items():
+            texts = list(_participant_texts(pid, part))
+            for cid in self.conversations_of(pid):
+                for at, text in texts:
+                    self.check_text(at, text, Scope(cid, last=True), where=cid)
+        for at, text in leaves(self.flow.agent.output_template, "/agent/output"):
+            self.check_text(at, text, Scope(None, last=False, result=True))
+
+    def check_text(self, at: str, text: str, scope: Scope, where: str | None = None) -> None:
+        suffix = f" (in conversation {where!r})" if where else ""
+        for parts in placeholders(text):
+            judge = self.judges.get(parts[0])
+            message = (
+                judge(parts[1:], scope)
+                if judge
+                else f"unknown name; templates know {', '.join(ROOTS)}"
+            )
+            if message:
+                self.error(at, f"{{{'.'.join(parts)}}}: {message}{suffix}")
+
+    @property
+    def judges(self) -> dict[str, Callable[[list[str], Scope], str | None]]:
+        """For each template root, what is wrong with a name under it (None: nothing)."""
+        return {
+            "input": self.input_problem,
+            "context": self.context_name_problem,
+            "last": _last_problem,
+            "previous": _previous_problem,
+            "results": self.results_problem,
+            "result": _result_problem,
+        }
+
+    def input_problem(self, rest: list[str], _scope: Scope) -> str | None:
+        props = (self.flow.agent.input_schema or {}).get("properties")
+        if rest and isinstance(props, dict) and rest[0] not in props:
+            return f"agent.input_schema has no property {rest[0]!r}"
+        return None
+
+    def context_name_problem(self, rest: list[str], scope: Scope) -> str | None:
+        if scope.conversation is None:
+            return "context is only in reach inside a conversation"
+        return self.context_problem(scope.conversation, rest) if rest else None
+
+    def results_problem(self, rest: list[str], scope: Scope) -> str | None:
+        if len(rest) != 1:
+            return "use {results.<conversation>}"
+        sequence = self.flow.agent.sequence
+        if rest[0] not in sequence:
+            return f"{rest[0]!r} is not a conversation in agent.entry / agent.then"
+        here = scope.conversation
+        if here in sequence and sequence.index(rest[0]) >= sequence.index(here):
+            return f"{rest[0]!r} has not run yet when {here!r} runs"
+        return None
+
+    # ── context ───────────────────────────────────────────────────────────────
+
+    def context_problem(self, cid: str, parts: list[str]) -> str | None:
+        key, rest = parts[0], parts[1:]
+        writers = self.context_writers(self.flow.conversations[cid])
+        if key not in writers:
+            return (
+                "nothing in this conversation writes this key"
+                " (its initial context, a participant's writes, a transition's set,"
+                " or a conversation target's writes)"
+            )
+        known = writers[key]
+        if rest and None not in known and not any(rest[0] in fields for fields in known if fields):
+            return f"nothing that writes {key!r} has a field {rest[0]!r}"
+        return None
+
+    def context_writers(self, conv: Conversation) -> Writers:
+        """Each key a run of ``conv`` can hold, with the field names known for it."""
+        writers: Writers = {}
+        for key, value in conv.context.items():
+            writers.setdefault(key, []).append(
+                frozenset(value) if isinstance(value, dict) else frozenset()
+            )
+        for pid in conv.participants:
+            part = self.flow.participants.get(pid)
+            if part is not None and part.writes is not None:
+                writers.setdefault(part.writes, []).append(_fields(part))
+        for tr in conv.routing.transitions:
+            for key in tr.set or {}:
+                writers.setdefault(key, []).append(None)
+        for tgt in _targets(conv):
+            if isinstance(tgt, ToConversation) and tgt.writes is not None:
+                writers.setdefault(tgt.writes, []).append(None)
+        return writers
+
+    # ── what is never used ────────────────────────────────────────────────────
+
+    def conversations_of(self, pid: str) -> list[str]:
+        """The conversations a participant speaks in, or picks the speaker for."""
+        return [
+            cid
+            for cid, conv in self.flow.conversations.items()
+            if pid in conv.participants or pid in _coordinators(conv)
+        ]
+
+    def check_unused(self) -> None:
+        reachable = set(self.flow.agent.sequence)
+        frontier = list(reachable)
+        while frontier:
+            conv = self.flow.conversations.get(frontier.pop())
+            for callee in _called(conv) if conv else ():
+                if callee not in reachable:
+                    reachable.add(callee)
+                    frontier.append(callee)
+        for cid in self.flow.conversations:
+            if cid not in reachable:
+                self.warn(f"/conversations/{cid}", "never runs: not in the sequence nor called")
+        for pid in self.flow.participants:
+            if not self.conversations_of(pid):
+                self.warn(f"/participants/{pid}", "takes part in no conversation")
+
+
+def _last_problem(rest: list[str], scope: Scope) -> str | None:
+    if not scope.last:
+        return "no turn has been taken here yet"
+    return None if rest in (["text"], ["speaker"]) else "use {last.text} or {last.speaker}"
+
+
+def _previous_problem(rest: list[str], _scope: Scope) -> str | None:
+    return None if rest == ["result"] else "use {previous.result}"
+
+
+def _result_problem(rest: list[str], scope: Scope) -> str | None:
+    if not scope.result:
+        return "{result} is the flow's result, only in agent.output"
+    return "use {result}" if rest else None
+
+
+def _fields(part: Participant) -> frozenset[str] | None:
+    """The fields a participant's written value is known to have; None when unknown."""
+    if isinstance(part, LlmParticipant) and part.response_schema is not None:
+        props = part.response_schema.get("properties")
+        if isinstance(props, dict):
+            return frozenset(props)
+    return None
+
+
+def _cycles(
+    cid: str, calls: dict[str, list[str]], trail: list[str], done: set[str]
+) -> Iterator[list[str]]:
+    """Each cycle reachable from ``cid`` along ``trail``, as the ids around it."""
+    for callee in calls[cid]:
+        if callee in trail:
+            yield [*trail[trail.index(callee) :], callee]
+        elif callee not in done:
+            yield from _cycles(callee, calls, [*trail, callee], done)
+    done.add(cid)
+
+
+def _targets(conv: Conversation) -> Iterator[Target]:
+    """Every target in a conversation's routing, nested ones included."""
+    pending: list[Target] = [tr.then for tr in conv.routing.transitions]
+    if conv.routing.default is not None:
+        pending.append(conv.routing.default)
+    while pending:
+        tgt = pending.pop()
+        yield tgt
+        if isinstance(tgt, ToConversation) and tgt.return_to is not None:
+            pending.append(tgt.return_to)
+
+
+def _called(conv: Conversation) -> Iterator[str]:
+    for tgt in _targets(conv):
+        if isinstance(tgt, ToConversation):
+            yield tgt.conversation
+
+
+def _coordinators(conv: Conversation) -> set[str]:
+    return {
+        tgt.by.participant
+        for tgt in _targets(conv)
+        if isinstance(tgt, Choose) and isinstance(tgt.by, ByParticipant)
+    }
+
+
+def _conversation_texts(cid: str, conv: Conversation) -> Iterator[tuple[str, str, bool]]:
+    """Every template a conversation holds: pointer, text, whether a turn was taken."""
+    at = f"/conversations/{cid}"
+    yield f"{at}/start/message", conv.start.message, False
+    for i, tr in enumerate(conv.routing.transitions):
+        here = f"{at}/routing/transitions/{i}"
+        sets: JsonValue = dict(tr.set or {})
+        for ptr, text in leaves(sets, f"{here}/set"):
+            yield ptr, text, True
+        for ptr, text in _target_texts(tr.then, f"{here}/then"):
+            yield ptr, text, True
+    if conv.routing.default is not None:
+        for ptr, text in _target_texts(conv.routing.default, f"{at}/routing/default"):
+            yield ptr, text, True
+    summary = conv.result.summary
+    if summary is not None and summary.prompt is not None:
+        yield f"{at}/result/summary/prompt", summary.prompt, True
+
+
+def _target_texts(tgt: Target, at: str) -> Iterator[tuple[str, str]]:
+    if isinstance(tgt, Choose) and tgt.prompt is not None:
+        yield f"{at}/prompt", tgt.prompt
+    if isinstance(tgt, ToConversation):
+        if tgt.message is not None:
+            yield f"{at}/message", tgt.message
+        if tgt.return_to is not None:
+            yield from _target_texts(tgt.return_to, f"{at}/return_to")
+
+
+def _participant_texts(pid: str, part: Participant) -> Iterator[tuple[str, str]]:
+    at = f"/participants/{pid}"
+    if isinstance(part, LlmParticipant):
+        prompt: JsonValue = (
+            part.prompt if isinstance(part.prompt, str) else list[JsonValue](part.prompt)
+        )
+        yield from leaves(prompt, f"{at}/prompt")
+    elif isinstance(part, HumanParticipant) and part.prompt is not None:
+        yield f"{at}/prompt", part.prompt
+    elif isinstance(part, FunctionParticipant):
+        yield from leaves(part.call_args, f"{at}/args")
+
+
+def check(flow: Flow) -> list[Problem]:
+    """Every cross-reference problem in ``flow``, errors and warnings."""
+    return _Checker(flow).run()
+
+
+__all__ = ["ROOTS", "Scope", "check"]

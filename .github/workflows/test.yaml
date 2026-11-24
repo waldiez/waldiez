@@ -1,0 +1,30 @@
+name: test
+
+on:
+  push:
+    branches: [main, revive]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: ${{ matrix.python }}
+      - run: uv sync --locked --extra dev
+      - run: uv run --no-sync ruff format --check waldiez tests
+      - run: uv run --no-sync ruff check waldiez tests
+      - run: uv run --no-sync basedpyright
+      - run: uv run --no-sync pytest -q
+      - run: uv lock --check

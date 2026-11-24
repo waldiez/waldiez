@@ -1,0 +1,113 @@
+{
+  "name": "reflection loop",
+  "flow": {
+    "schema": 1,
+    "type": "flow",
+    "id": "reflection-loop",
+    "name": "reflection loop",
+    "models": {
+      "default": {
+        "provider": "system"
+      },
+      "fast": {
+        "provider": "system"
+      }
+    },
+    "participants": {
+      "writer": {
+        "kind": "llm",
+        "name": "writer",
+        "prompt": "You are writer.",
+        "description": "writer."
+      },
+      "critic": {
+        "kind": "llm",
+        "name": "critic",
+        "prompt": "You are critic.",
+        "description": "critic."
+      }
+    },
+    "conversations": {
+      "c": {
+        "participants": [
+          "writer",
+          "critic"
+        ],
+        "start": {
+          "speaker": "writer",
+          "message": "{input.text}"
+        },
+        "routing": {
+          "transitions": [
+            {
+              "when": {
+                "kind": "all",
+                "of": [
+                  {
+                    "kind": "from",
+                    "participant": "critic"
+                  },
+                  {
+                    "kind": "text_contains",
+                    "text": "APPROVED"
+                  }
+                ]
+              },
+              "then": {
+                "kind": "terminate",
+                "reason": "approved"
+              },
+              "id": "t0"
+            }
+          ],
+          "default": {
+            "kind": "round_robin"
+          }
+        },
+        "max_turns": 10,
+        "result": {
+          "from": "participant",
+          "participant": "writer"
+        }
+      }
+    },
+    "agent": {
+      "name": "reflection-loop",
+      "entry": "c"
+    }
+  },
+  "input": {
+    "text": "help: mail outage?"
+  },
+  "script": {
+    "writer": [
+      {
+        "text": "v1"
+      },
+      {
+        "text": "v2"
+      }
+    ],
+    "critic": [
+      {
+        "text": "too long"
+      },
+      {
+        "text": "APPROVED"
+      }
+    ]
+  },
+  "picks": {},
+  "expect": {
+    "trace": [
+      "[c #1] writer: v1",
+      "[c #2] critic: too long",
+      "[c #3] writer: v2",
+      "[c #4] critic: APPROVED",
+      "[c] end: approved (success)"
+    ],
+    "output": {
+      "result": "v2"
+    }
+  }
+}

@@ -1,0 +1,114 @@
+{
+  "name": "sequence (agent.then)",
+  "flow": {
+    "schema": 1,
+    "type": "flow",
+    "id": "sequence-agent-then",
+    "name": "sequence (agent.then)",
+    "models": {
+      "default": {
+        "provider": "system"
+      },
+      "fast": {
+        "provider": "system"
+      }
+    },
+    "participants": {
+      "r": {
+        "kind": "llm",
+        "name": "r",
+        "prompt": "You are r.",
+        "description": "r."
+      },
+      "w": {
+        "kind": "llm",
+        "name": "w",
+        "prompt": "You are w.",
+        "description": "w."
+      },
+      "x": {
+        "kind": "llm",
+        "name": "x",
+        "prompt": "You are x.",
+        "description": "x."
+      }
+    },
+    "conversations": {
+      "research": {
+        "participants": [
+          "r"
+        ],
+        "start": {
+          "speaker": "r",
+          "message": "{input.text}"
+        },
+        "routing": {},
+        "max_turns": 1
+      },
+      "draft": {
+        "participants": [
+          "w"
+        ],
+        "start": {
+          "speaker": "w",
+          "message": "{previous.result}"
+        },
+        "routing": {},
+        "max_turns": 1
+      },
+      "review": {
+        "participants": [
+          "x"
+        ],
+        "start": {
+          "speaker": "x",
+          "message": "{previous.result}"
+        },
+        "routing": {},
+        "max_turns": 1
+      }
+    },
+    "agent": {
+      "name": "sequence-agent-then",
+      "entry": "research",
+      "then": [
+        "draft",
+        "review"
+      ]
+    }
+  },
+  "input": {
+    "text": "help: mail outage?"
+  },
+  "script": {
+    "r": [
+      {
+        "text": "facts"
+      }
+    ],
+    "w": [
+      {
+        "text": "draft"
+      }
+    ],
+    "x": [
+      {
+        "text": "reviewed"
+      }
+    ]
+  },
+  "picks": {},
+  "expect": {
+    "trace": [
+      "[research #1] r: facts",
+      "[research] end: no route (success)",
+      "[draft #1] w: draft",
+      "[draft] end: no route (success)",
+      "[review #1] x: reviewed",
+      "[review] end: no route (success)"
+    ],
+    "output": {
+      "result": "reviewed"
+    }
+  }
+}

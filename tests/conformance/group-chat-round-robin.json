@@ -1,0 +1,100 @@
+{
+  "name": "group chat (round robin)",
+  "flow": {
+    "schema": 1,
+    "type": "flow",
+    "id": "group-chat-round-robin",
+    "name": "group chat (round robin)",
+    "models": {
+      "default": {
+        "provider": "system"
+      },
+      "fast": {
+        "provider": "system"
+      }
+    },
+    "participants": {
+      "a": {
+        "kind": "llm",
+        "name": "a",
+        "prompt": "You are a.",
+        "description": "a."
+      },
+      "b": {
+        "kind": "llm",
+        "name": "b",
+        "prompt": "You are b.",
+        "description": "b."
+      },
+      "c": {
+        "kind": "llm",
+        "name": "c",
+        "prompt": "You are c.",
+        "description": "c."
+      }
+    },
+    "conversations": {
+      "c": {
+        "participants": [
+          "a",
+          "b",
+          "c"
+        ],
+        "start": {
+          "speaker": "a",
+          "message": "{input.text}"
+        },
+        "routing": {
+          "default": {
+            "kind": "round_robin"
+          }
+        },
+        "max_turns": 5
+      }
+    },
+    "agent": {
+      "name": "group-chat-round-robin",
+      "entry": "c"
+    }
+  },
+  "input": {
+    "text": "help: mail outage?"
+  },
+  "script": {
+    "a": [
+      {
+        "text": "a says"
+      },
+      {
+        "text": "a says"
+      }
+    ],
+    "b": [
+      {
+        "text": "b says"
+      },
+      {
+        "text": "b says"
+      }
+    ],
+    "c": [
+      {
+        "text": "c says"
+      }
+    ]
+  },
+  "picks": {},
+  "expect": {
+    "trace": [
+      "[c #1] a: a says",
+      "[c #2] b: b says",
+      "[c #3] c: c says",
+      "[c #4] a: a says",
+      "[c #5] b: b says",
+      "[c] end: max_turns (success)"
+    ],
+    "output": {
+      "result": "b says"
+    }
+  }
+}

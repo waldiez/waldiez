@@ -1,0 +1,116 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Templates: plain substitution of dotted names, one string at a time.
+
+Not `str.format`: its format specs and attribute access are a way in for a
+file to reach objects it should not. A placeholder is ``{name}`` or
+``{name.part.part}``; anything else in braces is literal text (a JSON example
+in a prompt stays as written). Names are only ever keys of JSON objects, never
+attributes. A string that is exactly one placeholder takes the value's own
+type, so ``"{input.id}"`` stays a number; elsewhere values are inserted as
+text, JSON-encoded when they are not strings.
+
+Which names exist where is the loader's business (`waldiez.flow.checks`); at
+run time a name is looked up in the mapping it is given, and a missing one is
+``None`` alone or nothing inside text. That is what a context key written
+somewhere, but not yet, looks like.
+"""
+
+import enum
+import json
+import re
+from collections.abc import Iterator, Mapping
+
+from pydantic import JsonValue
+
+#: ``{root}`` or ``{root.part...}``. Roots are lower-case words; parts may hold
+#: the characters ids do, so ``{results.status-check}`` works.
+PLACEHOLDER = re.compile(r"\{([a-z_]+(?:\.[A-Za-z0-9_-]+)*)\}")
+
+#: What templates are rendered against: the names in reach, by root.
+Names = Mapping[str, JsonValue]
+
+
+class _Missing(enum.Enum):
+    """A step of a path that is not there (distinct from a present ``null``)."""
+
+    MISSING = enum.auto()
+
+
+def placeholders(text: str) -> list[list[str]]:
+    """Every placeholder in ``text``, as its dotted name split into parts."""
+    return [m.group(1).split(".") for m in PLACEHOLDER.finditer(text)]
+
+
+def leaves(value: JsonValue, path: str = "") -> Iterator[tuple[str, str]]:
+    """Every string inside ``value``, with its JSON pointer below ``path``."""
+    if isinstance(value, str):
+        yield path, value
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            yield from leaves(item, f"{path}/{_escape(key)}")
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            yield from leaves(item, f"{path}/{index}")
+
+
+def lookup(names: Names, parts: list[str]) -> JsonValue:
+    """The value at ``parts`` inside ``names``, or None where a step is missing."""
+    found = _walk(dict(names), parts)
+    return None if found is _Missing.MISSING else found
+
+
+def path_exists(value: JsonValue, parts: list[str]) -> bool:
+    """Whether every step of ``parts`` is present inside ``value``."""
+    return _walk(value, parts) is not _Missing.MISSING
+
+
+def render(text: str, names: Names) -> JsonValue:
+    """One template string, with ``names`` substituted."""
+    whole = PLACEHOLDER.fullmatch(text)
+    if whole:
+        return lookup(names, whole.group(1).split("."))
+    return PLACEHOLDER.sub(lambda m: _as_text(lookup(names, m.group(1).split("."))), text)
+
+
+def render_leaves(value: JsonValue, names: Names) -> JsonValue:
+    """``value`` with every string inside it rendered on its own."""
+    if isinstance(value, str):
+        return render(value, names)
+    if isinstance(value, dict):
+        return {key: render_leaves(item, names) for key, item in value.items()}
+    if isinstance(value, list):
+        return [render_leaves(item, names) for item in value]
+    return value
+
+
+def _walk(value: JsonValue, parts: list[str]) -> JsonValue | _Missing:
+    current = value
+    for part in parts:
+        if not isinstance(current, dict) or part not in current:
+            return _Missing.MISSING
+        current = current[part]
+    return current
+
+
+def _as_text(value: JsonValue) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, str):
+        return value
+    return json.dumps(value, ensure_ascii=False)
+
+
+def _escape(key: str) -> str:
+    return key.replace("~", "~0").replace("/", "~1")
+
+
+__all__ = [
+    "PLACEHOLDER",
+    "Names",
+    "leaves",
+    "lookup",
+    "path_exists",
+    "placeholders",
+    "render",
+    "render_leaves",
+]

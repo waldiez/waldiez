@@ -1,0 +1,158 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Reading a `.waldiez` file into a `Flow`, or saying everything wrong with it.
+
+In order: the file is JSON; it is the new format (a top-level ``schema``) and
+not a 0.7 file; it has the shape the JSON Schema for its version says; its
+parts refer to each other correctly (`checks`); and, when it is to run on
+the flow runner, nothing in it is refused there (`data_path`). Every problem
+of the first failing stage is reported together, so a person fixes them in
+one go rather than one per attempt.
+"""
+
+import json
+import os
+from collections.abc import Iterable, Iterator, Mapping
+from dataclasses import dataclass, field
+from functools import cache
+from importlib import resources
+from pathlib import Path
+from typing import Literal, cast
+
+from jsonschema import Draft202012Validator
+from jsonschema.exceptions import ValidationError
+from jsonschema.protocols import Validator
+from pydantic import JsonValue
+from pydantic import ValidationError as ModelError
+
+from .checks import check
+from .data_path import DataPathPolicy, Installed, installed, refusals
+from .errors import FlowError, LegacyFlowError, Problem, UnsupportedSchemaError
+from .model import Flow, JsonObject
+
+#: The schema versions this waldiez reads.
+SUPPORTED_SCHEMAS: tuple[int, ...] = (1,)
+
+#: Where a flow is going: an export (code, chosen by a person) or the flow
+#: runner (data, possibly written by a model). See `data_path`.
+DeployPath = Literal["export", "data"]
+
+#: What `load` reads: parsed JSON, a path, or JSON text.
+Source = Mapping[str, JsonValue] | str | os.PathLike[str]
+
+
+@dataclass(frozen=True)
+class Loaded:
+    """A flow that passed, with what the loader had to say about it."""
+
+    flow: Flow
+    warnings: list[Problem] = field(default_factory=list[Problem])
+
+
+@cache
+def json_schema(version: int = 1) -> JsonObject:
+    """The JSON Schema of a flow format version, as shipped with this package."""
+    path = resources.files("waldiez.flow").joinpath(f"schema/flow-{version}.json")
+    return cast("JsonObject", json.loads(path.read_text("utf-8")))
+
+
+@cache
+def _validator(version: int) -> Validator:
+    return Draft202012Validator(json_schema(version))
+
+
+def load(
+    source: Source,
+    *,
+    path: DeployPath = "export",
+    policy: DataPathPolicy | None = None,
+    is_installed: Installed = installed,
+) -> Loaded:
+    """Read a flow, check it whole, and return it with its warnings.
+
+    ``source`` is the flow's JSON already parsed (a mapping), a file path
+    (`os.PathLike`, or a `str` that does not start with ``{`` or ``[``), or the
+    JSON text. ``path="data"`` adds the flow runner's refusals, judged by
+    ``policy``. Raises `FlowError` (or one of its kinds) listing every problem
+    found.
+    """
+    flow = _shape(_read(source))
+    problems = check(flow)
+    if path == "data":
+        problems += refusals(flow, policy, is_installed)
+    if any(p.severity == "error" for p in problems):
+        raise FlowError(problems)
+    return Loaded(flow, [p for p in problems if p.severity == "warning"])
+
+
+def _read(source: Source) -> JsonValue:
+    if isinstance(source, Mapping):
+        return dict(source)
+    if isinstance(source, str) and source.lstrip()[:1] in {"{", "["}:
+        text = source
+    else:
+        text = Path(source).read_text("utf-8")
+    try:
+        return cast("JsonValue", json.loads(text))
+    except json.JSONDecodeError as problem:
+        raise FlowError.not_json(str(problem)) from problem
+
+
+def _shape(data: JsonValue) -> Flow:
+    if not isinstance(data, dict):
+        raise FlowError.not_an_object()
+    if "schema" not in data:
+        version = data.get("version")
+        raise LegacyFlowError(version if isinstance(version, str) else None)
+    version = data["schema"]
+    if isinstance(version, bool) or version not in SUPPORTED_SCHEMAS:
+        raise UnsupportedSchemaError(version, SUPPORTED_SCHEMAS)
+    problems = [
+        Problem(_pointer(e.absolute_path), e.message)
+        for top in _validator(SUPPORTED_SCHEMAS[0]).iter_errors(data)
+        for e in _explain(top)
+    ]
+    if problems:
+        raise FlowError(_unique(problems))
+    try:
+        return Flow.model_validate(data)
+    except ModelError as problem:
+        # The schema passed it, so this is the models and the schema disagreeing.
+        raise FlowError.model_disagrees(
+            [Problem(_pointer(err["loc"]), err["msg"]) for err in problem.errors()]
+        ) from problem
+
+
+def _explain(error: ValidationError) -> Iterator[ValidationError]:
+    """The errors that say what is wrong, rather than "not valid under any of".
+
+    The format's tagged objects (tools, participants, conditions, targets) are
+    a ``oneOf`` over their ``kind``. When one branch's ``kind`` matches, that
+    branch's own errors are the useful ones; otherwise the error stands.
+    """
+    if error.validator != "oneOf" or not error.context:
+        yield error
+        return
+    branches: dict[str | int, list[ValidationError]] = {}
+    for sub in error.context:
+        branches.setdefault(sub.schema_path[0], []).append(sub)
+    matching = [errors for errors in branches.values() if not any(map(_wrong_kind, errors))]
+    if len(matching) == 1:
+        for sub in matching[0]:
+            yield from _explain(sub)
+    else:
+        yield error
+
+
+def _wrong_kind(error: ValidationError) -> bool:
+    return error.validator in {"const", "enum"} and list(error.relative_path) == ["kind"]
+
+
+def _pointer(parts: Iterable[str | int]) -> str:
+    return "".join(f"/{str(p).replace('~', '~0').replace('/', '~1')}" for p in parts)
+
+
+def _unique(problems: list[Problem]) -> list[Problem]:
+    return list(dict.fromkeys(problems))
+
+
+__all__ = ["SUPPORTED_SCHEMAS", "DeployPath", "Loaded", "Source", "json_schema", "load"]

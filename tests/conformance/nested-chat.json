@@ -1,0 +1,122 @@
+{
+  "name": "nested chat",
+  "flow": {
+    "schema": 1,
+    "type": "flow",
+    "id": "nested-chat",
+    "name": "nested chat",
+    "models": {
+      "default": {
+        "provider": "system"
+      },
+      "fast": {
+        "provider": "system"
+      }
+    },
+    "participants": {
+      "tech": {
+        "kind": "llm",
+        "name": "tech",
+        "prompt": "You are tech.",
+        "description": "tech."
+      },
+      "checker": {
+        "kind": "llm",
+        "name": "checker",
+        "prompt": "You are checker.",
+        "description": "checker."
+      },
+      "status": {
+        "kind": "llm",
+        "name": "status",
+        "prompt": "You are status.",
+        "description": "status."
+      }
+    },
+    "conversations": {
+      "outer": {
+        "participants": [
+          "tech"
+        ],
+        "start": {
+          "speaker": "tech",
+          "message": "{input.text}"
+        },
+        "routing": {
+          "transitions": [
+            {
+              "when": {
+                "kind": "text_contains",
+                "text": "outage"
+              },
+              "then": {
+                "kind": "conversation",
+                "conversation": "status-check",
+                "message": "{last.text}"
+              },
+              "id": "t0"
+            }
+          ]
+        },
+        "max_turns": 3
+      },
+      "status-check": {
+        "participants": [
+          "checker",
+          "status"
+        ],
+        "start": {
+          "speaker": "checker",
+          "message": "{input.text}"
+        },
+        "routing": {
+          "default": {
+            "kind": "round_robin"
+          }
+        },
+        "max_turns": 2
+      }
+    },
+    "agent": {
+      "name": "nested-chat",
+      "entry": "outer"
+    }
+  },
+  "input": {
+    "text": "help: mail outage?"
+  },
+  "script": {
+    "tech": [
+      {
+        "text": "maybe an outage"
+      },
+      {
+        "text": "confirmed down, ticket filed"
+      }
+    ],
+    "checker": [
+      {
+        "text": "is mail up?"
+      }
+    ],
+    "status": [
+      {
+        "text": "mail is down"
+      }
+    ]
+  },
+  "picks": {},
+  "expect": {
+    "trace": [
+      "[outer #1] tech: maybe an outage",
+      "  [status-check #1] checker: is mail up?",
+      "  [status-check #2] status: mail is down",
+      "  [status-check] end: max_turns (success)",
+      "[outer #2] tech: confirmed down, ticket filed",
+      "[outer] end: no route (success)"
+    ],
+    "output": {
+      "result": "confirmed down, ticket filed"
+    }
+  }
+}

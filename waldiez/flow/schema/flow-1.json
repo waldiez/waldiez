@@ -1,0 +1,1134 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://docs.waldiez.io/schema/flow/1.json",
+  "title": "Waldiez flow (schema 1, draft)",
+  "type": "object",
+  "required": [
+    "schema",
+    "type",
+    "id",
+    "name",
+    "participants",
+    "conversations",
+    "agent"
+  ],
+  "patternProperties": {
+    "^x-": true
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": 1
+    },
+    "type": {
+      "const": "flow"
+    },
+    "version": {
+      "type": "string",
+      "description": "waldiez version that wrote the file"
+    },
+    "id": {
+      "$ref": "#/$defs/id"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "description": {
+      "type": "string"
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "engine": {
+      "enum": [
+        "wactorz",
+        "ag2",
+        "langgraph"
+      ]
+    },
+    "models": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/id"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/model"
+      }
+    },
+    "tools": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/id"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/tool"
+      }
+    },
+    "participants": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "$ref": "#/$defs/id"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/participant"
+      }
+    },
+    "conversations": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "$ref": "#/$defs/id"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/conversation"
+      }
+    },
+    "agent": {
+      "$ref": "#/$defs/agent"
+    },
+    "ui": {
+      "$ref": "#/$defs/ui"
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+    },
+    "contextKey": {
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$",
+      "description": "A top-level key of a conversation's context. No dots: {context.a.b} and context_equals keys read into a key's value."
+    },
+    "contextPath": {
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}(\\.[A-Za-z0-9_-]+)*$",
+      "description": "A dotted path into context: a key, then fields of its value."
+    },
+    "template": {
+      "type": "string",
+      "description": "Leaf-by-leaf substitution, not str.format. Names: {input.x}, {context.x}, {result}, {results.<conversation>}, {previous.result}, {last.text}, {last.speaker}. A leaf that is exactly one placeholder keeps the value's type; unknown names fail validation."
+    },
+    "jsonSchema": {
+      "type": "object",
+      "description": "A JSON Schema for structured data"
+    },
+    "avatar": {
+      "type": "object",
+      "description": "A wactorz avatar (wactorz/core/avatars.py, checked_avatar): a `kind` naming a ready-made character and/or parts (accent, outfit, neck, specs, face, top, ant, prop). Decoration: the shape is checked, the vocabulary is the dashboard's.",
+      "maxProperties": 12,
+      "propertyNames": {
+        "pattern": "^[a-z][a-z_]{0,15}$"
+      },
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "type": "string",
+            "maxLength": 32,
+            "pattern": "^[#A-Za-z0-9_-]*$"
+          },
+          {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9
+          }
+        ]
+      }
+    },
+    "model": {
+      "type": "object",
+      "required": [
+        "provider"
+      ],
+      "patternProperties": {
+        "^x-": true
+      },
+      "additionalProperties": false,
+      "properties": {
+        "provider": {
+          "enum": [
+            "system",
+            "anthropic",
+            "openai",
+            "gemini",
+            "nim",
+            "ollama",
+            "openai_compatible"
+          ]
+        },
+        "model": {
+          "type": "string"
+        },
+        "base_url": {
+          "type": "string",
+          "description": "openai_compatible only. Refused by the flow runner (data path)."
+        },
+        "api_key_env": {
+          "type": "string",
+          "pattern": "^[A-Z_][A-Z0-9_]*$",
+          "description": "Name of the environment variable holding the key. In the data path it must be the provider's own key name (e.g. ANTHROPIC_API_KEY)."
+        },
+        "params": {
+          "type": "object",
+          "properties": {
+            "temperature": {
+              "type": "number",
+              "minimum": 0
+            },
+            "max_tokens": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "prices": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "dollars per million input and output tokens. Export only: the flow runner ignores it and uses wactorz's pricing."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "provider": {
+                "const": "system"
+              }
+            }
+          },
+          "else": {
+            "required": [
+              "provider",
+              "model"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "provider": {
+                "const": "openai_compatible"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "base_url"
+            ]
+          }
+        }
+      ]
+    },
+    "tool": {
+      "type": "object",
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "registered",
+            "module",
+            "mcp"
+          ]
+        },
+        "description": {
+          "type": "string"
+        }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "registered"
+            },
+            "description": true,
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "name"
+          ],
+          "patternProperties": {
+            "^x-": true
+          },
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "module"
+            },
+            "description": true,
+            "ref": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_.]*:[A-Za-z_][A-Za-z0-9_]*$"
+            },
+            "requires": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "ref"
+          ],
+          "patternProperties": {
+            "^x-": true
+          },
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "mcp"
+            },
+            "description": true,
+            "url": {
+              "type": "string",
+              "description": "allowed on both paths"
+            },
+            "command": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "description": "export only: a program to start. Refused by the flow runner."
+            },
+            "env": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "names of environment variables passed to `command` (export only)"
+            },
+            "include": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "server": {
+              "type": "string",
+              "description": "name of an MCP server registered in configuration"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "oneOf": [
+            {
+              "required": [
+                "url"
+              ]
+            },
+            {
+              "required": [
+                "command"
+              ]
+            },
+            {
+              "required": [
+                "server"
+              ]
+            }
+          ],
+          "patternProperties": {
+            "^x-": true
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "handoffs": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "to": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "uniqueItems": true
+        },
+        "finish": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "participant": {
+      "type": "object",
+      "required": [
+        "kind",
+        "name"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "llm",
+            "human",
+            "function",
+            "agent"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "type": "string"
+        }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "llm"
+            },
+            "name": true,
+            "description": true,
+            "prompt": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ]
+            },
+            "model": {
+              "$ref": "#/$defs/id"
+            },
+            "tools": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/id"
+              },
+              "uniqueItems": true
+            },
+            "response_schema": {
+              "$ref": "#/$defs/jsonSchema"
+            },
+            "handoffs": {
+              "$ref": "#/$defs/handoffs"
+            },
+            "writes": {
+              "$ref": "#/$defs/contextKey",
+              "description": "Store this participant's turn in the conversation's context under this key, before routing. llm with response_schema: the parsed object; llm otherwise: the text; human: the answer; function: the tool's return value; agent: the actor's reply."
+            }
+          },
+          "required": [
+            "kind",
+            "name",
+            "prompt"
+          ],
+          "patternProperties": {
+            "^x-": true
+          },
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "human"
+            },
+            "name": true,
+            "description": true,
+            "via": {
+              "enum": [
+                "operator"
+              ],
+              "default": "operator"
+            },
+            "prompt": {
+              "$ref": "#/$defs/template"
+            },
+            "options": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "timeout_s": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "handoffs": {
+              "$ref": "#/$defs/handoffs"
+            },
+            "writes": {
+              "$ref": "#/$defs/contextKey",
+              "description": "Store this participant's turn in the conversation's context under this key, before routing. llm with response_schema: the parsed object; llm otherwise: the text; human: the answer; function: the tool's return value; agent: the actor's reply."
+            }
+          },
+          "required": [
+            "kind",
+            "name"
+          ],
+          "patternProperties": {
+            "^x-": true
+          },
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "function"
+            },
+            "name": true,
+            "description": true,
+            "tool": {
+              "$ref": "#/$defs/id"
+            },
+            "args": {
+              "type": "object",
+              "description": "the tool's arguments; every string leaf is a template. Default {\"text\": \"{last.text}\"}"
+            },
+            "writes": {
+              "$ref": "#/$defs/contextKey",
+              "description": "Store this participant's turn in the conversation's context under this key, before routing. llm with response_schema: the parsed object; llm otherwise: the text; human: the answer; function: the tool's return value; agent: the actor's reply."
+            }
+          },
+          "required": [
+            "kind",
+            "name",
+            "tool"
+          ],
+          "patternProperties": {
+            "^x-": true
+          },
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "agent"
+            },
+            "name": true,
+            "description": true,
+            "actor": {
+              "type": "string",
+              "description": "the wactorz actor's name; the flow runner may restrict this to an allowlist, and never allows wactorz's own actors"
+            },
+            "timeout_s": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "writes": {
+              "$ref": "#/$defs/contextKey",
+              "description": "Store this participant's turn in the conversation's context under this key, before routing. llm with response_schema: the parsed object; llm otherwise: the text; human: the answer; function: the tool's return value; agent: the actor's reply."
+            }
+          },
+          "required": [
+            "kind",
+            "name",
+            "actor"
+          ],
+          "patternProperties": {
+            "^x-": true
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "condition": {
+      "type": "object",
+      "required": [
+        "kind"
+      ],
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "always"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "from"
+            },
+            "participant": {
+              "$ref": "#/$defs/id"
+            }
+          },
+          "required": [
+            "participant"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "tool_called"
+            },
+            "tool": {
+              "$ref": "#/$defs/id"
+            }
+          },
+          "required": [
+            "tool"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "context_equals"
+            },
+            "key": {
+              "$ref": "#/$defs/contextPath"
+            },
+            "value": true
+          },
+          "required": [
+            "key",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "text_contains"
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1
+            },
+            "case_sensitive": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          "required": [
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "kind": {
+              "enum": [
+                "all",
+                "any"
+              ]
+            },
+            "of": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/condition"
+              },
+              "minItems": 1
+            }
+          },
+          "required": [
+            "of"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "not"
+            },
+            "condition": {
+              "$ref": "#/$defs/condition"
+            }
+          },
+          "required": [
+            "condition"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "target": {
+      "type": "object",
+      "required": [
+        "kind"
+      ],
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "participant"
+            },
+            "participant": {
+              "$ref": "#/$defs/id"
+            }
+          },
+          "required": [
+            "participant"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "kind": {
+              "enum": [
+                "round_robin",
+                "stay",
+                "initiator"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "terminate"
+            },
+            "reason": {
+              "type": "string"
+            },
+            "outcome": {
+              "enum": [
+                "success",
+                "failure"
+              ],
+              "default": "success",
+              "description": "failure stops an agent.then sequence"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "choose"
+            },
+            "among": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/id"
+              },
+              "minItems": 1,
+              "uniqueItems": true
+            },
+            "by": {
+              "type": "object",
+              "oneOf": [
+                {
+                  "properties": {
+                    "model": {
+                      "$ref": "#/$defs/id"
+                    }
+                  },
+                  "required": [
+                    "model"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "properties": {
+                    "participant": {
+                      "$ref": "#/$defs/id"
+                    }
+                  },
+                  "required": [
+                    "participant"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "properties": {
+                    "random": {
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "random"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "description": "Who picks among `among`: a model (reads each candidate's description), a coordinator participant, or uniformly at random."
+            },
+            "prompt": {
+              "$ref": "#/$defs/template"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "among",
+            "by"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "conversation"
+            },
+            "conversation": {
+              "$ref": "#/$defs/id"
+            },
+            "message": {
+              "$ref": "#/$defs/template"
+            },
+            "return_to": {
+              "$ref": "#/$defs/target"
+            },
+            "writes": {
+              "$ref": "#/$defs/contextKey",
+              "description": "Store the sub-conversation's result in the calling conversation's context under this key."
+            }
+          },
+          "required": [
+            "conversation"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "transition": {
+      "type": "object",
+      "required": [
+        "id",
+        "when",
+        "then"
+      ],
+      "patternProperties": {
+        "^x-": true
+      },
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "when": {
+          "$ref": "#/$defs/condition"
+        },
+        "then": {
+          "$ref": "#/$defs/target"
+        },
+        "priority": {
+          "type": "integer",
+          "default": 0,
+          "description": "higher is tried first"
+        },
+        "set": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/contextKey"
+          },
+          "description": "Context updates applied when this transition is taken, before its target. String leaves are templates rendered in this conversation."
+        }
+      }
+    },
+    "conversation": {
+      "type": "object",
+      "required": [
+        "participants",
+        "start"
+      ],
+      "patternProperties": {
+        "^x-": true
+      },
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "participants": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "start": {
+          "type": "object",
+          "required": [
+            "speaker",
+            "message"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "speaker": {
+              "$ref": "#/$defs/id"
+            },
+            "message": {
+              "$ref": "#/$defs/template"
+            }
+          }
+        },
+        "routing": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "transitions": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/transition"
+              }
+            },
+            "default": {
+              "$ref": "#/$defs/target"
+            }
+          }
+        },
+        "max_turns": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "timeout_s": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "context": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/contextKey"
+          },
+          "description": "Initial context of each run of this conversation."
+        },
+        "result": {
+          "type": "object",
+          "required": [
+            "from"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "from": {
+              "enum": [
+                "last",
+                "participant",
+                "summary"
+              ]
+            },
+            "participant": {
+              "$ref": "#/$defs/id"
+            },
+            "summary": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "model": {
+                  "$ref": "#/$defs/id"
+                },
+                "prompt": {
+                  "$ref": "#/$defs/template"
+                }
+              }
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "from": {
+                    "const": "participant"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "participant"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "from": {
+                    "const": "summary"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "summary"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    "agent": {
+      "type": "object",
+      "required": [
+        "name",
+        "entry"
+      ],
+      "patternProperties": {
+        "^x-": true
+      },
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+        },
+        "description": {
+          "type": "string"
+        },
+        "subscribes": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        },
+        "publishes": {
+          "type": "string"
+        },
+        "schedule": {
+          "type": "string",
+          "description": "cron expression or interval (e.g. 15m). The flow agent keeps its own timer; each tick is a run with schedule_input as input."
+        },
+        "input_schema": {
+          "$ref": "#/$defs/jsonSchema"
+        },
+        "output_schema": {
+          "$ref": "#/$defs/jsonSchema"
+        },
+        "concurrency": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1
+        },
+        "requires": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "packages": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Export: installed with the agent. Data path: only checked as importable, never installed."
+            },
+            "ram_mb": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "entry": {
+          "$ref": "#/$defs/id"
+        },
+        "then": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "description": "further conversations run in order after entry; each sees {previous.result}. A terminate with outcome failure stops the sequence."
+        },
+        "output": {
+          "type": "object",
+          "description": "template object; string values are templates"
+        },
+        "schedule_input": {
+          "type": "object",
+          "description": "input for scheduled runs; default {}"
+        },
+        "avatar": {
+          "$ref": "#/$defs/avatar",
+          "description": "The flow agent's character on the wactorz dashboard."
+        }
+      }
+    },
+    "ui": {
+      "type": "object",
+      "description": "Editor-only. build() ignores it.",
+      "properties": {
+        "viewport": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "zoom": {
+              "type": "number"
+            }
+          }
+        },
+        "nodes": {
+          "type": "object",
+          "description": "entity id -> placement",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "color": {
+                "type": "string"
+              },
+              "icon": {
+                "type": "string"
+              },
+              "collapsed": {
+                "type": "boolean"
+              },
+              "avatar": {
+                "$ref": "#/$defs/avatar",
+                "description": "A participant's character in the editor and the live view (participants are not actors)."
+              }
+            }
+          }
+        },
+        "edges": {
+          "type": "object",
+          "description": "transition id -> styling",
+          "additionalProperties": {
+            "type": "object"
+          }
+        }
+      }
+    }
+  }
+}

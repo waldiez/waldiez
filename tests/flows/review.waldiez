@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "type": "flow",
+  "version": "0.8.0a0",
+  "id": "review",
+  "name": "Draft review",
+  "description": "A writer improves a draft and a critic reviews it, until the critic approves.",
+  "tags": ["example", "reflection"],
+  "models": {
+    "default": { "provider": "system" }
+  },
+  "participants": {
+    "writer": {
+      "kind": "llm",
+      "name": "writer",
+      "prompt": "You improve the draft you are given. Reply with the improved draft only, no preamble.",
+      "model": "default"
+    },
+    "critic": {
+      "kind": "llm",
+      "name": "critic",
+      "prompt": "You review drafts. Point out at most three concrete problems, briefly. When the draft is good, say so and end with APPROVED.",
+      "model": "default"
+    }
+  },
+  "conversations": {
+    "review": {
+      "participants": ["writer", "critic"],
+      "start": { "speaker": "writer", "message": "Improve this draft:\n\n{input.text}" },
+      "routing": {
+        "transitions": [
+          {
+            "id": "approved",
+            "when": {
+              "kind": "all",
+              "of": [
+                { "kind": "from", "participant": "critic" },
+                { "kind": "text_contains", "text": "APPROVED", "case_sensitive": true }
+              ]
+            },
+            "then": { "kind": "terminate", "reason": "approved" },
+            "priority": 10
+          }
+        ],
+        "default": { "kind": "round_robin" }
+      },
+      "max_turns": 6,
+      "result": { "from": "participant", "participant": "writer" }
+    }
+  },
+  "agent": {
+    "name": "draft-review",
+    "description": "Improves a draft in a writer-critic conversation.",
+    "subscribes": "drafts/new",
+    "publishes": "drafts/reviewed",
+    "input_schema": {
+      "type": "object",
+      "required": ["text"],
+      "properties": { "id": { "type": "string" }, "text": { "type": "string" } }
+    },
+    "concurrency": 2,
+    "entry": "review",
+    "output": { "id": "{input.id}", "text": "{result}" }
+  },
+  "ui": {
+    "viewport": { "x": 0, "y": 0, "zoom": 1 },
+    "nodes": {
+      "writer": { "x": 120, "y": 160 },
+      "critic": { "x": 420, "y": 160 },
+      "review": { "x": 270, "y": 40 }
+    }
+  }
+}

@@ -1,0 +1,92 @@
+{
+  "name": "handoffs (swarm-like)",
+  "flow": {
+    "schema": 1,
+    "type": "flow",
+    "id": "handoffs-swarm-like",
+    "name": "handoffs (swarm-like)",
+    "models": {
+      "default": {
+        "provider": "system"
+      },
+      "fast": {
+        "provider": "system"
+      }
+    },
+    "participants": {
+      "triage": {
+        "kind": "llm",
+        "name": "triage",
+        "prompt": "You are triage.",
+        "description": "triage.",
+        "handoffs": {
+          "to": [
+            "billing"
+          ]
+        }
+      },
+      "billing": {
+        "kind": "llm",
+        "name": "billing",
+        "prompt": "You are billing.",
+        "description": "billing.",
+        "handoffs": {
+          "finish": true
+        }
+      },
+      "tech": {
+        "kind": "llm",
+        "name": "tech",
+        "prompt": "You are tech.",
+        "description": "tech."
+      }
+    },
+    "conversations": {
+      "c": {
+        "participants": [
+          "triage",
+          "billing",
+          "tech"
+        ],
+        "start": {
+          "speaker": "triage",
+          "message": "{input.text}"
+        },
+        "routing": {},
+        "max_turns": 5
+      }
+    },
+    "agent": {
+      "name": "handoffs-swarm-like",
+      "entry": "c"
+    }
+  },
+  "input": {
+    "text": "help: mail outage?"
+  },
+  "script": {
+    "triage": [
+      {
+        "text": "this is billing",
+        "handoff": "billing"
+      }
+    ],
+    "billing": [
+      {
+        "text": "refunded",
+        "finish": true
+      }
+    ]
+  },
+  "picks": {},
+  "expect": {
+    "trace": [
+      "[c #1] triage: this is billing",
+      "[c #2] billing: refunded",
+      "[c] end: finish (success)"
+    ],
+    "output": {
+      "result": "refunded"
+    }
+  }
+}

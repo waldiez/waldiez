@@ -1,0 +1,219 @@
+{
+  "name": "context writes (writes, set, conversation writes)",
+  "flow": {
+    "schema": 1,
+    "type": "flow",
+    "id": "context-writes-writes-set-conversation-writes",
+    "name": "context writes (writes, set, conversation writes)",
+    "models": {
+      "default": {
+        "provider": "system"
+      },
+      "fast": {
+        "provider": "system"
+      }
+    },
+    "participants": {
+      "triage": {
+        "kind": "llm",
+        "name": "triage",
+        "prompt": "You are triage.",
+        "description": "triage.",
+        "response_schema": {
+          "type": "object",
+          "properties": {
+            "category": {
+              "type": "string"
+            }
+          }
+        },
+        "writes": "ticket"
+      },
+      "billing": {
+        "kind": "llm",
+        "name": "billing",
+        "prompt": "You are billing.",
+        "description": "billing.",
+        "handoffs": {
+          "to": [
+            "approver"
+          ]
+        }
+      },
+      "approver": {
+        "kind": "human",
+        "name": "approver",
+        "description": "approver.",
+        "options": [
+          "approve",
+          "reject"
+        ],
+        "writes": "approval"
+      },
+      "tech": {
+        "kind": "llm",
+        "name": "tech",
+        "prompt": "You are tech.",
+        "description": "tech."
+      },
+      "checker": {
+        "kind": "llm",
+        "name": "checker",
+        "prompt": "You are checker.",
+        "description": "checker."
+      }
+    },
+    "conversations": {
+      "c": {
+        "participants": [
+          "triage",
+          "billing",
+          "approver",
+          "tech"
+        ],
+        "start": {
+          "speaker": "triage",
+          "message": "{input.text}"
+        },
+        "routing": {
+          "transitions": [
+            {
+              "priority": 10,
+              "when": {
+                "kind": "context_equals",
+                "key": "approval",
+                "value": "reject"
+              },
+              "then": {
+                "kind": "terminate",
+                "reason": "refund rejected",
+                "outcome": "failure"
+              },
+              "id": "t0"
+            },
+            {
+              "priority": 5,
+              "when": {
+                "kind": "from",
+                "participant": "approver"
+              },
+              "then": {
+                "kind": "participant",
+                "participant": "billing"
+              },
+              "id": "t1"
+            },
+            {
+              "when": {
+                "kind": "all",
+                "of": [
+                  {
+                    "kind": "from",
+                    "participant": "triage"
+                  },
+                  {
+                    "kind": "context_equals",
+                    "key": "ticket.category",
+                    "value": "billing"
+                  }
+                ]
+              },
+              "set": {
+                "routed": "{last.speaker} -> billing",
+                "attempt": 1
+              },
+              "then": {
+                "kind": "participant",
+                "participant": "billing"
+              },
+              "id": "t2"
+            },
+            {
+              "when": {
+                "kind": "from",
+                "participant": "billing"
+              },
+              "then": {
+                "kind": "conversation",
+                "conversation": "check",
+                "writes": "check",
+                "return_to": {
+                  "kind": "terminate",
+                  "reason": "refunded"
+                }
+              },
+              "id": "t3"
+            }
+          ]
+        },
+        "max_turns": 6,
+        "context": {
+          "approval": null
+        }
+      },
+      "check": {
+        "participants": [
+          "checker"
+        ],
+        "start": {
+          "speaker": "checker",
+          "message": "{input.text}"
+        },
+        "routing": {},
+        "max_turns": 1
+      }
+    },
+    "agent": {
+      "name": "context-writes-writes-set-conversation-writes",
+      "entry": "c"
+    }
+  },
+  "input": {
+    "text": "help: mail outage?"
+  },
+  "script": {
+    "triage": [
+      {
+        "text": "{\"category\": \"billing\"}",
+        "value": {
+          "category": "billing"
+        }
+      }
+    ],
+    "billing": [
+      {
+        "text": "refund of 250 needs approval",
+        "handoff": "approver"
+      },
+      {
+        "text": "refunded 250"
+      }
+    ],
+    "approver": [
+      {
+        "text": "approve"
+      }
+    ],
+    "checker": [
+      {
+        "text": "order 42 exists"
+      }
+    ]
+  },
+  "picks": {},
+  "expect": {
+    "trace": [
+      "[c #1] triage: {\"category\": \"billing\"}",
+      "[c #2] billing: refund of 250 needs approval",
+      "[c #3] approver: approve",
+      "[c #4] billing: refunded 250",
+      "  [check #1] checker: order 42 exists",
+      "  [check] end: no route (success)",
+      "[c] end: refunded (success)",
+      "[c] context: {'approval': 'approve', 'ticket': {'category': 'billing'}, 'routed': 'triage -> billing', 'attempt': 1, 'check': 'order 42 exists'}"
+    ],
+    "output": {
+      "result": "refunded 250"
+    }
+  }
+}

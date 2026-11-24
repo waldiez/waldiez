@@ -1,0 +1,148 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Detection and shape: what the JSON Schema refuses, the models refuse too."""
+
+from collections.abc import Callable
+from typing import cast
+
+import pytest
+from jsonschema import Draft202012Validator
+from jsonschema.protocols import Validator
+from pydantic import JsonValue, ValidationError
+
+import waldiez
+from tests.conftest import drop, messages, put
+from waldiez.flow import Flow, LegacyFlowError, UnsupportedSchemaError, json_schema, loader
+from waldiez.flow.errors import FlowError
+from waldiez.flow.model import JsonObject
+
+LEGACY_07: JsonObject = {
+    "type": "flow",
+    "version": "0.7.1",
+    "id": "wf-1",
+    "name": "Old flow",
+    "data": {"nodes": [], "edges": [], "agents": {"userProxyAgents": []}},
+}
+
+Change = Callable[[JsonObject], None]
+
+
+def setting(path: str, value: JsonValue) -> Change:
+    return lambda flow: put(flow, path, value)
+
+
+def dropping(path: str) -> Change:
+    return lambda flow: drop(flow, path)
+
+
+#: Changes to review.waldiez that make it invalid in shape.
+BAD_SHAPES: dict[str, Change] = {
+    "inline api key": setting("models.default.api_key", "sk-123"),
+    "code on a tool": setting(
+        "tools", {"t": {"kind": "registered", "name": "x", "code": "print()"}}
+    ),
+    "llm without prompt": dropping("participants.writer.prompt"),
+    "summary result without summary": setting("conversations.review.result", {"from": "summary"}),
+    "participant result without participant": setting(
+        "conversations.review.result", {"from": "participant"}
+    ),
+    "unknown condition": setting(
+        "conversations.review.routing.transitions",
+        [{"id": "t", "when": {"kind": "sometimes"}, "then": {"kind": "stay"}}],
+    ),
+    "choose without by": setting(
+        "conversations.review.routing.default", {"kind": "choose", "among": ["writer"]}
+    ),
+    "dotted writes": setting("participants.writer.writes", "a.b"),
+    "unknown top-level key": setting("nodes", []),
+    "unknown participant key": setting("participants.writer.temperature", 0.2),
+    "bad avatar part": setting("agent.avatar", {"Kind": "monitor"}),
+    "avatar value too long": setting("agent.avatar", {"kind": "x" * 40}),
+    "zero max_turns": setting("conversations.review.max_turns", 0),
+    "agent name with capitals": setting("agent.name", "Draft-Review"),
+}
+
+
+@pytest.mark.parametrize("change", BAD_SHAPES.values(), ids=BAD_SHAPES.keys())
+def test_schema_and_model_both_refuse(review: JsonObject, change: Change) -> None:
+    change(review)
+    validator = cast("Validator", Draft202012Validator(json_schema()))
+    assert list(validator.iter_errors(review)), "schema accepted it"
+    with pytest.raises(ValidationError):
+        _ = Flow.model_validate(review)
+    with pytest.raises(FlowError):
+        _ = waldiez.load(review)
+
+
+def test_extensions_are_kept_everywhere(review: JsonObject) -> None:
+    put(review, "x-note", "top")
+    put(review, "participants.writer.x-history", {"window": 6})
+    put(review, "conversations.review.routing.transitions.0.x-color", "red")
+    flow = waldiez.load(review).flow
+    assert flow.extensions == {"x-note": "top"}
+    assert flow.participants["writer"].extensions == {"x-history": {"window": 6}}
+    assert flow.to_json() == review
+
+
+def test_a_07_file_is_recognised_and_refused() -> None:
+    with pytest.raises(LegacyFlowError, match=r"waldiez 0\.7 flow \(written by waldiez 0\.7\.1\)"):
+        _ = waldiez.load(LEGACY_07)
+    with pytest.raises(LegacyFlowError, match=r"this is a waldiez 0\.7 flow;"):
+        _ = waldiez.load({"type": "flow"})
+
+
+@pytest.mark.parametrize("schema", [2, 0, "1", True])
+def test_an_unknown_schema_version_is_refused(review: JsonObject, schema: JsonValue) -> None:
+    review["schema"] = schema
+    with pytest.raises(UnsupportedSchemaError):
+        _ = waldiez.load(review)
+
+
+def test_not_json_and_not_an_object() -> None:
+    with pytest.raises(FlowError, match="not JSON"):
+        _ = waldiez.load("{nope")
+    with pytest.raises(FlowError, match="a flow is a JSON object"):
+        _ = waldiez.load("[1, 2]\n")
+
+
+def test_errors_point_into_the_tagged_branch(review: JsonObject) -> None:
+    put(review, "participants.writer.handoffs", {"to": ["critic"], "sometimes": True})
+    with pytest.raises(FlowError) as caught:
+        _ = waldiez.load(review)
+    found = messages(caught.value)
+    assert any(m.startswith("/participants/writer/handoffs:") for m in found)
+    assert not any("is not valid under any of" in m for m in found)
+
+
+def test_an_ambiguous_branch_keeps_the_general_error(review: JsonObject) -> None:
+    put(review, "participants.writer.kind", "robot")
+    with pytest.raises(FlowError) as caught:
+        _ = waldiez.load(review)
+    assert any("is not valid under any of" in m for m in messages(caught.value))
+
+
+def test_every_shape_problem_is_reported_at_once(review: JsonObject) -> None:
+    put(review, "participants.writer.writes", "a.b")
+    put(review, "conversations.review.max_turns", 0)
+    with pytest.raises(FlowError) as caught:
+        _ = waldiez.load(review)
+    pointers = {m.split(":")[0] for m in messages(caught.value)}
+    assert {"/participants/writer/writes", "/conversations/review/max_turns"} <= pointers
+
+
+def test_a_schema_and_model_disagreement_is_a_waldiez_bug(
+    review: JsonObject, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    accept_all: Validator = Draft202012Validator({})
+
+    def accepting(_version: int) -> Validator:
+        return accept_all
+
+    monkeypatch.setattr(loader, "_validator", accepting)
+    put(review, "participants.writer.kind", "robot")
+    with pytest.raises(FlowError, match="a waldiez bug") as caught:
+        _ = waldiez.load(review)
+    assert any(m.startswith("/participants/writer") for m in messages(caught.value))
+
+
+def test_flow_error_without_errors_says_its_summary() -> None:
+    assert str(FlowError([])) == "invalid flow"

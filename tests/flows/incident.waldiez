@@ -1,0 +1,199 @@
+{
+  "schema": 1,
+  "type": "flow",
+  "version": "0.8.0a0",
+  "id": "incident-desk",
+  "name": "Incident desk",
+  "description": "A monitoring alert is investigated by specialists, its root cause is argued out, and a reviewed postmortem is published. Built in the patterns guide (guide-patterns.md); uses all six presets.",
+  "tags": ["example", "guide", "patterns"],
+  "models": {
+    "default": { "provider": "system" },
+    "fast": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "api_key_env": "ANTHROPIC_API_KEY",
+      "params": { "temperature": 0 }
+    }
+  },
+  "tools": {
+    "ping_host": { "kind": "registered", "name": "net.ping", "description": "Ping a host; returns loss and latency." },
+    "restart_service": { "kind": "registered", "name": "svc.restart", "description": "Restart a service on a host." },
+    "disk_usage": { "kind": "registered", "name": "fs.disk_usage", "description": "Free space per volume on a host." },
+    "incident_log": { "kind": "registered", "name": "incidents.search", "description": "Search past postmortems." }
+  },
+  "participants": {
+    "dispatcher": {
+      "kind": "llm",
+      "name": "dispatcher",
+      "prompt": "You read a monitoring alert and restate it in two lines: what is failing, on which host, since when. Do not try to fix it.",
+      "model": "fast"
+    },
+    "network": {
+      "kind": "llm",
+      "name": "network",
+      "description": "Reachability, DNS, routing and service restarts.",
+      "prompt": "You investigate network problems. Use ping_host. To learn which services the monitor sees as down, write CHECK STATUS and what to check. A restart needs approval: hand off to oncall first, and call restart_service only after an approval. Hand disk problems to storage. Finish when the problem is fixed or understood.",
+      "tools": ["ping_host", "restart_service"],
+      "handoffs": { "to": ["storage", "oncall"], "finish": true }
+    },
+    "storage": {
+      "kind": "llm",
+      "name": "storage",
+      "description": "Disks, volumes, backups, full filesystems.",
+      "prompt": "You investigate storage problems. Use disk_usage. To learn which services the monitor sees as down, write CHECK STATUS and what to check. Hand network problems to network. Finish when the problem is fixed or understood.",
+      "tools": ["disk_usage"],
+      "handoffs": { "to": ["network"], "finish": true }
+    },
+    "oncall": {
+      "kind": "human",
+      "name": "on-call engineer",
+      "description": "Approves restarts.",
+      "prompt": "A restart was requested:\n\n{last.text}\n\nApprove it?",
+      "options": ["approve", "reject"],
+      "timeout_s": 1800
+    },
+    "checker": {
+      "kind": "llm",
+      "name": "checker",
+      "prompt": "Ask the monitor which of the services named below are down, then report its answer in one line.",
+      "model": "fast"
+    },
+    "monitor": {
+      "kind": "agent",
+      "name": "monitor",
+      "description": "The home lab's monitor agent: knows which services are up.",
+      "actor": "uptime",
+      "timeout_s": 30
+    },
+    "analyst": {
+      "kind": "llm",
+      "name": "analyst",
+      "prompt": "From the incident timeline, propose the most likely root cause. Revise it when the others bring evidence."
+    },
+    "skeptic": {
+      "kind": "llm",
+      "name": "skeptic",
+      "prompt": "Challenge the proposed root cause. Name what evidence is missing or what else would explain the timeline."
+    },
+    "historian": {
+      "kind": "llm",
+      "name": "historian",
+      "prompt": "Search past incidents with incident_log and say whether this one matches any, and how that one was fixed.",
+      "tools": ["incident_log"]
+    },
+    "writer": {
+      "kind": "llm",
+      "name": "writer",
+      "prompt": "Write a blameless postmortem: summary, timeline, root cause, action items with owners. Reply with the document only; when you get review comments, reply with the revised document."
+    },
+    "reviewer": {
+      "kind": "llm",
+      "name": "reviewer",
+      "prompt": "Review the postmortem: blameless tone, a root cause the timeline supports, every action item owned. List what to change, or reply APPROVED when nothing is left."
+    }
+  },
+  "conversations": {
+    "investigate": {
+      "name": "Investigate",
+      "participants": ["dispatcher", "network", "storage", "oncall"],
+      "start": { "speaker": "dispatcher", "message": "Alert {input.alert} on {input.host}:\n\n{input.text}" },
+      "routing": {
+        "transitions": [
+          {
+            "id": "status-check",
+            "priority": 10,
+            "when": {
+              "kind": "all",
+              "of": [
+                { "kind": "any", "of": [
+                  { "kind": "from", "participant": "network" },
+                  { "kind": "from", "participant": "storage" } ] },
+                { "kind": "text_contains", "text": "CHECK STATUS" }
+              ]
+            },
+            "then": { "kind": "conversation", "conversation": "status-check", "message": "{last.text}" }
+          },
+          {
+            "id": "after-oncall",
+            "when": { "kind": "from", "participant": "oncall" },
+            "then": { "kind": "participant", "participant": "network" }
+          },
+          {
+            "id": "dispatch",
+            "when": { "kind": "from", "participant": "dispatcher" },
+            "then": { "kind": "choose", "among": ["network", "storage"], "by": { "model": "fast" } }
+          }
+        ],
+        "default": { "kind": "terminate", "reason": "nobody handed off or finished", "outcome": "failure" }
+      },
+      "max_turns": 16,
+      "timeout_s": 3600,
+      "result": {
+        "from": "summary",
+        "summary": { "model": "fast", "prompt": "Write the incident timeline as a time-ordered list: what was seen, what was done, by whom." }
+      }
+    },
+    "status-check": {
+      "name": "Status check",
+      "participants": ["checker", "monitor"],
+      "start": { "speaker": "checker", "message": "{input.text}" },
+      "routing": { "default": { "kind": "round_robin" } },
+      "max_turns": 2,
+      "result": { "from": "last" }
+    },
+    "rootcause": {
+      "name": "Root cause",
+      "participants": ["analyst", "skeptic", "historian"],
+      "start": { "speaker": "analyst", "message": "Incident timeline:\n\n{previous.result}" },
+      "routing": { "default": { "kind": "round_robin" } },
+      "max_turns": 6,
+      "result": {
+        "from": "summary",
+        "summary": { "prompt": "State the root cause the discussion settled on, in one paragraph, and what is still uncertain." }
+      }
+    },
+    "postmortem": {
+      "name": "Postmortem",
+      "participants": ["writer", "reviewer"],
+      "start": {
+        "speaker": "writer",
+        "message": "Alert {input.alert} on {input.host}.\n\nTimeline:\n{results.investigate}\n\nRoot cause:\n{results.rootcause}"
+      },
+      "routing": {
+        "transitions": [
+          {
+            "id": "approved",
+            "priority": 10,
+            "when": { "kind": "all", "of": [
+              { "kind": "from", "participant": "reviewer" },
+              { "kind": "text_contains", "text": "APPROVED" } ] },
+            "then": { "kind": "terminate", "reason": "approved" }
+          }
+        ],
+        "default": { "kind": "round_robin" }
+      },
+      "max_turns": 8,
+      "result": { "from": "participant", "participant": "writer" }
+    }
+  },
+  "agent": {
+    "name": "incident-desk",
+    "avatar": { "kind": "monitor", "accent": "#e0603a", "prop": "clipboard" },
+    "description": "Turns a fired alert into a reviewed postmortem.",
+    "subscribes": "alerts/fired",
+    "publishes": "incidents/postmortems",
+    "input_schema": {
+      "type": "object",
+      "required": ["alert", "host", "text"],
+      "properties": { "alert": { "type": "string" }, "host": { "type": "string" }, "text": { "type": "string" } }
+    },
+    "concurrency": 2,
+    "entry": "investigate",
+    "then": ["rootcause", "postmortem"],
+    "output": {
+      "alert": "{input.alert}",
+      "root_cause": "{results.rootcause}",
+      "postmortem": "{result}"
+    }
+  }
+}

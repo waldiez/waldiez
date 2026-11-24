@@ -1,0 +1,116 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "waldiez"
+dynamic = ["version"]
+description = "Design multi-agent flows and run them on wactorz"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE.md"]
+requires-python = ">=3.11"
+authors = [{ name = "Waldiez and contributors" }]
+keywords = ["agents", "llm", "multi-agent", "flows", "wactorz"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: Apache Software License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Operating System :: OS Independent",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = [
+    # The runtime every flow runs on; waldiez is one of its extension packages.
+    "wactorz>=0.8.0,<0.9",
+    "pydantic>=2.11",
+    # The flow format's shape is its JSON Schema; the loader checks against it first.
+    "jsonschema>=4.23",
+    # Reads `agent.requires.packages` as requirements on the data path.
+    "packaging>=24.0",
+    # `override` before Python 3.12.
+    "typing-extensions>=4.12",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "pytest-asyncio>=0.24.0",
+    "pytest-cov>=7.0.0",
+    "ruff>=0.15.0",
+    "basedpyright>=1.20.0",
+    "types-jsonschema>=4.23",
+]
+
+[project.urls]
+Homepage = "https://waldiez.io"
+Repository = "https://github.com/waldiez/waldiez"
+Documentation = "https://docs.waldiez.io"
+"Bug Tracker" = "https://github.com/waldiez/waldiez/issues"
+
+[tool.hatch.version]
+path = "waldiez/_version.py"
+
+[tool.hatch.build.targets.sdist]
+include = ["waldiez", "tests", "LICENSE", "NOTICE.md", "README.md"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["waldiez"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-ra --strict-markers --strict-config --cov --cov-report=term-missing:skip-covered"
+xfail_strict = true
+filterwarnings = ["error"]
+
+[tool.coverage.run]
+branch = true
+source = ["waldiez"]
+
+[tool.coverage.report]
+fail_under = 100
+show_missing = true
+skip_covered = true
+exclude_also = ["if TYPE_CHECKING:"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = [".local"]
+
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = [
+    # Conflict with `ruff format`, which owns layout (ruff's own advice).
+    "COM812",
+    "ISC001",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# pytest's assert is the mechanism, and a test's name is its docstring.
+"tests/**" = ["S101", "D100", "D101", "D102", "D103", "D104"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.flake8-copyright]
+notice-rgx = "SPDX-License-Identifier: Apache-2.0"
+
+[tool.basedpyright]
+typeCheckingMode = "all"
+pythonVersion = "3.11"
+include = ["waldiez", "tests"]
+# Ruff owns string style, and its ISC003 asks for implicit concatenation over `+`.
+reportImplicitStringConcatenation = false
+
+[tool.uv]
+# As in wactorz: releases younger than a week are not locked (a compromised
+# release is usually found and pulled within days).
+exclude-newer = "7 days"

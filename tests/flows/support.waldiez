@@ -1,0 +1,124 @@
+{
+  "schema": 1,
+  "type": "flow",
+  "version": "0.8.0a0",
+  "id": "support",
+  "name": "Support desk",
+  "description": "A triage agent hands a ticket to a specialist; refunds above a limit need a person; outages are checked against the home lab's monitor agent.",
+  "tags": ["example", "handoffs"],
+  "models": {
+    "default": { "provider": "system" },
+    "fast": { "provider": "anthropic", "model": "claude-haiku-5-5", "api_key_env": "ANTHROPIC_API_KEY", "params": { "temperature": 0 } }
+  },
+  "tools": {
+    "lookup_order": { "kind": "module", "ref": "tools:lookup_order", "description": "Find an order by id." },
+    "issue_refund": { "kind": "module", "ref": "tools:issue_refund", "description": "Refund an order." },
+    "kb": { "kind": "mcp", "url": "http://localhost:9000/mcp", "include": ["search_articles"] }
+  },
+  "participants": {
+    "triage": {
+      "kind": "llm",
+      "name": "triage",
+      "description": "Reads the ticket and routes it.",
+      "prompt": "You triage support tickets. Hand billing questions to billing and technical problems to tech. Do not answer them yourself.",
+      "model": "fast",
+      "handoffs": { "to": ["billing", "tech"] }
+    },
+    "billing": {
+      "kind": "llm",
+      "name": "billing",
+      "description": "Orders, invoices and refunds.",
+      "prompt": "You handle billing. Look orders up before answering. Refunds over 100 need approval: hand off to supervisor, saying the order, the amount and why. Supervisor's answer so far: {context.approval}.",
+      "tools": ["lookup_order", "issue_refund"],
+      "handoffs": { "to": ["supervisor"], "finish": true }
+    },
+    "tech": {
+      "kind": "llm",
+      "name": "tech",
+      "description": "Technical problems and outages.",
+      "prompt": "You handle technical problems. Search the knowledge base first.",
+      "tools": ["kb"],
+      "handoffs": { "finish": true }
+    },
+    "supervisor": {
+      "kind": "human",
+      "name": "supervisor",
+      "description": "Approves large refunds.",
+      "prompt": "Approve this refund?\n\n{last.text}",
+      "options": ["approve", "reject"],
+      "writes": "approval",
+      "timeout_s": 3600
+    },
+    "status": {
+      "kind": "agent",
+      "name": "service status",
+      "description": "The monitor agent that knows which services are up.",
+      "actor": "uptime",
+      "timeout_s": 30
+    },
+    "checker": {
+      "kind": "llm",
+      "name": "checker",
+      "prompt": "Ask the service status agent whether the service in the ticket is down, then report in one line.",
+      "model": "fast"
+    }
+  },
+  "conversations": {
+    "desk": {
+      "name": "Desk",
+      "participants": ["triage", "billing", "tech", "supervisor"],
+      "start": { "speaker": "triage", "message": "Ticket {input.id}:\n\n{input.text}" },
+      "routing": {
+        "transitions": [
+          {
+            "id": "outage-check",
+            "when": { "kind": "all", "of": [{ "kind": "from", "participant": "tech" }, { "kind": "text_contains", "text": "outage" }] },
+            "set": { "outage": true },
+            "then": { "kind": "conversation", "conversation": "status-check", "message": "{last.text}", "writes": "status" },
+            "priority": 5
+          },
+          {
+            "id": "after-supervisor",
+            "when": { "kind": "from", "participant": "supervisor" },
+            "then": { "kind": "participant", "participant": "billing" }
+          }
+        ],
+        "default": { "kind": "choose", "among": ["billing", "tech"], "by": { "model": "fast" } }
+      },
+      "max_turns": 20,
+      "timeout_s": 7200,
+      "context": { "outage": false, "approval": "none yet" },
+      "result": {
+        "from": "summary",
+        "summary": { "model": "fast", "prompt": "Write the reply to the customer, two sentences. Outage suspected: {context.outage}. Service status: {context.status}." }
+      }
+    },
+    "status-check": {
+      "name": "Status check",
+      "participants": ["checker", "status"],
+      "start": { "speaker": "checker", "message": "{input.text}" },
+      "routing": { "default": { "kind": "round_robin" } },
+      "max_turns": 2,
+      "result": { "from": "last" }
+    }
+  },
+  "agent": {
+    "name": "support-desk",
+    "subscribes": "tickets/new",
+    "publishes": "tickets/answered",
+    "concurrency": 4,
+    "entry": "desk",
+    "output": { "id": "{input.id}", "reply": "{result}" }
+  },
+  "ui": {
+    "nodes": {
+      "triage": { "x": 80, "y": 200 },
+      "billing": { "x": 360, "y": 80 },
+      "tech": { "x": 360, "y": 320 },
+      "supervisor": { "x": 640, "y": 80, "icon": "person" },
+      "checker": { "x": 640, "y": 320 },
+      "status": { "x": 900, "y": 320 }
+    },
+    "edges": { "outage-check": { "style": "dashed" } }
+  }
+}
