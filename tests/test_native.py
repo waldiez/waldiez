@@ -1,0 +1,297 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The native runtime: history projection, model calls, choices and summaries."""
+
+import random
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+
+import pytest
+from wactorz.agents.llm.providers.fake import FakeProvider
+
+import waldiez
+from tests.conftest import HERE, node, obj, put
+from waldiez.engine import ChooseRequest, Engine, Entry, Event, SpeakRequest, SummaryRequest
+from waldiez.engine.native import (
+    DEFAULT_SUMMARY_PROMPT,
+    YOUR_TURN,
+    Completer,
+    Message,
+    NativeRuntime,
+    UnsupportedModelError,
+    UnsupportedTurnError,
+    project,
+    transcript,
+    unsupported,
+)
+from waldiez.flow.model import ByModel, ByParticipant, Flow, JsonObject, Model, Summary
+
+NAMES = {"w": "writer", "c": "critic", "sub": "Status check"}
+
+
+@dataclass
+class Recording:
+    """A completer that answers in order and remembers every call."""
+
+    replies: list[str]
+    usage: Mapping[str, object] = field(default_factory=lambda: {"cost_usd": 0.25})
+    calls: list[tuple[list[Message], str, dict[str, float]]] = field(
+        default_factory=list[tuple[list[Message], str, dict[str, float]]]
+    )
+
+    async def complete(
+        self, messages: list[Message], system: str = "", **kwargs: float
+    ) -> tuple[str, Mapping[str, object]]:
+        self.calls.append((messages, system, kwargs))
+        return self.replies[min(len(self.calls) - 1, len(self.replies) - 1)], self.usage
+
+
+def review_flow() -> Flow:
+    return waldiez.load(HERE / "flows" / "review.waldiez").flow
+
+
+# ── the history rule ──────────────────────────────────────────────────────────
+
+
+def test_own_turns_are_assistant_and_the_rest_user_with_names() -> None:
+    history = (
+        Entry("start", "", "Improve this."),
+        Entry("turn", "w", "v1"),
+        Entry("turn", "c", "too long"),
+        Entry("result", "sub", "all up"),
+    )
+    assert project(history, "w", NAMES) == [
+        {"role": "user", "content": "Improve this."},
+        {"role": "assistant", "content": "v1"},
+        {"role": "user", "content": "critic: too long\n\nStatus check: all up"},
+    ]
+    assert project(history, "c", NAMES) == [
+        {"role": "user", "content": "Improve this.\n\nwriter: v1"},
+        {"role": "assistant", "content": "too long"},
+        {"role": "user", "content": "Status check: all up"},
+    ]
+
+
+def test_a_transcript_ending_on_ones_own_turn_asks_for_the_next() -> None:
+    history = (Entry("start", "", "go"), Entry("turn", "w", "v1"))
+    assert project(history, "w", NAMES)[-1] == {"role": "user", "content": YOUR_TURN}
+    assert project((), "w", NAMES) == [{"role": "user", "content": YOUR_TURN}]
+    assert project((Entry("turn", "x", "hi"),), "w", NAMES) == [
+        {"role": "user", "content": "x: hi"}
+    ]
+
+
+def test_transcript_reads_as_an_observer() -> None:
+    history = (Entry("start", "", "go"), Entry("turn", "w", "v1"))
+    assert transcript(history, NAMES) == "go\n\nwriter: v1"
+
+
+# ── end to end on a wactorz provider ──────────────────────────────────────────
+
+
+async def test_the_review_example_runs_on_a_wactorz_provider() -> None:
+    flow = review_flow()
+    provider: Completer = FakeProvider(
+        script={
+            "Improve": "v1",  # shorter than every later key: the longest key wins
+            "writer: v1": "too long",
+            "critic: too long": "v2",
+            "writer: v2": "Good now. APPROVED",
+        }
+    )
+    events: list[Event] = []
+
+    async def listen(event: Event) -> None:
+        events.append(event)
+
+    runtime = NativeRuntime(flow, provider)
+    engine = Engine(flow, runtime, listen, random.Random(0))  # noqa: S311 - seeded
+    outcome = await engine.run({"id": 7, "text": "a draft"})
+    turns = [(e.speaker, e.text) for e in events if e.event == "turn"]
+    assert turns == [
+        ("writer", "v1"),
+        ("critic", "too long"),
+        ("writer", "v2"),
+        ("critic", "Good now. APPROVED"),
+    ]
+    assert outcome.output == {"id": 7, "text": "v2"}
+    assert all(e.cost_usd > 0 for e in events if e.event == "turn")
+
+
+async def test_a_turn_renders_the_prompt_and_passes_the_model_params() -> None:
+    raw = waldiez.load(HERE / "flows" / "review.waldiez").flow.to_json()
+    put(
+        raw,
+        "models.default",
+        {"provider": "system", "params": {"temperature": 0.2, "max_tokens": 64}},
+    )
+    put(raw, "participants.writer.prompt", ["Improve drafts about {input.text}.", "Be brief."])
+    flow = waldiez.load(raw).flow
+    completer = Recording(["v1"])
+    request = SpeakRequest(
+        "review",
+        "writer",
+        flow.participants["writer"],
+        (Entry("start", "", "go"),),
+        {"input": {"text": "cats"}},
+    )
+    reply = await NativeRuntime(flow, completer).speak(request)
+    assert (reply.text, reply.cost_usd) == ("v1", 0.25)
+    messages, system, params = completer.calls[0]
+    assert system == "Improve drafts about cats.\nBe brief."
+    assert messages == [{"role": "user", "content": "go"}]
+    assert params == {"temperature": 0.2, "max_tokens": 64}
+
+
+# ── choices and summaries ─────────────────────────────────────────────────────
+
+
+def choose_request(by: ByModel | ByParticipant, prompt: str | None = None) -> ChooseRequest:
+    return ChooseRequest(
+        conversation="review",
+        among=("writer", "critic"),
+        by=by,
+        descriptions={"writer": "Writes.", "critic": "Reviews."},
+        prompt=prompt,
+        history=(Entry("start", "", "go"),),
+        names={"input": {"topic": "cats"}},
+    )
+
+
+@pytest.mark.parametrize(
+    ("reply", "picked"),
+    [
+        ("critic", "critic"),
+        ("`writer`.", "writer"),
+        ("I pick critic, clearly.", "critic"),
+        ("nobody", "nobody"),
+    ],
+)
+async def test_a_model_picks_and_the_core_checks(reply: str, picked: str) -> None:
+    completer = Recording([reply])
+    runtime = NativeRuntime(review_flow(), completer)
+    assert (
+        await runtime.choose(choose_request(ByModel(model="default"), "About {input.topic}."))
+        == picked
+    )
+    messages, system, _ = completer.calls[0]
+    assert system.startswith("About cats.\n\nYou pick who speaks next")
+    assert "- critic: Reviews." in system
+    assert messages == [{"role": "user", "content": "go"}]
+
+
+async def test_summaries_use_their_prompt_or_the_default() -> None:
+    completer = Recording(["in short"])
+    runtime = NativeRuntime(review_flow(), completer)
+    history = (Entry("start", "", "go"), Entry("turn", "writer", "v1"))
+    request = SummaryRequest("review", Summary(), history, {})
+    assert await runtime.summarize(request) == "in short"
+    assert completer.calls[0][1] == DEFAULT_SUMMARY_PROMPT
+    assert completer.calls[0][0] == [{"role": "user", "content": "go\n\nwriter: v1"}]
+    _ = await runtime.summarize(SummaryRequest("review", Summary(prompt="Two lines."), history, {}))
+    assert completer.calls[1][1] == "Two lines."
+
+
+# ── models ────────────────────────────────────────────────────────────────────
+
+
+def test_models_resolve_to_the_system_or_a_resolver() -> None:
+    raw = review_flow().to_json()
+    put(raw, "models.fast", {"provider": "anthropic", "model": "claude-haiku-5-5"})
+    put(raw, "models.default", {"provider": "system"})
+    flow = waldiez.load(raw).flow
+    system, other = Recording(["s"]), Recording(["o"])
+    runtime = NativeRuntime(flow, system)
+    assert runtime.model(None) == (system, {})
+    bare = review_flow().to_json()
+    del bare["models"]
+    for part in ("writer", "critic"):
+        del obj(node(bare, f"participants.{part}"))["model"]
+    assert NativeRuntime(waldiez.load(bare).flow, system).model(None) == (system, {})  # no models
+    with pytest.raises(UnsupportedModelError, match="'fast' \\(anthropic\\)"):
+        _ = runtime.model("fast")
+    asked: list[tuple[str, Model]] = []
+
+    def resolve(model_id: str, model: Model) -> Completer:
+        asked.append((model_id, model))
+        return other
+
+    assert NativeRuntime(flow, system, resolve).model("fast") == (other, {})
+    assert asked[0][0] == "fast"
+
+
+# ── what it does not do yet ───────────────────────────────────────────────────
+
+
+def test_unsupported_lists_what_the_native_runtime_cannot_run() -> None:
+    flow = waldiez.load(HERE / "flows" / "support.waldiez").flow
+    found = [str(p) for p in unsupported(flow)]
+    assert found == [
+        "/participants/triage/handoffs: handoffs",
+        "/participants/billing/tools: tools",
+        "/participants/billing/handoffs: handoffs",
+        "/participants/tech/tools: tools",
+        "/participants/tech/handoffs: handoffs",
+        "/participants/supervisor: human participants",
+        "/participants/status: agent participants",
+    ]
+    assert unsupported(review_flow()) == []
+
+
+def test_unsupported_finds_a_coordinator_inside_return_to() -> None:
+    raw = review_flow().to_json()
+    put(
+        raw,
+        "conversations.inner",
+        {"participants": ["critic"], "start": {"speaker": "critic", "message": "-"}},
+    )
+    put(
+        raw,
+        "conversations.review.routing.default",
+        {
+            "kind": "conversation",
+            "conversation": "inner",
+            "return_to": {"kind": "choose", "among": ["writer"], "by": {"participant": "critic"}},
+        },
+    )
+    put(raw, "participants.writer.response_schema", {"type": "object"})
+    found = [str(p) for p in unsupported(waldiez.load(raw).flow)]
+    assert found == [
+        "/participants/writer/response_schema: structured replies",
+        "/conversations/review/routing/default/return_to/by: a participant choosing the speaker",
+    ]
+
+
+async def test_turns_it_cannot_make_say_so() -> None:
+    flow = waldiez.load(HERE / "flows" / "support.waldiez").flow
+    runtime = NativeRuntime(flow, Recording(["-"]))
+    human = SpeakRequest("desk", "supervisor", flow.participants["supervisor"], (), {})
+    with pytest.raises(UnsupportedTurnError, match="human participants"):
+        _ = await runtime.speak(human)
+    with pytest.raises(UnsupportedTurnError, match="a participant choosing"):
+        _ = await runtime.choose(choose_request(ByParticipant(participant="supervisor")))
+
+
+async def test_usage_without_a_cost_is_free() -> None:
+    flow = review_flow()
+    request = SpeakRequest("review", "writer", flow.participants["writer"], (), {})
+    usages: list[Mapping[str, object]] = [{}, {"cost_usd": True}, {"cost_usd": "1"}]
+    for usage in usages:
+        reply = await NativeRuntime(flow, Recording(["v"], usage)).speak(request)
+        assert reply.cost_usd == 0.0
+
+
+@pytest.mark.parametrize(
+    ("params", "passed"),
+    [
+        ({"max_tokens": 5}, {"max_tokens": 5}),
+        ({"temperature": 0.0}, {"temperature": 0.0}),
+        ({}, {}),
+    ],
+)
+def test_only_the_params_a_model_sets_are_passed(
+    params: JsonObject, passed: dict[str, float]
+) -> None:
+    raw = review_flow().to_json()
+    put(raw, "models.default.params", params)
+    system = Recording(["-"])
+    assert NativeRuntime(waldiez.load(raw).flow, system).model("default") == (system, passed)
