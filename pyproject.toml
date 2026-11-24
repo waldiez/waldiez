@@ -49,6 +49,10 @@ dev = [
     "pyrefly>=1.4",
 ]
 
+[project.entry-points."wactorz.agents"]
+# Loaded once the deployment names waldiez in WACTORZ_EXTENSIONS.
+waldiez-flow-runner = "waldiez.agent:FlowRunner"
+
 [project.urls]
 Homepage = "https://waldiez.io"
 Repository = "https://github.com/waldiez/waldiez"
