@@ -14,17 +14,17 @@ that needs it is refused before it runs rather than halfway through.
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from functools import cached_property
 from typing import Literal, Protocol
 
 from waldiez.flow.errors import Problem
 from waldiez.flow.model import (
+    ByModel,
     ByParticipant,
     Choose,
     Flow,
     LlmParticipant,
     Model,
-    Target,
-    ToConversation,
 )
 from waldiez.flow.templates import as_text, render
 
@@ -88,15 +88,37 @@ class UnsupportedTurnError(ValueError):
         return cls("a participant choosing the speaker")
 
 
-def project(history: tuple[Entry, ...], me: str, names: Mapping[str, str]) -> list[Message]:
+@dataclass(frozen=True)
+class Labels:
+    """How a transcript names who said what: participants and conversations apart."""
+
+    participants: Mapping[str, str]
+    conversations: Mapping[str, str]
+
+    @classmethod
+    def of(cls, flow: Flow) -> "Labels":
+        """Each participant's ``name``, and each conversation's (its id when unnamed)."""
+        return cls(
+            participants={pid: p.name for pid, p in flow.participants.items()},
+            conversations={
+                cid: cid if c.name is None else c.name for cid, c in flow.conversations.items()
+            },
+        )
+
+    def speaker(self, entry: Entry) -> str:
+        """Who an entry is from: a participant for a turn, a conversation for a result."""
+        names = self.conversations if entry.kind == "result" else self.participants
+        return names.get(entry.speaker, entry.speaker)
+
+
+def project(history: tuple[Entry, ...], me: str, labels: Labels) -> list[Message]:
     """The transcript as participant ``me`` sees it.
 
     Its own turns are ``assistant``; everything else (the opening message,
     other participants, a sub-conversation's result) is ``user``, prefixed with
     who said it. Consecutive messages of one role are merged, and a transcript
     ending on ``me``'s own turn gets a closing user message, so it always
-    alternates and ends on the user. ``names`` maps participant and
-    conversation ids to the names shown.
+    alternates and ends on the user.
     """
     messages: list[Message] = []
     for entry in history:
@@ -104,7 +126,7 @@ def project(history: tuple[Entry, ...], me: str, names: Mapping[str, str]) -> li
         if entry.kind == "start" or role == "assistant":
             text = entry.text
         else:
-            text = f"{names.get(entry.speaker, entry.speaker)}: {entry.text}"
+            text = f"{labels.speaker(entry)}: {entry.text}"
         if messages != [] and messages[-1]["role"] == role:
             messages[-1]["content"] += f"\n\n{text}"
         else:
@@ -114,17 +136,18 @@ def project(history: tuple[Entry, ...], me: str, names: Mapping[str, str]) -> li
     return messages
 
 
-def transcript(history: tuple[Entry, ...], names: Mapping[str, str]) -> str:
+def transcript(history: tuple[Entry, ...], labels: Labels) -> str:
     """The whole conversation as one text, as an observer reads it."""
-    lines = [
-        e.text if e.kind == "start" else f"{names.get(e.speaker, e.speaker)}: {e.text}"
-        for e in history
-    ]
+    lines = [e.text if e.kind == "start" else f"{labels.speaker(e)}: {e.text}" for e in history]
     return "\n\n".join(lines)
 
 
-def unsupported(flow: Flow) -> list[Problem]:
-    """What in ``flow`` the native runtime cannot run yet, where it is."""
+def unsupported(flow: Flow, *, other_models: bool = False) -> list[Problem]:
+    """What in ``flow`` the native runtime cannot run yet, where it is.
+
+    ``other_models`` says whether the runtime will be given a `ModelResolver`;
+    without one, every model a flow uses other than the system's is listed.
+    """
     problems: list[Problem] = []
     for pid, part in flow.participants.items():
         at = f"/participants/{pid}"
@@ -138,26 +161,41 @@ def unsupported(flow: Flow) -> list[Problem]:
         if part.response_schema is not None:
             problems.append(Problem(f"{at}/response_schema", "structured replies"))
     for cid, conv in flow.conversations.items():
-        targets: list[tuple[str, Target]] = [
-            (f"/conversations/{cid}/routing/transitions/{i}/then", t.then)
-            for i, t in enumerate(conv.routing.transitions)
-        ]
-        if conv.routing.default is not None:
-            targets.append((f"/conversations/{cid}/routing/default", conv.routing.default))
-        for at, tgt in _with_nested(targets):
+        for at, tgt in conv.targets():
             if isinstance(tgt, Choose) and isinstance(tgt.by, ByParticipant):
-                problems.append(Problem(f"{at}/by", "a participant choosing the speaker"))
+                problems.append(
+                    Problem(f"/conversations/{cid}/{at}/by", "a participant choosing the speaker")
+                )
+    if not other_models:
+        problems += [
+            Problem(at, f"models other than the system's ({mid}: {model.provider})")
+            for at, mid, model in _models_used(flow)
+            if model.provider != "system"
+        ]
     return problems
 
 
-def _with_nested(targets: list[tuple[str, Target]]) -> list[tuple[str, Target]]:
-    found: list[tuple[str, Target]] = []
-    while targets != []:
-        at, tgt = targets.pop(0)
-        found.append((at, tgt))
-        if isinstance(tgt, ToConversation) and tgt.return_to is not None:
-            targets.append((f"{at}/return_to", tgt.return_to))
-    return found
+def _models_used(flow: Flow) -> list[tuple[str, str, Model]]:
+    """Every model a run can call, with where it is named (or implied, as the default)."""
+    refs: list[tuple[str, str | None]] = [
+        (f"/participants/{pid}", p.model)
+        for pid, p in flow.participants.items()
+        if isinstance(p, LlmParticipant)
+    ]
+    for cid, conv in flow.conversations.items():
+        refs += [
+            (f"/conversations/{cid}/{at}/by", tgt.by.model)
+            for at, tgt in conv.targets()
+            if isinstance(tgt, Choose) and isinstance(tgt.by, ByModel)
+        ]
+        if conv.result.summary is not None:
+            refs.append((f"/conversations/{cid}/result/summary", conv.result.summary.model))
+    used: list[tuple[str, str, Model]] = []
+    for at, ref in refs:
+        found = flow.model_for(ref)
+        if found is not None:
+            used.append((at, found[0], found[1]))
+    return used
 
 
 @dataclass
@@ -177,7 +215,7 @@ class NativeRuntime:
             raise UnsupportedTurnError.participant_kind(part.kind)
         prompt = part.prompt if isinstance(part.prompt, str) else "\n".join(part.prompt)
         system = as_text(render(prompt, request.names))
-        messages = project(request.history, request.participant_id, self.display_names())
+        messages = project(request.history, request.participant_id, self.labels)
         completer, params = self.model(part.model)
         text, usage = await completer.complete(messages, system, **params)
         return Reply(text=text, cost_usd=_cost(usage))
@@ -197,7 +235,7 @@ class NativeRuntime:
             f"{instruction}You pick who speaks next in this conversation. The candidates:\n"
             f"{candidates}\n\nReply with the id of one candidate and nothing else."
         )
-        content = transcript(request.history, self.display_names())
+        content = transcript(request.history, self.labels)
         completer, params = self.model(by.model)
         text, _usage = await completer.complete(
             [{"role": "user", "content": content}], system, **params
@@ -209,7 +247,7 @@ class NativeRuntime:
         summary = request.summary
         prompt = DEFAULT_SUMMARY_PROMPT if summary.prompt is None else summary.prompt
         system = as_text(render(prompt, request.names))
-        content = transcript(request.history, self.display_names())
+        content = transcript(request.history, self.labels)
         completer, params = self.model(summary.model)
         text, _usage = await completer.complete(
             [{"role": "user", "content": content}], system, **params
@@ -218,10 +256,10 @@ class NativeRuntime:
 
     def model(self, model_id: str | None) -> tuple[Completer, dict[str, float]]:
         """The provider and call parameters for a model id (None: the flow's default)."""
-        chosen = model_id if model_id is not None else "default"
-        model = self.flow.models.get(chosen)
-        if model is None:  # no `default` model: the system's
+        found = self.flow.model_for(model_id)
+        if found is None:  # no such model, and no `default`: the system's
             return self.system, {}
+        chosen, model = found
         params = _params(model)
         if model.provider == "system":
             return self.system, params
@@ -229,12 +267,10 @@ class NativeRuntime:
             raise UnsupportedModelError(chosen, model.provider)
         return self.resolve(chosen, model), params
 
-    def display_names(self) -> dict[str, str]:
-        """How each participant and conversation is named in a transcript."""
-        shown: dict[str, str] = {pid: p.name for pid, p in self.flow.participants.items()}
-        for cid, conv in self.flow.conversations.items():
-            shown[cid] = cid if conv.name is None else conv.name
-        return shown
+    @cached_property
+    def labels(self) -> Labels:
+        """How this flow's transcripts name participants and conversations."""
+        return Labels.of(self.flow)
 
 
 def _params(model: Model) -> dict[str, float]:
@@ -269,6 +305,7 @@ __all__ = [
     "DEFAULT_SUMMARY_PROMPT",
     "YOUR_TURN",
     "Completer",
+    "Labels",
     "Message",
     "ModelResolver",
     "NativeRuntime",

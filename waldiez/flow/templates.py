@@ -97,6 +97,23 @@ def _walk(value: JsonValue, parts: list[str]) -> JsonValue | _Missing:
     return current
 
 
+def json_equal(left: JsonValue, right: JsonValue) -> bool:
+    """Equality as JSON has it: ``true`` is not ``1``, ``0`` is not ``false``, ``1`` is ``1.0``.
+
+    Python's ``==`` says ``True == 1``; every engine compares context values
+    this way instead, so a flow routes the same on each.
+    """
+    if isinstance(left, bool) or isinstance(right, bool):
+        return isinstance(left, bool) and isinstance(right, bool) and left is right
+    if isinstance(left, int | float) and isinstance(right, int | float):
+        return left == right
+    if isinstance(left, list) and isinstance(right, list):
+        return len(left) == len(right) and all(map(json_equal, left, right))
+    if isinstance(left, dict) and isinstance(right, dict):
+        return left.keys() == right.keys() and all(json_equal(v, right[k]) for k, v in left.items())
+    return type(left) is type(right) and left == right
+
+
 def as_text(value: JsonValue) -> str:
     """A value as text: strings as they are, null as nothing, the rest as JSON."""
     if value is None:
@@ -114,6 +131,7 @@ __all__ = [
     "PLACEHOLDER",
     "Names",
     "as_text",
+    "json_equal",
     "leaves",
     "lookup",
     "path_exists",

@@ -188,7 +188,8 @@
               "type": "integer",
               "minimum": 1
             }
-          }
+          },
+          "additionalProperties": false
         },
         "prices": {
           "type": "array",

@@ -15,6 +15,7 @@ from waldiez.engine.native import (
     DEFAULT_SUMMARY_PROMPT,
     YOUR_TURN,
     Completer,
+    Labels,
     Message,
     NativeRuntime,
     UnsupportedModelError,
@@ -25,7 +26,7 @@ from waldiez.engine.native import (
 )
 from waldiez.flow.model import ByModel, ByParticipant, Flow, JsonObject, Model, Summary
 
-NAMES = {"w": "writer", "c": "critic", "sub": "Status check"}
+NAMES = Labels(participants={"w": "writer", "c": "critic"}, conversations={"sub": "Status check"})
 
 
 @dataclass
@@ -233,8 +234,35 @@ def test_unsupported_lists_what_the_native_runtime_cannot_run() -> None:
         "/participants/tech/handoffs: handoffs",
         "/participants/supervisor: human participants",
         "/participants/status: agent participants",
+        "/participants/triage: models other than the system's (fast: anthropic)",
+        "/participants/checker: models other than the system's (fast: anthropic)",
+        "/conversations/desk/routing/default/by: models other than the system's (fast: anthropic)",
+        "/conversations/desk/result/summary: models other than the system's (fast: anthropic)",
     ]
+    with_resolver = [str(p) for p in unsupported(flow, other_models=True)]
+    assert with_resolver == found[:7]
     assert unsupported(review_flow()) == []
+
+
+def test_the_implicit_default_model_counts_as_used() -> None:
+    raw = review_flow().to_json()
+    put(raw, "models.default", {"provider": "openai", "model": "gpt-5"})
+    for part in ("writer", "critic"):
+        del obj(node(raw, f"participants.{part}"))["model"]
+    found = [str(p) for p in unsupported(waldiez.load(raw).flow)]
+    assert found == [
+        "/participants/writer: models other than the system's (default: openai)",
+        "/participants/critic: models other than the system's (default: openai)",
+    ]
+
+
+def test_a_participant_and_a_conversation_may_share_an_id() -> None:
+    labels = Labels(participants={"check": "checker"}, conversations={"check": "Status check"})
+    history = (Entry("turn", "check", "is it up?"), Entry("result", "check", "it is up"))
+    assert transcript(history, labels) == "checker: is it up?\n\nStatus check: it is up"
+    flow = review_flow()
+    assert Labels.of(flow).participants == {"writer": "writer", "critic": "critic"}
+    assert Labels.of(flow).conversations == {"review": "review"}  # unnamed: its id
 
 
 def test_unsupported_finds_a_coordinator_inside_return_to() -> None:
@@ -295,3 +323,11 @@ def test_only_the_params_a_model_sets_are_passed(
     put(raw, "models.default.params", params)
     system = Recording(["-"])
     assert NativeRuntime(waldiez.load(raw).flow, system).model("default") == (system, passed)
+
+
+def test_a_flow_without_models_uses_only_the_systems() -> None:
+    raw = review_flow().to_json()
+    del raw["models"]
+    for part in ("writer", "critic"):
+        del obj(node(raw, f"participants.{part}"))["model"]
+    assert unsupported(waldiez.load(raw).flow) == []

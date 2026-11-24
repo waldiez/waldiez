@@ -470,3 +470,69 @@ def test_context_is_per_conversation(review: JsonObject) -> None:
     )
     assert len(found := problems(review)) == 1
     assert found[0].startswith("/conversations/inner/start/message: {context.verdict}: nothing")
+
+
+# ── where a run is in the sequence ────────────────────────────────────────────
+
+
+def test_the_entry_conversation_has_no_previous_result(review: JsonObject) -> None:
+    put(review, "conversations.review.start.message", "{previous.result}")
+    assert len(found := problems(review)) == 1
+    assert found[0].startswith(
+        "/conversations/review/start/message: {previous.result}: the entry conversation"
+    )
+
+
+def test_results_in_a_sub_conversation_are_judged_by_its_callers(review: JsonObject) -> None:
+    inner(review)
+    put(review, "conversations.inner.start.message", "{results.review}")
+    add_transition(
+        review, when={"kind": "always"}, then={"kind": "conversation", "conversation": "inner"}
+    )
+    assert len(found := problems(review)) == 1  # inner runs inside review: not done yet
+    assert "'review' has not run yet when 'inner' runs" in found[0]
+    put(
+        review,
+        "conversations.later",
+        {
+            "participants": ["writer"],
+            "start": {"speaker": "writer", "message": "{previous.result}"},
+            "routing": {"default": {"kind": "conversation", "conversation": "deep"}},
+        },
+    )
+    put(
+        review,
+        "conversations.deep",
+        {
+            "participants": ["critic"],
+            "start": {"speaker": "critic", "message": "{results.review} {previous.result}"},
+        },
+    )
+    put(review, "agent.then", ["later"])
+    put(review, "conversations.inner.start.message", "hi")
+    assert problems(review) == []  # deep runs under later, after review
+
+
+# ── models and embedded schemas ───────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["agent.input_schema", "agent.output_schema", "participants.writer.response_schema"],
+)
+def test_embedded_schemas_must_be_json_schemas(review: JsonObject, path: str) -> None:
+    put(review, path, {"type": 5})
+    assert len(found := problems(review)) == 1
+    assert found[0].startswith(
+        f"/{path.replace('.', '/')}: not a valid JSON Schema: 5 is not valid"
+    )
+
+
+def test_a_model_name_on_the_system_provider_is_ignored_with_a_warning(review: JsonObject) -> None:
+    put(review, "models.default.model", "gpt-5")
+    assert warnings(review) == [
+        (
+            "/models/default/model: ignored: the system provider runs whatever model wactorz is"
+            " configured with"
+        )
+    ]

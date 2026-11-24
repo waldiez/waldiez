@@ -17,6 +17,7 @@ from typing import Annotated, ClassVar, Literal, cast
 
 from pydantic import (
     BaseModel,
+    BeforeValidator,
     ConfigDict,
     Field,
     JsonValue,
@@ -48,9 +49,18 @@ ModuleRef = Annotated[
     str, StringConstraints(pattern=r"^[A-Za-z_][A-Za-z0-9_.]*:[A-Za-z_][A-Za-z0-9_]*$")
 ]
 AvatarPart = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z_]{0,15}$")]
+
+
+def _whole_number(value: object) -> object:
+    """A float that is a whole number as an int: JSON Schema's integer reads ``3.0`` as 3."""
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    return value
+
+
 AvatarValue = (
     Annotated[str, StringConstraints(max_length=32, pattern=r"^[#A-Za-z0-9_-]*$")]
-    | Annotated[int, Field(ge=0, le=9, strict=True)]
+    | Annotated[int, BeforeValidator(_whole_number), Field(ge=0, le=9, strict=True)]
 )
 #: A wactorz avatar (`wactorz.core.avatars`): part name to a short word, a
 #: `#colour` or a small number.
@@ -112,10 +122,8 @@ class Closed(BaseModel):
 # ── models and tools ──────────────────────────────────────────────────────────
 
 
-class ModelParams(BaseModel):
-    """Sampling parameters; other keys pass through to the provider."""
-
-    model_config: ClassVar[ConfigDict] = ConfigDict(extra="allow")
+class ModelParams(Closed):
+    """Sampling parameters. Closed: a key from data never reaches a provider unchecked."""
 
     temperature: float | None = Field(default=None, ge=0)
     max_tokens: int | None = Field(default=None, ge=1)
@@ -423,6 +431,27 @@ class Conversation(Strict):
     context: dict[ContextKey, JsonValue] = Field(default_factory=dict)
     result: Result = Field(default_factory=lambda: Result.model_validate({"from": "last"}))
 
+    def targets(self) -> list[tuple[str, Target]]:
+        """Every target in the routing, nested ``return_to`` ones included, by pointer.
+
+        Pointers are relative to the conversation (``routing/default/return_to``).
+        The one walk of a conversation's targets, so the checks and every engine
+        see the same set.
+        """
+        pending: list[tuple[str, Target]] = [
+            (f"routing/transitions/{i}/then", tr.then)
+            for i, tr in enumerate(self.routing.transitions)
+        ]
+        if self.routing.default is not None:
+            pending.append(("routing/default", self.routing.default))
+        found: list[tuple[str, Target]] = []
+        while pending != []:
+            at, tgt = pending.pop(0)
+            found.append((at, tgt))
+            if isinstance(tgt, ToConversation) and tgt.return_to is not None:
+                pending.append((f"{at}/return_to", tgt.return_to))
+        return found
+
 
 # ── the wactorz binding ───────────────────────────────────────────────────────
 
@@ -485,6 +514,17 @@ class Flow(Strict):
     agent: Agent
     #: Editor-only; `build()` ignores it. Kept as plain data, never interpreted here.
     ui: JsonObject | None = None
+
+    def model_for(self, model_id: str | None) -> tuple[str, Model] | None:
+        """The model a reference means: an id, or None for the flow's default.
+
+        A participant, choice or summary that names no model uses the model
+        with id ``default`` when the flow defines one, and the system's model
+        (``{"provider": "system"}``) when it does not, which is None here.
+        """
+        chosen = "default" if model_id is None else model_id
+        model = self.models.get(chosen)
+        return None if model is None else (chosen, model)
 
     def to_json(self) -> JsonObject:
         """The flow as the JSON a `.waldiez` file holds, defaults left out."""

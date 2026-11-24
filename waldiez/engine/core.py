@@ -49,7 +49,15 @@ from waldiez.flow.model import (
     ToolCalled,
     ToParticipant,
 )
-from waldiez.flow.templates import Names, as_text, lookup, path_exists, render, render_object
+from waldiez.flow.templates import (
+    Names,
+    as_text,
+    json_equal,
+    lookup,
+    path_exists,
+    render,
+    render_object,
+)
 
 from .events import EndEvent, Event, Listener, TurnEvent
 from .runtime import ChooseRequest, Entry, Reply, Runtime, SpeakRequest, SummaryRequest
@@ -364,7 +372,9 @@ def _leaf_holds(cond: Leaf, run: _Run) -> bool:
         return last is not None and cond.tool in last.tools
     if isinstance(cond, ContextEquals):
         parts = cond.key.split(".")
-        return path_exists(run.context, parts) and lookup(run.context, parts) == cond.value
+        return path_exists(run.context, parts) and json_equal(
+            lookup(run.context, parts), cond.value
+        )
     if isinstance(cond, TextContains):
         return last is not None and _contains(last.text, cond)
     return True  # always

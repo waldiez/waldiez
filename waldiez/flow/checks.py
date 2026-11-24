@@ -13,7 +13,10 @@ Every problem is collected, each with the JSON pointer of where it is.
 
 from collections.abc import Callable, Container, Iterator
 from dataclasses import dataclass, field
+from functools import cached_property
 
+from jsonschema import Draft202012Validator
+from jsonschema.exceptions import SchemaError
 from pydantic import JsonValue
 
 from .errors import Problem
@@ -29,6 +32,7 @@ from .model import (
     From,
     FunctionParticipant,
     HumanParticipant,
+    JsonObject,
     LlmParticipant,
     Not,
     Participant,
@@ -77,6 +81,8 @@ class _Checker:
             self.check_conversation(cid, conv)
         self.check_cycles()
         self.check_sequence()
+        self.check_models()
+        self.check_schemas()
         self.check_templates()
         self.check_unused()
         return self.problems
@@ -238,7 +244,7 @@ class _Checker:
             "input": self.input_problem,
             "context": self.context_name_problem,
             "last": _last_problem,
-            "previous": _previous_problem,
+            "previous": self.previous_problem,
             "results": self.results_problem,
             "result": _result_problem,
         }
@@ -255,6 +261,13 @@ class _Checker:
             return "context is only in reach inside a conversation"
         return self.context_problem(scope.conversation, rest) if rest != [] else None
 
+    def previous_problem(self, rest: list[str], scope: Scope) -> str | None:
+        if rest != ["result"]:
+            return "use {previous.result}"
+        if scope.conversation is not None and 0 in self.positions.get(scope.conversation, set()):
+            return "the entry conversation has no previous result"
+        return None
+
     def results_problem(self, rest: list[str], scope: Scope) -> str | None:
         if len(rest) != 1:
             return "use {results.<conversation>}"
@@ -262,9 +275,59 @@ class _Checker:
         if rest[0] not in sequence:
             return f"{rest[0]!r} is not a conversation in agent.entry / agent.then"
         here = scope.conversation
-        if here in sequence and sequence.index(rest[0]) >= sequence.index(here):
+        runs_at = set[int]() if here is None else self.positions.get(here, set())
+        if runs_at != set() and sequence.index(rest[0]) >= min(runs_at):
             return f"{rest[0]!r} has not run yet when {here!r} runs"
         return None
+
+    @cached_property
+    def positions(self) -> dict[str, set[int]]:
+        """For each conversation, the places in the sequence it can run under.
+
+        A conversation of the sequence runs at its own place; a sub-conversation
+        at every place of every conversation that calls it, however deep.
+        """
+        found: dict[str, set[int]] = {cid: set() for cid in self.flow.conversations}
+        for index, cid in enumerate(self.flow.agent.sequence):
+            found.setdefault(cid, set()).add(index)
+        changed = True
+        while changed:
+            changed = False
+            for cid, conv in self.flow.conversations.items():
+                for callee in _called(conv):
+                    if callee in found and not found[cid] <= found[callee]:
+                        found[callee] |= found[cid]
+                        changed = True
+        return found
+
+    # ── models and embedded schemas ───────────────────────────────────────────
+
+    def check_models(self) -> None:
+        for mid, model in self.flow.models.items():
+            if model.provider == "system" and model.model is not None:
+                self.warn(
+                    f"/models/{mid}/model",
+                    "ignored: the system provider runs whatever model wactorz is configured with",
+                )
+
+    def check_schemas(self) -> None:
+        agent = self.flow.agent
+        schemas: list[tuple[str, JsonObject | None]] = [
+            ("/agent/input_schema", agent.input_schema),
+            ("/agent/output_schema", agent.output_schema),
+        ]
+        for pid, part in self.flow.participants.items():
+            if isinstance(part, LlmParticipant):
+                schemas.append((f"/participants/{pid}/response_schema", part.response_schema))
+        for at, schema in schemas:
+            if schema is not None:
+                self.check_schema(at, schema)
+
+    def check_schema(self, at: str, schema: JsonObject) -> None:
+        try:
+            Draft202012Validator.check_schema(schema)
+        except SchemaError as problem:
+            self.error(at, f"not a valid JSON Schema: {problem.message}")
 
     # ── context ───────────────────────────────────────────────────────────────
 
@@ -338,10 +401,6 @@ def _last_problem(rest: list[str], scope: Scope) -> str | None:
     return None if rest in (["text"], ["speaker"]) else "use {last.text} or {last.speaker}"
 
 
-def _previous_problem(rest: list[str], _scope: Scope) -> str | None:
-    return None if rest == ["result"] else "use {previous.result}"
-
-
 def _result_problem(rest: list[str], scope: Scope) -> str | None:
     if not scope.result:
         return "{result} is the flow's result, only in agent.output"
@@ -371,14 +430,8 @@ def _cycles(
 
 def _targets(conv: Conversation) -> Iterator[Target]:
     """Every target in a conversation's routing, nested ones included."""
-    pending: list[Target] = [tr.then for tr in conv.routing.transitions]
-    if conv.routing.default is not None:
-        pending.append(conv.routing.default)
-    while pending != []:
-        tgt = pending.pop()
+    for _at, tgt in conv.targets():
         yield tgt
-        if isinstance(tgt, ToConversation) and tgt.return_to is not None:
-            pending.append(tgt.return_to)
 
 
 def _called(conv: Conversation) -> Iterator[str]:

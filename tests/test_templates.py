@@ -3,7 +3,15 @@
 
 from typing import TYPE_CHECKING
 
-from waldiez.flow.templates import Names, leaves, path_exists, placeholders, render, render_leaves
+from waldiez.flow.templates import (
+    Names,
+    json_equal,
+    leaves,
+    path_exists,
+    placeholders,
+    render,
+    render_leaves,
+)
 
 if TYPE_CHECKING:
     from pydantic import JsonValue
@@ -71,3 +79,23 @@ def test_path_exists_tells_null_from_missing() -> None:
     assert path_exists(context, ["ticket", "category"])
     assert not path_exists(context, ["ticket", "owner"])
     assert not path_exists(context, ["ok", "x"])
+
+
+def test_json_equality_keeps_bools_apart_from_numbers() -> None:
+    assert json_equal(1, 1.0)
+    assert json_equal({"a": [1, True]}, {"a": [1.0, True]})
+    assert json_equal("x", "x")
+    assert json_equal(None, None)
+    pairs: list[tuple[JsonValue, JsonValue]] = [
+        (True, 1),
+        (0, False),
+        ([1], [True]),
+        ({"a": 1}, {"a": True}),
+        ([1, 2], [1]),
+        ({"a": 1}, {"b": 1}),
+        ("1", 1),
+        (None, 0),
+        (True, False),
+    ]
+    for left, right in pairs:
+        assert not json_equal(left, right), (left, right)

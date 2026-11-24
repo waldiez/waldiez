@@ -2,7 +2,9 @@
 """A flow as a wactorz agent, built the way wactorz builds every plugin."""
 
 import asyncio
+import re
 from importlib.metadata import entry_points
+from pathlib import Path
 from typing import ClassVar, cast
 
 import pytest
@@ -17,6 +19,7 @@ from waldiez.agent import (
     FlowAgent,
     FlowOptionError,
     FlowRunner,
+    InvalidInputError,
     NoModelError,
     events_topic,
     flow_input,
@@ -106,6 +109,7 @@ def test_descriptions_fall_back_to_the_flow_name() -> None:
     raw["agent"] = {**obj(raw["agent"]), "requires": {"packages": ["pydantic"], "ram_mb": 64}}
     cls = waldiez.build(raw)
     assert plugin_from(cls).description == "Draft review"
+    assert plugin_from(cls).requires == {"packages": ["pydantic"], "ram_mb": 64}
     assert built(cls).spec.requires == {"packages": ["pydantic"], "ram_mb": 64}
 
 
@@ -135,11 +139,11 @@ async def test_concurrent_runs_keep_their_own_state() -> None:
         assert [e["turn"] for e in turns(run)] == [1, 2, 3, 4]
 
 
-async def test_input_that_breaks_the_schema_is_answered_not_run() -> None:
+async def test_input_that_breaks_the_schema_fails_and_nothing_runs() -> None:
     agent = built(waldiez.build(REVIEW))
-    output = await call(agent, {"id": 7})
-    expected = ["'text' is a required property", "7 is not of type 'string'"]
-    assert output == {"error": {"input": expected}}
+    with pytest.raises(InvalidInputError, match="breaks the flow's input_schema") as caught:
+        _ = await call(agent, {"id": 7})
+    assert caught.value.errors == ["'text' is a required property", "7 is not of type 'string'"]
     assert Published.sent == []
 
 
@@ -170,13 +174,51 @@ def test_the_feed_says_which_flow_is_running() -> None:
 
 
 async def test_the_flow_runner_runs_the_flow_a_spawn_hands_it() -> None:
-    runner = built(FlowRunner, options={"flow": read(REVIEW)})
-    assert (runner.name, runner.spec.publishes) == ("draft-review", "drafts/reviewed")
-    named = plugin_from(FlowRunner).build(
-        name="desk-1", llm_provider=FakeProvider(), options={"flow": read(REVIEW)}
+    runner = plugin_from(FlowRunner).build(
+        name="desk-1",
+        llm_provider=FakeProvider(script=SCRIPT),
+        options={"flow": read(REVIEW)},
+        mixin=Published,
     )
-    assert named.name == "desk-1"
+    assert isinstance(runner, FlowAgent)
+    assert (runner.name, runner.spec.publishes) == ("desk-1", "drafts/reviewed")
     assert await call(runner, {"id": "d", "text": "a draft"}) == {"id": "d", "text": "v2"}
+    assert {topic for topic, _ in Published.sent} == {"waldiez/desk-1/turns"}
+
+
+def test_the_actors_name_is_wactorzs_to_give() -> None:
+    # Unnamed, a plugin is built under its own name; main names a spawn itself.
+    assert built(FlowRunner, options={"flow": read(REVIEW)}).name == "waldiez-flow-runner"
+
+
+def test_a_flow_option_is_never_read_as_a_path(tmp_path: Path) -> None:
+    secret = tmp_path / "secret.json"
+    _ = secret.write_text('{"version": "TOP-SECRET"}')
+    givens: list[JsonValue] = [str(secret), secret.read_text(), ["not", "a", "flow"]]
+    for given in givens:
+        with pytest.raises(FlowOptionError, match="never a path or text") as caught:
+            _ = built(FlowRunner, options={"flow": given})
+        assert "TOP-SECRET" not in str(caught.value)
+
+
+@pytest.mark.parametrize(
+    ("where", "topic", "message"),
+    [
+        ("subscribes", "agents/#", "reaches wactorz's own topics"),
+        ("subscribes", "#", "reaches wactorz's own topics"),
+        ("subscribes", ["drafts/new", "$SYS/broker"], "reaches wactorz's own topics"),
+        ("publishes", "main/chat", "is one of wactorz's own topics"),
+        ("publishes", "drafts/+", "cannot be published: the topic contains '+'"),
+    ],
+)
+def test_the_data_path_keeps_flows_off_wactorzs_own_topics(
+    where: str, topic: JsonValue, message: str
+) -> None:
+    raw = read(REVIEW)
+    put(raw, f"agent.{where}", topic)
+    with pytest.raises(FlowError, match=re.escape(message)):
+        _ = built(FlowRunner, options={"flow": raw})
+    _ = waldiez.build(raw)  # an export is a person's choice
 
 
 def test_the_flow_runner_is_registered_and_waits_to_be_spawned() -> None:
@@ -213,3 +255,12 @@ def test_topics_may_be_none_one_or_many() -> None:
     assert (plugin.subscribes, plugin.publishes) == ((), ())
     put(raw, "agent.subscribes", ["drafts/new", "drafts/urgent"])
     assert plugin_from(waldiez.build(raw)).subscribes == ("drafts/new", "drafts/urgent")
+
+
+async def test_a_flow_agent_takes_a_flow_in_code_for_export() -> None:
+    raw = read(REVIEW)
+    del obj(raw["agent"])["publishes"]
+    agent = FlowAgent(flow=raw, llm_provider=FakeProvider(script=SCRIPT))
+    assert agent.spec.publishes is None
+    runner = built(FlowRunner, options={"flow": raw})  # no publishes: nothing to refuse
+    assert runner.spec.publishes is None

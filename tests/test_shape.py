@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Detection and shape: what the JSON Schema refuses, the models refuse too."""
 
+import json
 from collections.abc import Callable
 from typing import cast
 
@@ -146,3 +147,25 @@ def test_a_schema_and_model_disagreement_is_a_waldiez_bug(
 
 def test_flow_error_without_errors_says_its_summary() -> None:
     assert str(FlowError([])) == "invalid flow"
+
+
+@pytest.mark.parametrize("constant", ["NaN", "Infinity", "-Infinity"])
+def test_non_json_numbers_are_refused(review: JsonObject, constant: str) -> None:
+    text = json.dumps(review).replace('"max_turns": 6', f'"max_turns": {constant}')
+    assert constant in text
+    with pytest.raises(FlowError, match=f"not JSON: {constant} is not a JSON value"):
+        _ = waldiez.load(text)
+
+
+def test_a_whole_float_is_an_avatar_number_and_a_bool_is_not(review: JsonObject) -> None:
+    put(review, "agent.avatar", {"ant": 2.0})
+    assert waldiez.load(review).flow.agent.avatar == {"ant": 2}
+    put(review, "agent.avatar", {"ant": True})
+    with pytest.raises(FlowError):
+        _ = waldiez.load(review)
+
+
+def test_model_params_are_closed(review: JsonObject) -> None:
+    put(review, "models.default.params", {"temperature": 0.1, "base_url": "http://x"})
+    with pytest.raises(FlowError, match="base_url"):
+        _ = waldiez.load(review)

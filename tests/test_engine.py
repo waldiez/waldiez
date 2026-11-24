@@ -308,3 +308,19 @@ def test_events_serialize() -> None:
     end = EndEvent("c", 0, "finish", "success", "hi", {"k": 1})
     assert turn.to_json()["cost_usd"] == pytest.approx(0.5)
     assert end.to_json()["context"] == {"k": 1}
+
+
+async def test_context_equals_compares_as_json() -> None:
+    routing: JsonObject = {
+        "transitions": [
+            {
+                "id": "t",
+                "when": {"kind": "context_equals", "key": "flag", "value": 1},
+                "then": {"kind": "terminate", "reason": "matched"},
+            }
+        ],
+        "default": {"kind": "terminate", "reason": "no match"},
+    }
+    flow = flow_of({"x": conv(["a"], routing, context={"flag": True})})
+    _, events = await run(flow, Scripted({"a": [R("a")]}))
+    assert ends(events) == [("x", "no match", "success")]  # true is not 1

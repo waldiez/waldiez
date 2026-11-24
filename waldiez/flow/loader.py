@@ -92,9 +92,21 @@ def _read(source: Source) -> JsonValue:
     else:
         text = Path(source).read_text("utf-8")
     try:
-        return cast("JsonValue", json.loads(text))
-    except json.JSONDecodeError as problem:
+        return cast("JsonValue", json.loads(text, parse_constant=_not_json))
+    except (json.JSONDecodeError, NotJsonError) as problem:
         raise FlowError.not_json(str(problem)) from problem
+
+
+class NotJsonError(ValueError):
+    """A constant Python's json reads but JSON does not have (NaN, Infinity)."""
+
+    def __init__(self, constant: str) -> None:
+        """The error naming ``constant``."""
+        super().__init__(f"{constant} is not a JSON value")
+
+
+def _not_json(constant: str) -> JsonValue:
+    raise NotJsonError(constant)
 
 
 def _shape(data: JsonValue) -> Flow:
