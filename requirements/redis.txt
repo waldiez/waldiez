@@ -1,2 +1,0 @@
--r main.txt
-ag2[redis]==0.11.4

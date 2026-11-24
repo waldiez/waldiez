@@ -1,2 +1,0 @@
--r main.txt
-websockets>=14.0,<16

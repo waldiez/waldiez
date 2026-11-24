@@ -1,2 +1,0 @@
--r main.txt
-watchdog>=5.0.0
