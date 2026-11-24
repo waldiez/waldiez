@@ -2,7 +2,6 @@
   "name": "group chat (round robin)",
   "flow": {
     "schema": 1,
-    "type": "flow",
     "id": "group-chat-round-robin",
     "name": "group chat (round robin)",
     "models": {

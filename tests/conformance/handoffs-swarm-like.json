@@ -2,7 +2,6 @@
   "name": "handoffs (swarm-like)",
   "flow": {
     "schema": 1,
-    "type": "flow",
     "id": "handoffs-swarm-like",
     "name": "handoffs (swarm-like)",
     "models": {

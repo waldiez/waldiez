@@ -2,7 +2,6 @@
   "name": "nested chat",
   "flow": {
     "schema": 1,
-    "type": "flow",
     "id": "nested-chat",
     "name": "nested chat",
     "models": {

@@ -2,7 +2,6 @@
   "name": "model picks the speaker (choose)",
   "flow": {
     "schema": 1,
-    "type": "flow",
     "id": "model-picks-the-speaker-choose",
     "name": "model picks the speaker (choose)",
     "models": {

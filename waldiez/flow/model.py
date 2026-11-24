@@ -470,7 +470,6 @@ class Flow(Strict):
     """A `.waldiez` file, schema 1."""
 
     schema_: Literal[1] = Field(alias="schema")
-    type: Literal["flow"]
     version: str | None = None
     id: Id
     name: str = Field(min_length=1)

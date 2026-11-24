@@ -2,7 +2,6 @@
   "name": "context writes (writes, set, conversation writes)",
   "flow": {
     "schema": 1,
-    "type": "flow",
     "id": "context-writes-writes-set-conversation-writes",
     "name": "context writes (writes, set, conversation writes)",
     "models": {

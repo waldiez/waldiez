@@ -36,7 +36,6 @@ def flow_of(conversations: JsonObject, **agent: JsonValue) -> JsonObject:
         pids += [str(p) for p in listed if p not in pids]
     return {
         "schema": 1,
-        "type": "flow",
         "id": "t",
         "name": "t",
         "participants": {
