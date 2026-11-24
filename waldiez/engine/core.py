@@ -1,0 +1,379 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The routing core: who speaks next, and when a conversation ends.
+
+One mechanism runs every pattern of the format. After each turn, in order:
+
+1. a handoff or finish the speaker chose;
+2. the highest-priority transition whose condition holds (its ``set`` is
+   applied, then its target decides);
+3. the conversation's default target;
+4. otherwise the conversation ends (``no_route``).
+
+A conversation also ends at ``max_turns`` or ``timeout_s``; those ends, and
+``no_route``, are successes. A ``terminate`` target says its own outcome. A
+failure stops the ``agent.then`` sequence.
+
+The core holds the state of a run (histories, contexts, turn counts) and
+nothing else: each turn is made by a `Runtime`, so the same core runs real
+models, a scripted test, or a replay.
+"""
+
+import asyncio
+import random
+from dataclasses import dataclass, field
+from typing import NoReturn
+
+from pydantic import JsonValue
+
+from waldiez.flow.model import (
+    AllAny,
+    Always,
+    ByRandom,
+    Choose,
+    Condition,
+    ContextEquals,
+    Conversation,
+    Flow,
+    From,
+    HumanParticipant,
+    JsonObject,
+    LlmParticipant,
+    Not,
+    Outcome,
+    Relative,
+    Summary,
+    Target,
+    Terminate,
+    TextContains,
+    ToConversation,
+    ToolCalled,
+    ToParticipant,
+)
+from waldiez.flow.templates import Names, as_text, lookup, path_exists, render, render_object
+
+from .events import EndEvent, Event, Listener, TurnEvent
+from .runtime import ChooseRequest, Entry, Reply, Runtime, SpeakRequest, SummaryRequest
+
+#: The turn cap of a conversation that names none: an unbounded loop of model
+#: calls ends only when the money does.
+DEFAULT_MAX_TURNS = 10
+
+#: The conditions that look at one turn, not at other conditions.
+Leaf = Always | From | ToolCalled | ContextEquals | TextContains
+
+
+@dataclass(frozen=True)
+class Failure:
+    """Which conversation stopped a run, and why."""
+
+    conversation: str
+    reason: str
+
+
+@dataclass(frozen=True)
+class FlowOutcome:
+    """How a run of the whole flow ended."""
+
+    #: The last conversation's result (the flow's ``{result}``); None on failure.
+    result: JsonValue
+    #: Each finished conversation of the sequence's result, by id.
+    results: JsonObject
+    failure: Failure | None
+    #: What the flow agent publishes: ``agent.output`` rendered, or the failure.
+    output: JsonObject
+
+
+class _EndedError(Exception):
+    """A conversation's end, raised from deep in routing to the loop that runs it.
+
+    Each way a conversation can end has its constructor here, so every reason
+    a run can report is written once.
+    """
+
+    def __init__(self, reason: str, outcome: Outcome = "success") -> None:
+        """Carry the end's ``reason`` and ``outcome``."""
+        super().__init__(reason)
+        self.reason: str = reason
+        self.outcome: Outcome = outcome
+
+    @classmethod
+    def max_turns(cls) -> "_EndedError":
+        """The turn cap was reached."""
+        return cls("max_turns")
+
+    @classmethod
+    def timeout(cls) -> "_EndedError":
+        """``timeout_s`` ran out."""
+        return cls("timeout")
+
+    @classmethod
+    def no_route(cls) -> "_EndedError":
+        """Nothing in the routing said who speaks next."""
+        return cls("no_route")
+
+    @classmethod
+    def finished(cls) -> "_EndedError":
+        """The speaker called its finish tool."""
+        return cls("finish")
+
+    @classmethod
+    def terminated(cls, tgt: Terminate) -> "_EndedError":
+        """A ``terminate`` target was reached."""
+        return cls(tgt.reason or "terminate", tgt.outcome)
+
+    @classmethod
+    def handoff_not_offered(cls, speaker: str, to: str) -> "_EndedError":
+        """A runtime reported a handoff the speaker was not offered here."""
+        return cls(f"{speaker} handed off to {to!r}, which is not offered here", "failure")
+
+    @classmethod
+    def may_not_finish(cls, speaker: str) -> "_EndedError":
+        """A runtime reported a finish the speaker may not make."""
+        return cls(f"{speaker} finished, which it may not", "failure")
+
+    @classmethod
+    def bad_pick(cls, picked: str, among: list[str]) -> "_EndedError":
+        """A choice named someone who was not a candidate."""
+        return cls(f"the choice picked {picked!r}, not one of {among}", "failure")
+
+    @classmethod
+    def sub_failed(cls, conversation: str, reason: str) -> "_EndedError":
+        """A sub-conversation failed, so its caller does."""
+        return cls(f"{conversation}: {reason}", "failure")
+
+
+@dataclass
+class _Run:
+    """The state of one run of one conversation."""
+
+    cid: str
+    conv: Conversation
+    depth: int
+    #: The flow-level names every template sees (input, previous, results).
+    base: JsonObject
+    context: JsonObject
+    history: list[Entry] = field(default_factory=list[Entry])
+    turn: int = 0
+    speaker: str = ""
+    last: Reply | None = None
+
+    def names(self) -> Names:
+        """The names in reach of a template rendered in this conversation now."""
+        names: JsonObject = {**self.base, "context": self.context}
+        if self.last is not None:
+            names["last"] = {"text": self.last.text, "speaker": self.speaker}
+        return names
+
+
+@dataclass
+class Engine:
+    """Runs a loaded flow's sequence on a runtime."""
+
+    flow: Flow
+    runtime: Runtime
+    listener: Listener | None = None
+    rng: random.Random = field(default_factory=random.Random)
+
+    async def run(self, flow_input: JsonObject) -> FlowOutcome:
+        """One run of the flow: ``agent.entry`` then each of ``agent.then``."""
+        results: JsonObject = {}
+        previous: JsonValue = None
+        for cid in self.flow.agent.sequence:
+            base: JsonObject = {
+                "input": flow_input,
+                "results": dict(results),
+                "previous": {"result": previous},
+            }
+            result, ended = await self.conversation(cid, base, depth=0)
+            if ended.outcome == "failure":
+                error: JsonObject = {"error": {"conversation": cid, "reason": ended.reason}}
+                return FlowOutcome(None, results, Failure(cid, ended.reason), error)
+            results[cid] = previous = result
+        names: JsonObject = {
+            "input": flow_input,
+            "results": results,
+            "result": previous,
+            "previous": {"result": previous},
+        }
+        output = render_object(self.flow.agent.output_template, names)
+        return FlowOutcome(previous, results, None, output)
+
+    # ── one conversation ──────────────────────────────────────────────────────
+
+    async def conversation(
+        self, cid: str, base: JsonObject, depth: int, message: str | None = None
+    ) -> tuple[JsonValue, _EndedError]:
+        """Run conversation ``cid`` to its end: its result, and how it ended."""
+        conv = self.flow.conversations[cid]
+        run = _Run(cid, conv, depth, base, dict(conv.context), speaker=conv.start.speaker)
+        if message is None:
+            message = as_text(render(conv.start.message, run.names()))
+        run.history.append(Entry("start", "", message))
+        ended = await self._until_ended(run)
+        result = await self._result(run)
+        end = EndEvent(cid, depth, ended.reason, ended.outcome, result, dict(run.context))
+        await self._tell(end)
+        return result, ended
+
+    async def _until_ended(self, run: _Run) -> _EndedError:
+        try:
+            async with asyncio.timeout(run.conv.timeout_s):
+                await self._loop(run)
+        except _EndedError as end:
+            return end
+        except TimeoutError:
+            return _EndedError.timeout()
+
+    async def _loop(self, run: _Run) -> NoReturn:
+        cap = run.conv.max_turns or DEFAULT_MAX_TURNS
+        while True:
+            if run.turn >= cap:
+                raise _EndedError.max_turns()
+            reply = await self._speak(run)
+            run.turn += 1
+            run.last = reply
+            run.history.append(Entry("turn", run.speaker, reply.text))
+            writes = self.flow.participants[run.speaker].writes
+            if writes is not None:  # before routing, so this turn's conditions see it
+                run.context[writes] = reply.text if reply.value is None else reply.value
+            turn = TurnEvent(run.cid, run.depth, run.turn, run.speaker, reply.text, reply.cost_usd)
+            await self._tell(turn)
+            run.speaker = await self._next(run, reply)
+
+    async def _speak(self, run: _Run) -> Reply:
+        part = self.flow.participants[run.speaker]
+        offered: tuple[str, ...] = ()
+        can_finish = False
+        if isinstance(part, LlmParticipant | HumanParticipant) and part.handoffs is not None:
+            offered = tuple(p for p in part.handoffs.to if p in run.conv.participants)
+            can_finish = part.handoffs.finish
+        request = SpeakRequest(
+            run.cid, run.speaker, part, tuple(run.history), run.names(), offered, can_finish
+        )
+        reply = await self.runtime.speak(request)
+        if reply.handoff is not None and reply.handoff not in offered:
+            raise _EndedError.handoff_not_offered(run.speaker, reply.handoff)
+        if reply.finish and not can_finish:
+            raise _EndedError.may_not_finish(run.speaker)
+        return reply
+
+    # ── routing ───────────────────────────────────────────────────────────────
+
+    async def _next(self, run: _Run, reply: Reply) -> str:
+        if reply.finish:
+            raise _EndedError.finished()
+        if reply.handoff is not None:
+            return reply.handoff
+        routing = run.conv.routing
+        for tr in sorted(routing.transitions, key=lambda t: -t.priority):
+            if self._holds(tr.when, run):
+                run.context.update(render_object(tr.set or {}, run.names()))
+                return await self._target(tr.then, run)
+        if routing.default is not None:
+            return await self._target(routing.default, run)
+        raise _EndedError.no_route()
+
+    def _holds(self, cond: Condition, run: _Run) -> bool:
+        if isinstance(cond, AllAny):
+            found = (self._holds(c, run) for c in cond.of)
+            return all(found) if cond.kind == "all" else any(found)
+        if isinstance(cond, Not):
+            return not self._holds(cond.condition, run)
+        return _leaf_holds(cond, run)
+
+    async def _target(self, tgt: Target, run: _Run) -> str:
+        if isinstance(tgt, ToParticipant):
+            return tgt.participant
+        if isinstance(tgt, Relative):
+            return _relative(tgt, run)
+        if isinstance(tgt, Terminate):
+            raise _EndedError.terminated(tgt)
+        if isinstance(tgt, Choose):
+            return await self._choose(tgt, run)
+        return await self._call(tgt, run)
+
+    async def _choose(self, tgt: Choose, run: _Run) -> str:
+        if isinstance(tgt.by, ByRandom):
+            return self.rng.choice(tgt.among)
+        descriptions = {p: self.flow.participants[p].description or "" for p in tgt.among}
+        request = ChooseRequest(
+            run.cid,
+            tuple(tgt.among),
+            tgt.by,
+            descriptions,
+            tgt.prompt,
+            tuple(run.history),
+            run.names(),
+        )
+        picked = await self.runtime.choose(request)
+        if picked not in tgt.among:  # a model's pick is checked, never trusted
+            raise _EndedError.bad_pick(picked, tgt.among)
+        return picked
+
+    async def _call(self, tgt: ToConversation, run: _Run) -> str:
+        """Run a sub-conversation, post its result back, and say who speaks next."""
+        triggered_by = run.speaker
+        # The target's message is rendered here, in the calling conversation.
+        message = None if tgt.message is None else as_text(render(tgt.message, run.names()))
+        result, ended = await self.conversation(tgt.conversation, run.base, run.depth + 1, message)
+        run.history.append(Entry("result", tgt.conversation, as_text(result)))
+        if tgt.writes is not None:
+            run.context[tgt.writes] = result
+        if ended.outcome == "failure":
+            raise _EndedError.sub_failed(tgt.conversation, ended.reason)
+        if tgt.return_to is None:
+            return triggered_by
+        run.speaker = triggered_by  # resolved as if the trigger had just spoken
+        return await self._target(tgt.return_to, run)
+
+    # ── the end ───────────────────────────────────────────────────────────────
+
+    async def _result(self, run: _Run) -> JsonValue:
+        spec = run.conv.result
+        said = [e for e in run.history if e.kind == "turn"]
+        if spec.source == "last":
+            return said[-1].text if said else ""
+        if spec.source == "participant":
+            mine = [e for e in said if e.speaker == spec.participant]
+            return mine[-1].text if mine else ""
+        # The model refuses a summary result without its `summary`.
+        request = SummaryRequest(
+            run.cid, spec.summary or Summary(), tuple(run.history), run.names()
+        )
+        return await self.runtime.summarize(request)
+
+    async def _tell(self, event: Event) -> None:
+        if self.listener is not None:
+            await self.listener(event)
+
+
+def _leaf_holds(cond: Leaf, run: _Run) -> bool:
+    last = run.last
+    if isinstance(cond, From):
+        return run.speaker == cond.participant
+    if isinstance(cond, ToolCalled):
+        return last is not None and cond.tool in last.tools
+    if isinstance(cond, ContextEquals):
+        parts = cond.key.split(".")
+        return path_exists(run.context, parts) and lookup(run.context, parts) == cond.value
+    if isinstance(cond, TextContains):
+        return last is not None and _contains(last.text, cond)
+    return True  # always
+
+
+def _contains(text: str, cond: TextContains) -> bool:
+    if cond.case_sensitive:
+        return cond.text in text
+    return cond.text.casefold() in text.casefold()
+
+
+def _relative(tgt: Relative, run: _Run) -> str:
+    order = run.conv.participants
+    if tgt.kind == "round_robin":
+        return order[(order.index(run.speaker) + 1) % len(order)]
+    if tgt.kind == "stay":
+        return run.speaker
+    return run.conv.start.speaker
+
+
+__all__ = ["DEFAULT_MAX_TURNS", "Engine", "Failure", "FlowOutcome"]

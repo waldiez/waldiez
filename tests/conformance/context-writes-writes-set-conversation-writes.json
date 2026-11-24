@@ -202,15 +202,73 @@
   },
   "picks": {},
   "expect": {
-    "trace": [
-      "[c #1] triage: {\"category\": \"billing\"}",
-      "[c #2] billing: refund of 250 needs approval",
-      "[c #3] approver: approve",
-      "[c #4] billing: refunded 250",
-      "  [check #1] checker: order 42 exists",
-      "  [check] end: no route (success)",
-      "[c] end: refunded (success)",
-      "[c] context: {'approval': 'approve', 'ticket': {'category': 'billing'}, 'routed': 'triage -> billing', 'attempt': 1, 'check': 'order 42 exists'}"
+    "events": [
+      {
+        "event": "turn",
+        "conversation": "c",
+        "depth": 0,
+        "turn": 1,
+        "speaker": "triage",
+        "text": "{\"category\": \"billing\"}"
+      },
+      {
+        "event": "turn",
+        "conversation": "c",
+        "depth": 0,
+        "turn": 2,
+        "speaker": "billing",
+        "text": "refund of 250 needs approval"
+      },
+      {
+        "event": "turn",
+        "conversation": "c",
+        "depth": 0,
+        "turn": 3,
+        "speaker": "approver",
+        "text": "approve"
+      },
+      {
+        "event": "turn",
+        "conversation": "c",
+        "depth": 0,
+        "turn": 4,
+        "speaker": "billing",
+        "text": "refunded 250"
+      },
+      {
+        "event": "turn",
+        "conversation": "check",
+        "depth": 1,
+        "turn": 1,
+        "speaker": "checker",
+        "text": "order 42 exists"
+      },
+      {
+        "event": "end",
+        "conversation": "check",
+        "depth": 1,
+        "reason": "no_route",
+        "outcome": "success",
+        "result": "order 42 exists",
+        "context": {}
+      },
+      {
+        "event": "end",
+        "conversation": "c",
+        "depth": 0,
+        "reason": "refunded",
+        "outcome": "success",
+        "result": "refunded 250",
+        "context": {
+          "approval": "approve",
+          "ticket": {
+            "category": "billing"
+          },
+          "routed": "triage -> billing",
+          "attempt": 1,
+          "check": "order 42 exists"
+        }
+      }
     ],
     "output": {
       "result": "refunded 250"

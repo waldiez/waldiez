@@ -69,7 +69,7 @@ def render(text: str, names: Names) -> JsonValue:
     whole = PLACEHOLDER.fullmatch(text)
     if whole:
         return lookup(names, whole.group(1).split("."))
-    return PLACEHOLDER.sub(lambda m: _as_text(lookup(names, m.group(1).split("."))), text)
+    return PLACEHOLDER.sub(lambda m: as_text(lookup(names, m.group(1).split("."))), text)
 
 
 def render_leaves(value: JsonValue, names: Names) -> JsonValue:
@@ -83,6 +83,11 @@ def render_leaves(value: JsonValue, names: Names) -> JsonValue:
     return value
 
 
+def render_object(value: Mapping[str, JsonValue], names: Names) -> dict[str, JsonValue]:
+    """A JSON object with every string inside it rendered on its own."""
+    return {key: render_leaves(item, names) for key, item in value.items()}
+
+
 def _walk(value: JsonValue, parts: list[str]) -> JsonValue | _Missing:
     current = value
     for part in parts:
@@ -92,7 +97,8 @@ def _walk(value: JsonValue, parts: list[str]) -> JsonValue | _Missing:
     return current
 
 
-def _as_text(value: JsonValue) -> str:
+def as_text(value: JsonValue) -> str:
+    """A value as text: strings as they are, null as nothing, the rest as JSON."""
     if value is None:
         return ""
     if isinstance(value, str):
@@ -107,10 +113,12 @@ def _escape(key: str) -> str:
 __all__ = [
     "PLACEHOLDER",
     "Names",
+    "as_text",
     "leaves",
     "lookup",
     "path_exists",
     "placeholders",
     "render",
     "render_leaves",
+    "render_object",
 ]

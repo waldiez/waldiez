@@ -99,13 +99,58 @@
   },
   "picks": {},
   "expect": {
-    "trace": [
-      "[research #1] r: facts",
-      "[research] end: no route (success)",
-      "[draft #1] w: draft",
-      "[draft] end: no route (success)",
-      "[review #1] x: reviewed",
-      "[review] end: no route (success)"
+    "events": [
+      {
+        "event": "turn",
+        "conversation": "research",
+        "depth": 0,
+        "turn": 1,
+        "speaker": "r",
+        "text": "facts"
+      },
+      {
+        "event": "end",
+        "conversation": "research",
+        "depth": 0,
+        "reason": "no_route",
+        "outcome": "success",
+        "result": "facts",
+        "context": {}
+      },
+      {
+        "event": "turn",
+        "conversation": "draft",
+        "depth": 0,
+        "turn": 1,
+        "speaker": "w",
+        "text": "draft"
+      },
+      {
+        "event": "end",
+        "conversation": "draft",
+        "depth": 0,
+        "reason": "no_route",
+        "outcome": "success",
+        "result": "draft",
+        "context": {}
+      },
+      {
+        "event": "turn",
+        "conversation": "review",
+        "depth": 0,
+        "turn": 1,
+        "speaker": "x",
+        "text": "reviewed"
+      },
+      {
+        "event": "end",
+        "conversation": "review",
+        "depth": 0,
+        "reason": "no_route",
+        "outcome": "success",
+        "result": "reviewed",
+        "context": {}
+      }
     ],
     "output": {
       "result": "reviewed"

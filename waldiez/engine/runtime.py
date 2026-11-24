@@ -1,0 +1,117 @@
+# SPDX-License-Identifier: Apache-2.0
+"""What the routing core asks of whoever makes the turns.
+
+The core decides who speaks and when a conversation ends; a `Runtime` makes
+each turn happen: a model call, a question to the operator, a tool, an ask
+to another actor. Keeping the two apart is what lets one routing core serve
+the native engine, a scripted test runtime, and later the replay of a saved run.
+
+Every request carries the names a template may use where it is rendered
+(`waldiez.flow.templates`), so a runtime renders prompts itself and the core
+never needs to know which participant kind reads which field.
+"""
+
+from dataclasses import dataclass
+from typing import Literal, Protocol
+
+from pydantic import JsonValue
+
+from waldiez.flow.model import ByModel, ByParticipant, Participant, Summary
+from waldiez.flow.templates import Names
+
+#: Who a history entry is from: a participant, the opening message, or a
+#: sub-conversation's result posted back.
+EntryKind = Literal["start", "turn", "result"]
+
+
+@dataclass(frozen=True)
+class Entry:
+    """One message in a conversation's transcript."""
+
+    kind: EntryKind
+    #: The participant for a turn; the conversation id for a result; "" for the start.
+    speaker: str
+    text: str
+
+
+@dataclass(frozen=True)
+class Reply:
+    """What a turn produced."""
+
+    text: str
+    #: The turn's value for `writes` when it is not the text: a structured
+    #: reply's object, a tool's return.
+    value: JsonValue = None
+    #: The participant an engine-made handoff tool was called for.
+    handoff: str | None = None
+    #: Whether the engine-made finish tool was called.
+    finish: bool = False
+    #: Ordinary tools called during the turn, by tool id (for `tool_called`).
+    tools: tuple[str, ...] = ()
+    cost_usd: float = 0.0
+
+
+@dataclass(frozen=True)
+class SpeakRequest:
+    """Make one participant's turn."""
+
+    conversation: str
+    participant_id: str
+    participant: Participant
+    history: tuple[Entry, ...]
+    names: Names
+    #: Participants this one may hand off to here (its `handoffs.to` that are
+    #: in this conversation), and whether it may finish it.
+    handoffs: tuple[str, ...] = ()
+    can_finish: bool = False
+
+
+@dataclass(frozen=True)
+class ChooseRequest:
+    """Pick the next speaker among ``among``, by a model or a coordinator participant."""
+
+    conversation: str
+    among: tuple[str, ...]
+    by: ByModel | ByParticipant
+    #: Each candidate's description, which is what a model choosing reads.
+    descriptions: dict[str, str]
+    prompt: str | None
+    history: tuple[Entry, ...]
+    names: Names
+
+
+@dataclass(frozen=True)
+class SummaryRequest:
+    """Write a conversation's result as a summary."""
+
+    conversation: str
+    summary: Summary
+    history: tuple[Entry, ...]
+    names: Names
+
+
+class Runtime(Protocol):
+    """Makes turns, choices and summaries for the routing core."""
+
+    async def speak(self, request: SpeakRequest) -> Reply:
+        """The turn of ``request.participant_id``."""
+        ...
+
+    async def choose(self, request: ChooseRequest) -> str:
+        """The id picked among ``request.among`` (checked by the core, never trusted)."""
+        ...
+
+    async def summarize(self, request: SummaryRequest) -> str:
+        """The conversation's result, summarized."""
+        ...
+
+
+__all__ = [
+    "ChooseRequest",
+    "Entry",
+    "EntryKind",
+    "Reply",
+    "Runtime",
+    "SpeakRequest",
+    "SummaryRequest",
+]

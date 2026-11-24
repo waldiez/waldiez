@@ -107,13 +107,57 @@
   },
   "picks": {},
   "expect": {
-    "trace": [
-      "[outer #1] tech: maybe an outage",
-      "  [status-check #1] checker: is mail up?",
-      "  [status-check #2] status: mail is down",
-      "  [status-check] end: max_turns (success)",
-      "[outer #2] tech: confirmed down, ticket filed",
-      "[outer] end: no route (success)"
+    "events": [
+      {
+        "event": "turn",
+        "conversation": "outer",
+        "depth": 0,
+        "turn": 1,
+        "speaker": "tech",
+        "text": "maybe an outage"
+      },
+      {
+        "event": "turn",
+        "conversation": "status-check",
+        "depth": 1,
+        "turn": 1,
+        "speaker": "checker",
+        "text": "is mail up?"
+      },
+      {
+        "event": "turn",
+        "conversation": "status-check",
+        "depth": 1,
+        "turn": 2,
+        "speaker": "status",
+        "text": "mail is down"
+      },
+      {
+        "event": "end",
+        "conversation": "status-check",
+        "depth": 1,
+        "reason": "max_turns",
+        "outcome": "success",
+        "result": "mail is down",
+        "context": {}
+      },
+      {
+        "event": "turn",
+        "conversation": "outer",
+        "depth": 0,
+        "turn": 2,
+        "speaker": "tech",
+        "text": "confirmed down, ticket filed"
+      },
+      {
+        "event": "end",
+        "conversation": "outer",
+        "depth": 0,
+        "reason": "no_route",
+        "outcome": "success",
+        "result": "confirmed down, ticket filed",
+        "context": {}
+      }
     ],
     "output": {
       "result": "confirmed down, ticket filed"

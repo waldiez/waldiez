@@ -99,12 +99,48 @@
   },
   "picks": {},
   "expect": {
-    "trace": [
-      "[c #1] writer: v1",
-      "[c #2] critic: too long",
-      "[c #3] writer: v2",
-      "[c #4] critic: APPROVED",
-      "[c] end: approved (success)"
+    "events": [
+      {
+        "event": "turn",
+        "conversation": "c",
+        "depth": 0,
+        "turn": 1,
+        "speaker": "writer",
+        "text": "v1"
+      },
+      {
+        "event": "turn",
+        "conversation": "c",
+        "depth": 0,
+        "turn": 2,
+        "speaker": "critic",
+        "text": "too long"
+      },
+      {
+        "event": "turn",
+        "conversation": "c",
+        "depth": 0,
+        "turn": 3,
+        "speaker": "writer",
+        "text": "v2"
+      },
+      {
+        "event": "turn",
+        "conversation": "c",
+        "depth": 0,
+        "turn": 4,
+        "speaker": "critic",
+        "text": "APPROVED"
+      },
+      {
+        "event": "end",
+        "conversation": "c",
+        "depth": 0,
+        "reason": "approved",
+        "outcome": "success",
+        "result": "v2",
+        "context": {}
+      }
     ],
     "output": {
       "result": "v2"

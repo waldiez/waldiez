@@ -1,0 +1,311 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The routing core's ends, choices and sub-conversations, beyond the conformance fixtures."""
+
+import asyncio
+import random
+from dataclasses import dataclass
+
+import pytest
+from pydantic import JsonValue
+from typing_extensions import override
+
+import waldiez
+from tests.conftest import put
+from tests.scripted import Scripted
+from waldiez.engine import (
+    DEFAULT_MAX_TURNS,
+    EndEvent,
+    Engine,
+    FlowOutcome,
+    Reply,
+    SpeakRequest,
+    TurnEvent,
+)
+from waldiez.flow.model import JsonObject
+
+R = Reply
+
+
+def flow_of(conversations: JsonObject, **agent: JsonValue) -> JsonObject:
+    """A flow whose participants are every id its conversations name."""
+    pids: list[str] = []
+    for conv in conversations.values():
+        assert isinstance(conv, dict)
+        listed = conv["participants"]
+        assert isinstance(listed, list)
+        pids += [str(p) for p in listed if p not in pids]
+    return {
+        "schema": 1,
+        "type": "flow",
+        "id": "t",
+        "name": "t",
+        "participants": {
+            p: {"kind": "llm", "name": p, "prompt": "-", "description": f"{p}."} for p in pids
+        },
+        "conversations": conversations,
+        "agent": {"name": "t", "entry": next(iter(conversations)), **agent},
+    }
+
+
+def conv(participants: list[str], routing: JsonValue = None, **more: JsonValue) -> JsonObject:
+    first = participants[0]
+    return {
+        "participants": list[JsonValue](participants),
+        "start": {"speaker": first, "message": "{input.text}"},
+        "routing": routing if routing is not None else {},
+        **more,
+    }
+
+
+async def run(
+    flow: JsonObject, runtime: Scripted, flow_input: JsonObject | None = None
+) -> tuple[FlowOutcome, list[JsonObject]]:
+    loaded = waldiez.load(flow).flow
+    engine = Engine(loaded, runtime, runtime.listen, random.Random(0))  # noqa: S311 - seeded
+    outcome = await engine.run(flow_input or {"text": "go"})
+    return outcome, [e.to_json() for e in runtime.events]
+
+
+def ends(events: list[JsonObject]) -> list[tuple[JsonValue, JsonValue, JsonValue]]:
+    return [(e["conversation"], e["reason"], e["outcome"]) for e in events if e["event"] == "end"]
+
+
+def speakers(events: list[JsonObject]) -> list[JsonValue]:
+    return [e["speaker"] for e in events if e["event"] == "turn"]
+
+
+# ── how conversations end ─────────────────────────────────────────────────────
+
+
+async def test_a_conversation_without_max_turns_stops_at_the_default() -> None:
+    flow = flow_of({"c": conv(["a", "b"], {"default": {"kind": "round_robin"}})})
+    _, events = await run(flow, Scripted({"a": [R("a")], "b": [R("b")]}))
+    assert len(speakers(events)) == DEFAULT_MAX_TURNS
+    assert ends(events) == [("c", "max_turns", "success")]
+
+
+@dataclass
+class Slow(Scripted):
+    @override
+    async def speak(self, request: SpeakRequest) -> Reply:
+        await asyncio.sleep(1)
+        return await super().speak(request)
+
+
+async def test_timeout_ends_a_conversation_as_a_success() -> None:
+    flow = flow_of({"c": conv(["a"], {"default": {"kind": "stay"}}, timeout_s=0.01)})
+    outcome, events = await run(flow, Slow({"a": [R("a")]}))
+    assert ends(events) == [("c", "timeout", "success")]
+    assert outcome.result == ""  # nobody finished a turn
+
+
+async def test_terminate_without_a_reason_and_a_failure_stops_the_sequence() -> None:
+    flow = flow_of(
+        {
+            "one": conv(["a"], {"default": {"kind": "terminate"}}),
+            "two": conv(["b"], {"default": {"kind": "terminate", "outcome": "failure"}}),
+            "three": conv(["a"]),
+        },
+        then=["two", "three"],
+    )
+    outcome, events = await run(flow, Scripted({"a": [R("a")], "b": [R("b")]}))
+    assert ends(events) == [("one", "terminate", "success"), ("two", "terminate", "failure")]
+    assert outcome.failure is not None
+    assert outcome.output == {"error": {"conversation": "two", "reason": "terminate"}}
+    assert outcome.results == {"one": "a"}
+
+
+async def test_a_handoff_not_offered_and_a_finish_not_allowed_fail() -> None:
+    flow = flow_of({"c": conv(["a", "b"])})
+    put(flow, "participants.a.handoffs", {"to": ["b"]})
+    outcome, events = await run(flow, Scripted({"a": [R("x", handoff="z")], "b": [R("b")]}))
+    assert ends(events) == [("c", "a handed off to 'z', which is not offered here", "failure")]
+    assert outcome.result is None
+    _, events = await run(flow, Scripted({"a": [R("x", finish=True)], "b": [R("b")]}))
+    assert ends(events) == [("c", "a finished, which it may not", "failure")]
+
+
+async def test_handoffs_are_offered_only_inside_the_conversation() -> None:
+    flow = flow_of({"c": conv(["a", "b"]), "d": conv(["e"])})
+    put(flow, "participants.a.handoffs", {"to": ["b", "e"], "finish": True})
+    runtime = Scripted({"a": [R("x", finish=True)], "b": [R("b")]})
+    _ = await run(flow, runtime)
+    assert runtime.requests[0].handoffs == ("b",)
+    assert runtime.requests[0].can_finish
+
+
+# ── targets ───────────────────────────────────────────────────────────────────
+
+
+async def test_initiator() -> None:
+    to_c: JsonObject = {"kind": "participant", "participant": "c"}
+    routing: JsonObject = {
+        "transitions": [
+            {"id": "go", "when": {"kind": "from", "participant": "a"}, "then": to_c},
+            {
+                "id": "back",
+                "when": {"kind": "from", "participant": "c"},
+                "then": {"kind": "initiator"},
+            },
+        ]
+    }
+    flow = flow_of({"x": conv(["a", "b", "c"], routing, max_turns=4)})
+    _, events = await run(flow, Scripted({"a": [R("a")], "b": [R("b")], "c": [R("c")]}))
+    assert speakers(events) == ["a", "c", "a", "c"]
+
+
+async def test_stay() -> None:
+    flow = flow_of({"x": conv(["a", "b"], {"default": {"kind": "stay"}}, max_turns=2)})
+    _, events = await run(flow, Scripted({"a": [R("a")], "b": [R("b")]}))
+    assert speakers(events) == ["a", "a"]
+
+
+async def test_choose_at_random_by_a_participant_and_a_bad_pick() -> None:
+    choose_random: JsonObject = {"kind": "choose", "among": ["b", "c"], "by": {"random": True}}
+    flow = flow_of({"x": conv(["a", "b", "c"], {"default": choose_random}, max_turns=3)})
+    _, events = await run(flow, Scripted({"a": [R("a")], "b": [R("b")], "c": [R("c")]}))
+    assert set(speakers(events)[1:]) <= {"b", "c"}
+
+    by_chair: JsonObject = {"kind": "choose", "among": ["b"], "by": {"participant": "a"}}
+    flow = flow_of({"x": conv(["a", "b"], {"default": by_chair}, max_turns=2)})
+    picks = {"participant:a": ["b"]}
+    _, events = await run(flow, Scripted({"a": [R("a")], "b": [R("b")]}, picks))
+    assert speakers(events) == ["a", "b"]
+
+    _, events = await run(flow, Scripted({"a": [R("a")], "b": [R("b")]}, {"participant:a": ["z"]}))
+    assert ends(events) == [("x", "the choice picked 'z', not one of ['b']", "failure")]
+
+
+async def test_a_failing_sub_conversation_fails_its_caller() -> None:
+    fail: JsonObject = {"kind": "terminate", "reason": "no", "outcome": "failure"}
+    call: JsonObject = {"kind": "conversation", "conversation": "inner"}
+    flow = flow_of(
+        {
+            "outer": conv(["a"], {"default": call}),
+            "inner": conv(["b"], {"default": fail}),
+        }
+    )
+    _, events = await run(flow, Scripted({"a": [R("a")], "b": [R("b")]}))
+    assert ends(events) == [("inner", "no", "failure"), ("outer", "inner: no", "failure")]
+
+
+async def test_return_to_and_writes_of_a_sub_conversation() -> None:
+    call: JsonObject = {
+        "kind": "conversation",
+        "conversation": "inner",
+        "message": "about {last.text}",
+        "writes": "found",
+        "return_to": {"kind": "terminate", "reason": "done"},
+    }
+    flow = flow_of({"outer": conv(["a"], {"default": call}), "inner": conv(["b"], max_turns=1)})
+    runtime = Scripted({"a": [R("a")], "b": [R("b")]})
+    _, events = await run(flow, runtime)
+    assert runtime.requests[1].history[0].text == "about a"
+    outer_end = events[-1]
+    assert (outer_end["reason"], outer_end["context"]) == ("done", {"found": "b"})
+
+
+# ── conditions and context ────────────────────────────────────────────────────
+
+
+async def test_tool_called_case_sensitive_text_and_context_paths() -> None:
+    routing: JsonObject = {
+        "transitions": [
+            {
+                "id": "tool",
+                "priority": 3,
+                "when": {"kind": "tool_called", "tool": "ping"},
+                "then": {"kind": "terminate", "reason": "pinged"},
+            },
+            {
+                "id": "exact",
+                "priority": 2,
+                "when": {"kind": "text_contains", "text": "DONE", "case_sensitive": True},
+                "then": {"kind": "terminate", "reason": "exact"},
+            },
+            {
+                "id": "path",
+                "priority": 1,
+                "when": {"kind": "context_equals", "key": "v.ok", "value": None},
+                "then": {"kind": "terminate", "reason": "missing is not null"},
+            },
+        ],
+        "default": {"kind": "stay"},
+    }
+    flow = flow_of({"x": conv(["a"], routing, max_turns=3)})
+    put(flow, "tools", {"ping": {"kind": "registered", "name": "ping"}})
+    put(flow, "participants.a.writes", "v")
+    script = {"a": [R("done"), R("DONE"), R("-")]}
+    _, events = await run(flow, Scripted(script))
+    assert ends(events) == [("x", "exact", "success")]
+    script = {"a": [R("x", tools=("ping",))]}
+    _, events = await run(flow, Scripted(script))
+    assert ends(events) == [("x", "pinged", "success")]
+
+
+async def test_set_renders_typed_values_before_the_target() -> None:
+    routing: JsonObject = {
+        "transitions": [
+            {
+                "id": "t",
+                "when": {"kind": "always"},
+                "set": {"n": "{input.n}", "who": "by {last.speaker}"},
+                "then": {"kind": "terminate"},
+            }
+        ]
+    }
+    flow = flow_of({"x": conv(["a"], routing)})
+    _, events = await run(flow, Scripted({"a": [R("a")]}), {"text": "go", "n": 3})
+    assert events[-1]["context"] == {"n": 3, "who": "by a"}
+
+
+async def test_a_structured_value_is_what_writes_stores() -> None:
+    flow = flow_of({"x": conv(["a"], max_turns=1)})
+    put(flow, "participants.a.writes", "v")
+    _, events = await run(flow, Scripted({"a": [R('{"ok": true}', value={"ok": True})]}))
+    assert events[-1]["context"] == {"v": {"ok": True}}
+
+
+# ── results and output ────────────────────────────────────────────────────────
+
+
+async def test_results_summary_and_output() -> None:
+    flow = flow_of(
+        {
+            "first": conv(
+                ["a", "b"],
+                {"default": {"kind": "round_robin"}},
+                max_turns=3,
+                result={"from": "participant", "participant": "b"},
+            ),
+            "second": conv(["a"], max_turns=1, result={"from": "summary", "summary": {}}),
+        },
+        then=["second"],
+        output={"id": "{input.n}", "first": "{results.first}", "text": "{result}"},
+    )
+    outcome, _ = await run(
+        flow, Scripted({"a": [R("a")], "b": [R("b1"), R("b2")]}), {"text": "go", "n": 7}
+    )
+    assert outcome.results == {"first": "b1", "second": "<summary of 1 turns>"}
+    assert outcome.output == {"id": 7, "first": "b1", "text": "<summary of 1 turns>"}
+
+
+async def test_a_participant_result_with_no_turn_of_theirs_is_empty() -> None:
+    flow = flow_of(
+        {"x": conv(["a", "b"], max_turns=1, result={"from": "participant", "participant": "b"})}
+    )
+    outcome, _ = await run(flow, Scripted({"a": [R("a")], "b": [R("b")]}))
+    assert outcome.result == ""
+
+
+async def test_events_are_optional() -> None:
+    flow = waldiez.load(flow_of({"x": conv(["a"], max_turns=1)})).flow
+    outcome = await Engine(flow, Scripted({"a": [R("a")]})).run({"text": "go"})
+    assert outcome.result == "a"
+
+
+def test_events_serialize() -> None:
+    turn = TurnEvent("c", 0, 1, "a", "hi", 0.5)
+    end = EndEvent("c", 0, "finish", "success", "hi", {"k": 1})
+    assert turn.to_json()["cost_usd"] == pytest.approx(0.5)
+    assert end.to_json()["context"] == {"k": 1}

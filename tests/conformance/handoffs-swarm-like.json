@@ -80,10 +80,32 @@
   },
   "picks": {},
   "expect": {
-    "trace": [
-      "[c #1] triage: this is billing",
-      "[c #2] billing: refunded",
-      "[c] end: finish (success)"
+    "events": [
+      {
+        "event": "turn",
+        "conversation": "c",
+        "depth": 0,
+        "turn": 1,
+        "speaker": "triage",
+        "text": "this is billing"
+      },
+      {
+        "event": "turn",
+        "conversation": "c",
+        "depth": 0,
+        "turn": 2,
+        "speaker": "billing",
+        "text": "refunded"
+      },
+      {
+        "event": "end",
+        "conversation": "c",
+        "depth": 0,
+        "reason": "finish",
+        "outcome": "success",
+        "result": "refunded",
+        "context": {}
+      }
     ],
     "output": {
       "result": "refunded"

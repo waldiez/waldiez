@@ -101,10 +101,32 @@
     ]
   },
   "expect": {
-    "trace": [
-      "[c #1] triage: wifi broken",
-      "[c #2] tech: reboot router",
-      "[c] end: answered (success)"
+    "events": [
+      {
+        "event": "turn",
+        "conversation": "c",
+        "depth": 0,
+        "turn": 1,
+        "speaker": "triage",
+        "text": "wifi broken"
+      },
+      {
+        "event": "turn",
+        "conversation": "c",
+        "depth": 0,
+        "turn": 2,
+        "speaker": "tech",
+        "text": "reboot router"
+      },
+      {
+        "event": "end",
+        "conversation": "c",
+        "depth": 0,
+        "reason": "answered",
+        "outcome": "success",
+        "result": "reboot router",
+        "context": {}
+      }
     ],
     "output": {
       "result": "reboot router"

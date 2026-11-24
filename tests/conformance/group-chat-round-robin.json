@@ -85,13 +85,56 @@
   },
   "picks": {},
   "expect": {
-    "trace": [
-      "[c #1] a: a says",
-      "[c #2] b: b says",
-      "[c #3] c: c says",
-      "[c #4] a: a says",
-      "[c #5] b: b says",
-      "[c] end: max_turns (success)"
+    "events": [
+      {
+        "event": "turn",
+        "conversation": "c",
+        "depth": 0,
+        "turn": 1,
+        "speaker": "a",
+        "text": "a says"
+      },
+      {
+        "event": "turn",
+        "conversation": "c",
+        "depth": 0,
+        "turn": 2,
+        "speaker": "b",
+        "text": "b says"
+      },
+      {
+        "event": "turn",
+        "conversation": "c",
+        "depth": 0,
+        "turn": 3,
+        "speaker": "c",
+        "text": "c says"
+      },
+      {
+        "event": "turn",
+        "conversation": "c",
+        "depth": 0,
+        "turn": 4,
+        "speaker": "a",
+        "text": "a says"
+      },
+      {
+        "event": "turn",
+        "conversation": "c",
+        "depth": 0,
+        "turn": 5,
+        "speaker": "b",
+        "text": "b says"
+      },
+      {
+        "event": "end",
+        "conversation": "c",
+        "depth": 0,
+        "reason": "max_turns",
+        "outcome": "success",
+        "result": "b says",
+        "context": {}
+      }
     ],
     "output": {
       "result": "b says"
