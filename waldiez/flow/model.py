@@ -89,14 +89,16 @@ class Strict(BaseModel):
     def _only_extensions(self) -> Strict:
         extra = self.extensions
         unknown = sorted(k for k in extra if not k.startswith("x-"))
-        if unknown:
+        if unknown != []:
             raise UnknownKeyError(unknown)
         return self
 
     @property
     def extensions(self) -> JsonObject:
         """The object's `x-<name>` keys."""
-        return cast("JsonObject", dict(self.model_extra or {}))
+        # Always a dict with extra="allow"; None only types the other configs.
+        extra = self.model_extra if self.model_extra is not None else dict[str, JsonValue]()
+        return dict(extra)
 
 
 class Closed(BaseModel):

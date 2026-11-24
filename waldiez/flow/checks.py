@@ -142,7 +142,7 @@ class _Checker:
             self.need(f"{at}/tool", cond.tool, self.flow.tools, "tool")
         elif isinstance(cond, ContextEquals):
             message = self.context_problem(cid, cond.key.split("."))
-            if message:
+            if message is not None:
                 self.error(f"{at}/key", f"context {cond.key!r}: {message}")
         elif isinstance(cond, AllAny):
             for i, sub in enumerate(cond.of):
@@ -220,15 +220,15 @@ class _Checker:
             self.check_text(at, text, Scope(None, last=False, result=True))
 
     def check_text(self, at: str, text: str, scope: Scope, where: str | None = None) -> None:
-        suffix = f" (in conversation {where!r})" if where else ""
+        suffix = "" if where is None else f" (in conversation {where!r})"
         for parts in placeholders(text):
             judge = self.judges.get(parts[0])
             message = (
                 judge(parts[1:], scope)
-                if judge
+                if judge is not None
                 else f"unknown name; templates know {', '.join(ROOTS)}"
             )
-            if message:
+            if message is not None:
                 self.error(at, f"{{{'.'.join(parts)}}}: {message}{suffix}")
 
     @property
@@ -244,15 +244,16 @@ class _Checker:
         }
 
     def input_problem(self, rest: list[str], _scope: Scope) -> str | None:
-        props = (self.flow.agent.input_schema or {}).get("properties")
-        if rest and isinstance(props, dict) and rest[0] not in props:
+        schema = self.flow.agent.input_schema
+        props = None if schema is None else schema.get("properties")
+        if rest != [] and isinstance(props, dict) and rest[0] not in props:
             return f"agent.input_schema has no property {rest[0]!r}"
         return None
 
     def context_name_problem(self, rest: list[str], scope: Scope) -> str | None:
         if scope.conversation is None:
             return "context is only in reach inside a conversation"
-        return self.context_problem(scope.conversation, rest) if rest else None
+        return self.context_problem(scope.conversation, rest) if rest != [] else None
 
     def results_problem(self, rest: list[str], scope: Scope) -> str | None:
         if len(rest) != 1:
@@ -277,7 +278,11 @@ class _Checker:
                 " or a conversation target's writes)"
             )
         known = writers[key]
-        if rest and None not in known and not any(rest[0] in fields for fields in known if fields):
+        if (
+            rest != []
+            and None not in known
+            and not any(rest[0] in f for f in known if f is not None)
+        ):
             return f"nothing that writes {key!r} has a field {rest[0]!r}"
         return None
 
@@ -293,7 +298,7 @@ class _Checker:
             if part is not None and part.writes is not None:
                 writers.setdefault(part.writes, []).append(_fields(part))
         for tr in conv.routing.transitions:
-            for key in tr.set or {}:
+            for key in {} if tr.set is None else tr.set:
                 writers.setdefault(key, []).append(None)
         for tgt in _targets(conv):
             if isinstance(tgt, ToConversation) and tgt.writes is not None:
@@ -313,9 +318,9 @@ class _Checker:
     def check_unused(self) -> None:
         reachable = set(self.flow.agent.sequence)
         frontier = list(reachable)
-        while frontier:
+        while frontier != []:
             conv = self.flow.conversations.get(frontier.pop())
-            for callee in _called(conv) if conv else ():
+            for callee in () if conv is None else _called(conv):
                 if callee not in reachable:
                     reachable.add(callee)
                     frontier.append(callee)
@@ -323,7 +328,7 @@ class _Checker:
             if cid not in reachable:
                 self.warn(f"/conversations/{cid}", "never runs: not in the sequence nor called")
         for pid in self.flow.participants:
-            if not self.conversations_of(pid):
+            if self.conversations_of(pid) == []:
                 self.warn(f"/participants/{pid}", "takes part in no conversation")
 
 
@@ -340,7 +345,7 @@ def _previous_problem(rest: list[str], _scope: Scope) -> str | None:
 def _result_problem(rest: list[str], scope: Scope) -> str | None:
     if not scope.result:
         return "{result} is the flow's result, only in agent.output"
-    return "use {result}" if rest else None
+    return "use {result}" if rest != [] else None
 
 
 def _fields(part: Participant) -> frozenset[str] | None:
@@ -369,7 +374,7 @@ def _targets(conv: Conversation) -> Iterator[Target]:
     pending: list[Target] = [tr.then for tr in conv.routing.transitions]
     if conv.routing.default is not None:
         pending.append(conv.routing.default)
-    while pending:
+    while pending != []:
         tgt = pending.pop()
         yield tgt
         if isinstance(tgt, ToConversation) and tgt.return_to is not None:
@@ -396,7 +401,7 @@ def _conversation_texts(cid: str, conv: Conversation) -> Iterator[tuple[str, str
     yield f"{at}/start/message", conv.start.message, False
     for i, tr in enumerate(conv.routing.transitions):
         here = f"{at}/routing/transitions/{i}"
-        sets: JsonValue = dict(tr.set or {})
+        sets: JsonValue = {} if tr.set is None else dict(tr.set)
         for ptr, text in leaves(sets, f"{here}/set"):
             yield ptr, text, True
         for ptr, text in _target_texts(tr.then, f"{here}/then"):

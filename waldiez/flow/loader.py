@@ -111,7 +111,7 @@ def _shape(data: JsonValue) -> Flow:
         for top in _validator(SUPPORTED_SCHEMAS[0]).iter_errors(data)
         for e in _explain(top)
     ]
-    if problems:
+    if problems != []:
         raise FlowError(_unique(problems))
     try:
         return Flow.model_validate(data)
@@ -129,7 +129,7 @@ def _explain(error: ValidationError) -> Iterator[ValidationError]:
     a ``oneOf`` over their ``kind``. When one branch's ``kind`` matches, that
     branch's own errors are the useful ones; otherwise the error stands.
     """
-    if error.validator != "oneOf" or not error.context:
+    if error.validator != "oneOf" or error.context == []:
         yield error
         return
     branches: dict[str | int, list[ValidationError]] = {}

@@ -44,6 +44,12 @@ repos:
         language: system
         pass_filenames: false
         types: [python]
+      - id: pyrefly
+        name: pyrefly
+        entry: .venv/bin/pyrefly check
+        language: system
+        pass_filenames: false
+        types: [python]
       - id: pytest
         name: pytest (100% branch coverage)
         entry: .venv/bin/python -m pytest -q

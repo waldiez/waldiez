@@ -119,7 +119,7 @@ class _EndedError(Exception):
     @classmethod
     def terminated(cls, tgt: Terminate) -> "_EndedError":
         """A ``terminate`` target was reached."""
-        return cls(tgt.reason or "terminate", tgt.outcome)
+        return cls("terminate" if tgt.reason is None else tgt.reason, tgt.outcome)
 
     @classmethod
     def handoff_not_offered(cls, speaker: str, to: str) -> "_EndedError":
@@ -225,7 +225,7 @@ class Engine:
             return _EndedError.timeout()
 
     async def _loop(self, run: _Run) -> NoReturn:
-        cap = run.conv.max_turns or DEFAULT_MAX_TURNS
+        cap = DEFAULT_MAX_TURNS if run.conv.max_turns is None else run.conv.max_turns
         while True:
             if run.turn >= cap:
                 raise _EndedError.max_turns()
@@ -267,7 +267,8 @@ class Engine:
         routing = run.conv.routing
         for tr in sorted(routing.transitions, key=lambda t: -t.priority):
             if self._holds(tr.when, run):
-                run.context.update(render_object(tr.set or {}, run.names()))
+                if tr.set is not None:
+                    run.context.update(render_object(tr.set, run.names()))
                 return await self._target(tr.then, run)
         if routing.default is not None:
             return await self._target(routing.default, run)
@@ -295,7 +296,7 @@ class Engine:
     async def _choose(self, tgt: Choose, run: _Run) -> str:
         if isinstance(tgt.by, ByRandom):
             return self.rng.choice(tgt.among)
-        descriptions = {p: self.flow.participants[p].description or "" for p in tgt.among}
+        descriptions = {p: _description(self.flow, p) for p in tgt.among}
         request = ChooseRequest(
             run.cid,
             tuple(tgt.among),
@@ -332,19 +333,27 @@ class Engine:
         spec = run.conv.result
         said = [e for e in run.history if e.kind == "turn"]
         if spec.source == "last":
-            return said[-1].text if said else ""
+            return said[-1].text if len(said) > 0 else ""
         if spec.source == "participant":
             mine = [e for e in said if e.speaker == spec.participant]
-            return mine[-1].text if mine else ""
+            return mine[-1].text if len(mine) > 0 else ""
         # The model refuses a summary result without its `summary`.
         request = SummaryRequest(
-            run.cid, spec.summary or Summary(), tuple(run.history), run.names()
+            run.cid,
+            Summary() if spec.summary is None else spec.summary,
+            tuple(run.history),
+            run.names(),
         )
         return await self.runtime.summarize(request)
 
     async def _tell(self, event: Event) -> None:
         if self.listener is not None:
             await self.listener(event)
+
+
+def _description(flow: Flow, pid: str) -> str:
+    description = flow.participants[pid].description
+    return "" if description is None else description
 
 
 def _leaf_holds(cond: Leaf, run: _Run) -> bool:

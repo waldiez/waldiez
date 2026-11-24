@@ -62,7 +62,7 @@ async def run(
 ) -> tuple[FlowOutcome, list[JsonObject]]:
     loaded = waldiez.load(flow).flow
     engine = Engine(loaded, runtime, runtime.listen, random.Random(0))  # noqa: S311 - seeded
-    outcome = await engine.run(flow_input or {"text": "go"})
+    outcome = await engine.run(flow_input if flow_input is not None else {"text": "go"})
     return outcome, [e.to_json() for e in runtime.events]
 
 

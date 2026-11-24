@@ -67,7 +67,7 @@ def path_exists(value: JsonValue, parts: list[str]) -> bool:
 def render(text: str, names: Names) -> JsonValue:
     """One template string, with ``names`` substituted."""
     whole = PLACEHOLDER.fullmatch(text)
-    if whole:
+    if whole is not None:
         return lookup(names, whole.group(1).split("."))
     return PLACEHOLDER.sub(lambda m: as_text(lookup(names, m.group(1).split("."))), text)
 

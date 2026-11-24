@@ -35,7 +35,7 @@ def obj(value: JsonValue) -> JsonObject:
 def node(doc: JsonValue, path: str) -> JsonValue:
     """The value at a dotted ``path`` inside ``doc``."""
     current = doc
-    for part in path.split(".") if path else []:
+    for part in path.split(".") if path != "" else []:
         current = current[int(part)] if isinstance(current, list) else obj(current)[part]
     return current
 

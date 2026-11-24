@@ -46,6 +46,7 @@ dev = [
     "basedpyright>=1.20.0",
     "types-jsonschema>=4.23",
     "prek>=0.5.3",
+    "pyrefly>=1.4",
 ]
 
 [project.urls]
@@ -115,3 +116,12 @@ reportImplicitStringConcatenation = false
 # As in wactorz: releases younger than a week are not locked (a compromised
 # release is usually found and pulled within days).
 exclude-newer = "7 days"
+
+[tool.pyrefly]
+# Beside basedpyright: pyrefly is fast (the editor's checker) and adds
+# implicit-bool; basedpyright's `all` mode is the stricter on Any.
+project-includes = ["waldiez", "tests"]
+python-version = "3.11.0"
+python-interpreter-path = ".venv/bin/python"
+preset = "all"
+infer-with-first-use = false

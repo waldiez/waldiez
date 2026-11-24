@@ -64,7 +64,7 @@ def installed(requirement: Requirement) -> bool:
         version = metadata.version(requirement.name)
     except metadata.PackageNotFoundError:
         return False
-    return not requirement.specifier or requirement.specifier.contains(version, prereleases=True)
+    return requirement.specifier.contains(version, prereleases=True)
 
 
 def refusals(
@@ -74,7 +74,7 @@ def refusals(
     return [
         *_tool_refusals(flow),
         *_model_refusals(flow),
-        *_actor_refusals(flow, policy or DataPathPolicy()),
+        *_actor_refusals(flow, DataPathPolicy() if policy is None else policy),
         *_package_refusals(flow, is_installed),
     ]
 
@@ -100,7 +100,7 @@ def _model_refusals(flow: Flow) -> Iterator[Problem]:
             yield Problem(f"{at}/base_url", "a base_url is refused by the flow runner")
         allowed = PROVIDER_KEYS.get(model.provider, frozenset[str]())
         if model.api_key_env is not None and model.api_key_env not in allowed:
-            names = ", ".join(sorted(allowed)) or "none"
+            names = ", ".join(sorted(allowed)) if len(allowed) > 0 else "none"
             yield Problem(
                 f"{at}/api_key_env",
                 f"on the flow runner a {model.provider} model reads its provider's"
@@ -125,7 +125,7 @@ def _actor_refusals(flow: Flow, policy: DataPathPolicy) -> Iterator[Problem]:
 
 def _package_refusals(flow: Flow, is_installed: Installed) -> Iterator[Problem]:
     requires = flow.agent.requires
-    for i, spec in enumerate(requires.packages if requires else []):
+    for i, spec in enumerate([] if requires is None else requires.packages):
         at = f"/agent/requires/packages/{i}"
         try:
             requirement = Requirement(spec)

@@ -24,7 +24,7 @@ class Problem:
 
     @override
     def __str__(self) -> str:
-        return f"{self.pointer or '/'}: {self.message}"
+        return f"{self.pointer if self.pointer != '' else '/'}: {self.message}"
 
 
 class FlowError(ValueError):
@@ -35,7 +35,7 @@ class FlowError(ValueError):
         #: The errors found (warnings found alongside them are not kept).
         self.problems: list[Problem] = [p for p in problems if p.severity == "error"]
         lines = "\n".join(f"  {p}" for p in self.problems)
-        super().__init__(f"{summary}:\n{lines}" if lines else summary)
+        super().__init__(f"{summary}:\n{lines}" if lines != "" else summary)
 
     @classmethod
     def not_json(cls, detail: str) -> "FlowError":
@@ -58,7 +58,7 @@ class LegacyFlowError(FlowError):
 
     def __init__(self, version: str | None) -> None:
         """The error for a 0.7 file, naming the ``version`` that wrote it when known."""
-        written = f" (written by waldiez {version})" if version else ""
+        written = "" if version is None else f" (written by waldiez {version})"
         super().__init__(
             [
                 Problem(

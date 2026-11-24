@@ -8,7 +8,7 @@ help:
 	@echo "lock         update uv.lock after changing dependencies"
 	@echo "fmt          format with ruff"
 	@echo "lint         ruff format --check + ruff check"
-	@echo "typecheck    basedpyright"
+	@echo "typecheck    basedpyright + pyrefly"
 	@echo "test         pytest"
 	@echo "check        lint + typecheck + test (what CI runs)"
 
@@ -31,6 +31,7 @@ lint:
 
 typecheck:
 	$(PY) -m basedpyright
+	.venv/bin/pyrefly check
 
 test:
 	$(PY) -m pytest -q

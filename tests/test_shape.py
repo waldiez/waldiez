@@ -66,7 +66,7 @@ BAD_SHAPES: dict[str, Change] = {
 def test_schema_and_model_both_refuse(review: JsonObject, change: Change) -> None:
     change(review)
     validator = cast("Validator", Draft202012Validator(json_schema()))
-    assert list(validator.iter_errors(review)), "schema accepted it"
+    assert list(validator.iter_errors(review)) != [], "schema accepted it"
     with pytest.raises(ValidationError):
         _ = Flow.model_validate(review)
     with pytest.raises(FlowError):

@@ -17,7 +17,7 @@ def _stem(path: Path) -> str:
 @pytest.mark.parametrize("path", FLOWS, ids=_stem)
 def test_example_loads_for_export(path: Path) -> None:
     loaded = waldiez.load(path)
-    assert loaded.flow.id
+    assert loaded.flow.id != ""
     assert loaded.warnings == []
 
 
@@ -40,7 +40,7 @@ def test_conformance_flow_loads_on_the_data_path(path: Path) -> None:
     fixture = read(path)
     loaded = waldiez.load(obj(fixture["flow"]), path="data")
     assert loaded.warnings == []
-    assert node(fixture, "expect.events"), "a fixture says what a run must do"
+    assert node(fixture, "expect.events") != [], "a fixture says what a run must do"
 
 
 def test_load_accepts_text_a_path_string_and_a_mapping() -> None:
