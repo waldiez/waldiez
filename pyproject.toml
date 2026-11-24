@@ -45,6 +45,7 @@ dev = [
     "ruff>=0.15.0",
     "basedpyright>=1.20.0",
     "types-jsonschema>=4.23",
+    "prek>=0.5.3",
 ]
 
 [project.urls]

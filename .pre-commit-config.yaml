@@ -1,0 +1,58 @@
+# Run with prek (`make hooks` installs it as the git hook); plain pre-commit
+# reads this file too. The same gated checks as CI, so a commit that passes
+# here passes there.
+repos:
+  # Secrets first: a commit that leaks a credential is not made better by being
+  # well formatted, and rewriting history afterwards does not unpublish it.
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-merge-conflict
+      - id: check-json
+      - id: check-toml
+      - id: check-yaml
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]  # two trailing spaces are a Markdown line break
+      - id: mixed-line-ending
+        args: [--fix=lf]
+
+  # Every Python hook runs the project's .venv, so a commit made without the
+  # environment activated is checked with the locked versions of the tools.
+  - repo: local
+    hooks:
+      - id: ruff-format
+        name: ruff format
+        entry: .venv/bin/python -m ruff format
+        language: system
+        types: [python]
+      - id: ruff-check
+        name: ruff check
+        entry: .venv/bin/python -m ruff check --fix
+        language: system
+        types: [python]
+      # The whole project, not the staged files: a changed signature breaks
+      # the callers, staged or not.
+      - id: basedpyright
+        name: basedpyright
+        entry: .venv/bin/python -m basedpyright
+        language: system
+        pass_filenames: false
+        types: [python]
+      - id: pytest
+        name: pytest (100% branch coverage)
+        entry: .venv/bin/python -m pytest -q
+        language: system
+        pass_filenames: false
+        types_or: [python, json]
+      - id: uv-lock
+        name: uv.lock is current
+        entry: uv lock --check
+        language: system
+        pass_filenames: false
+        files: ^(pyproject\.toml|uv\.lock)$
