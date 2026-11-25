@@ -7,13 +7,18 @@ history rule every engine follows (`project`). Model calls go through a
 `Completer`, which is what both a wactorz provider and an agent's ``me.llm``
 are, so cost and the cost limit come with them.
 
-What the native runtime does not make yet (tools, handoffs, structured
-replies, people, functions, other actors) is listed by `unsupported`, so a flow
-that needs it is refused before it runs rather than halfway through.
+A participant that may hand off or finish is offered two tools the engine
+makes: `handoff`, whose ``to`` is one of the participants it may hand to, and
+`finish`. Calling either ends its turn. Tool calls stay private to the speaker:
+only the turn's text goes into the transcript.
+
+What the native runtime does not make yet (tools, structured replies, people,
+functions, other actors) is listed by `unsupported`, so a flow that needs it is
+refused before it runs rather than halfway through.
 """
 
-from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, replace
 from functools import cached_property
 from typing import Literal, Protocol
 
@@ -32,7 +37,20 @@ from .runtime import ChooseRequest, Entry, Reply, SpeakRequest, SummaryRequest
 
 #: A chat message as wactorz providers take it.
 Message = dict[str, str]
+#: A message of a call with tools: also the model's tool calls and their results.
+ToolMessage = dict[str, object]
+#: A tool as wactorz providers take it: ``name``, ``description``, ``parameters``.
+ToolSpec = dict[str, object]
 Role = Literal["user", "assistant"]
+
+#: The engine-made tool that hands the turn to another participant.
+HANDOFF_TOOL = "handoff"
+#: The engine-made tool that ends the conversation.
+FINISH_TOOL = "finish"
+#: How many replies one turn may ask of its model when it calls tools. Each
+#: round answers the calls of the one before; a turn whose model is still
+#: calling tools after the last round ends on that reply's text.
+MAX_TOOL_ROUNDS = 10
 
 #: The summary prompt of a ``summary`` result that names none.
 DEFAULT_SUMMARY_PROMPT = (
@@ -44,6 +62,49 @@ DEFAULT_SUMMARY_PROMPT = (
 YOUR_TURN = "(Your turn.)"
 
 
+class ToolCall(Protocol):
+    """One tool call in a model's reply (wactorz's ``ToolCall``)."""
+
+    @property
+    def id(self) -> str:
+        """The call's id, which its result answers."""
+        ...
+
+    @property
+    def name(self) -> str:
+        """The tool called."""
+        ...
+
+    @property
+    def arguments(self) -> Mapping[str, object]:
+        """The arguments the model gave."""
+        ...
+
+
+class ToolCompletion(Protocol):
+    """A model's reply when it was offered tools (wactorz's ``ToolCompletion``)."""
+
+    @property
+    def content(self) -> str:
+        """The reply's text."""
+        ...
+
+    @property
+    def usage(self) -> Mapping[str, object]:
+        """The call's usage, with ``cost_usd``."""
+        ...
+
+    @property
+    def tool_calls(self) -> Sequence[ToolCall]:
+        """The tools the model called, in order."""
+        ...
+
+    @property
+    def assistant_message(self) -> Mapping[str, object] | None:
+        """The reply as the provider wants it back before the calls' results."""
+        ...
+
+
 class Completer(Protocol):
     """A model provider as wactorz has one: ``LLMProvider`` or an agent's ``me.llm``."""
 
@@ -51,6 +112,16 @@ class Completer(Protocol):
         self, messages: list[Message], system: str = "", **kwargs: float
     ) -> tuple[str, Mapping[str, object]]:
         """The model's reply to ``messages`` and the call's usage (with ``cost_usd``)."""
+        ...
+
+    async def complete_with_tools(
+        self,
+        messages: list[ToolMessage],
+        tools: list[ToolSpec],
+        system: str = "",
+        **kwargs: float,
+    ) -> ToolCompletion:
+        """The model's reply to ``messages`` with ``tools`` offered."""
         ...
 
 
@@ -156,8 +227,6 @@ def unsupported(flow: Flow, *, other_models: bool = False) -> list[Problem]:
             continue
         if part.tools != []:
             problems.append(Problem(f"{at}/tools", "tools"))
-        if part.handoffs is not None:
-            problems.append(Problem(f"{at}/handoffs", "handoffs"))
         if part.response_schema is not None:
             problems.append(Problem(f"{at}/response_schema", "structured replies"))
     for cid, conv in flow.conversations.items():
@@ -217,8 +286,86 @@ class NativeRuntime:
         system = as_text(render(prompt, request.names))
         messages = project(request.history, request.participant_id, self.labels)
         completer, params = self.model(part.model)
-        text, usage = await completer.complete(messages, system, **params)
-        return Reply(text=text, cost_usd=_cost(usage))
+        tools = self.engine_tools(request)
+        if tools == []:
+            text, usage = await completer.complete(messages, system, **params)
+            return Reply(text=text, cost_usd=_cost(usage))
+        return await self._with_tools(
+            completer, [dict(m) for m in messages], tools, system, params, request
+        )
+
+    def engine_tools(self, request: SpeakRequest) -> list[ToolSpec]:
+        """The handoff and finish tools a turn is offered, if any."""
+        tools: list[ToolSpec] = []
+        if request.handoffs != ():
+            candidates = "\n".join(f"- {pid}: {self._describe(pid)}" for pid in request.handoffs)
+            tools.append(
+                {
+                    "name": HANDOFF_TOOL,
+                    "description": (
+                        "Hand the conversation to the participant who should speak next."
+                        f" The candidates:\n{candidates}"
+                    ),
+                    "parameters": {
+                        "type": "object",
+                        "properties": {"to": {"type": "string", "enum": list(request.handoffs)}},
+                        "required": ["to"],
+                    },
+                }
+            )
+        if request.can_finish:
+            tools.append(
+                {
+                    "name": FINISH_TOOL,
+                    "description": (
+                        "End this conversation. Call it when the task is done and nobody else"
+                        " needs to speak."
+                    ),
+                    "parameters": {"type": "object", "properties": {}},
+                }
+            )
+        return tools
+
+    async def _with_tools(  # noqa: PLR0913, PLR0917  # one turn's whole model call, unpacked
+        self,
+        completer: Completer,
+        messages: list[ToolMessage],
+        tools: list[ToolSpec],
+        system: str,
+        params: dict[str, float],
+        request: SpeakRequest,
+    ) -> Reply:
+        """A turn whose model is offered tools: answered until it stops calling them."""
+        cost = 0.0
+        text = ""
+        for _ in range(MAX_TOOL_ROUNDS):
+            reply = await completer.complete_with_tools(messages, tools, system, **params)
+            cost += _cost(reply.usage)
+            text = reply.content
+            if len(reply.tool_calls) == 0:
+                break
+            results: list[ToolMessage] = []
+            for call in reply.tool_calls:
+                ended = _ending(call, request)
+                if isinstance(ended, Reply):
+                    return replace(ended, text=text, cost_usd=cost)
+                results.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": call.id,
+                        "name": call.name,
+                        "content": ended,
+                        "is_error": True,
+                    }
+                )
+            if reply.assistant_message is not None:
+                messages.append(dict(reply.assistant_message))
+            messages.extend(results)
+        return Reply(text=text, cost_usd=cost)
+
+    def _describe(self, pid: str) -> str:
+        part = self.flow.participants[pid]
+        return part.name if part.description is None else part.description
 
     async def choose(self, request: ChooseRequest) -> str:
         """A model's pick of the next speaker (the core checks it is a candidate)."""
@@ -289,6 +436,18 @@ def _cost(usage: Mapping[str, object]) -> float:
     return float(cost) if isinstance(cost, int | float) and not isinstance(cost, bool) else 0.0
 
 
+def _ending(call: ToolCall, request: SpeakRequest) -> Reply | str:
+    """The handoff or finish a call makes, else why it cannot be acted on (sent back)."""
+    if call.name == FINISH_TOOL and request.can_finish:
+        return Reply(text="", finish=True)
+    if call.name == HANDOFF_TOOL and request.handoffs != ():
+        to = call.arguments.get("to")
+        if isinstance(to, str) and to in request.handoffs:
+            return Reply(text="", handoff=to)
+        return f"`to` must be one of: {', '.join(request.handoffs)}"
+    return f"there is no tool {call.name!r} here"
+
+
 def _pick(text: str, among: tuple[str, ...]) -> str:
     """The candidate a model named: its whole reply, else the first id it mentions."""
     reply = text.strip().strip("`'\".").strip()
@@ -303,12 +462,19 @@ def _pick(text: str, among: tuple[str, ...]) -> str:
 
 __all__ = [
     "DEFAULT_SUMMARY_PROMPT",
+    "FINISH_TOOL",
+    "HANDOFF_TOOL",
+    "MAX_TOOL_ROUNDS",
     "YOUR_TURN",
     "Completer",
     "Labels",
     "Message",
     "ModelResolver",
     "NativeRuntime",
+    "ToolCall",
+    "ToolCompletion",
+    "ToolMessage",
+    "ToolSpec",
     "UnsupportedModelError",
     "UnsupportedTurnError",
     "project",

@@ -18,6 +18,9 @@ from waldiez.engine.native import (
     Labels,
     Message,
     NativeRuntime,
+    ToolCompletion,
+    ToolMessage,
+    ToolSpec,
     UnsupportedModelError,
     UnsupportedTurnError,
     project,
@@ -44,6 +47,15 @@ class Recording:
     ) -> tuple[str, Mapping[str, object]]:
         self.calls.append((messages, system, kwargs))
         return self.replies[min(len(self.calls) - 1, len(self.replies) - 1)], self.usage
+
+    async def complete_with_tools(
+        self,
+        messages: list[ToolMessage],
+        tools: list[ToolSpec],
+        system: str = "",
+        **kwargs: float,
+    ) -> ToolCompletion:
+        raise AssertionError((messages, tools, system, kwargs))  # these flows offer no tools
 
 
 def review_flow() -> Flow:
@@ -227,11 +239,8 @@ def test_unsupported_lists_what_the_native_runtime_cannot_run() -> None:
     flow = waldiez.load(HERE / "flows" / "support.waldiez").flow
     found = [str(p) for p in unsupported(flow)]
     assert found == [
-        "/participants/triage/handoffs: handoffs",
         "/participants/billing/tools: tools",
-        "/participants/billing/handoffs: handoffs",
         "/participants/tech/tools: tools",
-        "/participants/tech/handoffs: handoffs",
         "/participants/supervisor: human participants",
         "/participants/status: agent participants",
         "/participants/triage: models other than the system's (fast: anthropic)",
@@ -240,7 +249,7 @@ def test_unsupported_lists_what_the_native_runtime_cannot_run() -> None:
         "/conversations/desk/result/summary: models other than the system's (fast: anthropic)",
     ]
     with_resolver = [str(p) for p in unsupported(flow, other_models=True)]
-    assert with_resolver == found[:7]
+    assert with_resolver == found[:4]
     assert unsupported(review_flow()) == []
 
 
