@@ -11,6 +11,7 @@ import { useCallback, useEffect, useReducer, useRef, useState, type ReactElement
 
 import { agentOf, FLOWS_ROUTE, readListing, type Listed } from "./flows";
 import type { PanelHost } from "./host";
+import { useHostScheme } from "./scheme";
 
 type Loading =
     | { readonly state: "loading" }
@@ -134,6 +135,7 @@ function Shown({
     readonly asked: string | undefined;
     readonly runs: Runs | undefined;
 }): ReactElement {
+    const scheme = useHostScheme();
     if (entry === undefined) {
         return <p className="wz-panel-note">No flow agent called {asked} runs here.</p>;
     }
@@ -153,7 +155,7 @@ function Shown({
     }
     return (
         <div className="wz-panel-stage">
-            <FlowView flow={entry.flow} {...(runs === undefined ? {} : { runs })} />
+            <FlowView flow={entry.flow} colorMode={scheme} {...(runs === undefined ? {} : { runs })} />
         </div>
     );
 }
