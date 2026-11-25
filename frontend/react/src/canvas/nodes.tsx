@@ -121,13 +121,17 @@ function Card({ data }: NodeProps<CardNode>): ReactElement {
                 width={64}
                 height={64}
             />
-            <div className="wz-card-name">{participant.name}</div>
-            <div className="wz-chips">
-                <span className="wz-chip wz-chip-kind">{kind}</span>
-                {model === undefined ? null : <span className="wz-chip">{model}</span>}
-                {node.canFinish ? <span className="wz-chip wz-chip-finish">can finish</span> : null}
+            <div className="wz-card-body">
+                <div className="wz-card-name" title={participant.name}>
+                    {participant.name}
+                </div>
+                <div className="wz-chips">
+                    <span className="wz-chip wz-chip-kind">{kind}</span>
+                    {model === undefined ? null : <span className="wz-chip">{model}</span>}
+                    {node.canFinish ? <span className="wz-chip wz-chip-finish">can finish</span> : null}
+                </div>
+                {MOOD_WORDS[mood] === "" ? null : <div className="wz-mood">{MOOD_WORDS[mood]}</div>}
             </div>
-            {MOOD_WORDS[mood] === "" ? null : <div className="wz-mood">{MOOD_WORDS[mood]}</div>}
             {said === undefined ? null : <p className="wz-said">{said}</p>}
         </div>
     );

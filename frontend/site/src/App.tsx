@@ -20,6 +20,8 @@ export interface AppProps {
 export function App({ search, fetchText }: AppProps): ReactElement {
     const [opened, setOpened] = useState<Opened | undefined>(undefined);
     const [dragging, setDragging] = useState(false);
+    // The example on show, if the flow on show is one.
+    const [example, setExample] = useState("");
     const fileId = useId();
     const exampleId = useId();
 
@@ -44,6 +46,7 @@ export function App({ search, fetchText }: AppProps): ReactElement {
             setDragging(false);
             const file = event.dataTransfer?.files.item(0) ?? null;
             if (file !== null) {
+                setExample("");
                 void openFile(file).then(setOpened);
             }
         };
@@ -72,6 +75,7 @@ export function App({ search, fetchText }: AppProps): ReactElement {
                     onChange={event => {
                         const file = event.target.files?.item(0);
                         if (file !== null && file !== undefined) {
+                            setExample("");
                             void openFile(file).then(setOpened);
                         }
                     }}
@@ -79,16 +83,17 @@ export function App({ search, fetchText }: AppProps): ReactElement {
                 <label htmlFor={exampleId}>or an example</label>
                 <select
                     id={exampleId}
-                    value=""
+                    value={example}
                     onChange={event => {
                         const name = event.target.value;
                         const text = own(EXAMPLES, name);
                         if (text !== undefined) {
+                            setExample(name);
                             setOpened(openText(text, name));
                         }
                     }}
                 >
-                    <option value="" disabled>
+                    <option value="" disabled hidden>
                         choose…
                     </option>
                     {Object.keys(EXAMPLES).map(name => (

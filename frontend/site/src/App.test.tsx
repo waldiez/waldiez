@@ -34,6 +34,20 @@ test("an example opens", async () => {
     expect(screen.getByRole("heading", { name: "Support desk" })).toBeDefined();
 });
 
+test("the picker shows the example on show, until a file replaces it", async () => {
+    const user = userEvent.setup();
+    render(<App search="" />);
+    const picker = screen.getByLabelText<HTMLSelectElement>("or an example");
+    await user.selectOptions(picker, "Support desk");
+    expect(picker.value).toBe("Support desk");
+    await user.upload(
+        screen.getByLabelText("Open a file…"),
+        file(exampleText("review.waldiez"), "review.waldiez"),
+    );
+    expect(await screen.findByRole("heading", { name: "Draft review" })).toBeDefined();
+    expect(picker.value).toBe("");
+});
+
 test("a picked file opens, and one that is not a flow says why", async () => {
     const user = userEvent.setup();
     render(<App search="" />);

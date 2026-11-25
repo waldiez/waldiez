@@ -20,6 +20,8 @@ body,
     sans-serif;
   color: #1f2430;
   background: #fbfbfa;
+  /* The browser's own parts (a select's list, scrollbars) follow the page's scheme. */
+  color-scheme: light dark;
 }
 
 .wz-site[data-dragging="true"] {
@@ -45,12 +47,94 @@ body,
     sans-serif;
 }
 
-.wz-site-button {
-  padding: 4px 10px;
+.wz-site-bar > label:not(.wz-site-button) {
+  color: #5b6274;
+}
+
+/* The file button and the examples look alike: one height, one border, one hover. */
+.wz-site-button,
+.wz-site-bar select {
+  box-sizing: border-box;
+  height: 30px;
+  padding: 0 12px;
   border: 1px solid #c9cbc3;
   border-radius: 6px;
-  background: #fff;
+  background-color: #fff;
+  color: inherit;
+  font: inherit;
+  line-height: 28px;
   cursor: pointer;
+}
+
+.wz-site-bar select {
+  appearance: none;
+  padding-right: 30px;
+  min-width: 14ch;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 11px center;
+}
+
+.wz-site-button:hover,
+.wz-site-bar select:hover {
+  border-color: #ed8a34;
+}
+
+/* Where a select's open list can be styled, it takes the page's look; elsewhere it is the browser's own. */
+@supports (appearance: base-select) {
+  .wz-site-bar select,
+  .wz-site-bar select::picker(select) {
+    appearance: base-select;
+  }
+  .wz-site-bar select {
+    display: inline-flex;
+    align-items: center;
+    padding-right: 12px;
+    background-image: none;
+  }
+  .wz-site-bar select::picker-icon {
+    content: "";
+    width: 10px;
+    height: 6px;
+    margin-left: 10px;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+      no-repeat center;
+    transition: rotate 0.15s ease;
+  }
+  .wz-site-bar select:open::picker-icon {
+    rotate: 180deg;
+  }
+  .wz-site-bar select::picker(select) {
+    margin-top: 4px;
+    padding: 4px;
+    border: 1px solid #c9cbc3;
+    border-radius: 8px;
+    background: #fff;
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.12);
+  }
+  .wz-site-bar option {
+    padding: 6px 10px;
+    border-radius: 5px;
+    line-height: 1.3;
+    cursor: pointer;
+  }
+  .wz-site-bar option::checkmark {
+    display: none;
+  }
+  .wz-site-bar option:hover,
+  .wz-site-bar option:focus-visible {
+    outline: none;
+    background: color-mix(in srgb, #ed8a34 16%, transparent);
+  }
+  .wz-site-bar option:checked {
+    font-weight: 600;
+    color: #c4631a;
+  }
+}
+
+.wz-site-bar select:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 1px;
 }
 
 .wz-site-file {
@@ -90,10 +174,21 @@ body,
   .wz-site-bar {
     border-color: #34352f;
   }
-  .wz-site-button {
+  .wz-site-bar > label:not(.wz-site-button) {
+    color: #a3a7b3;
+  }
+  .wz-site-button,
+  .wz-site-bar select {
+    background-color: #1c1d1b;
+    border-color: #44453f;
+  }
+  .wz-site-bar select::picker(select) {
     background: #1c1d1b;
     border-color: #44453f;
-    color: inherit;
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.5);
+  }
+  .wz-site-bar option:checked {
+    color: #f3a560;
   }
   .wz-site-problems code {
     background: #222320;

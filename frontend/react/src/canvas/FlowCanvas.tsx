@@ -56,7 +56,7 @@ export function FlowCanvas({ flow, run, colorMode = "system" }: FlowCanvasProps)
             minZoom={0.2}
             aria-label={`Flow ${flow.name}`}
         >
-            <FitOnResize />
+            <FitToFlow nodes={nodes} />
             <Background variant={BackgroundVariant.Dots} gap={20} size={1.2} />
             <Controls showInteractive={false} />
         </ReactFlow>
@@ -64,16 +64,18 @@ export function FlowCanvas({ flow, run, colorMode = "system" }: FlowCanvasProps)
 }
 
 /**
- * Keeps the whole flow in view as the canvas changes size: when a run's
- * timeline opens beside it, or the page around it is resized.
+ * Keeps the whole flow in view: when another flow is opened, when a run's
+ * timeline opens beside it, or when the page around it is resized. A run's
+ * turns leave the flow's shape alone, so they do not move the view.
  */
-function FitOnResize(): null {
+function FitToFlow({ nodes }: { readonly nodes: readonly CanvasNode[] }): null {
     const { fitView } = useReactFlow();
     const width = useViewportStore(state => state.width);
     const height = useViewportStore(state => state.height);
+    const shape = nodes.map(node => node.id).join("\n");
     useEffect(() => {
         void fitView();
-    }, [fitView, width, height]);
+    }, [fitView, width, height, shape]);
     return null;
 }
 
