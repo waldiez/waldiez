@@ -12,13 +12,13 @@
     "writer": {
       "kind": "llm",
       "name": "writer",
-      "prompt": "You improve the draft you are given. Reply with the improved draft only, no preamble.",
+      "prompt": "You improve the draft you are given. When the critic lists problems, fix each one in your latest draft. Reply with the improved draft only, no preamble.",
       "model": "default"
     },
     "critic": {
       "kind": "llm",
       "name": "critic",
-      "prompt": "You review drafts. Point out at most three concrete problems, briefly. When the draft is good, say so and end with APPROVED.",
+      "prompt": "You review the latest draft. If anything in it still needs fixing, list at most three concrete problems, briefly, and do not write APPROVED. Only when nothing is left to fix, reply with the single word APPROVED.",
       "model": "default"
     }
   },
@@ -34,7 +34,7 @@
               "kind": "all",
               "of": [
                 { "kind": "from", "participant": "critic" },
-                { "kind": "text_contains", "text": "APPROVED", "case_sensitive": true }
+                { "kind": "text_contains", "text": "APPROVED", "case_sensitive": false }
               ]
             },
             "then": { "kind": "terminate", "reason": "approved" },
