@@ -41,13 +41,6 @@ def test_mcp_by_command_is_export_only(review: JsonObject) -> None:
     assert found[0].startswith("/tools/kb/command: an MCP server started by command is a program")
 
 
-def test_prices_are_ignored_with_a_warning(review: JsonObject) -> None:
-    put(review, "models.default", {"provider": "anthropic", "model": "m", "prices": [0.0, 0.0]})
-    assert data_problems(review) == [
-        "warning /models/default/prices: ignored by the flow runner: wactorz's own prices apply"
-    ]
-
-
 def with_actor(flow: JsonObject, actor: str) -> None:
     put(flow, "participants.helper", {"kind": "agent", "name": "helper", "actor": actor})
     append(flow, "conversations.review.participants", "helper")

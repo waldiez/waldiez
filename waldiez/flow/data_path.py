@@ -3,10 +3,10 @@
 
 The flow runner builds a flow from a spawn config, and a spawn config may be
 written by a model. So on that path a flow is data and nothing else: it
-cannot bring code, start a program, under-report what it costs, install a
-package, or talk to the runtime's own actors. The same file stays valid for an
+cannot bring code, start a program, install a package, or talk to the
+runtime's own actors. The same file stays valid for an
 export, where a person chose to ship the folder it lives in. (No flow, on any
-path, names a key or an endpoint: wactorz reads both from its environment.)
+path, names a key, an endpoint or a price: wactorz has its own.)
 """
 
 from collections.abc import Callable, Iterator
@@ -58,10 +58,9 @@ def installed(requirement: Requirement) -> bool:
 def refusals(
     flow: Flow, policy: DataPathPolicy | None = None, is_installed: Installed = installed
 ) -> list[Problem]:
-    """What keeps ``flow`` off the data path (errors), and what changes on it (warnings)."""
+    """What keeps ``flow`` off the data path."""
     return [
         *_tool_refusals(flow),
-        *_model_refusals(flow),
         *_actor_refusals(flow, DataPathPolicy() if policy is None else policy),
         *_package_refusals(flow, is_installed),
     ]
@@ -78,16 +77,6 @@ def _tool_refusals(flow: Flow) -> Iterator[Problem]:
                 f"/tools/{tid}/command",
                 "an MCP server started by command is a program: export only;"
                 " use a url or a server registered in configuration",
-            )
-
-
-def _model_refusals(flow: Flow) -> Iterator[Problem]:
-    for mid, model in flow.models.items():
-        if model.prices is not None:
-            yield Problem(
-                f"/models/{mid}/prices",
-                "ignored by the flow runner: wactorz's own prices apply",
-                "warning",
             )
 
 

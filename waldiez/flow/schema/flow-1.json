@@ -181,20 +181,6 @@
             }
           },
           "additionalProperties": false
-        },
-        "prices": {
-          "type": "array",
-          "prefixItems": [
-            {
-              "type": "number"
-            },
-            {
-              "type": "number"
-            }
-          ],
-          "minItems": 2,
-          "maxItems": 2,
-          "description": "dollars per million input and output tokens. Export only: the flow runner ignores it and uses wactorz's pricing."
         }
       },
       "allOf": [

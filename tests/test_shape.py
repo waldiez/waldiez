@@ -173,9 +173,15 @@ def test_model_params_are_closed(review: JsonObject) -> None:
 
 @pytest.mark.parametrize(
     ("field", "value"),
-    [("base_url", "https://example.test"), ("api_key_env", "AWS_SECRET_ACCESS_KEY")],
+    [
+        ("base_url", "https://example.test"),
+        ("api_key_env", "AWS_SECRET_ACCESS_KEY"),
+        ("prices", [0.0, 0.0]),
+    ],
 )
-def test_a_model_names_no_key_or_endpoint(review: JsonObject, field: str, value: str) -> None:
+def test_a_model_names_no_key_endpoint_or_price(
+    review: JsonObject, field: str, value: JsonValue
+) -> None:
     put(review, "models.default", {"provider": "openai", "model": "gpt-5", field: value})
     with pytest.raises(FlowError, match=field):
         _ = waldiez.load(review)

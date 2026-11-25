@@ -132,7 +132,6 @@ class Model(Strict):
     provider: ProviderName
     model: str | None = None
     params: ModelParams | None = None
-    prices: tuple[float, float] | None = None
 
 
 class RegisteredTool(Strict):
