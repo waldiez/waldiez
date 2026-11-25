@@ -7,18 +7,23 @@ history rule every engine follows (`project`). Model calls go through a
 `Completer`, which is what both a wactorz provider and an agent's ``me.llm``
 are, so cost and the cost limit come with them.
 
-A participant that may hand off or finish is offered two tools the engine
-makes: `handoff`, whose ``to`` is one of the participants it may hand to, and
-`finish`. Calling either ends its turn. Tool calls stay private to the speaker:
-only the turn's text goes into the transcript.
+A participant is offered its own tools (`waldiez.tools`), and, when it may
+hand off or finish, two the engine makes: `handoff`, whose ``to`` is one of the
+participants it may hand to, and `finish`. Calling either ends its turn. A call
+to one of its own tools is answered with the tool's result (or what went wrong,
+for the model to read) and the model is asked again. Tool calls stay private to
+the speaker: only the turn's text goes into the transcript.
 
-What the native runtime does not make yet (tools, structured replies, people,
-functions, other actors) is listed by `unsupported`, so a flow that needs it is
+A `function` participant's turn is one call of its tool, with its ``args``
+rendered; the result is the turn's value, and as text its message.
+
+What the native runtime does not make yet (MCP tools, structured replies,
+people, other actors) is listed by `unsupported`, so a flow that needs it is
 refused before it runs rather than halfway through.
 """
 
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from functools import cached_property
 from typing import Literal, Protocol
 
@@ -28,10 +33,13 @@ from waldiez.flow.model import (
     ByParticipant,
     Choose,
     Flow,
+    FunctionParticipant,
     LlmParticipant,
+    McpTool,
     Model,
 )
-from waldiez.flow.templates import as_text, render
+from waldiez.flow.templates import as_text, render, render_object
+from waldiez.tools import ToolError, Toolset, ToolSpec
 
 from .runtime import ChooseRequest, Entry, Reply, SpeakRequest, SummaryRequest
 
@@ -39,8 +47,6 @@ from .runtime import ChooseRequest, Entry, Reply, SpeakRequest, SummaryRequest
 Message = dict[str, str]
 #: A message of a call with tools: also the model's tool calls and their results.
 ToolMessage = dict[str, object]
-#: A tool as wactorz providers take it: ``name``, ``description``, ``parameters``.
-ToolSpec = dict[str, object]
 Role = Literal["user", "assistant"]
 
 #: The engine-made tool that hands the turn to another participant.
@@ -150,8 +156,13 @@ class UnsupportedTurnError(ValueError):
 
     @classmethod
     def participant_kind(cls, kind: str) -> "UnsupportedTurnError":
-        """The error for a turn of a participant kind other than `llm`."""
+        """The error for a turn of a participant kind it does not make."""
         return cls(f"{kind} participants")
+
+    @classmethod
+    def missing_tool(cls, tid: str) -> "UnsupportedTurnError":
+        """The error for a tool the runtime was not given."""
+        return cls(f"a turn with tool {tid!r}, which this runtime was not given")
 
     @classmethod
     def participant_choosing(cls) -> "UnsupportedTurnError":
@@ -220,13 +231,18 @@ def unsupported(flow: Flow, *, other_models: bool = False) -> list[Problem]:
     without one, every model a flow uses other than the system's is listed.
     """
     problems: list[Problem] = []
+    problems += [
+        Problem(f"/tools/{tid}", "MCP tools")
+        for tid, tool in flow.tools.items()
+        if isinstance(tool, McpTool)
+    ]
     for pid, part in flow.participants.items():
         at = f"/participants/{pid}"
+        if isinstance(part, FunctionParticipant):
+            continue
         if not isinstance(part, LlmParticipant):
             problems.append(Problem(at, f"{part.kind} participants"))
             continue
-        if part.tools != []:
-            problems.append(Problem(f"{at}/tools", "tools"))
         if part.response_schema is not None:
             problems.append(Problem(f"{at}/response_schema", "structured replies"))
     for cid, conv in flow.conversations.items():
@@ -269,30 +285,57 @@ def _models_used(flow: Flow) -> list[tuple[str, str, Model]]:
 
 @dataclass
 class NativeRuntime:
-    """Makes `llm` turns, model choices and summaries with wactorz providers."""
+    """Makes `llm` and `function` turns, model choices and summaries with wactorz providers."""
 
     flow: Flow
     #: The system's provider: what ``{"provider": "system"}`` means (``me.llm``).
     system: Completer
     #: Providers for the flow's other models; None refuses them.
     resolve: ModelResolver | None = None
+    #: The flow's tools by id, made by `waldiez.tools.resolve`.
+    tools: Mapping[str, Toolset] = field(default_factory=dict[str, Toolset])
 
     async def speak(self, request: SpeakRequest) -> Reply:
-        """One `llm` participant's turn."""
+        """One `llm` or `function` participant's turn."""
         part = request.participant
+        if isinstance(part, FunctionParticipant):
+            return await self._function(part, request)
         if not isinstance(part, LlmParticipant):
             raise UnsupportedTurnError.participant_kind(part.kind)
         prompt = part.prompt if isinstance(part.prompt, str) else "\n".join(part.prompt)
         system = as_text(render(prompt, request.names))
         messages = project(request.history, request.participant_id, self.labels)
         completer, params = self.model(part.model)
-        tools = self.engine_tools(request)
+        own = self._own_tools(part)
+        tools = [*self.engine_tools(request), *(s for t in own.values() for s in t.specs)]
         if tools == []:
             text, usage = await completer.complete(messages, system, **params)
             return Reply(text=text, cost_usd=_cost(usage))
+        offered = {str(spec["name"]): tid for tid, t in own.items() for spec in t.specs}
         return await self._with_tools(
-            completer, [dict(m) for m in messages], tools, system, params, request
+            completer,
+            [dict(m) for m in messages],
+            tools,
+            system,
+            params,
+            _Turn(request, offered),
         )
+
+    async def _function(self, part: FunctionParticipant, request: SpeakRequest) -> Reply:
+        """A `function` participant's turn: its tool, called once with its rendered args."""
+        toolset = self._toolset(part.tool)
+        args = render_object(part.call_args, request.names)
+        value = await toolset.call(str(toolset.specs[0]["name"]), args)
+        return Reply(text=as_text(value), value=value, tools=(part.tool,))
+
+    def _own_tools(self, part: LlmParticipant) -> dict[str, Toolset]:
+        return {tid: self._toolset(tid) for tid in part.tools}
+
+    def _toolset(self, tid: str) -> Toolset:
+        toolset = self.tools.get(tid)
+        if toolset is None:
+            raise UnsupportedTurnError.missing_tool(tid)
+        return toolset
 
     def engine_tools(self, request: SpeakRequest) -> list[ToolSpec]:
         """The handoff and finish tools a turn is offered, if any."""
@@ -333,7 +376,7 @@ class NativeRuntime:
         tools: list[ToolSpec],
         system: str,
         params: dict[str, float],
-        request: SpeakRequest,
+        turn: "_Turn",
     ) -> Reply:
         """A turn whose model is offered tools: answered until it stops calling them."""
         cost = 0.0
@@ -346,22 +389,24 @@ class NativeRuntime:
                 break
             results: list[ToolMessage] = []
             for call in reply.tool_calls:
-                ended = _ending(call, request)
-                if isinstance(ended, Reply):
-                    return replace(ended, text=text, cost_usd=cost)
-                results.append(
-                    {
-                        "role": "tool",
-                        "tool_call_id": call.id,
-                        "name": call.name,
-                        "content": ended,
-                        "is_error": True,
-                    }
-                )
+                tid = turn.offered.get(call.name)
+                if tid is None:
+                    ended = _ending(call, turn.request)
+                    if isinstance(ended, Reply):
+                        return replace(ended, text=text, cost_usd=cost, tools=turn.called())
+                    results.append(_result(call, ended, error=True))
+                    continue
+                turn.calls.append(tid)
+                try:
+                    value = await self.tools[tid].call(call.name, call.arguments)
+                except ToolError as problem:
+                    results.append(_result(call, str(problem), error=True))
+                else:
+                    results.append(_result(call, as_text(value)))
             if reply.assistant_message is not None:
                 messages.append(dict(reply.assistant_message))
             messages.extend(results)
-        return Reply(text=text, cost_usd=cost)
+        return Reply(text=text, cost_usd=cost, tools=turn.called())
 
     def _describe(self, pid: str) -> str:
         part = self.flow.participants[pid]
@@ -434,6 +479,33 @@ def _params(model: Model) -> dict[str, float]:
 def _cost(usage: Mapping[str, object]) -> float:
     cost = usage.get("cost_usd")
     return float(cost) if isinstance(cost, int | float) and not isinstance(cost, bool) else 0.0
+
+
+@dataclass
+class _Turn:
+    """One tool-calling turn: what it asked for, which tool each name is, what it called."""
+
+    request: SpeakRequest
+    #: The name each of the speaker's own tools is offered under, to its tool id.
+    offered: Mapping[str, str]
+    calls: list[str] = field(default_factory=list[str])
+
+    def called(self) -> tuple[str, ...]:
+        """The tool ids called, each once, in the order first called."""
+        return tuple(dict.fromkeys(self.calls))
+
+
+def _result(call: ToolCall, content: str, *, error: bool = False) -> ToolMessage:
+    """The message answering ``call``."""
+    message: ToolMessage = {
+        "role": "tool",
+        "tool_call_id": call.id,
+        "name": call.name,
+        "content": content,
+    }
+    if error:
+        message["is_error"] = True
+    return message
 
 
 def _ending(call: ToolCall, request: SpeakRequest) -> Reply | str:

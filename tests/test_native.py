@@ -239,8 +239,7 @@ def test_unsupported_lists_what_the_native_runtime_cannot_run() -> None:
     flow = waldiez.load(HERE / "flows" / "support.waldiez").flow
     found = [str(p) for p in unsupported(flow)]
     assert found == [
-        "/participants/billing/tools: tools",
-        "/participants/tech/tools: tools",
+        "/tools/kb: MCP tools",
         "/participants/supervisor: human participants",
         "/participants/status: agent participants",
         "/participants/triage: models other than the system's (fast: anthropic)",
@@ -249,7 +248,7 @@ def test_unsupported_lists_what_the_native_runtime_cannot_run() -> None:
         "/conversations/desk/result/summary: models other than the system's (fast: anthropic)",
     ]
     with_resolver = [str(p) for p in unsupported(flow, other_models=True)]
-    assert with_resolver == found[:4]
+    assert with_resolver == found[:3]
     assert unsupported(review_flow()) == []
 
 

@@ -10,7 +10,8 @@ end events are published on the agent's own topic (`events_topic`) for the
 live view, and its ``agent.output`` is what the agent publishes or answers.
 
 - **Export (code):** `build` binds a flow to a subclass, which an exported
-  folder's ``agent.py`` registers with wactorz.
+  folder's ``agent.py`` registers with wactorz. Its module tools are imported
+  from that folder.
 - **Flow runner (data):** `FlowRunner` is registered with wactorz through the
   ``wactorz.agents`` entry point and does not start by itself. A spawn hands it
   a flow in ``options`` (``{"flow": {...}}``), which it loads with the data-path
@@ -18,14 +19,18 @@ live view, and its ``agent.output`` is what the agent publishes or answers.
   spawn config may be written by a model.
 
 Either way the same class runs the flow, so the two paths cannot diverge. The
+flow's tools are made when the agent is (`waldiez.tools.resolve`), so a tool
+that cannot be found refuses the agent before it runs anything. The
 actor's name is wactorz's to give (the spawn's ``name``): the flow's
 ``agent.name`` names the class an export registers, and nothing else.
 """
 
 import json
+import os
 import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, cast
 
 from jsonschema import Draft202012Validator
@@ -39,6 +44,7 @@ from .engine.native import Completer, NativeRuntime, unsupported
 from .flow import DataPathPolicy, Flow, FlowError, Problem, load
 from .flow.loader import DeployPath, Source
 from .flow.model import JsonObject
+from .tools import Toolset, resolve
 
 if TYPE_CHECKING:
     from jsonschema.protocols import Validator
@@ -172,6 +178,9 @@ class FlowAgent(FunctionAgent):
     #: How the data path judges a flow. Set by the deployment, never by a
     #: spawn: a spawn config may be written by a model.
     POLICY: ClassVar[DataPathPolicy] = DataPathPolicy()
+    #: Where module tools are imported from: an export's folder. None on the
+    #: flow runner, which refuses module tools.
+    FOLDER: ClassVar[Path | None] = None
 
     def __init__(
         self,
@@ -208,6 +217,8 @@ class FlowAgent(FunctionAgent):
         )
         #: The flow this agent runs.
         self.flow: Flow = loaded
+        #: The flow's tools by id, ready to call.
+        self.tools: dict[str, Toolset] = resolve(loaded, folder=type(self).FOLDER)
         #: The system's model as this agent meters it, or None without one.
         self.completer: Completer | None = cast("Completer | None", self.llm)
         schema = loaded.agent.input_schema
@@ -256,7 +267,8 @@ class FlowAgent(FunctionAgent):
         async def publish_event(event: Event) -> None:
             await self.publish(topic, {"run": run_id, **event.to_json()})
 
-        engine = Engine(self.flow, NativeRuntime(self.flow, self.completer), publish_event)
+        runtime = NativeRuntime(self.flow, self.completer, tools=self.tools)
+        engine = Engine(self.flow, runtime, publish_event)
         outcome = await engine.run(given)
         return outcome.output
 
@@ -277,17 +289,24 @@ class FlowRunner(FlowAgent):
     AUTOSTART: ClassVar[bool] = False
 
 
-def build(source: Source | Flow) -> type[FlowAgent]:
+def build(
+    source: Source | Flow, *, folder: str | os.PathLike[str] | None = None
+) -> type[FlowAgent]:
     """A flow agent class with ``source`` bound to it: the export path.
 
     ``source`` is a loaded `Flow`, or anything `waldiez.load` reads (loaded for
-    export). The class is what an exported folder registers with wactorz, as
+    export). ``folder`` is where its module tools are imported from; by
+    default, the folder of a ``source`` given as a file path. The class is what
+    an exported folder registers with wactorz, as
     ``WACTORZ_AGENTS=<package>.agent:Agent`` or ``wactorz.run(Agent)``.
     """
     flow = source if isinstance(source, Flow) else load(source).flow
+    if folder is None:
+        folder = _folder_of(source)
     bound = binding(flow)
     attributes: dict[str, object] = {
         "FLOW": flow,
+        "FOLDER": None if folder is None else Path(folder),
         "AGENT_NAME": bound.name,
         "DESCRIPTION": bound.description,
         "SUBSCRIBES": bound.subscribes,
@@ -298,6 +317,15 @@ def build(source: Source | Flow) -> type[FlowAgent]:
         "__doc__": f"The waldiez flow {flow.name!r} as a wactorz agent.",
     }
     return cast("type[FlowAgent]", type(_class_name(bound.name), (FlowAgent,), attributes))
+
+
+def _folder_of(source: Source | Flow) -> Path | None:
+    """The folder of a flow given as a file path; None for one given as data or text."""
+    if isinstance(source, os.PathLike):
+        return Path(source).parent
+    if isinstance(source, str) and source.lstrip()[:1] not in {"{", "["}:
+        return Path(source).parent
+    return None
 
 
 def _as_tuple(value: str | list[str]) -> tuple[str, ...]:

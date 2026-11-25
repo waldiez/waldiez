@@ -2,6 +2,7 @@
 """A flow as a wactorz agent, built the way wactorz builds every plugin."""
 
 import asyncio
+import json
 import re
 from importlib.metadata import entry_points
 from pathlib import Path
@@ -264,3 +265,36 @@ async def test_a_flow_agent_takes_a_flow_in_code_for_export() -> None:
     assert agent.spec.publishes is None
     runner = built(FlowRunner, options={"flow": raw})  # no publishes: nothing to refuse
     assert runner.spec.publishes is None
+
+
+# ── tools ─────────────────────────────────────────────────────────────────────
+
+
+def export_folder(folder: Path) -> Path:
+    """An exported folder: the review flow, its writer offered a tool from ``tools.py``."""
+    raw = read(REVIEW)
+    put(raw, "tools", {"count": {"kind": "module", "ref": "tools:count"}})
+    put(raw, "participants.writer.tools", ["count"])
+    _ = (folder / "flow.waldiez").write_text(json.dumps(raw), "utf-8")
+    _ = (folder / "tools.py").write_text(
+        "def count(text: str) -> int:\n    return len(text.split())\n", "utf-8"
+    )
+    return folder / "flow.waldiez"
+
+
+async def test_an_export_imports_its_tools_from_its_own_folder(tmp_path: Path) -> None:
+    path = export_folder(tmp_path)
+    for source in (path, str(path)):
+        cls = waldiez.build(source)
+        assert tmp_path == cls.FOLDER
+        agent = built(cls)
+        assert await agent.tools["count"].call("count", {"text": "a b"}) == len(["a", "b"])
+
+
+def test_a_flow_given_as_data_has_no_folder_unless_told(tmp_path: Path) -> None:
+    raw = read(export_folder(tmp_path))
+    assert waldiez.build(raw).FOLDER is None
+    assert waldiez.build(json.dumps(raw)).FOLDER is None
+    assert tmp_path == waldiez.build(raw, folder=tmp_path).FOLDER
+    with pytest.raises(FlowError, match="needs the flow's folder to import from"):
+        _ = built(waldiez.build(raw))

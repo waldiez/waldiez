@@ -1,10 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The native runtime's tool loop: the engine-made handoff and finish tools."""
+"""The native runtime's tool loop, and `function` participants.
+
+The loop offers the engine-made handoff and finish tools and the flow's own.
+"""
 
 import random
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
+import pytest
 from wactorz.agents.llm.base import ToolCall, ToolCompletion
 
 import waldiez
@@ -18,8 +22,11 @@ from waldiez.engine.native import (
     NativeRuntime,
     ToolMessage,
     ToolSpec,
+    UnsupportedTurnError,
+    unsupported,
 )
 from waldiez.flow.model import Flow, JsonObject
+from waldiez.tools import FunctionTool, ToolError, Toolset
 
 USAGE = {"cost_usd": 0.25}
 #: How a provider wants a reply with tool calls back, as a marker the tests can find.
@@ -256,3 +263,127 @@ async def test_handoffs_and_finish_route_a_conversation() -> None:
     ends = [e.reason for e in events if e.event == "end"]
     assert ends == ["finish"]
     assert outcome.output == {"id": 1, "text": "v1"}
+
+
+# ── the flow's own tools ──────────────────────────────────────────────────────
+
+
+def word_count(text: str) -> int:
+    """Count the words in a text."""
+    return len(text.split())
+
+
+def fails(text: str) -> int:
+    raise ValueError(text)
+
+
+TOOLS: dict[str, Toolset] = {
+    "count": FunctionTool.of(word_count, "count"),
+    "fails": FunctionTool.of(fails, "fails"),
+}
+
+
+def tool_flow() -> Flow:
+    """The handoff flow, with the writer also offered two tools of its own."""
+    raw = handoff_flow().to_json()
+    put(raw, "tools", {"count": {"kind": "registered", "name": "text.count"}})
+    put(raw, "tools.fails", {"kind": "registered", "name": "fails"})
+    put(raw, "participants.writer.tools", ["count", "fails"])
+    return waldiez.load(raw).flow
+
+
+async def test_a_turn_is_offered_its_own_tools_after_the_engines() -> None:
+    flow = tool_flow()
+    completer = Tooling([saying("v1")])
+    reply = await NativeRuntime(flow, completer, tools=TOOLS).speak(
+        request(flow, "writer", ("critic",))
+    )
+    _, tools, _ = completer.calls[0]
+    assert names(tools) == [HANDOFF_TOOL, "count", "fails"]
+    assert tools[1]["description"] == "Count the words in a text."
+    assert (reply.text, reply.tools) == ("v1", ())
+
+
+async def test_a_tool_call_is_answered_and_the_model_asked_again() -> None:
+    flow = tool_flow()
+    completer = Tooling(
+        [
+            calling(("count", {"text": "one two three"}), ("fails", {"text": "nope"})),
+            calling(("count", {}), ("count", {"text": "a b"})),
+            saying("v1"),
+        ]
+    )
+    reply = await NativeRuntime(flow, completer, tools=TOOLS).speak(request(flow, "writer"))
+    assert (reply.text, reply.tools, reply.cost_usd) == ("v1", ("count", "fails"), 0.75)
+    second, _, _ = completer.calls[1]
+    assert second[1:] == [
+        ASKED,
+        {"role": "tool", "tool_call_id": "call-0", "name": "count", "content": "3"},
+        {
+            "role": "tool",
+            "tool_call_id": "call-1",
+            "name": "fails",
+            "content": "ValueError: nope",
+            "is_error": True,
+        },
+    ]
+    third, _, _ = completer.calls[2]
+    assert third[-2]["content"] == "the arguments do not fit: text: Field required"
+    assert third[-1]["content"] == "2"
+
+
+async def test_a_turn_that_ends_keeps_the_tools_it_called() -> None:
+    flow = tool_flow()
+    completer = Tooling(
+        [calling(("count", {"text": "x"}), (HANDOFF_TOOL, {"to": "critic"}), text="v1")]
+    )
+    reply = await NativeRuntime(flow, completer, tools=TOOLS).speak(
+        request(flow, "writer", ("critic",))
+    )
+    assert (reply.handoff, reply.tools) == ("critic", ("count",))
+
+
+async def test_a_tool_the_runtime_was_not_given_stops_the_turn() -> None:
+    flow = tool_flow()
+    with pytest.raises(UnsupportedTurnError, match="tool 'count', which this runtime"):
+        _ = await NativeRuntime(flow, Tooling([])).speak(request(flow, "writer"))
+
+
+# ── function participants ─────────────────────────────────────────────────────
+
+
+def function_flow(args: JsonObject | None) -> Flow:
+    """The review example, with a word counter speaking after the writer."""
+    raw = waldiez.load(HERE / "flows" / "review.waldiez").flow.to_json()
+    put(raw, "tools", {"count": {"kind": "registered", "name": "text.count"}})
+    counter: JsonObject = {"kind": "function", "name": "counter", "tool": "count"}
+    if args is not None:
+        counter["args"] = args
+    put(raw, "participants.counter", counter)
+    return waldiez.load(raw).flow
+
+
+async def test_a_function_turn_calls_its_tool_on_the_last_message_by_default() -> None:
+    flow = function_flow(None)
+    req = SpeakRequest(
+        "review",
+        "counter",
+        flow.participants["counter"],
+        (Entry("start", "", "Improve this draft."),),
+        {"last": {"text": "one two", "speaker": "writer"}},
+    )
+    reply = await NativeRuntime(flow, Tooling([]), tools=TOOLS).speak(req)
+    assert (reply.text, reply.value, reply.tools, reply.cost_usd) == ("2", 2, ("count",), 0.0)
+    assert unsupported(flow) == []
+
+
+async def test_a_function_turn_renders_its_args_and_fails_the_run_when_its_tool_fails() -> None:
+    flow = function_flow({"text": "{input.text} and more"})
+    req = SpeakRequest(
+        "review", "counter", flow.participants["counter"], (), {"input": {"text": "a b c"}}
+    )
+    reply = await NativeRuntime(flow, Tooling([]), tools=TOOLS).speak(req)
+    assert reply.value == len(["a", "b", "c", "and", "more"])
+    broken = NativeRuntime(flow, Tooling([]), tools={"count": TOOLS["fails"]})
+    with pytest.raises(ToolError, match="ValueError: a b c and more"):
+        _ = await broken.speak(req)
