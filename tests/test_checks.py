@@ -61,6 +61,28 @@ def test_function_participants_name_a_tool(review: JsonObject) -> None:
     assert problems(review) == ["/participants/step/tool: no tool 'nothing'"]
 
 
+def test_a_function_participant_calls_one_tool_of_an_mcp_server(review: JsonObject) -> None:
+    put(
+        review,
+        "tools",
+        {
+            "all": {"kind": "mcp", "server": "kb"},
+            "two": {"kind": "mcp", "server": "kb", "include": ["a", "b"]},
+            "one": {"kind": "mcp", "server": "kb", "include": ["a"]},
+        },
+    )
+    for tool in ("all", "two", "one"):
+        put(review, f"participants.{tool}", {"kind": "function", "name": tool, "tool": tool})
+        append(review, "conversations.review.participants", tool)
+    why = (
+        "is an MCP server: a function participant calls one tool, so its include names exactly one"
+    )
+    assert problems(review) == [
+        f"/participants/all/tool: 'all' {why}",
+        f"/participants/two/tool: 'two' {why}",
+    ]
+
+
 def test_speakers_and_targets_belong_to_their_conversation(support: JsonObject) -> None:
     put(support, "conversations.desk.start.speaker", "checker")
     put(

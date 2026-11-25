@@ -233,7 +233,6 @@ def test_a_tool_that_cannot_be_made_is_refused_with_every_other() -> None:
             "constant": {"kind": "registered", "name": "constant"},
             "spread": {"kind": "registered", "name": "spread"},
             "local": {"kind": "module", "ref": "tools:local"},
-            "kb": {"kind": "mcp", "url": "http://localhost:9000/mcp"},
         }
     )
     with pytest.raises(FlowError, match="some of this flow's tools cannot be made") as caught:
@@ -248,7 +247,6 @@ def test_a_tool_that_cannot_be_made_is_refused_with_every_other() -> None:
         "/tools/constant: int is not a function",
         "/tools/spread: spread cannot be a tool: *items takes no named arguments",
         "/tools/local/ref: a module tool needs the flow's folder to import from",
-        "/tools/kb: MCP tools are not supported yet",
     ]
 
 

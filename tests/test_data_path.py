@@ -25,7 +25,7 @@ def data_problems(
     return [f"warning {w}" for w in loaded.warnings]
 
 
-def test_mcp_by_command_is_export_only(review: JsonObject) -> None:
+def test_mcp_by_command_or_url_is_export_only(review: JsonObject) -> None:
     put(
         review,
         "tools",
@@ -37,8 +37,10 @@ def test_mcp_by_command_is_export_only(review: JsonObject) -> None:
         },
     )
     put(review, "participants.writer.tools", ["kb", "web", "named", "fn"])
-    assert len(found := data_problems(review)) == 1
+    found = data_problems(review)
+    assert [f.split(":")[0] for f in found] == ["/tools/kb/command", "/tools/web/url"]
     assert found[0].startswith("/tools/kb/command: an MCP server started by command is a program")
+    assert "reaches only servers the deployment names" in found[1]
 
 
 def with_actor(flow: JsonObject, actor: str) -> None:

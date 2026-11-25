@@ -40,7 +40,10 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# MCP tools (`"kind": "mcp"`): the client that connects to MCP servers.
+mcp = ["mcp>=2.3,<3"]
 dev = [
+    "mcp>=2.3,<3",
     "pytest>=8.0.0",
     "pytest-asyncio>=0.24.0",
     "pytest-cov>=7.0.0",

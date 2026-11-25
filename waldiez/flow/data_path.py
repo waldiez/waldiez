@@ -3,8 +3,9 @@
 
 The flow runner builds a flow from a spawn config, and a spawn config may be
 written by a model. So on that path a flow is data and nothing else: it
-cannot bring code, start a program, install a package, or talk to the
-runtime's own actors. The same file stays valid for an
+cannot bring code, start a program, install a package, talk to the runtime's
+own actors, or reach an address of its choosing (an MCP server is one the
+deployment names). The same file stays valid for an
 export, where a person chose to ship the folder it lives in. (No flow, on any
 path, names a key, an endpoint or a price: wactorz has its own.)
 """
@@ -76,7 +77,13 @@ def _tool_refusals(flow: Flow) -> Iterator[Problem]:
             yield Problem(
                 f"/tools/{tid}/command",
                 "an MCP server started by command is a program: export only;"
-                " use a url or a server registered in configuration",
+                " name a server the deployment lists instead",
+            )
+        elif isinstance(tool, McpTool) and tool.url is not None:
+            yield Problem(
+                f"/tools/{tid}/url",
+                "an MCP server by url is export only: the flow runner reaches only servers"
+                " the deployment names; name one instead",
             )
 
 

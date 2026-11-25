@@ -4,6 +4,7 @@
 import asyncio
 import json
 import re
+import sys
 from importlib.metadata import entry_points
 from pathlib import Path
 from typing import ClassVar, cast
@@ -27,6 +28,7 @@ from waldiez.agent import (
 )
 from waldiez.flow import DataPathPolicy, FlowError
 from waldiez.flow.model import JsonObject
+from waldiez.tools.servers import ENV_VAR
 
 REVIEW = HERE / "flows" / "review.waldiez"
 
@@ -298,3 +300,26 @@ def test_a_flow_given_as_data_has_no_folder_unless_told(tmp_path: Path) -> None:
     assert tmp_path == waldiez.build(raw, folder=tmp_path).FOLDER
     with pytest.raises(FlowError, match="needs the flow's folder to import from"):
         _ = built(waldiez.build(raw))
+
+
+async def test_an_agent_connects_its_mcp_servers_while_it_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    script = HERE / "mcp_kb.py"
+    servers = tmp_path / "servers.json"
+    _ = servers.write_text(json.dumps({"kb": {"command": [sys.executable, str(script)]}}), "utf-8")
+    monkeypatch.setenv(ENV_VAR, str(servers))
+    monkeypatch.chdir(tmp_path)  # a started agent keeps wactorz's state in ./state
+    raw = read(REVIEW)
+    put(raw, "tools", {"kb": {"kind": "mcp", "server": "kb", "include": ["shout"]}})
+    put(raw, "participants.writer.tools", ["kb"])
+    agent = built(waldiez.build(raw))
+    kb = agent.tools["kb"]
+    assert kb.specs == []
+    await agent.on_start()
+    try:
+        assert [spec["name"] for spec in kb.specs] == ["shout"]
+        assert await kb.call("shout", {"text": "hi"}) == "HI"
+    finally:
+        await agent.on_stop()
+    assert kb.specs == []

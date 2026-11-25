@@ -34,6 +34,7 @@ from .model import (
     HumanParticipant,
     JsonObject,
     LlmParticipant,
+    McpTool,
     Not,
     Participant,
     Target,
@@ -108,6 +109,13 @@ class _Checker:
                 self.need(f"{at}/tools/{i}", tool, tools, "tool")
         elif isinstance(part, FunctionParticipant):
             self.need(f"{at}/tool", part.tool, tools, "tool")
+            tool = tools.get(part.tool)
+            if isinstance(tool, McpTool) and (tool.include is None or len(tool.include) != 1):
+                self.error(
+                    f"{at}/tool",
+                    f"{part.tool!r} is an MCP server: a function participant calls one tool,"
+                    " so its include names exactly one",
+                )
         if isinstance(part, LlmParticipant | HumanParticipant) and part.handoffs is not None:
             for i, to in enumerate(part.handoffs.to):
                 if to == pid:

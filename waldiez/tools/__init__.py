@@ -1,8 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A flow's tools: found (`resolve`), described to a model and called (`Toolset`)."""
+"""A flow's tools: found, connected, described to a model and called.
+
+`resolve` makes them, `open_tools` connects the MCP servers among them, and each
+is a `Toolset`.
+"""
 
 from .function import FunctionTool, SignatureError, ToolError, Toolset, ToolSpec
-from .load import ENGINE_TOOL_NAMES, ENTRY_POINT_GROUP, clashes, resolve
+from .load import ENGINE_TOOL_NAMES, ENTRY_POINT_GROUP, clashes, close_tools, open_tools, resolve
 
 __all__ = [
     "ENGINE_TOOL_NAMES",
@@ -13,5 +17,7 @@ __all__ = [
     "ToolSpec",
     "Toolset",
     "clashes",
+    "close_tools",
+    "open_tools",
     "resolve",
 ]

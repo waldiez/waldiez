@@ -9,12 +9,17 @@
 - **module:** ``module:function`` imported from the flow's own folder (a
   ``tools.py`` beside ``flow.waldiez``). Export only: the flow runner refuses
   module tools when it loads a flow, and is given no folder here.
-- **mcp:** not made yet; a flow that uses one is refused when it is built.
+- **mcp:** a server's tools (`waldiez.tools.mcp`): one the deployment names
+  (``server``, `waldiez.tools.servers`), one at a ``url``, or one started by
+  ``command`` in the flow's folder (export only, as module tools are). Its tools
+  are known once it is connected: `open_tools`, when the agent starts, which
+  checks their names as `resolve` checks the others'.
 
 Each tool is offered to a model under its id in the flow, which the format
 already keeps to the names providers accept.
 """
 
+import asyncio
 import hashlib
 import importlib.util
 import sys
@@ -26,9 +31,12 @@ from typing import Protocol, cast
 from wactorz import installed
 
 from waldiez.flow.errors import FlowError, Problem
-from waldiez.flow.model import Flow, LlmParticipant, ModuleTool, RegisteredTool, Tool
+from waldiez.flow.model import Flow, LlmParticipant, McpTool, ModuleTool, RegisteredTool
 
 from .function import FunctionTool, SignatureError, Toolset
+from .mcp import McpConnectError, McpToolset, available, by_command, by_server, by_url
+from .servers import ENV_VAR as SERVERS_ENV_VAR
+from .servers import Server, ServerFileError, servers
 
 #: The entry-point group registered tools come from.
 ENTRY_POINT_GROUP = "waldiez.tools"
@@ -59,18 +67,28 @@ def resolve(
     *,
     folder: Path | None = None,
     entry_points: EntryPoints = installed.entry_points,
+    named: Mapping[str, Server] | None = None,
 ) -> dict[str, Toolset]:
-    """Every tool ``flow`` defines, by id, ready to call.
+    """Every tool ``flow`` defines, by id, ready to call (an MCP server's once opened).
 
-    ``folder`` is where module tools are imported from (an export's folder);
-    without one they are refused. Raises `FlowError` listing every tool that
-    cannot be made.
+    ``folder`` is where module tools are imported from and MCP commands start
+    (an export's folder); without one, module tools are refused. ``named`` is
+    the deployment's MCP servers; by default, those ``WALDIEZ_MCP_SERVERS``
+    lists. Raises `FlowError` listing every tool that cannot be made.
     """
     problems: list[Problem] = []
     made: dict[str, Toolset] = {}
     registry = _Registry(entry_points)
+    deployment = _Deployment(named)
     for tid, tool in flow.tools.items():
         at = f"/tools/{tid}"
+        if isinstance(tool, McpTool):
+            toolset = _mcp(tid, tool, folder, deployment)
+            if isinstance(toolset, Problem):
+                problems.append(toolset)
+            else:
+                made[tid] = toolset
+            continue
         try:
             function = _load(tool, at, folder, registry)
         except Exception as problem:  # noqa: BLE001  # importing runs the tool's own code
@@ -103,19 +121,88 @@ class _Registry:
         return self._found.get(name)
 
 
-def _load(tool: Tool, at: str, folder: Path | None, registry: _Registry) -> object:
+def _load(
+    tool: RegisteredTool | ModuleTool, at: str, folder: Path | None, registry: _Registry
+) -> object:
     """What ``tool`` names, imported; a `Problem` when it cannot be."""
     if isinstance(tool, RegisteredTool):
         found = registry.get(tool.name)
         if found is None:
             return Problem(f"{at}/name", _not_registered(tool.name))
         return found.load()
-    if isinstance(tool, ModuleTool):
-        if folder is None:
-            return Problem(f"{at}/ref", "a module tool needs the flow's folder to import from")
-        module_name, _, attribute = tool.ref.partition(":")
-        return cast("object", getattr(_module(folder, module_name), attribute))
-    return Problem(at, "MCP tools are not supported yet")
+    if folder is None:
+        return Problem(f"{at}/ref", "a module tool needs the flow's folder to import from")
+    module_name, _, attribute = tool.ref.partition(":")
+    return cast("object", getattr(_module(folder, module_name), attribute))
+
+
+class _Deployment:
+    """The deployment's named MCP servers, read once and only if a flow names one."""
+
+    def __init__(self, named: Mapping[str, Server] | None) -> None:
+        self._named: Mapping[str, Server] | None = named
+
+    def get(self, name: str) -> Server | None:
+        if self._named is None:
+            self._named = servers()
+        return self._named.get(name)
+
+
+def _mcp(
+    tid: str, tool: McpTool, folder: Path | None, deployment: _Deployment
+) -> McpToolset | Problem:
+    """The toolset of an MCP tool, not yet connected; a `Problem` when it cannot be made."""
+    at = f"/tools/{tid}"
+    if not available():
+        return Problem(at, "MCP tools need the mcp package: pip install 'waldiez[mcp]'")
+    if tool.server is not None:
+        try:
+            server = deployment.get(tool.server)
+        except ServerFileError as problem:
+            return Problem(f"{at}/server", str(problem))
+        if server is None:
+            return Problem(
+                f"{at}/server",
+                f"no MCP server {tool.server!r} here: the deployment names its servers in the"
+                f" file {SERVERS_ENV_VAR} points to",
+            )
+        connect = by_server(server, folder)
+    elif tool.command is not None:
+        connect = by_command(tool.command, tool.env, folder)
+    else:
+        connect = by_url(cast("str", tool.url))
+    return McpToolset(tid, connect, tool.include)
+
+
+async def open_tools(flow: Flow, toolsets: Mapping[str, Toolset]) -> None:
+    """Connect the MCP servers among ``toolsets``, and check the names they offer.
+
+    Raises `FlowError` naming every server that could not be connected (or
+    lacks an included tool) and every name clash; nothing is left connected
+    then.
+    """
+    servers_ = [t for t in toolsets.values() if isinstance(t, McpToolset)]
+    results = await asyncio.gather(*(t.open() for t in servers_), return_exceptions=True)
+    problems = [
+        Problem(f"/tools/{t.tid}", str(r))
+        for t, r in zip(servers_, results, strict=True)
+        if isinstance(r, McpConnectError)
+    ]
+    for result in results:
+        if isinstance(result, BaseException) and not isinstance(result, McpConnectError):
+            await close_tools(toolsets)
+            raise result
+    problems += clashes(flow, toolsets)
+    if problems != []:
+        await close_tools(toolsets)
+        raise FlowError(problems, "some of this flow's tools cannot be used")
+
+
+async def close_tools(toolsets: Mapping[str, Toolset]) -> None:
+    """Disconnect the MCP servers among ``toolsets``."""
+    for toolset in toolsets.values():
+        if isinstance(toolset, McpToolset):
+            await toolset.close()
 
 
 def clashes(flow: Flow, toolsets: Mapping[str, Toolset]) -> list[Problem]:
@@ -180,5 +267,7 @@ __all__ = [
     "EntryPoint",
     "EntryPoints",
     "clashes",
+    "close_tools",
+    "open_tools",
     "resolve",
 ]

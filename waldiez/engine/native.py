@@ -17,8 +17,8 @@ the speaker: only the turn's text goes into the transcript.
 A `function` participant's turn is one call of its tool, with its ``args``
 rendered; the result is the turn's value, and as text its message.
 
-What the native runtime does not make yet (MCP tools, structured replies,
-people, other actors) is listed by `unsupported`, so a flow that needs it is
+What the native runtime does not make yet (structured replies, people, other
+actors) is listed by `unsupported`, so a flow that needs it is
 refused before it runs rather than halfway through.
 """
 
@@ -35,7 +35,6 @@ from waldiez.flow.model import (
     Flow,
     FunctionParticipant,
     LlmParticipant,
-    McpTool,
     Model,
 )
 from waldiez.flow.templates import as_text, render, render_object
@@ -231,11 +230,6 @@ def unsupported(flow: Flow, *, other_models: bool = False) -> list[Problem]:
     without one, every model a flow uses other than the system's is listed.
     """
     problems: list[Problem] = []
-    problems += [
-        Problem(f"/tools/{tid}", "MCP tools")
-        for tid, tool in flow.tools.items()
-        if isinstance(tool, McpTool)
-    ]
     for pid, part in flow.participants.items():
         at = f"/participants/{pid}"
         if isinstance(part, FunctionParticipant):

@@ -20,7 +20,9 @@ live view, and its ``agent.output`` is what the agent publishes or answers.
 
 Either way the same class runs the flow, so the two paths cannot diverge. The
 flow's tools are made when the agent is (`waldiez.tools.resolve`), so a tool
-that cannot be found refuses the agent before it runs anything. The
+that cannot be found refuses the agent before it runs anything; its MCP servers
+are connected when it starts, before it listens to anything, and disconnected
+when it stops. The
 actor's name is wactorz's to give (the spawn's ``name``): the flow's
 ``agent.name`` names the class an export registers, and nothing else.
 """
@@ -44,7 +46,7 @@ from .engine.native import Completer, NativeRuntime, unsupported
 from .flow import DataPathPolicy, Flow, FlowError, Problem, load
 from .flow.loader import DeployPath, Source
 from .flow.model import JsonObject
-from .tools import Toolset, resolve
+from .tools import Toolset, close_tools, open_tools, resolve
 
 if TYPE_CHECKING:
     from jsonschema.protocols import Validator
@@ -242,6 +244,16 @@ class FlowAgent(FunctionAgent):
             if refused != []:
                 raise FlowError(refused)
         return loaded.flow
+
+    @override
+    async def on_start(self) -> None:
+        await open_tools(self.flow, self.tools)
+        await super().on_start()
+
+    @override
+    async def on_stop(self) -> None:
+        await close_tools(self.tools)
+        await super().on_stop()
 
     @property
     def events_topic(self) -> str:

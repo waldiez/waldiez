@@ -12,7 +12,7 @@
   "tools": {
     "lookup_order": { "kind": "module", "ref": "tools:lookup_order", "description": "Find an order by id." },
     "issue_refund": { "kind": "module", "ref": "tools:issue_refund", "description": "Refund an order." },
-    "kb": { "kind": "mcp", "url": "http://localhost:9000/mcp", "include": ["search_articles"] }
+    "kb": { "kind": "mcp", "server": "kb", "include": ["search_articles"] }
   },
   "participants": {
     "triage": {
