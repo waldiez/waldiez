@@ -65,3 +65,32 @@ test("frames are joined side to side in the sequence, and from the top by a call
     expect(back).toMatchObject({ sourceHandle: "out-top" });
     expect(back).not.toHaveProperty("targetHandle");
 });
+
+test("an edge back along a row goes over it, and one that skips a card goes under it", () => {
+    const card = (name: string, index: number, frame = "frame:c") => ({
+        type: "participant" as const,
+        id: `participant:${name}`,
+        frame,
+        conversation: "c",
+        participant: name,
+        data: { type: "llm" as const, name, kind: "llm" as const },
+        canFinish: false,
+        index,
+    });
+    const rows = {
+        nodes: [card("a", 0), card("b", 1), card("c", 0, "frame:d"), card("e", 2)],
+        edges: [
+            { id: "on", kind: "transition", source: "participant:a", target: "participant:b" },
+            { id: "back", kind: "transition", source: "participant:b", target: "participant:a" },
+            { id: "self", kind: "handoff", source: "participant:b", target: "participant:b" },
+            { id: "away", kind: "transition", source: "participant:b", target: "participant:c" },
+            { id: "skip", kind: "handoff", source: "participant:a", target: "participant:e" },
+        ],
+    } as unknown as Graph;
+    const [on, back, self, away, skip] = canvasEdges(rows);
+    expect(on).not.toHaveProperty("sourceHandle");
+    expect(back).toMatchObject({ sourceHandle: "out-top", targetHandle: "in-top" });
+    expect(self).toMatchObject({ sourceHandle: "out-top", targetHandle: "in-top" });
+    expect(away).not.toHaveProperty("targetHandle");
+    expect(skip).toMatchObject({ sourceHandle: "out-bottom", targetHandle: "in-bottom" });
+});

@@ -19,10 +19,10 @@ import { useEffect, useMemo, type ReactElement } from "react";
 
 import type { Flow } from "../flow";
 import type { Run } from "../run";
-import { flowGraph, type Graph, type GraphEdge, type GraphNode } from "./graph";
+import { flowGraph, type Graph, type GraphEdge, type GraphNode, type ParticipantNode } from "./graph";
 import { layout } from "./layout";
 import { liveOf, type Live } from "./live";
-import { FRAME_HANDLES, MOOD_WORDS, NODE_TYPES, type CanvasNode } from "./nodes";
+import { CARD_HANDLES, FRAME_HANDLES, MOOD_WORDS, NODE_TYPES, type CanvasNode } from "./nodes";
 
 /** Light, dark, or whatever the reader's system is set to. */
 export type ColorScheme = "light" | "dark" | "system";
@@ -124,6 +124,9 @@ export function canvasNodes(graph: Graph, live: Live): CanvasNode[] {
 export function canvasEdges(graph: Graph): Edge[] {
     const names = new Map(graph.nodes.map(node => [node.id, nameOf(node)]));
     const frames = new Set(graph.nodes.filter(node => node.type === "frame").map(node => node.id));
+    const cards = new Map(
+        graph.nodes.flatMap(node => (node.type === "participant" ? [[node.id, node] as const] : [])),
+    );
     return graph.edges.map(edge => {
         const label = labelOf(edge);
         const from = names.get(edge.source) ?? edge.source;
@@ -138,6 +141,7 @@ export function canvasEdges(graph: Graph): Edge[] {
             ariaLabel: `${KIND_WORDS[edge.kind]} from ${from} to ${to}${label === undefined ? "" : `: ${label}`}`,
             ...(label === undefined ? {} : { label }),
             ...frameHandles(edge, frames),
+            ...rowHandles(edge, cards),
         };
     });
 }
@@ -159,6 +163,31 @@ function frameHandles(
             ? { targetHandle: sideways ? FRAME_HANDLES.left : FRAME_HANDLES.topIn }
             : {}),
     };
+}
+
+/**
+ * Which of a card's handles an edge between two cards of one row uses. Side to
+ * side suits only the next card along: an edge back (or to itself) would run
+ * back along the row, and one that skips a card would run behind it. An edge
+ * back goes over the row, top to top; one that skips goes under it, bottom to
+ * bottom.
+ */
+function rowHandles(
+    edge: GraphEdge,
+    cards: ReadonlyMap<string, ParticipantNode>,
+): { sourceHandle?: string; targetHandle?: string } {
+    const from = cards.get(edge.source);
+    const to = cards.get(edge.target);
+    if (to === undefined || from?.frame !== to.frame) {
+        return {};
+    }
+    if (to.index <= from.index) {
+        return { sourceHandle: CARD_HANDLES.topOut, targetHandle: CARD_HANDLES.topIn };
+    }
+    if (to.index > from.index + 1) {
+        return { sourceHandle: CARD_HANDLES.bottomOut, targetHandle: CARD_HANDLES.bottomIn };
+    }
+    return {};
 }
 
 const KIND_WORDS: Readonly<Record<GraphEdge["kind"], string>> = {

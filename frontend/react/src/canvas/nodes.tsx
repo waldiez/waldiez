@@ -91,12 +91,55 @@ function FrameEnds(): ReactElement {
     );
 }
 
-/** Edges join nodes here; nothing on a read-only canvas is joined by hand. */
-function Ends(): ReactElement {
+/** A card's top and bottom handles, for edges that go back along its row or skip a card. */
+export const CARD_HANDLES = {
+    topIn: "in-top",
+    topOut: "out-top",
+    bottomIn: "in-bottom",
+    bottomOut: "out-bottom",
+} as const;
+
+/**
+ * Edges join nodes here; nothing on a read-only canvas is joined by hand. An
+ * edge that names no handle takes the first of its type: the sides.
+ */
+function Ends({ row = false }: { readonly row?: boolean }): ReactElement {
     return (
         <>
             <Handle type="target" position={Position.Left} isConnectable={false} className="wz-handle" />
             <Handle type="source" position={Position.Right} isConnectable={false} className="wz-handle" />
+            {row ? (
+                <>
+                    <Handle
+                        type="target"
+                        id={CARD_HANDLES.topIn}
+                        position={Position.Top}
+                        isConnectable={false}
+                        className="wz-handle wz-handle-in"
+                    />
+                    <Handle
+                        type="source"
+                        id={CARD_HANDLES.topOut}
+                        position={Position.Top}
+                        isConnectable={false}
+                        className="wz-handle wz-handle-out"
+                    />
+                    <Handle
+                        type="target"
+                        id={CARD_HANDLES.bottomIn}
+                        position={Position.Bottom}
+                        isConnectable={false}
+                        className="wz-handle wz-handle-in"
+                    />
+                    <Handle
+                        type="source"
+                        id={CARD_HANDLES.bottomOut}
+                        position={Position.Bottom}
+                        isConnectable={false}
+                        className="wz-handle wz-handle-out"
+                    />
+                </>
+            ) : null}
         </>
     );
 }
@@ -113,7 +156,7 @@ function Card({ data }: NodeProps<CardNode>): ReactElement {
     const { model } = node;
     return (
         <div className={`wz-card wz-kind-${kind}`} data-mood={mood}>
-            <Ends />
+            <Ends row />
             <img
                 className="wz-avatar"
                 src={avatarUrl(lookFor(character, mood))}

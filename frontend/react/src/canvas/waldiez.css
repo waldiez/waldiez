@@ -349,6 +349,14 @@
   pointer-events: none;
 }
 
+/* A card's top and bottom handles sit apart, so an edge out and an edge in don't share a point. */
+.waldiez .wz-card > .wz-handle-out {
+  left: 35%;
+}
+.waldiez .wz-card > .wz-handle-in {
+  left: 65%;
+}
+
 /* A frame's own handles sit on its sides, at the height of its participants' row. */
 .waldiez .wz-frame > .react-flow__handle-left,
 .waldiez .wz-frame > .react-flow__handle-right {
