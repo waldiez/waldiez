@@ -161,21 +161,12 @@
             "openai",
             "gemini",
             "nim",
-            "ollama",
-            "openai_compatible"
-          ]
+            "ollama"
+          ],
+          "description": "Keys and endpoints come from wactorz's environment, never from the flow."
         },
         "model": {
           "type": "string"
-        },
-        "base_url": {
-          "type": "string",
-          "description": "openai_compatible only. Refused by the flow runner (data path)."
-        },
-        "api_key_env": {
-          "type": "string",
-          "pattern": "^[A-Z_][A-Z0-9_]*$",
-          "description": "Name of the environment variable holding the key. In the data path it must be the provider's own key name (e.g. ANTHROPIC_API_KEY)."
         },
         "params": {
           "type": "object",
@@ -219,20 +210,6 @@
             "required": [
               "provider",
               "model"
-            ]
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "provider": {
-                "const": "openai_compatible"
-              }
-            }
-          },
-          "then": {
-            "required": [
-              "base_url"
             ]
           }
         }

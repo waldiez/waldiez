@@ -7,7 +7,7 @@
   "tags": ["example", "handoffs"],
   "models": {
     "default": { "provider": "system" },
-    "fast": { "provider": "anthropic", "model": "claude-haiku-5-5", "api_key_env": "ANTHROPIC_API_KEY", "params": { "temperature": 0 } }
+    "fast": { "provider": "anthropic", "model": "claude-haiku-5-5", "params": { "temperature": 0 } }
   },
   "tools": {
     "lookup_order": { "kind": "module", "ref": "tools:lookup_order", "description": "Find an order by id." },

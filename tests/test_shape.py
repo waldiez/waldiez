@@ -169,3 +169,19 @@ def test_model_params_are_closed(review: JsonObject) -> None:
     put(review, "models.default.params", {"temperature": 0.1, "base_url": "http://x"})
     with pytest.raises(FlowError, match="base_url"):
         _ = waldiez.load(review)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("base_url", "https://example.test"), ("api_key_env", "AWS_SECRET_ACCESS_KEY")],
+)
+def test_a_model_names_no_key_or_endpoint(review: JsonObject, field: str, value: str) -> None:
+    put(review, "models.default", {"provider": "openai", "model": "gpt-5", field: value})
+    with pytest.raises(FlowError, match=field):
+        _ = waldiez.load(review)
+
+
+def test_there_is_no_openai_compatible_provider(review: JsonObject) -> None:
+    put(review, "models.default", {"provider": "openai_compatible", "model": "m"})
+    with pytest.raises(FlowError, match="provider"):
+        _ = waldiez.load(review)

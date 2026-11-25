@@ -2,6 +2,7 @@
 """What the flow runner refuses, and what an export still takes."""
 
 import importlib
+from typing import cast, get_args
 
 import pytest
 from packaging.requirements import Requirement
@@ -10,7 +11,7 @@ import waldiez
 from tests.conftest import append, messages, put
 from waldiez.flow import DataPathPolicy, FlowError
 from waldiez.flow.data_path import WACTORZ_OWN_ACTORS, Installed, installed
-from waldiez.flow.model import JsonObject
+from waldiez.flow.model import JsonObject, ProviderName
 
 
 def data_problems(
@@ -38,53 +39,6 @@ def test_mcp_by_command_is_export_only(review: JsonObject) -> None:
     put(review, "participants.writer.tools", ["kb", "web", "named", "fn"])
     assert len(found := data_problems(review)) == 1
     assert found[0].startswith("/tools/kb/command: an MCP server started by command is a program")
-
-
-def test_models_cannot_send_a_chosen_key_to_a_chosen_host(review: JsonObject) -> None:
-    put(
-        review,
-        "models",
-        {
-            "default": {"provider": "system"},
-            "own": {
-                "provider": "anthropic",
-                "model": "claude-haiku-5-5",
-                "api_key_env": "ANTHROPIC_API_KEY",
-            },
-            "gem": {"provider": "gemini", "model": "gemini-3", "api_key_env": "GOOGLE_API_KEY"},
-            "other": {
-                "provider": "openai",
-                "model": "gpt-5",
-                "api_key_env": "AWS_SECRET_ACCESS_KEY",
-            },
-            "local": {"provider": "ollama", "model": "llama", "api_key_env": "OPENAI_API_KEY"},
-            "host": {
-                "provider": "openai_compatible",
-                "model": "m",
-                "base_url": "https://example.test",
-            },
-        },
-    )
-    put(review, "participants.writer.model", "own")
-    put(review, "participants.critic.model", "gem")
-    put(
-        review,
-        "conversations.review.routing.default",
-        {"kind": "choose", "among": ["writer", "critic"], "by": {"model": "other"}},
-    )
-    put(review, "conversations.review.result", {"from": "summary", "summary": {"model": "host"}})
-    put(review, "x-uses", "local")
-    assert data_problems(review) == [
-        (
-            "/models/other/api_key_env: on the flow runner a openai model reads its provider's"
-            " own key (OPENAI_API_KEY), not AWS_SECRET_ACCESS_KEY"
-        ),
-        (
-            "/models/local/api_key_env: on the flow runner a ollama model reads its provider's"
-            " own key (none), not OPENAI_API_KEY"
-        ),
-        "/models/host/base_url: a base_url is refused by the flow runner",
-    ]
 
 
 def test_prices_are_ignored_with_a_warning(review: JsonObject) -> None:
@@ -145,3 +99,12 @@ def test_own_actors_match_wactorz() -> None:
     lifecycle = importlib.import_module("wactorz.agents.main.lifecycle")
     protected: object = getattr(lifecycle, "PROTECTED_AGENTS", None)
     assert protected == WACTORZ_OWN_ACTORS
+
+
+def test_every_provider_is_one_wactorz_builds() -> None:
+    # `_PROVIDERS` is internal in wactorz; this keeps the format's list honest.
+    factory = importlib.import_module("wactorz.llm_factory")
+    builders: object = getattr(factory, "_PROVIDERS", None)
+    assert isinstance(builders, dict)
+    named = set(get_args(ProviderName)) - {"system"}
+    assert named <= set(cast("dict[str, object]", builders))

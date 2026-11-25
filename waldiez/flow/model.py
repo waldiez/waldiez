@@ -25,9 +25,7 @@ from pydantic import (
     model_validator,
 )
 
-ProviderName = Literal[
-    "system", "anthropic", "openai", "gemini", "nim", "ollama", "openai_compatible"
-]
+ProviderName = Literal["system", "anthropic", "openai", "gemini", "nim", "ollama"]
 Outcome = Literal["success", "failure"]
 #: A JSON object: what the format holds wherever its content is free.
 JsonObject = dict[str, JsonValue]
@@ -44,7 +42,6 @@ ContextPath = Annotated[
 ]
 #: The wactorz agent's name.
 AgentName = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9-]{0,62}$")]
-EnvName = Annotated[str, StringConstraints(pattern=r"^[A-Z_][A-Z0-9_]*$")]
 ModuleRef = Annotated[
     str, StringConstraints(pattern=r"^[A-Za-z_][A-Za-z0-9_.]*:[A-Za-z_][A-Za-z0-9_]*$")
 ]
@@ -134,8 +131,6 @@ class Model(Strict):
 
     provider: ProviderName
     model: str | None = None
-    base_url: str | None = None
-    api_key_env: EnvName | None = None
     params: ModelParams | None = None
     prices: tuple[float, float] | None = None
 

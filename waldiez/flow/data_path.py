@@ -3,10 +3,10 @@
 
 The flow runner builds a flow from a spawn config, and a spawn config may be
 written by a model. So on that path a flow is data and nothing else: it
-cannot bring code, start a program, send a key of its choosing to a host of
-its choosing, under-report what it costs, install a package, or talk to the
-runtime's own actors. The same file stays valid for an export, where a person
-chose to ship the folder it lives in.
+cannot bring code, start a program, under-report what it costs, install a
+package, or talk to the runtime's own actors. The same file stays valid for an
+export, where a person chose to ship the folder it lives in. (No flow, on any
+path, names a key or an endpoint: wactorz reads both from its environment.)
 """
 
 from collections.abc import Callable, Iterator
@@ -17,18 +17,6 @@ from packaging.requirements import InvalidRequirement, Requirement
 
 from .errors import Problem
 from .model import AgentParticipant, Flow, McpTool, ModuleTool
-
-#: The environment variable each provider reads its key from, in wactorz's
-#: `llm_factory`. On the data path a model may only name its provider's own.
-PROVIDER_KEYS: dict[str, frozenset[str]] = {
-    "anthropic": frozenset({"ANTHROPIC_API_KEY"}),
-    "openai": frozenset({"OPENAI_API_KEY"}),
-    "gemini": frozenset({"GEMINI_API_KEY", "GOOGLE_API_KEY"}),
-    "nim": frozenset({"NIM_API_KEY", "NVIDIA_API_KEY"}),
-    "ollama": frozenset(),
-    "openai_compatible": frozenset(),
-    "system": frozenset(),
-}
 
 #: The agents wactorz keeps for itself (`PROTECTED_AGENTS` in
 #: `wactorz.agents.main.lifecycle`, which is internal there and so mirrored
@@ -95,20 +83,11 @@ def _tool_refusals(flow: Flow) -> Iterator[Problem]:
 
 def _model_refusals(flow: Flow) -> Iterator[Problem]:
     for mid, model in flow.models.items():
-        at = f"/models/{mid}"
-        if model.base_url is not None:
-            yield Problem(f"{at}/base_url", "a base_url is refused by the flow runner")
-        allowed = PROVIDER_KEYS.get(model.provider, frozenset[str]())
-        if model.api_key_env is not None and model.api_key_env not in allowed:
-            names = ", ".join(sorted(allowed)) if len(allowed) > 0 else "none"
-            yield Problem(
-                f"{at}/api_key_env",
-                f"on the flow runner a {model.provider} model reads its provider's"
-                f" own key ({names}), not {model.api_key_env}",
-            )
         if model.prices is not None:
             yield Problem(
-                f"{at}/prices", "ignored by the flow runner: wactorz's own prices apply", "warning"
+                f"/models/{mid}/prices",
+                "ignored by the flow runner: wactorz's own prices apply",
+                "warning",
             )
 
 
@@ -137,7 +116,6 @@ def _package_refusals(flow: Flow, is_installed: Installed) -> Iterator[Problem]:
 
 
 __all__ = [
-    "PROVIDER_KEYS",
     "WACTORZ_OWN_ACTORS",
     "DataPathPolicy",
     "Installed",
