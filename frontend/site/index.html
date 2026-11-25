@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <!--
+            Nothing runs here but this page's own script, and nothing is fetched
+            but a flow the reader asks for. Styles are inline because the canvas
+            places its nodes with them.
+        -->
+        <meta
+            http-equiv="Content-Security-Policy"
+            content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; base-uri 'none'; form-action 'none'"
+        />
+        <title>Waldiez canvas</title>
+    </head>
+    <body>
+        <div id="root"></div>
+        <noscript>The waldiez canvas needs JavaScript to draw a flow.</noscript>
+        <script type="module" src="./src/main.tsx"></script>
+    </body>
+</html>

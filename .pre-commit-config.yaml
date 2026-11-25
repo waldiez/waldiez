@@ -62,3 +62,19 @@ repos:
         language: system
         pass_filenames: false
         files: ^(pyproject\.toml|uv\.lock)$
+
+      # The frontend's own gate: formatting, ESLint and types, then the tests at
+      # 100% coverage. The whole workspace, as with basedpyright: a changed type
+      # breaks its users, staged or not.
+      - id: frontend-lint
+        name: frontend lint (prettier, eslint, tsc)
+        entry: bun --cwd=frontend run lint
+        language: system
+        pass_filenames: false
+        files: ^frontend/
+      - id: frontend-test
+        name: frontend tests (100% coverage)
+        entry: bun --cwd=frontend run test
+        language: system
+        pass_filenames: false
+        files: ^(frontend/|tests/flows/|tests/conformance/|waldiez/flow/schema/)

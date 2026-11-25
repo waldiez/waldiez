@@ -24,3 +24,6 @@ htmlcov/
 .idea/
 .vscode/
 .DS_Store
+
+# Built from frontend/panel (`make build`); shipped in the wheel as an artifact.
+waldiez/ext/panel.js

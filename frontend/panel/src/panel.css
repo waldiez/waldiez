@@ -1,0 +1,52 @@
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ */
+/* The tab fills what the dashboard gives it; its text and font are the dashboard's. */
+/*
+ * The tab is as tall as the window less the dashboard's own bar above it and
+ * its message field below (about 150px between them), since the dashboard
+ * gives a tab no height of its own to fill.
+ */
+.wz-panel-root,
+.wz-panel {
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - 150px);
+  min-height: 420px;
+}
+
+.wz-panel-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 0 10px;
+}
+
+.wz-panel-tabs button {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--af-text-dim, #888);
+  border-radius: 999px;
+  padding: 3px 12px;
+  cursor: pointer;
+}
+
+.wz-panel-tabs button[aria-current="page"] {
+  border-color: #ed8a34;
+  background: color-mix(in srgb, #ed8a34 14%, transparent);
+}
+
+.wz-panel-tabs button:focus-visible {
+  outline: 2px solid var(--af-focus, #2563eb);
+  outline-offset: 2px;
+}
+
+.wz-panel-stage {
+  flex: 1;
+  min-height: 0;
+}
+
+.wz-panel-note {
+  max-width: 72ch;
+}

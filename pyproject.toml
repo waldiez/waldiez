@@ -35,6 +35,8 @@ dependencies = [
     "packaging>=24.0",
     # `override` before Python 3.12.
     "typing-extensions>=4.12",
+    # The dashboard tab's route (waldiez.ext); wactorz's web server, at wactorz's own floor.
+    "aiohttp>=3.13.3",
 ]
 
 [project.optional-dependencies]
@@ -48,6 +50,10 @@ dev = [
     "prek>=0.5.3",
     "pyrefly>=1.4",
 ]
+
+[project.entry-points."wactorz.extensions"]
+# The dashboard tab and its route; loaded, like the agents, once WACTORZ_EXTENSIONS names waldiez.
+waldiez = "waldiez.ext"
 
 [project.entry-points."wactorz.agents"]
 # Loaded once the deployment names waldiez in WACTORZ_EXTENSIONS.
@@ -67,6 +73,8 @@ include = ["waldiez", "tests", "LICENSE", "NOTICE.md", "README.md"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["waldiez"]
+# The dashboard tab's script is built from frontend/panel (`make build`), not kept in git.
+artifacts = ["waldiez/ext/panel.js"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

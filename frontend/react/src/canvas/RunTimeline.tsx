@@ -1,0 +1,86 @@
+/**
+ * SPDX-License-Identifier: Apache-2.0
+ */
+/**
+ * A run's turns in order, newest last, with a polite announcement of each new
+ * one for a screen reader.
+ */
+import type { ReactElement } from "react";
+
+import { avatarUrl, lookFor } from "../avatars";
+import { own, type Flow } from "../flow";
+import type { Run, Turn } from "../run";
+
+export interface RunTimelineProps {
+    readonly flow: Flow;
+    readonly run: Run;
+}
+
+/** Dollars, as a timeline shows a cost. */
+export function dollars(amount: number): string {
+    return amount === 0 ? "free" : `$${amount < 0.01 ? amount.toFixed(4) : amount.toFixed(2)}`;
+}
+
+export function RunTimeline({ flow, run }: RunTimelineProps): ReactElement {
+    const last = run.turns.at(-1);
+    return (
+        <section className="wz-timeline" aria-label="Turns">
+            <header className="wz-timeline-head">
+                <span>{run.turns.length === 1 ? "1 turn" : `${String(run.turns.length)} turns`}</span>
+                <span>{dollars(run.cost)}</span>
+                {run.ended === undefined ? (
+                    <span className="wz-running">running</span>
+                ) : (
+                    <span className={`wz-ended wz-ended-${run.ended.outcome}`}>
+                        {run.ended.outcome === "failure" ? "failed" : "done"}: {run.ended.reason}
+                    </span>
+                )}
+            </header>
+            <ol className="wz-turns">
+                {run.turns.map(turn => (
+                    <TurnItem key={turn.seq} flow={flow} turn={turn} />
+                ))}
+            </ol>
+            <p className="wz-announce" aria-live="polite">
+                {last === undefined ? "" : `${speakerName(flow, last)} spoke, turn ${String(last.turn)}`}
+            </p>
+        </section>
+    );
+}
+
+function TurnItem({ flow, turn }: { readonly flow: Flow; readonly turn: Turn }): ReactElement {
+    const participant = own(flow.participants, turn.speaker);
+    const name = speakerName(flow, turn);
+    const avatar = own(flow.ui?.nodes, turn.speaker)?.avatar;
+    const character = {
+        name,
+        kind: participant?.kind ?? "llm",
+        ...(avatar === undefined ? {} : { avatar }),
+    } as const;
+    return (
+        <li className="wz-turn" style={{ marginInlineStart: `${String(turn.depth * 16)}px` }}>
+            <img
+                className="wz-turn-avatar"
+                src={avatarUrl(lookFor(character, "idle"), "head")}
+                alt=""
+                width={28}
+                height={28}
+            />
+            <div className="wz-turn-body">
+                <div className="wz-turn-meta">
+                    <span className="wz-turn-speaker">{name}</span>
+                    <span>
+                        {own(flow.conversations, turn.conversation)?.name ?? turn.conversation} · turn{" "}
+                        {turn.turn}
+                    </span>
+                    {turn.cost_usd === 0 ? null : <span>{dollars(turn.cost_usd)}</span>}
+                </div>
+                <p className="wz-turn-text">{turn.text}</p>
+            </div>
+        </li>
+    );
+}
+
+function speakerName(flow: Flow, turn: Turn): string {
+    return own(flow.participants, turn.speaker)?.name ?? turn.speaker;
+}

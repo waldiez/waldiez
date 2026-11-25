@@ -1,0 +1,107 @@
+/**
+ * SPDX-License-Identifier: Apache-2.0
+ */
+import { example, exampleNames, exampleText, put, type Json } from "../../../testing/flows";
+import { parseFlow, parseFlowText, type Parsed, type Problem } from "./parse";
+
+/** The review example with ``edits`` (dotted path, value) applied. */
+function review(...edits: [string, Json][]): Json {
+    const flow = example("review.waldiez");
+    for (const [path, value] of edits) {
+        put(flow, path, value);
+    }
+    return flow;
+}
+
+function problems(parsed: Parsed): readonly Problem[] {
+    return parsed.ok ? [] : parsed.problems;
+}
+
+test.each(exampleNames())("%s is a flow", name => {
+    const parsed = parseFlow(example(name));
+    expect(problems(parsed)).toEqual([]);
+    expect(parsed.ok && parsed.flow.schema).toBe(1);
+});
+
+test.each([[null], [[]], ["flow"], [3]])("%j is not a flow", data => {
+    expect(problems(parseFlow(data))).toEqual([{ pointer: "", message: "a flow is a JSON object" }]);
+});
+
+test("a file without a schema is a 0.7 one", () => {
+    const [problem] = problems(parseFlow({ type: "flow", version: "0.7.1" }));
+    expect(problem?.message).toMatch(/waldiez 0\.7 file/);
+});
+
+test.each([[2], ["1"], [true]])("schema %j is not one this version reads", version => {
+    expect(problems(parseFlow({ schema: version }))).toEqual([
+        {
+            pointer: "/schema",
+            message: `schema ${JSON.stringify(version)} is not one this version reads (1)`,
+        },
+    ]);
+});
+
+test("a tagged object is explained by the branch its kind picks", () => {
+    const parsed = parseFlow(
+        review(
+            ["conversations.review.routing.transitions.0.then", { kind: "terminate", outcome: "maybe" }],
+            ["participants.critic.colour", "red"],
+        ),
+    );
+    expect(problems(parsed)).toEqual([
+        { pointer: "/participants/critic/colour", message: "is not allowed here" },
+        {
+            pointer: "/conversations/review/routing/transitions/0/then/outcome",
+            message: 'Instance does not match any of ["success","failure"].',
+        },
+    ]);
+});
+
+test("a kind no branch has is said once, with the kinds there are", () => {
+    const pointers = problems(parseFlow(review(["participants.writer.kind", "robot"])));
+    expect(pointers).toEqual([
+        {
+            pointer: "/participants/writer",
+            message: "Instance does not match exactly one subschema (0 matches).",
+        },
+        {
+            pointer: "/participants/writer/kind",
+            message: 'Instance does not match any of ["llm","human","function","agent"].',
+        },
+    ]);
+});
+
+test("a union without a kind keeps its own error", () => {
+    const parsed = parseFlow(review(["participants.writer.prompt", 3]));
+    expect(problems(parsed)).toEqual([
+        {
+            pointer: "/participants/writer/prompt",
+            message: "Instance does not match exactly one subschema (0 matches).",
+        },
+    ]);
+});
+
+test("plain problems are reported where they are", () => {
+    const parsed = parseFlow(
+        review(["models.default.base_url", "https://example.test"], ["conversations.review.max_turns", 0]),
+    );
+    expect(problems(parsed)).toEqual([
+        { pointer: "/models/default/base_url", message: "is not allowed here" },
+        { pointer: "/conversations/review/max_turns", message: "0 is less than 1." },
+    ]);
+});
+
+test("text is read as JSON first", () => {
+    expect(parseFlowText(exampleText("review.waldiez")).ok).toBe(true);
+    const [problem] = problems(parseFlowText("{ not json"));
+    expect(problem?.pointer).toBe("");
+    expect(problem?.message).toMatch(/^not JSON: /);
+});
+
+test("only a SyntaxError is explained as text that is not JSON", () => {
+    const failure = new RangeError("out of memory");
+    vi.spyOn(JSON, "parse").mockImplementation(() => {
+        throw failure;
+    });
+    expect(() => parseFlowText("{}")).toThrow(failure);
+});

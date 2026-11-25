@@ -1,0 +1,307 @@
+/**
+ * SPDX-License-Identifier: Apache-2.0
+ */
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import axe from "axe-core";
+
+import { defined, example, put, type Json } from "../../../testing/flows";
+import { parseFlow, sequence, type Flow } from "../flow";
+import { follow, NO_RUNS, type RunEvent, type Runs } from "../run";
+import { FlowView } from "./FlowView";
+
+function flowOf(name: string, ...edits: [string, Json][]): Flow {
+    const data = example(name);
+    for (const [path, value] of edits) {
+        put(data, path, value);
+    }
+    const parsed = parseFlow(data);
+    if (!parsed.ok) {
+        throw new Error(JSON.stringify(parsed.problems));
+    }
+    return parsed.flow;
+}
+
+const REVIEW = flowOf("review.waldiez", ["conversations.review.name", "Review"]);
+
+function turn(run: string, n: number, speaker: string, text: string, cost = 0): RunEvent {
+    return { event: "turn", run, conversation: "review", depth: 0, turn: n, speaker, text, cost_usd: cost };
+}
+
+function runsOf(flow: Flow, events: readonly RunEvent[]): Runs {
+    return events.reduce((runs, event) => follow(runs, event, sequence(flow.agent)), NO_RUNS);
+}
+
+function node(name: string | RegExp): HTMLElement {
+    return screen.getByRole("group", { name });
+}
+
+test("a flow is drawn with its name, its frame and its participants", () => {
+    render(<FlowView flow={REVIEW} />);
+    expect(screen.getByRole("heading", { name: "Draft review" })).toBeDefined();
+    expect(screen.getByText(/A writer improves a draft/)).toBeDefined();
+    expect(node("Conversation Review")).toBeDefined();
+    expect(within(node("Conversation Review")).getByText("max 6 turns")).toBeDefined();
+    expect(within(node("writer, llm")).getByText("writer")).toBeDefined();
+    expect(node("Start")).toBeDefined();
+    expect(node("End")).toBeDefined();
+    expect(screen.queryByRole("region", { name: "Turns" })).toBeNull();
+    expect(screen.queryByLabelText("Run")).toBeNull();
+});
+
+test("the view styles itself, once", () => {
+    render(
+        <>
+            <FlowView flow={REVIEW} />
+            <FlowView flow={REVIEW} />
+        </>,
+    );
+    expect(document.head.querySelectorAll('style[data-href="waldiez-react"]')).toHaveLength(1);
+});
+
+test("a run shows who speaks, what was said, and how far it got", () => {
+    const runs = runsOf(REVIEW, [
+        turn("r1", 1, "writer", "v1", 0.25),
+        turn("r1", 2, "critic", "too long", 0.005),
+    ]);
+    render(<FlowView flow={REVIEW} runs={runs} />);
+    const critic = node("critic, llm, speaking");
+    expect(within(critic).getByText("too long")).toBeDefined();
+    expect(node("writer, llm")).toBeDefined();
+    expect(within(node(/^Conversation Review/)).getByText("turn 2 of 6")).toBeDefined();
+    const turns = screen.getByRole("region", { name: "Turns" });
+    expect(within(turns).getByText("2 turns")).toBeDefined();
+    expect(within(turns).getByText("$0.26")).toBeDefined();
+    expect(within(turns).getByText("$0.0050")).toBeDefined();
+    expect(within(turns).getByText("running")).toBeDefined();
+    expect(
+        within(turns)
+            .getAllByRole("listitem")
+            .map(li => within(li).getByText(/v1|too long/).textContent),
+    ).toEqual(["v1", "too long"]);
+    expect(screen.getByText("critic spoke, turn 2")).toBeDefined();
+});
+
+test("a run that ended says how, and a failed one marks everyone", () => {
+    const done = runsOf(REVIEW, [
+        turn("r1", 1, "writer", "v1"),
+        {
+            event: "end",
+            run: "r1",
+            conversation: "review",
+            depth: 0,
+            reason: "approved",
+            outcome: "success",
+            result: "v1",
+            context: {},
+        },
+    ]);
+    const { unmount } = render(<FlowView flow={REVIEW} runs={done} />);
+    expect(screen.getByText("done: approved")).toBeDefined();
+    expect(within(node(/^Conversation Review/)).getByText("ended: approved")).toBeDefined();
+    expect(node("writer, llm, waiting")).toBeDefined();
+    unmount();
+    const failed = runsOf(REVIEW, [
+        turn("r1", 1, "writer", "v1"),
+        {
+            event: "end",
+            run: "r1",
+            conversation: "review",
+            depth: 0,
+            reason: "no route",
+            outcome: "failure",
+            result: null,
+            context: {},
+        },
+    ]);
+    render(<FlowView flow={REVIEW} runs={failed} />);
+    expect(within(screen.getByRole("region", { name: "Turns" })).getByText("failed: no route")).toBeDefined();
+    expect(within(node(/^Conversation Review/)).getByText("failed: no route")).toBeDefined();
+    expect(node("critic, llm, failed")).toBeDefined();
+});
+
+test("with several runs, the newest is followed until another is picked", async () => {
+    const user = userEvent.setup();
+    const runs = runsOf(REVIEW, [
+        turn("first-run", 1, "writer", "old draft"),
+        turn("second-run", 1, "writer", "new draft"),
+    ]);
+    const { rerender } = render(<FlowView flow={REVIEW} runs={runs} />);
+    const picker = screen.getByLabelText<HTMLSelectElement>("Run");
+    expect([...picker.options].map(o => o.textContent)).toEqual([
+        "the newest",
+        "#2 (second), running",
+        "#1 (first-), running",
+    ]);
+    expect(screen.getByText("new draft", { selector: ".wz-turn-text" })).toBeDefined();
+    await user.selectOptions(picker, "first-run");
+    expect(screen.getByText("old draft", { selector: ".wz-turn-text" })).toBeDefined();
+    await user.selectOptions(picker, "");
+    expect(screen.getByText("new draft", { selector: ".wz-turn-text" })).toBeDefined();
+    await user.selectOptions(picker, "first-run");
+    // A picked run that is no longer kept: the view goes back to the newest.
+    const later = runsOf(REVIEW, [
+        turn("second-run", 1, "writer", "new draft"),
+        turn("third-run", 1, "writer", "newer"),
+    ]);
+    rerender(<FlowView flow={REVIEW} runs={later} />);
+    expect(screen.getByText("newer", { selector: ".wz-turn-text" })).toBeDefined();
+});
+
+test("the picker says how each run ended", () => {
+    const runs = runsOf(REVIEW, [
+        turn("a", 1, "writer", "x"),
+        {
+            event: "end",
+            run: "a",
+            conversation: "review",
+            depth: 0,
+            reason: "r",
+            outcome: "failure",
+            result: null,
+            context: {},
+        },
+        turn("b", 1, "writer", "y"),
+        {
+            event: "end",
+            run: "b",
+            conversation: "review",
+            depth: 0,
+            reason: "r",
+            outcome: "success",
+            result: null,
+            context: {},
+        },
+    ]);
+    render(<FlowView flow={REVIEW} runs={runs} />);
+    const options = [...screen.getByLabelText<HTMLSelectElement>("Run").options].map(o => o.textContent);
+    expect(options).toEqual(["the newest", "#2 (b), done", "#1 (a), failed"]);
+});
+
+test("a colour scheme can be forced", () => {
+    render(<FlowView flow={REVIEW} colorMode="dark" />);
+    expect(document.querySelector(".waldiez")?.getAttribute("data-color-mode")).toBe("dark");
+    expect(document.querySelector(".react-flow")?.classList.contains("dark")).toBe(true);
+});
+
+test("every kind of node draws", () => {
+    const support = flowOf("support.waldiez");
+    render(<FlowView flow={support} />);
+    const billing = node("billing, llm");
+    expect(within(billing).getByText("can finish")).toBeDefined();
+    expect(within(node("triage, llm")).getByText("fast")).toBeDefined();
+    expect(within(node("supervisor, human")).getByText("human")).toBeDefined();
+    expect(within(node("service status, agent")).getByText("agent")).toBeDefined();
+    expect(within(node("Choose the next speaker, by model fast")).getByText("by model fast")).toBeDefined();
+    expect(within(node("Conversation Status check")).queryByText(/^\d$/)).toBeNull();
+    // Only Desk has a router (its default chooses); neither conversation has an end stop.
+    expect(screen.getAllByRole("group", { name: "Router" })).toHaveLength(1);
+    expect(screen.queryByRole("group", { name: "End" })).toBeNull();
+});
+
+test("a run in a sub-conversation is indented, and an unknown speaker still drawn", () => {
+    const support = flowOf("support.waldiez");
+    const runs = runsOf(support, [
+        {
+            event: "turn",
+            run: "r",
+            conversation: "desk",
+            depth: 0,
+            turn: 1,
+            speaker: "tech",
+            text: "outage?",
+            cost_usd: 0,
+        },
+        {
+            event: "turn",
+            run: "r",
+            conversation: "status-check",
+            depth: 1,
+            turn: 1,
+            speaker: "ghost",
+            text: "boo",
+            cost_usd: 0,
+        },
+        {
+            event: "turn",
+            run: "r",
+            conversation: "nowhere",
+            depth: 1,
+            turn: 1,
+            speaker: "checker",
+            text: "hm",
+            cost_usd: 0,
+        },
+    ]);
+    render(<FlowView flow={support} runs={runs} />);
+    const [first, ghost, lost] = within(screen.getByRole("region", { name: "Turns" })).getAllByRole(
+        "listitem",
+    );
+    expect([first, ghost, lost].map(li => li?.style.marginInlineStart)).toEqual(["0px", "16px", "16px"]);
+    expect(within(defined(ghost)).getByText("ghost")).toBeDefined();
+    expect(within(defined(lost)).getByText("nowhere · turn 1")).toBeDefined();
+    expect(within(screen.getByRole("region", { name: "Turns" })).getByText("3 turns")).toBeDefined();
+});
+
+test("a flow without a description draws no line for one", () => {
+    const { description: _description, ...flow } = REVIEW;
+    render(<FlowView flow={flow} />);
+    expect(document.querySelector(".wz-description")).toBeNull();
+});
+
+test("a run that has taken no turn has nobody speaking", () => {
+    const runs = runsOf(REVIEW, [
+        {
+            event: "end",
+            run: "r",
+            conversation: "review",
+            depth: 0,
+            reason: "stopped",
+            outcome: "success",
+            result: null,
+            context: {},
+        },
+    ]);
+    render(<FlowView flow={REVIEW} runs={runs} />);
+    expect(screen.getByText("0 turns")).toBeDefined();
+    expect(screen.queryByText(/spoke, turn/)).toBeNull();
+    expect(node("writer, llm, waiting")).toBeDefined();
+});
+
+test("a conversation the run has not reached shows no turns, and an avatar of a flow's own is drawn", () => {
+    const support = flowOf("support.waldiez", ["ui.nodes.tech.avatar", { prop: "gear", top: "hardhat" }]);
+    const runs = runsOf(support, [
+        {
+            event: "turn",
+            run: "r",
+            conversation: "desk",
+            depth: 0,
+            turn: 1,
+            speaker: "tech",
+            text: "hm",
+            cost_usd: 0,
+        },
+    ]);
+    render(<FlowView flow={support} runs={runs} />);
+    expect(within(node(/^Conversation Desk/)).getByText("turn 1 of 20")).toBeDefined();
+    expect(within(node("Conversation Status check")).getByText("max 2 turns")).toBeDefined();
+    const tech = node("tech, llm, speaking");
+    const avatar = tech.querySelector<HTMLImageElement>("img.wz-avatar")?.src ?? "";
+    expect(decodeURIComponent(avatar)).toContain("<svg");
+    const timeline = screen.getByRole("region", { name: "Turns" });
+    expect(timeline.querySelector<HTMLImageElement>("img.wz-turn-avatar")?.src).toBeTruthy();
+});
+
+test("one turn is said as one", () => {
+    render(<FlowView flow={REVIEW} runs={runsOf(REVIEW, [turn("r", 1, "writer", "v1")])} />);
+    expect(screen.getByText("1 turn")).toBeDefined();
+    expect(screen.getByText("free")).toBeDefined();
+});
+
+test("nothing an accessibility check finds", async () => {
+    const runs = runsOf(REVIEW, [turn("a", 1, "writer", "v1"), turn("b", 1, "writer", "v2")]);
+    const { container } = render(<FlowView flow={REVIEW} runs={runs} />);
+    // Contrast needs a layout, which the test page does not do; the colours are checked by eye and in the page.
+    const results = await axe.run(container, { rules: { "color-contrast": { enabled: false } } });
+    expect(results.violations.map(v => `${v.id}: ${v.nodes.map(n => n.html).join(" | ")}`)).toEqual([]);
+});

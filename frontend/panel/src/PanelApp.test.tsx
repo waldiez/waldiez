@@ -1,0 +1,221 @@
+/**
+ * SPDX-License-Identifier: Apache-2.0
+ */
+import { act, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import axe from "axe-core";
+
+import { example, put, type Json } from "../../testing/flows";
+import type { Answer, PanelHost } from "./host";
+import { PanelApp } from "./PanelApp";
+
+/** A dashboard as the panel sees it, which a test drives. */
+class FakeHost implements PanelHost {
+    readonly apiVersion = 1;
+    path: string[] = [];
+    requests: string[] = [];
+    answers: Answer<unknown>[] = [];
+    private readonly routeHandlers = new Set<(path: string[]) => void>();
+    private readonly subscribers = new Map<string, (topic: string, payload: unknown) => void>();
+
+    constructor(...answers: Answer<unknown>[]) {
+        this.answers = answers;
+    }
+
+    route(): string[] {
+        return this.path;
+    }
+
+    onRoute(handler: (path: string[]) => void): () => void {
+        this.routeHandlers.add(handler);
+        return () => this.routeHandlers.delete(handler);
+    }
+
+    navigate(path: string[]): void {
+        this.path = path;
+        for (const handler of this.routeHandlers) {
+            handler(path);
+        }
+    }
+
+    async request(path: string): Promise<Answer<unknown>> {
+        this.requests.push(path);
+        const answer = this.answers.length > 1 ? this.answers.shift() : this.answers[0];
+        return Promise.resolve(answer ?? { ok: false, error: "no answer" });
+    }
+
+    subscribe(filter: string, handler: (topic: string, payload: unknown) => void): () => void {
+        this.subscribers.set(filter, handler);
+        return () => this.subscribers.delete(filter);
+    }
+
+    send(topic: string, payload: unknown): void {
+        act(() => {
+            for (const handler of this.subscribers.values()) {
+                handler(topic, payload);
+            }
+        });
+    }
+
+    get subscribed(): string[] {
+        return [...this.subscribers.keys()];
+    }
+}
+
+function listing(...agents: [string, Json][]): Answer<unknown> {
+    return { ok: true, value: { flows: agents.map(([agent, flow]) => ({ agent, flow })) } };
+}
+
+const REVIEW = example("review.waldiez");
+const SUPPORT = example("support.waldiez");
+
+test("the flows running here are listed, and the first is shown", async () => {
+    const host = new FakeHost(listing(["draft-review", REVIEW], ["desk", SUPPORT]));
+    render(<PanelApp host={host} />);
+    expect(screen.getByText(/Reading the flows/)).toBeDefined();
+    const tabs = await screen.findByRole("navigation", { name: "Flow agents" });
+    expect(
+        within(tabs)
+            .getAllByRole("button")
+            .map(b => b.textContent),
+    ).toEqual(["draft-review", "desk"]);
+    expect(within(tabs).getByRole("button", { name: "draft-review" }).getAttribute("aria-current")).toBe(
+        "page",
+    );
+    expect(screen.getByRole("heading", { name: "Draft review" })).toBeDefined();
+    expect(host.requests).toEqual(["/api/waldiez/flows"]);
+    expect(host.subscribed).toEqual(["waldiez/+/turns"]);
+});
+
+test("the address picks the flow shown, and a tab moves the address", async () => {
+    const user = userEvent.setup();
+    const host = new FakeHost(listing(["draft-review", REVIEW], ["desk", SUPPORT]));
+    host.path = ["desk"];
+    render(<PanelApp host={host} />);
+    expect(await screen.findByRole("heading", { name: "Support desk" })).toBeDefined();
+    await user.click(screen.getByRole("button", { name: "draft-review" }));
+    expect(host.path).toEqual(["draft-review"]);
+    expect(screen.getByRole("heading", { name: "Draft review" })).toBeDefined();
+});
+
+test("an address naming no agent here says so", async () => {
+    const host = new FakeHost(listing(["draft-review", REVIEW]));
+    host.path = ["gone"];
+    render(<PanelApp host={host} />);
+    expect(await screen.findByText("No flow agent called gone runs here.")).toBeDefined();
+});
+
+test("a run's events are followed live", async () => {
+    const host = new FakeHost(listing(["draft-review", REVIEW]));
+    render(<PanelApp host={host} />);
+    await screen.findByRole("heading", { name: "Draft review" });
+    const turn = {
+        run: "r1",
+        event: "turn",
+        conversation: "review",
+        depth: 0,
+        turn: 1,
+        speaker: "writer",
+        text: "v1",
+        cost_usd: 0,
+    };
+    host.send("waldiez/draft-review/turns", turn);
+    host.send("waldiez/draft-review/turns", { ...turn, turn: 2, speaker: "critic", text: "APPROVED" });
+    host.send("waldiez/draft-review/turns", {
+        run: "r1",
+        event: "end",
+        conversation: "review",
+        depth: 0,
+        reason: "approved",
+        outcome: "success",
+        result: "v1",
+        context: {},
+    });
+    const turns = screen.getByRole("region", { name: "Turns" });
+    expect(within(turns).getByText("2 turns")).toBeDefined();
+    expect(within(turns).getByText("done: approved")).toBeDefined();
+});
+
+test("what is not an event, or not a flow agent's, is left alone", async () => {
+    const host = new FakeHost(listing(["draft-review", REVIEW]));
+    render(<PanelApp host={host} />);
+    await screen.findByRole("heading", { name: "Draft review" });
+    host.send("waldiez/draft-review/turns", { hello: "there" });
+    host.send("agents/main/heartbeat", {});
+    expect(screen.queryByRole("region", { name: "Turns" })).toBeNull();
+    expect(host.requests).toHaveLength(1);
+});
+
+test("an event from an agent started since the list was read reads the list again", async () => {
+    const host = new FakeHost(
+        listing(["draft-review", REVIEW]),
+        listing(["draft-review", REVIEW], ["desk", SUPPORT]),
+    );
+    render(<PanelApp host={host} />);
+    await screen.findByRole("heading", { name: "Draft review" });
+    host.send("waldiez/desk/turns", {
+        run: "r",
+        event: "turn",
+        conversation: "desk",
+        depth: 0,
+        turn: 1,
+        speaker: "triage",
+        text: "billing",
+        cost_usd: 0,
+    });
+    expect(await screen.findByRole("button", { name: "desk" })).toBeDefined();
+    expect(host.requests).toHaveLength(2);
+    await userEvent.setup().click(screen.getByRole("button", { name: "desk" }));
+    expect(within(screen.getByRole("region", { name: "Turns" })).getByText("1 turn")).toBeDefined();
+});
+
+test("a flow the server lists that is not a flow says what is wrong", async () => {
+    const broken = example("review.waldiez");
+    put(broken, "conversations.review.max_turns", 0);
+    const host = new FakeHost(listing(["odd", broken]));
+    render(<PanelApp host={host} />);
+    expect(await screen.findByRole("button", { name: "odd (not a flow)" })).toBeDefined();
+    const why = screen.getByRole("region", { name: "odd: not a flow" });
+    expect(within(why).getByText("/conversations/review/max_turns")).toBeDefined();
+});
+
+test("a whole flow that is not one is said at its root", async () => {
+    const host = new FakeHost(listing(["odd", []]));
+    render(<PanelApp host={host} />);
+    const why = await screen.findByRole("region", { name: "odd: not a flow" });
+    expect(within(why).getByText("/")).toBeDefined();
+});
+
+test("no flow running here says how one comes to run", async () => {
+    render(<PanelApp host={new FakeHost(listing())} />);
+    expect(await screen.findByText(/No flow is running here/)).toBeDefined();
+});
+
+test("a list that cannot be read says why, and can be read again", async () => {
+    const user = userEvent.setup();
+    const host = new FakeHost(
+        { ok: false, error: "the server is restarting" },
+        listing(["draft-review", REVIEW]),
+    );
+    render(<PanelApp host={host} />);
+    expect((await screen.findByRole("alert")).textContent).toContain("the server is restarting");
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("heading", { name: "Draft review" })).toBeDefined();
+});
+
+test("leaving the tab stops listening", async () => {
+    const host = new FakeHost(listing(["draft-review", REVIEW]));
+    const { unmount } = render(<PanelApp host={host} />);
+    await screen.findByRole("heading", { name: "Draft review" });
+    unmount();
+    expect(host.subscribed).toEqual([]);
+    host.navigate(["x"]);
+});
+
+test("nothing an accessibility check finds", async () => {
+    const host = new FakeHost(listing(["draft-review", REVIEW], ["desk", SUPPORT]));
+    const { container } = render(<PanelApp host={host} />);
+    await screen.findByRole("heading", { name: "Draft review" });
+    const results = await axe.run(container, { rules: { "color-contrast": { enabled: false } } });
+    expect(results.violations.map(v => v.id)).toEqual([]);
+});

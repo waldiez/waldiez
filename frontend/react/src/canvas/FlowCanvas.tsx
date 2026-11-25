@@ -1,0 +1,218 @@
+/**
+ * SPDX-License-Identifier: Apache-2.0
+ */
+/**
+ * A flow drawn on a canvas, with one of its runs laid over it. Read-only: the
+ * canvas can be panned and zoomed, and nothing on it moves or joins by hand.
+ */
+import {
+    Background,
+    BackgroundVariant,
+    Controls,
+    MarkerType,
+    ReactFlow,
+    useReactFlow,
+    useViewportStore,
+    type Edge,
+} from "@xyflow/react";
+import { useEffect, useMemo, type ReactElement } from "react";
+
+import type { Flow } from "../flow";
+import type { Run } from "../run";
+import { flowGraph, type Graph, type GraphEdge, type GraphNode } from "./graph";
+import { layout } from "./layout";
+import { liveOf, type Live } from "./live";
+import { FRAME_HANDLES, MOOD_WORDS, NODE_TYPES, type CanvasNode } from "./nodes";
+
+/** Light, dark, or whatever the reader's system is set to. */
+export type ColorScheme = "light" | "dark" | "system";
+
+export interface FlowCanvasProps {
+    readonly flow: Flow;
+    /** The run to show, if any. */
+    readonly run?: Run | undefined;
+    /** Light, dark, or the reader's system setting (the default). */
+    readonly colorMode?: ColorScheme;
+}
+
+export function FlowCanvas({ flow, run, colorMode = "system" }: FlowCanvasProps): ReactElement {
+    const graph = useMemo(() => flowGraph(flow), [flow]);
+    const live = useMemo(() => liveOf(graph, run), [graph, run]);
+    const nodes = useMemo(() => canvasNodes(graph, live), [graph, live]);
+    const edges = useMemo(() => canvasEdges(graph), [graph]);
+    return (
+        <ReactFlow
+            className="wz-canvas"
+            nodes={nodes}
+            edges={edges}
+            nodeTypes={NODE_TYPES}
+            {...(colorMode === "system" ? {} : { forceColorMode: colorMode })}
+            nodesDraggable={false}
+            nodesConnectable={false}
+            edgesReconnectable={false}
+            elementsSelectable={false}
+            deleteKeyCode={null}
+            fitView
+            minZoom={0.2}
+            aria-label={`Flow ${flow.name}`}
+        >
+            <FitOnResize />
+            <Background variant={BackgroundVariant.Dots} gap={20} size={1.2} />
+            <Controls showInteractive={false} />
+        </ReactFlow>
+    );
+}
+
+/**
+ * Keeps the whole flow in view as the canvas changes size: when a run's
+ * timeline opens beside it, or the page around it is resized.
+ */
+function FitOnResize(): null {
+    const { fitView } = useReactFlow();
+    const width = useViewportStore(state => state.width);
+    const height = useViewportStore(state => state.height);
+    useEffect(() => {
+        void fitView();
+    }, [fitView, width, height]);
+    return null;
+}
+
+/** The graph's nodes, placed, with the run's state in each. */
+export function canvasNodes(graph: Graph, live: Live): CanvasNode[] {
+    return layout(graph).map((placed): CanvasNode => {
+        const { node, x, y, width, height, parent } = placed;
+        const common = {
+            id: node.id,
+            position: { x, y },
+            width,
+            height,
+            ariaLabel: spoken(node, live),
+            ...(parent === undefined ? {} : { parentId: parent, extent: "parent" as const }),
+        };
+        switch (node.type) {
+            case "participant": {
+                const mood = live.moods.get(node.id) ?? "idle";
+                const said = mood === "speaking" ? live.last?.text : undefined;
+                return {
+                    ...common,
+                    type: "participant",
+                    data: { node, mood, ...(said === undefined ? {} : { said }) },
+                };
+            }
+            case "frame": {
+                const state = live.frames.get(node.id);
+                return {
+                    ...common,
+                    type: "frame",
+                    zIndex: -1,
+                    data: { node, ...(state === undefined ? {} : { live: state }) },
+                };
+            }
+            case "choose":
+                return { ...common, type: "choose", data: { node } };
+            case "start":
+            case "end":
+            case "router":
+                return { ...common, type: node.type, data: { node } };
+        }
+    });
+}
+
+/** The graph's edges, as the canvas draws them. */
+export function canvasEdges(graph: Graph): Edge[] {
+    const names = new Map(graph.nodes.map(node => [node.id, nameOf(node)]));
+    const frames = new Set(graph.nodes.filter(node => node.type === "frame").map(node => node.id));
+    return graph.edges.map(edge => {
+        const label = labelOf(edge);
+        const from = names.get(edge.source) ?? edge.source;
+        const to = names.get(edge.target) ?? edge.target;
+        return {
+            id: edge.id,
+            source: edge.source,
+            target: edge.target,
+            type: edge.kind === "handoff" || edge.kind === "candidate" ? "default" : "smoothstep",
+            className: `wz-edge wz-edge-${edge.kind}${edge.failure === true ? " wz-edge-failure" : ""}`,
+            markerEnd: { type: MarkerType.ArrowClosed },
+            ariaLabel: `${KIND_WORDS[edge.kind]} from ${from} to ${to}${label === undefined ? "" : `: ${label}`}`,
+            ...(label === undefined ? {} : { label }),
+            ...frameHandles(edge, frames),
+        };
+    });
+}
+
+/**
+ * Which of a frame's handles an edge uses: the sequence joins frames side to
+ * side; a call into a sub-conversation, and its return, use the frame's top.
+ */
+function frameHandles(
+    edge: GraphEdge,
+    frames: ReadonlySet<string>,
+): { sourceHandle?: string; targetHandle?: string } {
+    const sideways = edge.kind === "sequence";
+    return {
+        ...(frames.has(edge.source)
+            ? { sourceHandle: sideways ? FRAME_HANDLES.right : FRAME_HANDLES.topOut }
+            : {}),
+        ...(frames.has(edge.target)
+            ? { targetHandle: sideways ? FRAME_HANDLES.left : FRAME_HANDLES.topIn }
+            : {}),
+    };
+}
+
+const KIND_WORDS: Readonly<Record<GraphEdge["kind"], string>> = {
+    start: "Start",
+    transition: "Transition",
+    default: "Default",
+    candidate: "Candidate",
+    return: "Return",
+    handoff: "Handoff",
+    sequence: "Then",
+};
+
+function labelOf(edge: GraphEdge): string | undefined {
+    const priority = edge.priority === undefined ? "" : ` · priority ${String(edge.priority)}`;
+    if (edge.label === undefined) {
+        return priority === "" ? undefined : priority.slice(3);
+    }
+    return `${edge.label}${priority}`;
+}
+
+/** A node as a screen reader names it. */
+function spoken(node: GraphNode, live: Live): string {
+    switch (node.type) {
+        case "participant": {
+            const mood = MOOD_WORDS[live.moods.get(node.id) ?? "idle"];
+            return `${node.data.name}, ${node.data.kind}${mood === "" ? "" : `, ${mood}`}`;
+        }
+        case "frame": {
+            const state = live.frames.get(node.id);
+            const turns =
+                state === undefined ? "" : `, turn ${String(state.turns)} of ${String(node.maxTurns)}`;
+            return `Conversation ${node.title}${turns}`;
+        }
+        case "choose":
+            return `Choose the next speaker, by ${node.by}`;
+        case "start":
+            return "Start";
+        case "end":
+            return "End";
+        case "router":
+            return "Router";
+    }
+}
+
+/** How an edge's ends are named. */
+function nameOf(node: GraphNode): string {
+    switch (node.type) {
+        case "participant":
+            return node.data.name;
+        case "frame":
+            return node.title;
+        case "choose":
+            return "the choice";
+        case "start":
+        case "end":
+        case "router":
+            return `the ${node.type}`;
+    }
+}

@@ -1,0 +1,6 @@
+# What a build or a tool writes, and what bun owns.
+**/dist
+coverage
+docs
+bun.lock
+.eslintcache

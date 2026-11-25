@@ -1,0 +1,101 @@
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ */
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+.wz-site {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  font:
+    14px/1.45 Inter,
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
+  color: #1f2430;
+  background: #fbfbfa;
+}
+
+.wz-site[data-dragging="true"] {
+  outline: 3px dashed #ed8a34;
+  outline-offset: -6px;
+}
+
+.wz-site-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid #e2e3dc;
+}
+
+.wz-site-bar h1 {
+  margin: 0 12px 0 0;
+  font:
+    600 1.1rem/1.2 "Space Grotesk",
+    Inter,
+    system-ui,
+    sans-serif;
+}
+
+.wz-site-button {
+  padding: 4px 10px;
+  border: 1px solid #c9cbc3;
+  border-radius: 6px;
+  background: #fff;
+  cursor: pointer;
+}
+
+.wz-site-file {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.wz-site-file:focus-visible + label,
+.wz-site-button:focus-within {
+  outline: 2px solid #2563eb;
+}
+
+.wz-site-stage {
+  flex: 1;
+  min-height: 0;
+}
+
+.wz-site-empty,
+.wz-site-problems {
+  padding: 24px;
+  max-width: 72ch;
+}
+
+.wz-site-problems code {
+  background: #f0f0eb;
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+@media (prefers-color-scheme: dark) {
+  .wz-site {
+    color: #e8e9e4;
+    background: #131412;
+  }
+  .wz-site-bar {
+    border-color: #34352f;
+  }
+  .wz-site-button {
+    background: #1c1d1b;
+    border-color: #44453f;
+    color: inherit;
+  }
+  .wz-site-problems code {
+    background: #222320;
+  }
+}

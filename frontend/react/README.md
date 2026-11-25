@@ -1,0 +1,81 @@
+# @waldiez/react
+
+The waldiez canvas as a React library: a `.waldiez` flow drawn, and its runs
+followed live as the flow agent publishes them.
+
+It is what the waldiez tab of the wactorz dashboard, the static canvas page
+(docs.waldiez.io/canvas) and the Jupyter and VS Code extensions embed. Read-only for
+now; the editor grows on top of it.
+
+## Install
+
+```sh
+npm install @waldiez/react react react-dom
+```
+
+React 19 is a peer dependency. The library styles itself (its stylesheet goes into the
+page once, inline), so there is no CSS to import, and it runs on pages whose content
+policy allows no `eval` and no stylesheet from elsewhere.
+
+## Draw a flow
+
+```tsx
+import { FlowView, parseFlowText } from "@waldiez/react";
+
+const parsed = parseFlowText(await file.text());
+if (parsed.ok) {
+  root.render(<FlowView flow={parsed.flow} />);
+} else {
+  // Each problem names where it is, as a JSON pointer into the file.
+  console.table(parsed.problems);
+}
+```
+
+`parseFlow` checks a file against the flow format's JSON Schema (schema 1), the one the
+Python loader checks first, so both accept the same files. A 0.7 file (no `schema`) is
+told apart and refused with a word about it.
+
+## Follow its runs
+
+A flow agent publishes one event per turn and one per conversation's end, each with the
+id of its run, on `waldiez/<agent>/turns` (`eventsTopic(agent)`). Read each payload with
+`readEvent`, which drops anything that is not an event, and fold it into the runs with
+`follow`:
+
+```tsx
+import { eventsTopic, FlowView, follow, NO_RUNS, readEvent, sequence, type Runs } from "@waldiez/react";
+
+let runs: Runs = NO_RUNS;
+broker.on(eventsTopic("draft-review"), payload => {
+  const event = readEvent(payload);
+  if (event !== undefined) {
+    runs = follow(runs, event, sequence(flow.agent));
+    root.render(<FlowView flow={flow} runs={runs} />);
+  }
+});
+```
+
+The view follows the newest run until the reader picks another; it shows who is speaking,
+what was said, each conversation's turns against its cap, and how the run ended.
+
+## What is in it
+
+| Part      | What                                                                                                                     |
+| --------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `flow`    | The format's types (`Flow`, `Participant`, `Target`, …), `parseFlow`, and its rules (`sequence`, `maxTurns`, `modelFor`) |
+| `run`     | `readEvent`, `follow` and the run state: pure, no React                                                                  |
+| `avatars` | The characters participants are drawn as: `lookFor` a participant in a mood, `avatarUrl` for its image                   |
+| `canvas`  | `FlowView`, and its parts (`FlowCanvas`, `RunTimeline`, `RunPicker`, `flowGraph`) for a layout of your own               |
+
+Each layer imports only from the ones before it, as the lint enforces: `flow`, `run`,
+`avatars`, `canvas`.
+
+## Develop
+
+From `frontend/`, the workspace this package is in:
+
+```sh
+bun install
+bun run check     # lint and types, the tests (100% coverage), the builds
+bun run docs      # this API reference, into docs/
+```
