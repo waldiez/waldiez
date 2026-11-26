@@ -161,11 +161,7 @@ def _mcp(
         except ServerFileError as problem:
             return Problem(f"{at}/server", str(problem))
         if server is None:
-            return Problem(
-                f"{at}/server",
-                f"no MCP server {tool.server!r} here: the deployment names its servers in the"
-                f" file {SERVERS_ENV_VAR} points to",
-            )
+            return Problem(f"{at}/server", unnamed_server(tool.server))
         connect = by_server(server, folder)
     elif tool.command is not None:
         connect = by_command(tool.command, tool.env, folder)
@@ -226,6 +222,14 @@ def clashes(flow: Flow, toolsets: Mapping[str, Toolset]) -> list[Problem]:
                 else:
                     seen[name] = tid
     return problems
+
+
+def unnamed_server(name: str) -> str:
+    """What to say of a server the deployment does not name."""
+    return (
+        f"no MCP server {name!r} here: the deployment names its servers in the"
+        f" file {SERVERS_ENV_VAR} points to"
+    )
 
 
 def _not_registered(name: str) -> str:
