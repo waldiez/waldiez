@@ -1,5 +1,8 @@
-# Notes and scratch kept out of git (planning notes live in .local/revive/)
+# Notes and scratch kept out of git
 .local/
+
+# wactorz state dir
+/state/
 
 # Python
 .venv/
