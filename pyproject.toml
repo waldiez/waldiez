@@ -37,6 +37,8 @@ dependencies = [
     "typing-extensions>=4.12",
     # The dashboard tab's route (waldiez.ext); wactorz's web server, at wactorz's own floor.
     "aiohttp>=3.13.3",
+    # The `waldiez` command (waldiez.cli); 0.29 validates options with pydantic, as we do.
+    "typer>=0.29,<1",
 ]
 
 [project.optional-dependencies]
@@ -53,6 +55,9 @@ dev = [
     "prek>=0.5.3",
     "pyrefly>=1.4",
 ]
+
+[project.scripts]
+waldiez = "waldiez.cli:main"
 
 [project.entry-points."wactorz.extensions"]
 # The dashboard tab and its route; loaded, like the agents, once WACTORZ_EXTENSIONS names waldiez.

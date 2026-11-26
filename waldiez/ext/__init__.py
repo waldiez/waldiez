@@ -2,16 +2,21 @@
 """The waldiez tab on the wactorz dashboard: the flows running here, drawn, their runs live.
 
 A wactorz extension (entry point ``wactorz.extensions``), loaded once the
-deployment names waldiez in ``WACTORZ_EXTENSIONS``. It adds one route, which
-lists the flow agents running here with their flows, and one tab, whose script
+deployment names waldiez in ``WACTORZ_EXTENSIONS``. It adds two routes, one
+listing the flow agents running here with their flows and one this runner's tool
+catalog (`waldiez.tools.catalog`), and one tab, whose script
 (``panel.js``, built from ``frontend/panel``) draws them and follows each run
 on the agent's events topic, which the dashboard relays to it.
 
-The route is behind the dashboard's own sign-in, as every route is. It reads
-the actors of this process only: a flow agent running on another node is not
-listed yet.
+The routes are behind the dashboard's own sign-in, as every route is. The flows
+route reads the actors of this process only: a flow agent running on another
+node is not listed yet. The catalog is kept for `CATALOG_TTL_S`, since listing
+connects to every named server; ``?refresh=1`` lists it again.
 """
 
+import asyncio
+import time
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Protocol, runtime_checkable
 
@@ -21,11 +26,16 @@ from wactorz.core.actor import Actor
 from wactorz.ext import Panel
 
 from waldiez.agent import FlowAgent, events_topic
+from waldiez.tools.catalog import Catalog, catalog
 
 HERE = Path(__file__).parent
 
 #: Where the tab asks for the flows this wactorz runs.
 FLOWS_ROUTE = "/api/waldiez/flows"
+#: Where the tab, the editor and the hub ask for this runner's tool catalog.
+TOOLS_ROUTE = "/api/waldiez/tools"
+#: How long a catalog is kept before it is listed again.
+CATALOG_TTL_S = 300.0
 
 
 @runtime_checkable
@@ -40,6 +50,7 @@ class Actors(Protocol):
 def setup(app: web.Application) -> None:
     """Add the route the tab reads the flows from."""
     _ = app.router.add_get(FLOWS_ROUTE, flows_handler)
+    _ = app.router.add_get(TOOLS_ROUTE, tools_handler)
 
 
 def panel(_app: web.Application) -> Panel:
@@ -65,4 +76,54 @@ async def flows_handler(request: web.Request) -> web.Response:
     return web.json_response({"flows": flows})
 
 
-__all__ = ["FLOWS_ROUTE", "flows_handler", "panel", "setup"]
+class CachedCatalog:
+    """The catalog, listed once per `CATALOG_TTL_S`, and once for requests that wait together."""
+
+    def __init__(
+        self,
+        make: Callable[[], Awaitable[Catalog]] = catalog,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        """Keep what ``make`` lists, timed by ``clock``."""
+        self._make: Callable[[], Awaitable[Catalog]] = make
+        self._clock: Callable[[], float] = clock
+        self._kept: tuple[float, Catalog] | None = None
+        self._lock: asyncio.Lock = asyncio.Lock()
+
+    async def get(self, *, refresh: bool = False) -> Catalog:
+        """The kept catalog, or a new one when it is older than the TTL or ``refresh``."""
+        asked = self._clock()
+        async with self._lock:
+            kept = self._kept
+            # listed after this request arrived: as new as a refresh would make it
+            if kept is not None and (
+                kept[0] >= asked or (not refresh and asked - kept[0] < CATALOG_TTL_S)
+            ):
+                return kept[1]
+            started = self._clock()
+            made = await self._make()
+            self._kept = (started, made)
+            return made
+
+
+#: The catalog this process serves.
+CATALOG = CachedCatalog()
+
+
+async def tools_handler(request: web.Request) -> web.Response:
+    """This runner's tool catalog (`waldiez.tools.catalog.Catalog.to_json`)."""
+    found = await CATALOG.get(refresh=request.query.get("refresh", "") in {"1", "true"})
+    return web.json_response(found.to_json())
+
+
+__all__ = [
+    "CATALOG",
+    "CATALOG_TTL_S",
+    "FLOWS_ROUTE",
+    "TOOLS_ROUTE",
+    "CachedCatalog",
+    "flows_handler",
+    "panel",
+    "setup",
+    "tools_handler",
+]
