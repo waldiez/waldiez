@@ -3,7 +3,15 @@
 
 from .core import DEFAULT_MAX_TURNS, Engine, Failure, FlowOutcome
 from .events import EndEvent, Event, Listener, TurnEvent
-from .runtime import ChooseRequest, Entry, Reply, Runtime, SpeakRequest, SummaryRequest
+from .runtime import (
+    ChooseRequest,
+    Entry,
+    Reply,
+    Runtime,
+    SpeakRequest,
+    SummaryRequest,
+    TurnFailedError,
+)
 
 __all__ = [
     "DEFAULT_MAX_TURNS",
@@ -20,4 +28,5 @@ __all__ = [
     "SpeakRequest",
     "SummaryRequest",
     "TurnEvent",
+    "TurnFailedError",
 ]

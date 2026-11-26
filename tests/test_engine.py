@@ -3,7 +3,7 @@
 
 import asyncio
 import random
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import pytest
 from pydantic import JsonValue
@@ -20,6 +20,7 @@ from waldiez.engine import (
     Reply,
     SpeakRequest,
     TurnEvent,
+    TurnFailedError,
 )
 from waldiez.flow.model import JsonObject
 
@@ -96,6 +97,30 @@ async def test_timeout_ends_a_conversation_as_a_success() -> None:
     outcome, events = await run(flow, Slow({"a": [R("a")]}))
     assert ends(events) == [("c", "timeout", "success")]
     assert outcome.result == ""  # nobody finished a turn
+
+
+@dataclass
+class Failing(Scripted):
+    """A runtime whose turns raise ``raised``."""
+
+    raised: Exception = field(default_factory=lambda: TurnFailedError("b is away"))
+
+    @override
+    async def speak(self, request: SpeakRequest) -> Reply:
+        raise self.raised
+
+
+async def test_a_turn_the_runtime_cannot_make_fails_the_conversation() -> None:
+    flow = flow_of({"c": conv(["a"], {"default": {"kind": "stay"}})})
+    outcome, events = await run(flow, Failing({}))
+    assert ends(events) == [("c", "b is away", "failure")]
+    assert outcome.output == {"error": {"conversation": "c", "reason": "b is away"}}
+
+
+async def test_a_turns_own_timeout_is_not_the_conversations() -> None:
+    flow = flow_of({"c": conv(["a"], {"default": {"kind": "stay"}}, timeout_s=60)})
+    with pytest.raises(TimeoutError):
+        _ = await run(flow, Failing({}, raised=TimeoutError()))
 
 
 async def test_terminate_without_a_reason_and_a_failure_stops_the_sequence() -> None:

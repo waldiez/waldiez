@@ -1,0 +1,343 @@
+# SPDX-License-Identifier: Apache-2.0
+"""A flow agent's people, other actors, and runs that outlive a restart."""
+
+import asyncio
+import dataclasses
+from typing import ClassVar, cast
+
+import pytest
+from pydantic import JsonValue
+from wactorz.agents.llm.providers.fake import FakeProvider
+from wactorz.core.questions import Question
+from wactorz.plugins import plugin_from
+
+import waldiez
+from tests.conftest import HERE, drop, obj, put
+from tests.test_agent import Published
+from waldiez.agent import RUNS_KEY, AskSelfError, FlowAgent, fingerprint
+from waldiez.flow.model import JsonObject
+
+#: The writer drafts, the editor (a person) approves or asks for a revision.
+SCRIPT = {"Improve": "v1", "editor: revise": "v2"}
+
+
+def approval(edit: JsonObject | None = None) -> type[FlowAgent]:
+    """The review example with a person, the editor, in the critic's place."""
+    raw = waldiez.load(HERE / "flows" / "review.waldiez").flow.to_json()
+    participants = obj(raw["participants"])
+    del participants["critic"]
+    participants["editor"] = {
+        "kind": "human",
+        "name": "editor",
+        "prompt": "Publish this?\n\n{last.text}",
+        "options": ["APPROVED", "revise"],
+    }
+    put(raw, "conversations.review.participants", ["writer", "editor"])
+    put(raw, "conversations.review.routing.transitions.0.when.of.0.participant", "editor")
+    for path, value in (JsonObject() if edit is None else edit).items():
+        if value is None:
+            drop(raw, path)
+        else:
+            put(raw, path, value)
+    return waldiez.build(raw)
+
+
+class Operated(Published):
+    """Put in front of an agent: a question book a test answers, and actors it fakes."""
+
+    book: ClassVar[dict[str, Question]] = {}
+    times_out: ClassVar[bool] = False
+    replies: ClassVar[dict[str, JsonValue]] = {}
+    sent: ClassVar[list[tuple[str, JsonValue]]] = []
+
+    async def ask_operator(
+        self,
+        text: str,
+        *,
+        options: tuple[str, ...],
+        timeout: float | None = None,  # noqa: ASYNC109  # wactorz's signature
+        context: str = "",
+    ) -> str:
+        qid = f"q{len(Operated.book) + 1}"
+        Operated.book[qid] = Question(qid, text, tuple(options), "dashboard", context=context)
+        return await self.wait_for_answer(qid, timeout=timeout)
+
+    async def wait_for_answer(
+        self,
+        question_id: str,
+        *,
+        timeout: float | None = None,  # noqa: ASYNC109  # wactorz's signature
+    ) -> str:
+        del timeout  # the test answers, or times out on cue
+        if Operated.times_out:
+            raise TimeoutError
+        while Operated.book[question_id].answer is None:  # noqa: ASYNC110  # a test edits the book
+            await asyncio.sleep(0.005)
+        return cast("str", Operated.book[question_id].answer)
+
+    def questions(self) -> dict[str, Question]:
+        return dict(Operated.book)
+
+    async def ask(
+        self,
+        target: str,
+        payload: JsonValue,
+        *,
+        timeout: float = 60.0,  # noqa: ASYNC109  # wactorz's signature
+    ) -> JsonValue:
+        del timeout  # answered at once
+        Operated.sent.append((target, payload))
+        return Operated.replies[target]
+
+
+@pytest.fixture(autouse=True)
+def fresh_book() -> None:
+    Published.sent = []
+    Operated.book = {}
+    Operated.times_out = False
+    Operated.replies = {}
+    Operated.sent = []
+
+
+def agent_of(cls: type[FlowAgent], *, model: bool = True) -> FlowAgent:
+    provider = FakeProvider(script=SCRIPT) if model else None
+    actor = plugin_from(cls).build(llm_provider=provider, mixin=Operated)
+    assert isinstance(actor, FlowAgent)
+    return actor
+
+
+def answer(qid: str, option: str) -> None:
+    Operated.book[qid] = dataclasses.replace(Operated.book[qid], answer=option)
+
+
+async def asked(count: int = 1) -> None:
+    while len(Operated.book) < count:  # noqa: ASYNC110  # the agent writes the book
+        await asyncio.sleep(0.005)
+
+
+def events(run: str) -> list[JsonObject]:
+    sent = [obj(p) for t, p in Published.sent if t.startswith("waldiez/")]
+    return [e for e in sent if e["run"] == run]
+
+
+# ── a person in a run ─────────────────────────────────────────────────────────
+
+
+async def test_a_person_answers_a_run_while_it_waits() -> None:
+    agent = agent_of(approval())
+    running = asyncio.create_task(agent.run({"id": "d-1", "text": "a draft"}))
+    await asked()
+    question = Operated.book["q1"]
+    assert question.text == "Publish this?\n\nv1"
+    assert question.options == ("APPROVED", "revise")
+    [run_id] = agent.runs()
+    assert question.context == f"(waldiez run {run_id}, step 1)\nwriter: v1"
+    answer("q1", "revise")
+    await asked(2)
+    answer("q2", "APPROVED")
+    assert await running == {"id": "d-1", "text": "v2"}
+    assert agent.runs() == {}
+    assert [e.get("speaker") for e in events(run_id)] == [
+        "writer",
+        "editor",
+        "writer",
+        "editor",
+        None,
+    ]
+
+
+async def test_a_run_stopped_while_waiting_resumes_and_asks_nobody_twice() -> None:
+    first = agent_of(approval())
+    running = asyncio.create_task(first.run({"id": "d-2", "text": "a draft"}))
+    await asked()
+    _ = running.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await running
+    kept = first.runs()
+    [run_id] = kept
+    assert kept[run_id]["events"] == 1  # the writer's turn went out
+    answer("q1", "APPROVED")  # the person answered while the agent was down
+
+    second = agent_of(approval())
+    second.persist(RUNS_KEY, kept)  # what the restarted agent reads back from its state
+    assert second.resume_runs() == [run_id]
+    _ = await asyncio.gather(*second.resuming)
+    assert len(Operated.book) == 1  # found by its run and step, not asked again
+    assert second.runs() == {}
+    assert ("drafts/reviewed", {"id": "d-2", "text": "v1"}) in Published.sent
+    # the writer's turn is not sent again: the editor's and the end are new
+    assert [e.get("speaker") for e in events(run_id)] == ["writer", "editor", None]
+
+
+async def test_a_question_still_open_on_resume_is_waited_for() -> None:
+    cls = approval({"agent.publishes": None})
+    first = agent_of(cls)
+    running = asyncio.create_task(first.run({"id": "d-3", "text": "a draft"}))
+    await asked()
+    _ = running.cancel()
+    _ = await asyncio.gather(running, return_exceptions=True)
+    second = agent_of(cls)
+    second.persist(RUNS_KEY, first.runs())
+    _ = second.resume_runs()
+    await asyncio.sleep(0.02)
+    assert second.runs() != {}
+    answer("q1", "APPROVED")
+    _ = await asyncio.gather(*second.resuming)
+    assert len(Operated.book) == 1
+    assert second.runs() == {}
+    assert [t for t, _ in Published.sent if not t.startswith("waldiez/")] == []  # publishes none
+
+
+async def test_a_stop_cancels_resumed_runs_and_keeps_them(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    first = agent_of(approval())
+    running = asyncio.create_task(first.run({"id": "d-4", "text": "a draft"}))
+    await asked()
+    _ = running.cancel()
+    _ = await asyncio.gather(running, return_exceptions=True)
+    second = agent_of(approval())
+    second.persist(RUNS_KEY, first.runs())
+    _ = second.resume_runs()
+    await asyncio.sleep(0.02)
+
+    async def stopped(_self: object) -> None:
+        pass
+
+    monkeypatch.setattr("wactorz.agents.function_agent.FunctionAgent.on_stop", stopped)
+    await second.on_stop()
+    assert second.resuming == ()
+    assert list(second.runs()) == list(first.runs())
+
+
+async def test_a_person_who_does_not_answer_in_time_fails_the_run() -> None:
+    Operated.times_out = True
+    agent = agent_of(approval({"participants.editor.timeout_s": 60}))
+    output = await agent.run({"id": "d-5", "text": "a draft"})
+    assert output == {
+        "error": {"conversation": "review", "reason": "editor did not answer within 60s"}
+    }
+    assert agent.runs() == {}
+
+
+async def test_a_run_that_raises_is_not_kept(monkeypatch: pytest.MonkeyPatch) -> None:
+    agent = agent_of(approval())
+
+    async def broken(*_args: object, **_kwargs: object) -> str:
+        msg = "the dashboard is gone"
+        raise RuntimeError(msg)
+
+    monkeypatch.setattr(agent, "ask_operator", broken)
+    with pytest.raises(RuntimeError, match="the dashboard is gone"):
+        _ = await agent.run({"id": "d-5", "text": "a draft"})
+    assert agent.runs() == {}
+
+
+async def test_a_resumed_run_that_fails_is_logged_and_dropped(
+    caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cls = approval({"agent.publishes": None})
+    first = agent_of(cls)
+    running = asyncio.create_task(first.run({"id": "d-6", "text": "a draft"}))
+    await asked()
+    _ = running.cancel()
+    _ = await asyncio.gather(running, return_exceptions=True)
+    second = agent_of(cls)
+
+    async def broken(*_args: object, **_kwargs: object) -> str:
+        msg = "the dashboard is gone"
+        raise RuntimeError(msg)
+
+    monkeypatch.setattr(second, "wait_for_answer", broken)
+    second.persist(RUNS_KEY, first.runs())
+    _ = second.resume_runs()
+    _ = await asyncio.gather(*second.resuming)
+    assert second.runs() == {}
+    assert "failed" in caplog.text
+
+
+async def test_runs_of_another_flow_or_with_no_model_are_dropped(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    agent = agent_of(approval())
+    record: JsonObject = {"input": {}, "seed": 1, "flow": "other", "journal": [], "events": 0}
+    agent.persist(RUNS_KEY, {"old": record})
+    assert agent.resume_runs() == []
+    assert agent.runs() == {}
+    assert "dropped run old" in caplog.text
+    no_model = agent_of(approval(), model=False)
+    kept = {**record, "flow": fingerprint(no_model.flow)}
+    no_model.persist(RUNS_KEY, {"r": kept, "not-a-record": 3})
+    assert no_model.runs() == {"r": kept}
+    assert no_model.resume_runs() == []
+    assert no_model.runs() == {}
+    no_model.persist(RUNS_KEY, ["not", "a", "book"])
+    assert no_model.runs() == {}
+
+
+async def test_an_agent_starts_by_resuming_its_runs(monkeypatch: pytest.MonkeyPatch) -> None:
+    agent = agent_of(approval())
+    resumed: list[str] = []
+
+    def resume() -> list[str]:
+        resumed.append("yes")
+        return []
+
+    monkeypatch.setattr(agent, "resume_runs", resume)
+
+    async def started(_self: object) -> None:
+        pass
+
+    monkeypatch.setattr("wactorz.agents.function_agent.FunctionAgent.on_start", started)
+    await agent.on_start()
+    assert resumed == ["yes"]
+
+
+# ── another actor in a run ────────────────────────────────────────────────────
+
+
+def asking(actor: str) -> type[FlowAgent]:
+    """The review example with an actor, ``status``, in the critic's place."""
+    return approval(
+        {
+            "participants.editor": {"kind": "agent", "name": "status", "actor": actor},
+            "conversations.review.max_turns": 2,
+        }
+    )
+
+
+async def test_an_actor_is_asked_with_the_last_message_and_answers_the_turn() -> None:
+    Operated.replies = {"uptime": {"up": True}}
+    agent = agent_of(asking("uptime"))
+    output = await agent.run({"id": "d-7", "text": "a draft"})
+    assert output == {"id": "d-7", "text": "v1"}
+    assert Operated.sent == [("uptime", {"text": "v1"})]
+
+
+async def test_an_actor_given_a_timeout_is_asked_with_it() -> None:
+    Operated.replies = {"uptime": "fine"}
+    agent = agent_of(
+        approval(
+            {
+                "participants.editor": {
+                    "kind": "agent",
+                    "name": "s",
+                    "actor": "uptime",
+                    "timeout_s": 5,
+                },
+                "conversations.review.max_turns": 2,
+            }
+        )
+    )
+    assert await agent.run({"id": "d-8", "text": "a draft"}) == {"id": "d-8", "text": "v1"}
+
+
+async def test_an_actor_that_fails_or_is_missing_fails_the_conversation() -> None:
+    agent = agent_of(asking("nobody"))
+    output = await agent.run({"id": "d-9", "text": "a draft"})
+    assert output == {"error": {"conversation": "review", "reason": "status: 'nobody': 'nobody'"}}
+
+
+def test_the_flow_agent_cannot_ask_itself() -> None:
+    with pytest.raises(AskSelfError, match="cannot ask the flow's own agent"):
+        _ = agent_of(asking("draft-review"))

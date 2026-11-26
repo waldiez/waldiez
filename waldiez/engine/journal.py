@@ -1,0 +1,167 @@
+# SPDX-License-Identifier: Apache-2.0
+"""A run's journal: every answer its runtime gave the core, so the run can be replayed.
+
+The routing core is deterministic given what its runtime answers (and its
+random picks, which follow the run's seed). So a run is saved by keeping those
+answers in order, and resumed by running the core again on a `JournalRuntime`
+that hands back the kept answers, with no model calls, until it reaches the
+first one it does not have; from there it asks the real runtime and keeps each
+new answer. A person asked a question before a restart is found again by the
+run's step (`Journal.step`), never asked twice.
+
+What a replay does not bring back: wall-clock time (a conversation's
+``timeout_s`` counts again from the resume), and anything a tool did, which is
+not done again: its result is in the journal.
+"""
+
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Literal, cast
+
+from pydantic import JsonValue
+
+from waldiez.flow.model import JsonObject
+
+from .runtime import ChooseRequest, Reply, Runtime, SpeakRequest, SummaryRequest
+
+#: What the core asked of the runtime at a step.
+Ask = Literal["speak", "choose", "summarize"]
+
+
+class JournalMismatchError(RuntimeError):
+    """A replay that asked something else at a step than the journal kept."""
+
+    def __init__(self, step: int, kept: str, asked: Ask) -> None:
+        """The error for step ``step``, where ``kept`` was recorded and ``asked`` asked."""
+        super().__init__(f"step {step} of the journal is a {kept}, but the run asked to {asked}")
+
+
+@dataclass
+class Journal:
+    """The answers of one run, in order, as JSON."""
+
+    entries: list[JsonObject] = field(default_factory=list[JsonObject])
+    #: How many of ``entries`` have been handed back in this replay.
+    replayed: int = 0
+
+    @property
+    def step(self) -> int:
+        """The index of the next answer: replayed, or about to be asked."""
+        return self.replayed
+
+    @property
+    def replaying(self) -> bool:
+        """Whether the next answer comes from the journal rather than the runtime."""
+        return self.replayed < len(self.entries)
+
+    def next(self, asked: Ask) -> JsonValue:
+        """The kept answer for this step, which must be one to ``asked``."""
+        entry = self.entries[self.replayed]
+        kept = next(iter(entry))
+        if kept != asked:
+            raise JournalMismatchError(self.replayed, kept, asked)
+        self.replayed += 1
+        return entry[kept]
+
+    def keep(self, asked: Ask, answer: JsonValue) -> None:
+        """Add a new answer, at the end."""
+        self.entries.append({asked: answer})
+        self.replayed = len(self.entries)
+
+    def to_json(self) -> list[JsonValue]:
+        """The entries as saved."""
+        return cast("list[JsonValue]", list(self.entries))
+
+    @classmethod
+    def from_json(cls, data: JsonValue) -> "Journal":
+        """A journal from what `to_json` saved (to replay from the start)."""
+        if not isinstance(data, list) or not all(_is_entry(e) for e in data):
+            msg = "a journal is a list of {kind: answer} objects"
+            raise ValueError(msg)
+        return cls(entries=[cast("JsonObject", e) for e in data])
+
+
+def _is_entry(value: JsonValue) -> bool:
+    return isinstance(value, dict) and len(value) == 1 and next(iter(value)) in _ASKS
+
+
+_ASKS: frozenset[str] = frozenset({"speak", "choose", "summarize"})
+
+
+def reply_json(reply: Reply) -> JsonObject:
+    """A reply as the journal keeps it."""
+    return {
+        "text": reply.text,
+        "value": reply.value,
+        "handoff": reply.handoff,
+        "finish": reply.finish,
+        "tools": list(reply.tools),
+        "cost_usd": reply.cost_usd,
+    }
+
+
+def reply_of(data: JsonValue) -> Reply:
+    """A reply from what `reply_json` kept."""
+    d = cast("JsonObject", data)
+    handoff = d.get("handoff")
+    cost = d.get("cost_usd", 0.0)
+    return Reply(
+        text=str(d.get("text", "")),
+        value=d.get("value"),
+        handoff=handoff if isinstance(handoff, str) else None,
+        finish=d.get("finish") is True,
+        tools=tuple(str(t) for t in cast("list[JsonValue]", d.get("tools", []))),
+        cost_usd=float(cost) if isinstance(cost, int | float) else 0.0,
+    )
+
+
+@dataclass
+class JournalRuntime:
+    """A runtime that answers from ``journal`` while it can, then from ``inner``, keeping each."""
+
+    inner: Runtime
+    journal: Journal
+    #: Called after each new answer is kept, to save the journal.
+    saved: Callable[[], None] = lambda: None
+
+    @property
+    def replaying(self) -> bool:
+        """Whether answers are coming from the journal."""
+        return self.journal.replaying
+
+    async def speak(self, request: SpeakRequest) -> Reply:
+        """The kept turn, else ``inner``'s, kept."""
+        if self.journal.replaying:
+            return reply_of(self.journal.next("speak"))
+        reply = await self.inner.speak(request)
+        self._keep("speak", reply_json(reply))
+        return reply
+
+    async def choose(self, request: ChooseRequest) -> str:
+        """The kept pick, else ``inner``'s, kept."""
+        if self.journal.replaying:
+            return str(self.journal.next("choose"))
+        picked = await self.inner.choose(request)
+        self._keep("choose", picked)
+        return picked
+
+    async def summarize(self, request: SummaryRequest) -> str:
+        """The kept summary, else ``inner``'s, kept."""
+        if self.journal.replaying:
+            return str(self.journal.next("summarize"))
+        text = await self.inner.summarize(request)
+        self._keep("summarize", text)
+        return text
+
+    def _keep(self, asked: Ask, answer: JsonValue) -> None:
+        self.journal.keep(asked, answer)
+        self.saved()
+
+
+__all__ = [
+    "Journal",
+    "JournalMismatchError",
+    "JournalRuntime",
+    "reply_json",
+    "reply_of",
+]

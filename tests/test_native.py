@@ -239,15 +239,13 @@ def test_unsupported_lists_what_the_native_runtime_cannot_run() -> None:
     flow = waldiez.load(HERE / "flows" / "support.waldiez").flow
     found = [str(p) for p in unsupported(flow)]
     assert found == [
-        "/participants/supervisor: human participants",
-        "/participants/status: agent participants",
         "/participants/triage: models other than the system's (fast: anthropic)",
         "/participants/checker: models other than the system's (fast: anthropic)",
         "/conversations/desk/routing/default/by: models other than the system's (fast: anthropic)",
         "/conversations/desk/result/summary: models other than the system's (fast: anthropic)",
     ]
     with_resolver = [str(p) for p in unsupported(flow, other_models=True)]
-    assert with_resolver == found[:2]
+    assert with_resolver == []
     assert unsupported(review_flow()) == []
 
 
@@ -300,7 +298,7 @@ async def test_turns_it_cannot_make_say_so() -> None:
     flow = waldiez.load(HERE / "flows" / "support.waldiez").flow
     runtime = NativeRuntime(flow, Recording(["-"]))
     human = SpeakRequest("desk", "supervisor", flow.participants["supervisor"], (), {})
-    with pytest.raises(UnsupportedTurnError, match="human participants"):
+    with pytest.raises(UnsupportedTurnError, match="human participants without a way to ask"):
         _ = await runtime.speak(human)
     with pytest.raises(UnsupportedTurnError, match="a participant choosing"):
         _ = await runtime.choose(choose_request(ByParticipant(participant="supervisor")))

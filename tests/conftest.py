@@ -21,6 +21,14 @@ FLOWS = sorted((HERE / "flows").glob("*.waldiez"))
 CONFORMANCE = sorted((HERE / "conformance").glob("*.json"))
 
 
+@pytest.fixture(autouse=True)
+def state_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Where agents keep their state in a test: its own folder, never the repo's ``./state``."""
+    folder = tmp_path / "state"
+    monkeypatch.setenv("WACTORZ_STATE_DIR", str(folder))
+    return folder
+
+
 def read(path: Path) -> JsonObject:
     """A JSON object from a file."""
     return obj(cast("JsonValue", json.loads(path.read_text("utf-8"))))

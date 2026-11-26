@@ -18,6 +18,14 @@ live view, and its ``agent.output`` is what the agent publishes or answers.
   refusals, plus the ones only wactorz can judge (`topic_refusals`), since a
   spawn config may be written by a model.
 
+A run keeps a journal of what its runtime answered (`waldiez.engine.journal`),
+saved with the agent's state after every turn under `RUNS_KEY`. An agent that
+starts with unfinished runs there (it was stopped, restarted or moved while
+they ran, or a person has yet to answer) resumes each: the journal is replayed
+with no model calls and no events sent twice, and a question already asked is
+waited for, not asked again. A resumed run publishes its output when the flow
+has ``agent.publishes``; whoever sent a task for it is no longer waiting.
+
 Either way the same class runs the flow, so the two paths cannot diverge. The
 flow's tools are made when the agent is (`waldiez.tools.resolve`), so a tool
 that cannot be found refuses the agent before it runs anything; its MCP servers
@@ -27,8 +35,12 @@ actor's name is wactorz's to give (the spawn's ``name``): the flow's
 ``agent.name`` names the class an export registers, and nothing else.
 """
 
+import asyncio
+import hashlib
 import json
+import logging
 import os
+import random
 import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -42,10 +54,11 @@ from wactorz.agents.function_agent import AgentSpec, FunctionAgent
 from wactorz.core.topics import OWN_ROOTS, publish_topic_error
 
 from .engine import Engine, Event
-from .engine.native import Completer, NativeRuntime, unsupported
+from .engine.journal import Journal, JournalRuntime
+from .engine.native import Completer, NativeRuntime, Question, unsupported
 from .flow import DataPathPolicy, Flow, FlowError, Problem, load
 from .flow.loader import DeployPath, Source
-from .flow.model import JsonObject
+from .flow.model import AgentParticipant, JsonObject
 from .tools import Toolset, close_tools, open_tools, resolve
 
 if TYPE_CHECKING:
@@ -53,6 +66,16 @@ if TYPE_CHECKING:
 
 #: The topic family a flow agent's events go out on: ``waldiez/<actor>/turns``.
 EVENTS_PREFIX = "waldiez"
+#: The persisted key of a flow agent's unfinished runs: run id to its record.
+RUNS_KEY = "waldiez_runs"
+
+logger = logging.getLogger(__name__)
+
+
+def fingerprint(flow: Flow) -> str:
+    """What a run's record says it ran, so a run of another flow is never resumed on this one."""
+    text = json.dumps(flow.to_json(), sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(text.encode()).hexdigest()
 
 
 def events_topic(actor_name: str) -> str:
@@ -69,6 +92,14 @@ class NoModelError(RuntimeError):
             f"{actor_name}: wactorz gave this agent no model (it runs without an LLM),"
             " and its flow's participants need one"
         )
+
+
+class AskSelfError(ValueError):
+    """An `agent` participant naming the flow's own agent, which would wait on its own turn."""
+
+    def __init__(self, actor_name: str) -> None:
+        """The error for actor ``actor_name``."""
+        super().__init__(f"{actor_name}: an agent participant cannot ask the flow's own agent")
 
 
 class InvalidInputError(ValueError):
@@ -217,6 +248,9 @@ class FlowAgent(FunctionAgent):
             persistence_dir=persistence_dir,
             llm_provider=llm_provider,
         )
+        for part in loaded.participants.values():
+            if isinstance(part, AgentParticipant) and part.actor == self.name:
+                raise AskSelfError(self.name)
         #: The flow this agent runs.
         self.flow: Flow = loaded
         #: The flow's tools by id, ready to call.
@@ -225,6 +259,8 @@ class FlowAgent(FunctionAgent):
         self.completer: Completer | None = cast("Completer | None", self.llm)
         schema = loaded.agent.input_schema
         self._input: Validator | None = None if schema is None else Draft202012Validator(schema)
+        #: The resumed runs still going, so a stop cancels them (and keeps their records).
+        self._resumed: set[asyncio.Task[JsonValue]] = set()
 
     def _flow(self, flow: object) -> Flow:
         bound = type(self).FLOW
@@ -249,9 +285,14 @@ class FlowAgent(FunctionAgent):
     async def on_start(self) -> None:
         await open_tools(self.flow, self.tools)
         await super().on_start()
+        _ = self.resume_runs()
 
     @override
     async def on_stop(self) -> None:
+        resumed, self._resumed = self._resumed, set()
+        for task in resumed:
+            _ = task.cancel()
+        _ = await asyncio.gather(*resumed, return_exceptions=True)
         await close_tools(self.tools)
         await super().on_stop()
 
@@ -273,20 +314,163 @@ class FlowAgent(FunctionAgent):
                 raise InvalidInputError(errors)
         if self.completer is None:
             raise NoModelError(self.name)
-        run_id = uuid.uuid4().hex
+        record: JsonObject = {
+            "input": given,
+            "seed": random.getrandbits(64),
+            "flow": fingerprint(self.flow),
+            "journal": [],
+            "events": 0,
+        }
+        return await self._go(uuid.uuid4().hex, record, self.completer)
+
+    async def _go(self, run_id: str, record: JsonObject, completer: Completer) -> JsonValue:
+        """Run (or resume) the run ``run_id`` from its record, kept until it ends.
+
+        A run that is cancelled keeps its record, to be resumed when the agent
+        starts again; one that ends, or fails, has it removed.
+        """
+        journal = Journal.from_json(record["journal"])
         topic = self.events_topic
+        already = _whole(record.get("events"))
+        sent = 0
+
+        def save() -> None:
+            record["journal"] = journal.to_json()
+            record["events"] = max(sent, already)
+            self._keep_run(run_id, record)
 
         async def publish_event(event: Event) -> None:
+            nonlocal sent
+            sent += 1
+            if sent <= already:  # sent before the restart, and replayed since
+                return
             await self.publish(topic, {"run": run_id, **event.to_json()})
+            save()
 
-        runtime = NativeRuntime(self.flow, self.completer, tools=self.tools)
-        engine = Engine(self.flow, runtime, publish_event)
-        outcome = await engine.run(given)
+        native = NativeRuntime(
+            self.flow,
+            completer,
+            tools=self.tools,
+            operator=_RunOperator(self, run_id, journal),
+            asker=self._ask_actor,
+        )
+        runtime = JournalRuntime(native, journal, save)
+        seed = _whole(record.get("seed"))
+        engine = Engine(self.flow, runtime, publish_event, rng=random.Random(seed))  # noqa: S311  # routing, not secrets
+        save()
+        try:
+            outcome = await engine.run(cast("JsonObject", record["input"]))
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            self._forget_run(run_id)
+            raise
+        self._forget_run(run_id)
         return outcome.output
+
+    def runs(self) -> dict[str, JsonObject]:
+        """The unfinished runs kept in this agent's state, by run id (anything else is skipped)."""
+        kept = cast("object", self.recall(RUNS_KEY, {}))
+        if not isinstance(kept, dict):
+            return {}
+        book = cast("dict[str, object]", kept)
+        return {k: cast("JsonObject", v) for k, v in book.items() if isinstance(v, dict)}
+
+    def _keep_run(self, run_id: str, record: JsonObject) -> None:
+        self.persist(RUNS_KEY, {**self.runs(), run_id: dict(record)})
+
+    def _forget_run(self, run_id: str) -> None:
+        runs = self.runs()
+        _ = runs.pop(run_id, None)
+        self.persist(RUNS_KEY, runs)
+
+    def resume_runs(self) -> list[str]:
+        """Resume every unfinished run kept for this flow; the ids resumed.
+
+        A record of another flow (the agent was given a new one) is dropped and
+        logged, and so is every record when there is no model to run them on.
+        """
+        resumed: list[str] = []
+        for run_id, record in self.runs().items():
+            if record.get("flow") != fingerprint(self.flow) or self.completer is None:
+                logger.warning("[%s] dropped run %s: it cannot be resumed here", self.name, run_id)
+                self._forget_run(run_id)
+                continue
+            task = asyncio.create_task(self._resume(run_id, record, self.completer))
+            self._resumed.add(task)
+            task.add_done_callback(self._resumed.discard)
+            resumed.append(run_id)
+        return resumed
+
+    async def _resume(self, run_id: str, record: JsonObject, completer: Completer) -> JsonValue:
+        """A run resumed after a start: its output published, as a topic message's would be."""
+        try:
+            output = await self._go(run_id, record, completer)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("[%s] resumed run %s failed", self.name, run_id)
+            return None
+        publishes = self.flow.agent.publishes
+        if publishes is not None:
+            await self.publish(publishes, output)
+        return output
+
+    async def _ask_actor(self, actor: str, payload: JsonValue, timeout_s: float | None) -> object:
+        """An `agent` participant's task to ``actor``, answered (wactorz's timeout unless given)."""
+        if timeout_s is None:
+            return cast("object", await self.ask(actor, payload))
+        return cast("object", await self.ask(actor, payload, timeout=timeout_s))
+
+    @property
+    def resuming(self) -> tuple["asyncio.Task[JsonValue]", ...]:
+        """The resumed runs still going."""
+        return tuple(self._resumed)
+
+    def asked(self, marker: str) -> "Asked | None":
+        """The question this agent asked whose context starts with ``marker``, if still kept."""
+        for question in self.questions().values():
+            if question.context.startswith(marker):
+                return Asked(question.id, question.answer)
+        return None
 
     @override
     def _current_task_description(self) -> str:
         return f"running flow {self.flow.name!r}"
+
+
+@dataclass(frozen=True)
+class Asked:
+    """A question already put to the person: its id, and its answer once there is one."""
+
+    id: str
+    answer: str | None
+
+
+@dataclass
+class _RunOperator:
+    """Asks the person a run's questions, each once, whatever restarts come between.
+
+    A question's context starts with the run and the step it was asked at, so a
+    resumed run finds it in the agent's question book and waits for its answer
+    (or takes the one that came meanwhile) rather than asking it again.
+    """
+
+    agent: FlowAgent
+    run_id: str
+    journal: Journal
+
+    async def ask(self, question: Question, /) -> str:
+        marker = f"(waldiez run {self.run_id}, step {self.journal.step})"
+        asked = self.agent.asked(marker)
+        if asked is not None:
+            if asked.answer is not None:
+                return asked.answer
+            return await self.agent.wait_for_answer(asked.id, timeout=question.timeout_s)
+        context = marker if question.context == "" else f"{marker}\n{question.context}"
+        return await self.agent.ask_operator(
+            question.text, options=question.options, timeout=question.timeout_s, context=context
+        )
 
 
 class FlowRunner(FlowAgent):
@@ -340,6 +524,11 @@ def _folder_of(source: Source | Flow) -> Path | None:
     return None
 
 
+def _whole(value: JsonValue) -> int:
+    """A kept count or seed: the number it is, 0 for anything else."""
+    return value if isinstance(value, int) and not isinstance(value, bool) else 0
+
+
 def _as_tuple(value: str | list[str]) -> tuple[str, ...]:
     return (value,) if isinstance(value, str) else tuple(value)
 
@@ -350,6 +539,9 @@ def _class_name(agent_name: str) -> str:
 
 __all__ = [
     "EVENTS_PREFIX",
+    "RUNS_KEY",
+    "AskSelfError",
+    "Asked",
     "Binding",
     "FlowAgent",
     "FlowOptionError",
@@ -359,6 +551,7 @@ __all__ = [
     "binding",
     "build",
     "events_topic",
+    "fingerprint",
     "flow_input",
     "run_flow",
     "topic_refusals",

@@ -17,30 +17,45 @@ the speaker: only the turn's text goes into the transcript.
 A `function` participant's turn is one call of its tool, with its ``args``
 rendered; the result is the turn's value, and as text its message.
 
-What the native runtime does not make yet (structured replies, people, other
-actors) is listed by `unsupported`, so a flow that needs it is
-refused before it runs rather than halfway through.
+A `human` participant's turn is a question to the person (an `Operator`): its
+prompt, rendered, with the last message as context, answered by picking one of
+its ``options``, or, when it may hand off or finish, one of those (`HAND_OFF_TO`,
+`FINISH_OPTION`). wactorz asks with options only, so a human with none to offer
+is refused (free-text answers wait for wactorz). An `agent` participant's turn
+is a task to that wactorz actor (an `Asker`), ``{"text": <the last message>}``;
+its reply is the turn's value, and as text its message. A person who does not
+answer in time, or an actor that is missing, fails or does not answer, fails
+the conversation with the reason (`TurnFailedError`).
+
+What the native runtime does not make yet (structured replies, free-text
+answers) is listed by `unsupported`, so a flow that needs it is refused before
+it runs rather than halfway through.
 """
 
-from collections.abc import Callable, Mapping, Sequence
+import json
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cached_property
-from typing import Literal, Protocol
+from typing import Literal, Protocol, cast
+
+from pydantic import JsonValue
 
 from waldiez.flow.errors import Problem
 from waldiez.flow.model import (
+    AgentParticipant,
     ByModel,
     ByParticipant,
     Choose,
     Flow,
     FunctionParticipant,
+    HumanParticipant,
     LlmParticipant,
     Model,
 )
 from waldiez.flow.templates import as_text, render, render_object
 from waldiez.tools import ToolError, Toolset, ToolSpec
 
-from .runtime import ChooseRequest, Entry, Reply, SpeakRequest, SummaryRequest
+from .runtime import ChooseRequest, Entry, Reply, SpeakRequest, SummaryRequest, TurnFailedError
 
 #: A chat message as wactorz providers take it.
 Message = dict[str, str]
@@ -65,6 +80,39 @@ DEFAULT_SUMMARY_PROMPT = (
 #: Appended when the transcript ends on the speaker's own turn, since a
 #: completion is asked of the model after a user message.
 YOUR_TURN = "(Your turn.)"
+
+#: The option a person picks to hand the turn to a participant: ``HAND_OFF_TO.format(name)``.
+HAND_OFF_TO = "Hand off to {}"
+#: The option a person picks to end the conversation.
+FINISH_OPTION = "Finish"
+#: What wactorz shows a person (`wactorz.core.outbound`): at most this many
+#: options, each at most `MAX_OPTION_CHARS` long.
+MAX_OPTIONS = 10
+MAX_OPTION_CHARS = 60
+
+
+@dataclass(frozen=True)
+class Question:
+    """What a `human` participant's turn asks the person."""
+
+    text: str
+    options: tuple[str, ...]
+    #: What they read before answering: the message they are answering.
+    context: str
+    timeout_s: float | None = None
+
+
+class Operator(Protocol):
+    """Asks the person a question and waits for the option they pick."""
+
+    async def ask(self, question: Question, /) -> str:
+        """The option picked (raises ``TimeoutError`` past ``timeout_s``)."""
+        ...
+
+
+#: Sends a wactorz actor a task and waits for its reply: ``me.ask`` with the
+#: actor's name, the payload and the timeout (None: wactorz's own).
+Asker = Callable[[str, JsonValue, "float | None"], Awaitable[object]]
 
 
 class ToolCall(Protocol):
@@ -154,11 +202,6 @@ class UnsupportedTurnError(ValueError):
         super().__init__(f"the native runtime does not support {what} yet")
 
     @classmethod
-    def participant_kind(cls, kind: str) -> "UnsupportedTurnError":
-        """The error for a turn of a participant kind it does not make."""
-        return cls(f"{kind} participants")
-
-    @classmethod
     def missing_tool(cls, tid: str) -> "UnsupportedTurnError":
         """The error for a tool the runtime was not given."""
         return cls(f"a turn with tool {tid!r}, which this runtime was not given")
@@ -167,6 +210,16 @@ class UnsupportedTurnError(ValueError):
     def participant_choosing(cls) -> "UnsupportedTurnError":
         """The error for a choice made by a coordinator participant."""
         return cls("a participant choosing the speaker")
+
+    @classmethod
+    def no_operator(cls) -> "UnsupportedTurnError":
+        """The error for a `human` turn on a runtime given no operator."""
+        return cls("human participants without a way to ask a person (it was given none)")
+
+    @classmethod
+    def no_asker(cls) -> "UnsupportedTurnError":
+        """The error for an `agent` turn on a runtime given no way to ask actors."""
+        return cls("agent participants without a way to ask another actor (it was given none)")
 
 
 @dataclass(frozen=True)
@@ -232,12 +285,9 @@ def unsupported(flow: Flow, *, other_models: bool = False) -> list[Problem]:
     problems: list[Problem] = []
     for pid, part in flow.participants.items():
         at = f"/participants/{pid}"
-        if isinstance(part, FunctionParticipant):
-            continue
-        if not isinstance(part, LlmParticipant):
-            problems.append(Problem(at, f"{part.kind} participants"))
-            continue
-        if part.response_schema is not None:
+        if isinstance(part, HumanParticipant):
+            problems += _option_problems(flow, at, part)
+        elif isinstance(part, LlmParticipant) and part.response_schema is not None:
             problems.append(Problem(f"{at}/response_schema", "structured replies"))
     for cid, conv in flow.conversations.items():
         for at, tgt in conv.targets():
@@ -251,6 +301,40 @@ def unsupported(flow: Flow, *, other_models: bool = False) -> list[Problem]:
             for at, mid, model in _models_used(flow)
             if model.provider != "system"
         ]
+    return problems
+
+
+def human_options(flow: Flow, part: HumanParticipant) -> tuple[str, ...]:
+    """Every option a person is offered at a turn of ``part``, wherever it may hand off.
+
+    Its own ``options``, then one per participant it may hand off to and the
+    finish, when it may (a turn offers those of them in its conversation).
+    """
+    handoffs = part.handoffs
+    ends: list[str] = []
+    if handoffs is not None:
+        ends += [HAND_OFF_TO.format(flow.participants[p].name) for p in handoffs.to]
+        if handoffs.finish:
+            ends.append(FINISH_OPTION)
+    return (*(o.strip() for o in ([] if part.options is None else part.options)), *ends)
+
+
+def _option_problems(flow: Flow, at: str, part: HumanParticipant) -> list[Problem]:
+    options = human_options(flow, part)
+    if options == ():
+        return [Problem(at, "a person answering in their own words (give it options)")]
+    problems: list[Problem] = []
+    if len(options) > MAX_OPTIONS:
+        problems.append(
+            Problem(at, f"more than {MAX_OPTIONS} options for a person, with its handoffs")
+        )
+    seen: set[str] = set()
+    for option in options:
+        if option == "" or len(option) > MAX_OPTION_CHARS:
+            problems.append(Problem(at, f"option {option!r} (1 to {MAX_OPTION_CHARS} characters)"))
+        elif option.casefold() in seen:
+            problems.append(Problem(at, f"option {option!r} offered twice"))
+        seen.add(option.casefold())
     return problems
 
 
@@ -279,7 +363,7 @@ def _models_used(flow: Flow) -> list[tuple[str, str, Model]]:
 
 @dataclass
 class NativeRuntime:
-    """Makes `llm` and `function` turns, model choices and summaries with wactorz providers."""
+    """Makes turns, model choices and summaries with wactorz providers, people and actors."""
 
     flow: Flow
     #: The system's provider: what ``{"provider": "system"}`` means (``me.llm``).
@@ -288,14 +372,20 @@ class NativeRuntime:
     resolve: ModelResolver | None = None
     #: The flow's tools by id, made by `waldiez.tools.resolve`.
     tools: Mapping[str, Toolset] = field(default_factory=dict[str, Toolset])
+    #: Asks the person a `human` participant's question; None refuses such turns.
+    operator: Operator | None = None
+    #: Asks an `agent` participant's actor; None refuses such turns.
+    asker: Asker | None = None
 
     async def speak(self, request: SpeakRequest) -> Reply:
-        """One `llm` or `function` participant's turn."""
+        """One participant's turn."""
         part = request.participant
         if isinstance(part, FunctionParticipant):
             return await self._function(part, request)
-        if not isinstance(part, LlmParticipant):
-            raise UnsupportedTurnError.participant_kind(part.kind)
+        if isinstance(part, HumanParticipant):
+            return await self._human(part, request)
+        if isinstance(part, AgentParticipant):
+            return await self._agent(part, request)
         prompt = part.prompt if isinstance(part.prompt, str) else "\n".join(part.prompt)
         system = as_text(render(prompt, request.names))
         messages = project(request.history, request.participant_id, self.labels)
@@ -321,6 +411,52 @@ class NativeRuntime:
         args = render_object(part.call_args, request.names)
         value = await toolset.call(str(toolset.specs[0]["name"]), args)
         return Reply(text=as_text(value), value=value, tools=(part.tool,))
+
+    async def _human(self, part: HumanParticipant, request: SpeakRequest) -> Reply:
+        """A `human` participant's turn: a question, answered with an option."""
+        if self.operator is None:
+            raise UnsupportedTurnError.no_operator()
+        names = {pid: self.flow.participants[pid].name for pid in request.handoffs}
+        ends = {HAND_OFF_TO.format(names[pid]): pid for pid in request.handoffs}
+        own = tuple(o.strip() for o in ([] if part.options is None else part.options))
+        options = (*own, *ends, *([FINISH_OPTION] if request.can_finish else []))
+        text = (
+            f"Your turn as {part.name}."
+            if part.prompt is None
+            else as_text(render(part.prompt, request.names))
+        )
+        question = Question(text, options, self._said_last(request), part.timeout_s)
+        try:
+            answer = (await self.operator.ask(question)).strip()
+        except TimeoutError:
+            raise TurnFailedError.no_answer(part.name, part.timeout_s) from None
+        if answer in ends and answer not in own:
+            return Reply(text="", handoff=ends[answer])
+        if answer == FINISH_OPTION and request.can_finish and answer not in own:
+            return Reply(text="", finish=True)
+        return Reply(text=answer, value=answer)
+
+    async def _agent(self, part: AgentParticipant, request: SpeakRequest) -> Reply:
+        """An `agent` participant's turn: a task to its actor, whose reply is the turn."""
+        if self.asker is None:
+            raise UnsupportedTurnError.no_asker()
+        last = request.history[-1].text if request.history != () else ""
+        try:
+            got = await self.asker(part.actor, {"text": last}, part.timeout_s)
+        except TimeoutError:
+            raise TurnFailedError.actor_silent(part.name, part.actor) from None
+        except (LookupError, RuntimeError) as problem:  # missing, not taking tasks, or failed
+            raise TurnFailedError.actor_failed(part.name, part.actor, problem) from None
+        value = _json(got)
+        return Reply(text=as_text(value), value=value)
+
+    def _said_last(self, request: SpeakRequest) -> str:
+        if request.history == ():
+            return ""
+        entry = request.history[-1]
+        return (
+            entry.text if entry.kind == "start" else f"{self.labels.speaker(entry)}: {entry.text}"
+        )
 
     def _own_tools(self, part: LlmParticipant) -> dict[str, Toolset]:
         return {tid: self._toolset(tid) for tid in part.tools}
@@ -459,6 +595,14 @@ class NativeRuntime:
         return Labels.of(self.flow)
 
 
+def _json(value: object) -> JsonValue:
+    """An actor's reply as JSON: as it is when it is JSON, else its text."""
+    try:
+        return cast("JsonValue", json.loads(json.dumps(value)))
+    except (TypeError, ValueError):
+        return str(value)
+
+
 def _params(model: Model) -> dict[str, float]:
     if model.params is None:
         return {}
@@ -528,21 +672,29 @@ def _pick(text: str, among: tuple[str, ...]) -> str:
 
 __all__ = [
     "DEFAULT_SUMMARY_PROMPT",
+    "FINISH_OPTION",
     "FINISH_TOOL",
     "HANDOFF_TOOL",
+    "HAND_OFF_TO",
+    "MAX_OPTIONS",
+    "MAX_OPTION_CHARS",
     "MAX_TOOL_ROUNDS",
     "YOUR_TURN",
+    "Asker",
     "Completer",
     "Labels",
     "Message",
     "ModelResolver",
     "NativeRuntime",
+    "Operator",
+    "Question",
     "ToolCall",
     "ToolCompletion",
     "ToolMessage",
     "ToolSpec",
     "UnsupportedModelError",
     "UnsupportedTurnError",
+    "human_options",
     "project",
     "transcript",
     "unsupported",

@@ -10,8 +10,9 @@ One mechanism runs every pattern of the format. After each turn, in order:
 4. otherwise the conversation ends (``no_route``).
 
 A conversation also ends at ``max_turns`` or ``timeout_s``; those ends, and
-``no_route``, are successes. A ``terminate`` target says its own outcome. A
-failure stops the ``agent.then`` sequence.
+``no_route``, are successes. A ``terminate`` target says its own outcome, and a
+turn the runtime could not make (`TurnFailedError`) is a failure. A failure
+stops the ``agent.then`` sequence.
 
 The core holds the state of a run (histories, contexts, turn counts) and
 nothing else: each turn is made by a `Runtime`, so the same core runs real
@@ -60,7 +61,15 @@ from waldiez.flow.templates import (
 )
 
 from .events import EndEvent, Event, Listener, TurnEvent
-from .runtime import ChooseRequest, Entry, Reply, Runtime, SpeakRequest, SummaryRequest
+from .runtime import (
+    ChooseRequest,
+    Entry,
+    Reply,
+    Runtime,
+    SpeakRequest,
+    SummaryRequest,
+    TurnFailedError,
+)
 
 #: The turn cap of a conversation that names none: an unbounded loop of model
 #: calls ends only when the money does.
@@ -224,13 +233,16 @@ class Engine:
         return result, ended
 
     async def _until_ended(self, run: _Run) -> _EndedError:
+        deadline = asyncio.timeout(run.conv.timeout_s)
         try:
-            async with asyncio.timeout(run.conv.timeout_s):
+            async with deadline:
                 await self._loop(run)
         except _EndedError as end:
             return end
         except TimeoutError:
-            return _EndedError.timeout()
+            if deadline.expired():  # the conversation's own, not a turn's
+                return _EndedError.timeout()
+            raise
 
     async def _loop(self, run: _Run) -> NoReturn:
         cap = DEFAULT_MAX_TURNS if run.conv.max_turns is None else run.conv.max_turns
@@ -258,7 +270,10 @@ class Engine:
         request = SpeakRequest(
             run.cid, run.speaker, part, tuple(run.history), run.names(), offered, can_finish
         )
-        reply = await self.runtime.speak(request)
+        try:
+            reply = await self.runtime.speak(request)
+        except TurnFailedError as failed:
+            raise _EndedError(failed.reason, "failure") from None
         if reply.handoff is not None and reply.handoff not in offered:
             raise _EndedError.handoff_not_offered(run.speaker, reply.handoff)
         if reply.finish and not can_finish:

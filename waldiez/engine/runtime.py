@@ -90,6 +90,37 @@ class SummaryRequest:
     names: Names
 
 
+class TurnFailedError(Exception):
+    """A turn the runtime could not make: the conversation fails, saying ``reason``.
+
+    For what a flow cannot go on without and a run can report: a person who
+    did not answer in time, an actor that is missing or answered with an error.
+    Anything else a runtime raises (a model provider down, a bug) ends the run
+    as an error instead.
+    """
+
+    def __init__(self, reason: str) -> None:
+        """Carry the ``reason`` the conversation fails with."""
+        super().__init__(reason)
+        self.reason: str = reason
+
+    @classmethod
+    def no_answer(cls, who: str, timeout_s: float | None) -> "TurnFailedError":
+        """A person who did not answer (within ``timeout_s``)."""
+        waited = "" if timeout_s is None else f" within {timeout_s:g}s"
+        return cls(f"{who} did not answer{waited}")
+
+    @classmethod
+    def actor_silent(cls, who: str, actor: str) -> "TurnFailedError":
+        """An actor that did not answer in time."""
+        return cls(f"{who}: {actor!r} did not answer in time")
+
+    @classmethod
+    def actor_failed(cls, who: str, actor: str, problem: Exception) -> "TurnFailedError":
+        """An actor that is missing, not taking tasks, or answered with an error."""
+        return cls(f"{who}: {actor!r}: {problem}")
+
+
 class Runtime(Protocol):
     """Makes turns, choices and summaries for the routing core."""
 
@@ -114,4 +145,5 @@ __all__ = [
     "Runtime",
     "SpeakRequest",
     "SummaryRequest",
+    "TurnFailedError",
 ]
