@@ -12,12 +12,15 @@ function file(text: string, name: string): File {
     return new File([text], name, { type: "application/json" });
 }
 
+/** ``files`` as the browser hands them over: a list read with ``item``. */
+function fileList(files: File[]): Pick<FileList, "item" | "length"> {
+    return { item: (i: number) => files[i] ?? null, length: files.length };
+}
+
 /** A drop event carrying ``files``, as a browser fires one. */
 function dragEvent(type: string, files: File[] = []): Event {
     const event = new Event(type, { bubbles: true, cancelable: true });
-    Object.defineProperty(event, "dataTransfer", {
-        value: { files: { item: (i: number) => files[i] ?? null } },
-    });
+    Object.defineProperty(event, "dataTransfer", { value: { files: fileList(files) } });
     return event;
 }
 
@@ -80,7 +83,7 @@ test("a choice that is no example opens nothing", () => {
 
 test("choosing no file leaves what is open", () => {
     render(<App search="" />);
-    fireEvent.change(screen.getByLabelText("Open a file…"), { target: { files: [] } });
+    fireEvent.change(screen.getByLabelText("Open a file…"), { target: { files: fileList([]) } });
     expect(screen.getByText(/drop one here/)).toBeDefined();
 });
 
