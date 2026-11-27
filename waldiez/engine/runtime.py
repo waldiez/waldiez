@@ -40,7 +40,8 @@ class Reply:
 
     text: str
     #: The turn's value for `writes` when it is not the text: a structured
-    #: reply's object, a tool's return.
+    #: reply's object (the core checks it against the ``response_schema``, and
+    #: the text is that object as JSON), a tool's return.
     value: JsonValue = None
     #: The participant an engine-made handoff tool was called for.
     handoff: str | None = None

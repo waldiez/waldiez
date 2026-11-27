@@ -60,6 +60,12 @@ BAD_SHAPES: dict[str, Change] = {
     "avatar value too long": setting("agent.avatar", {"kind": "x" * 40}),
     "zero max_turns": setting("conversations.review.max_turns", 0),
     "agent name with capitals": setting("agent.name", "Draft-Review"),
+    "response schema of a string": setting(
+        "participants.writer.response_schema", {"type": "string"}
+    ),
+    "response schema with no type": setting(
+        "participants.writer.response_schema", {"properties": {}}
+    ),
 }
 
 

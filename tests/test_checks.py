@@ -543,11 +543,22 @@ def test_results_in_a_sub_conversation_are_judged_by_its_callers(review: JsonObj
     ["agent.input_schema", "agent.output_schema", "participants.writer.response_schema"],
 )
 def test_embedded_schemas_must_be_json_schemas(review: JsonObject, path: str) -> None:
-    put(review, path, {"type": 5})
+    put(review, path, {"type": "object", "required": 5})
     assert len(found := problems(review)) == 1
     assert found[0].startswith(
-        f"/{path.replace('.', '/')}: not a valid JSON Schema: 5 is not valid"
+        f"/{path.replace('.', '/')}: not a valid JSON Schema: 5 is not of type 'array'"
     )
+
+
+def test_a_structured_reply_does_not_hand_off(review: JsonObject) -> None:
+    put(review, "participants.critic.response_schema", {"type": "object"})
+    put(review, "participants.critic.handoffs", {"finish": True})
+    assert problems(review) == [
+        (
+            "/participants/critic/handoffs: a participant with a response_schema does not hand"
+            " off or finish; route on its reply with transitions (context_equals) instead"
+        )
+    ]
 
 
 def test_a_model_name_on_the_system_provider_is_ignored_with_a_warning(review: JsonObject) -> None:

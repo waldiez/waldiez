@@ -107,6 +107,13 @@ class _Checker:
             self.need(f"{at}/model", part.model, models, "model")
             for i, tool in enumerate(part.tools):
                 self.need(f"{at}/tools/{i}", tool, tools, "tool")
+            if part.response_schema is not None and part.handoffs is not None:
+                # A turn that hands off or finishes need not reply, so it may have no object.
+                self.error(
+                    f"{at}/handoffs",
+                    "a participant with a response_schema does not hand off or finish;"
+                    " route on its reply with transitions (context_equals) instead",
+                )
         elif isinstance(part, FunctionParticipant):
             self.need(f"{at}/tool", part.tool, tools, "tool")
             tool = tools.get(part.tool)

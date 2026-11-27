@@ -10,8 +10,9 @@ One mechanism runs every pattern of the format. After each turn, in order:
 4. otherwise the conversation ends (``no_route``).
 
 A conversation also ends at ``max_turns`` or ``timeout_s``; those ends, and
-``no_route``, are successes. A ``terminate`` target says its own outcome, and a
-turn the runtime could not make (`TurnFailedError`) is a failure. A failure
+``no_route``, are successes. A ``terminate`` target says its own outcome. A
+turn the runtime could not make (`TurnFailedError`), and a structured reply
+whose value does not match its ``response_schema``, are failures. A failure
 stops the ``agent.then`` sequence.
 
 The core holds the state of a run (histories, contexts, turn counts) and
@@ -50,6 +51,7 @@ from waldiez.flow.model import (
     ToolCalled,
     ToParticipant,
 )
+from waldiez.flow.replies import mismatch, reply_problems
 from waldiez.flow.templates import (
     Names,
     as_text,
@@ -278,6 +280,10 @@ class Engine:
             raise _EndedError.handoff_not_offered(run.speaker, reply.handoff)
         if reply.finish and not can_finish:
             raise _EndedError.may_not_finish(run.speaker)
+        if isinstance(part, LlmParticipant) and part.response_schema is not None:
+            problems = reply_problems(part.response_schema, reply.value)
+            if problems != []:  # whichever runtime made it, the reply is the schema's
+                raise _EndedError(mismatch(part.name, problems), "failure")
         return reply
 
     # ── routing ───────────────────────────────────────────────────────────────

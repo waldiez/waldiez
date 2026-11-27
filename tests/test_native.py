@@ -286,10 +286,8 @@ def test_unsupported_finds_a_coordinator_inside_return_to() -> None:
             "return_to": {"kind": "choose", "among": ["writer"], "by": {"participant": "critic"}},
         },
     )
-    put(raw, "participants.writer.response_schema", {"type": "object"})
     found = [str(p) for p in unsupported(waldiez.load(raw).flow)]
     assert found == [
-        "/participants/writer/response_schema: structured replies",
         "/conversations/review/routing/default/return_to/by: a participant choosing the speaker",
     ]
 

@@ -1,0 +1,112 @@
+{
+  "name": "structured reply that breaks its schema",
+  "flow": {
+    "schema": 1,
+    "id": "structured-reply-that-breaks-its-schema",
+    "name": "structured reply that breaks its schema",
+    "models": {
+      "default": {
+        "provider": "system"
+      },
+      "fast": {
+        "provider": "system"
+      }
+    },
+    "participants": {
+      "triage": {
+        "kind": "llm",
+        "name": "triage",
+        "prompt": "You are triage.",
+        "description": "triage.",
+        "response_schema": {
+          "type": "object",
+          "properties": {
+            "category": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "category"
+          ]
+        },
+        "writes": "ticket"
+      },
+      "tech": {
+        "kind": "llm",
+        "name": "tech",
+        "prompt": "You are tech.",
+        "description": "tech."
+      }
+    },
+    "conversations": {
+      "c": {
+        "participants": [
+          "triage",
+          "tech"
+        ],
+        "start": {
+          "speaker": "triage",
+          "message": "{input.text}"
+        },
+        "routing": {
+          "default": {
+            "kind": "participant",
+            "participant": "tech"
+          }
+        },
+        "max_turns": 3
+      },
+      "after": {
+        "participants": [
+          "tech"
+        ],
+        "start": {
+          "speaker": "tech",
+          "message": "{previous.result}"
+        },
+        "routing": {},
+        "max_turns": 1
+      }
+    },
+    "agent": {
+      "name": "structured-reply-that-breaks-its-schema",
+      "entry": "c",
+      "then": [
+        "after"
+      ]
+    }
+  },
+  "input": {
+    "text": "help: mail outage?"
+  },
+  "script": {
+    "triage": [
+      {
+        "text": "{\"category\": 7}",
+        "value": {
+          "category": 7
+        }
+      }
+    ]
+  },
+  "picks": {},
+  "expect": {
+    "events": [
+      {
+        "event": "end",
+        "conversation": "c",
+        "depth": 0,
+        "reason": "triage's reply does not match its response_schema: at /category: 7 is not of type 'string'",
+        "outcome": "failure",
+        "result": "",
+        "context": {}
+      }
+    ],
+    "output": {
+      "error": {
+        "conversation": "c",
+        "reason": "triage's reply does not match its response_schema: at /category: 7 is not of type 'string'"
+      }
+    }
+  }
+}

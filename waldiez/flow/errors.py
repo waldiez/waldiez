@@ -6,6 +6,7 @@ than the first; each one names where it is as a JSON pointer into the file,
 which is also how the editor places it on the canvas.
 """
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Literal
 
@@ -83,4 +84,16 @@ class UnsupportedSchemaError(FlowError):
         )
 
 
-__all__ = ["FlowError", "LegacyFlowError", "Problem", "Severity", "UnsupportedSchemaError"]
+def pointer(parts: Iterable[str | int]) -> str:
+    """The JSON pointer of a path's ``parts``."""
+    return "".join(f"/{str(p).replace('~', '~0').replace('/', '~1')}" for p in parts)
+
+
+__all__ = [
+    "FlowError",
+    "LegacyFlowError",
+    "Problem",
+    "Severity",
+    "UnsupportedSchemaError",
+    "pointer",
+]

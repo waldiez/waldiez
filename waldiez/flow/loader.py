@@ -11,7 +11,7 @@ one go rather than one per attempt.
 
 import json
 import os
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from functools import cache
 from importlib import resources
@@ -26,8 +26,9 @@ from pydantic import ValidationError as ModelError
 
 from .checks import check
 from .data_path import DataPathPolicy, Installed, installed, refusals
-from .errors import FlowError, LegacyFlowError, Problem, UnsupportedSchemaError
+from .errors import FlowError, LegacyFlowError, Problem, UnsupportedSchemaError, pointer
 from .model import Flow, JsonObject
+from .values import strict_json
 
 #: The schema versions this waldiez reads.
 SUPPORTED_SCHEMAS: tuple[int, ...] = (1,)
@@ -92,21 +93,9 @@ def _read(source: Source) -> JsonValue:
     else:
         text = Path(source).read_text("utf-8")
     try:
-        return cast("JsonValue", json.loads(text, parse_constant=_not_json))
-    except (json.JSONDecodeError, NotJsonError) as problem:
+        return strict_json(text)
+    except ValueError as problem:
         raise FlowError.not_json(str(problem)) from problem
-
-
-class NotJsonError(ValueError):
-    """A constant Python's json reads but JSON does not have (NaN, Infinity)."""
-
-    def __init__(self, constant: str) -> None:
-        """The error naming ``constant``."""
-        super().__init__(f"{constant} is not a JSON value")
-
-
-def _not_json(constant: str) -> JsonValue:
-    raise NotJsonError(constant)
 
 
 def _shape(data: JsonValue) -> Flow:
@@ -119,7 +108,7 @@ def _shape(data: JsonValue) -> Flow:
     if isinstance(version, bool) or version not in SUPPORTED_SCHEMAS:
         raise UnsupportedSchemaError(version, SUPPORTED_SCHEMAS)
     problems = [
-        Problem(_pointer(e.absolute_path), e.message)
+        Problem(pointer(e.absolute_path), e.message)
         for top in _validator(SUPPORTED_SCHEMAS[0]).iter_errors(data)
         for e in _explain(top)
     ]
@@ -130,7 +119,7 @@ def _shape(data: JsonValue) -> Flow:
     except ModelError as problem:
         # The schema passed it, so this is the models and the schema disagreeing.
         raise FlowError.model_disagrees(
-            [Problem(_pointer(err["loc"]), err["msg"]) for err in problem.errors()]
+            [Problem(pointer(err["loc"]), err["msg"]) for err in problem.errors()]
         ) from problem
 
 
@@ -157,10 +146,6 @@ def _explain(error: ValidationError) -> Iterator[ValidationError]:
 
 def _wrong_kind(error: ValidationError) -> bool:
     return error.validator in {"const", "enum"} and list(error.relative_path) == ["kind"]
-
-
-def _pointer(parts: Iterable[str | int]) -> str:
-    return "".join(f"/{str(p).replace('~', '~0').replace('/', '~1')}" for p in parts)
 
 
 def _unique(problems: list[Problem]) -> list[Problem]:

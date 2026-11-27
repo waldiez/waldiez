@@ -16,6 +16,7 @@ from __future__ import annotations
 from typing import Annotated, ClassVar, Literal, cast
 
 from pydantic import (
+    AfterValidator,
     BaseModel,
     BeforeValidator,
     ConfigDict,
@@ -54,6 +55,24 @@ def _whole_number(value: object) -> object:
         return int(value)
     return value
 
+
+class NotAnObjectSchemaError(ValueError):
+    """A ``response_schema`` that does not describe an object."""
+
+    def __init__(self) -> None:
+        """The error saying what a structured reply's schema must be."""
+        super().__init__('a response_schema describes an object: its "type" is "object"')
+
+
+def _object_schema(schema: JsonSchema) -> JsonSchema:
+    if schema.get("type") != "object":
+        raise NotAnObjectSchemaError
+    return schema
+
+
+#: The JSON Schema a structured reply matches: always one describing an object,
+#: so its fields can be read and routed on.
+ResponseSchema = Annotated[JsonSchema, AfterValidator(_object_schema)]
 
 AvatarValue = (
     Annotated[str, StringConstraints(max_length=32, pattern=r"^[#A-Za-z0-9_-]*$")]
@@ -185,7 +204,7 @@ class LlmParticipant(Strict):
     prompt: str | list[str]
     model: str | None = None
     tools: list[str] = Field(default_factory=list)
-    response_schema: JsonSchema | None = None
+    response_schema: ResponseSchema | None = None
     handoffs: Handoffs | None = None
     writes: ContextKey | None = None
 

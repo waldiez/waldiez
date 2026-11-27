@@ -122,6 +122,18 @@
       "type": "object",
       "description": "A JSON Schema for structured data"
     },
+    "responseSchema": {
+      "$ref": "#/$defs/jsonSchema",
+      "description": "The JSON Schema a structured reply matches. It describes an object, so its fields can be read as {context.<key>.<field>} and routed on with context_equals.",
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "const": "object"
+        }
+      }
+    },
     "avatar": {
       "type": "object",
       "description": "A wactorz avatar (wactorz/core/avatars.py, checked_avatar): a `kind` naming a ready-made character and/or parts (accent, outfit, neck, specs, face, top, ant, prop). Decoration: the shape is checked, the vocabulary is the dashboard's.",
@@ -399,7 +411,7 @@
               "uniqueItems": true
             },
             "response_schema": {
-              "$ref": "#/$defs/jsonSchema"
+              "$ref": "#/$defs/responseSchema"
             },
             "handoffs": {
               "$ref": "#/$defs/handoffs"

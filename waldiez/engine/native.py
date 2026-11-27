@@ -27,9 +27,18 @@ its reply is the turn's value, and as text its message. A person who does not
 answer in time, or an actor that is missing, fails or does not answer, fails
 the conversation with the reason (`TurnFailedError`).
 
-What the native runtime does not make yet (structured replies, free-text
-answers) is listed by `unsupported`, so a flow that needs it is refused before
-it runs rather than halfway through.
+An `llm` participant with a ``response_schema`` is told to reply with one JSON
+object matching it (the schema is added to its system prompt). Its reply is
+read as JSON (a code fence or words around the object are tolerated) and
+checked against the schema; one that does not match is sent back with what is
+wrong, up to `REPLY_RETRIES` times, and then fails the conversation
+(`TurnFailedError`). The turn's value is the object, and its text the object as
+JSON. Ordinary tools are offered as usual; it is the reply after them that is
+the object.
+
+What the native runtime does not make yet (free-text answers, a participant
+choosing the speaker) is listed by `unsupported`, so a flow that needs it is
+refused before it runs rather than halfway through.
 """
 
 import json
@@ -49,10 +58,13 @@ from waldiez.flow.model import (
     Flow,
     FunctionParticipant,
     HumanParticipant,
+    JsonSchema,
     LlmParticipant,
     Model,
 )
+from waldiez.flow.replies import NAMED_PROBLEMS, mismatch, reply_problems
 from waldiez.flow.templates import as_text, render, render_object
+from waldiez.flow.values import strict_json
 from waldiez.tools import ToolError, Toolset, ToolSpec
 
 from .runtime import ChooseRequest, Entry, Reply, SpeakRequest, SummaryRequest, TurnFailedError
@@ -71,6 +83,22 @@ FINISH_TOOL = "finish"
 #: round answers the calls of the one before; a turn whose model is still
 #: calling tools after the last round ends on that reply's text.
 MAX_TOOL_ROUNDS = 10
+
+#: How many times a structured reply that does not match its schema is asked
+#: for again before the turn fails.
+REPLY_RETRIES = 2
+#: Added to the system prompt of a participant with a ``response_schema``,
+#: followed by the schema.
+REPLY_AS_JSON = (
+    "Your reply is one JSON object and nothing else: no words around it and no code"
+    " fence. It matches this JSON Schema:"
+)
+#: Sent back to the model when its structured reply does not match: ``.format(problems)``.
+REPLY_AGAIN = (
+    "That reply does not match the JSON Schema: {}. Reply again, with only the JSON object."
+)
+#: What stands for an empty reply when it is sent back to the model.
+NO_REPLY = "(no reply)"
 
 #: The summary prompt of a ``summary`` result that names none.
 DEFAULT_SUMMARY_PROMPT = (
@@ -287,8 +315,6 @@ def unsupported(flow: Flow, *, other_models: bool = False) -> list[Problem]:
         at = f"/participants/{pid}"
         if isinstance(part, HumanParticipant):
             problems += _option_problems(flow, at, part)
-        elif isinstance(part, LlmParticipant) and part.response_schema is not None:
-            problems.append(Problem(f"{at}/response_schema", "structured replies"))
     for cid, conv in flow.conversations.items():
         for at, tgt in conv.targets():
             if isinstance(tgt, Choose) and isinstance(tgt.by, ByParticipant):
@@ -386,24 +412,60 @@ class NativeRuntime:
             return await self._human(part, request)
         if isinstance(part, AgentParticipant):
             return await self._agent(part, request)
+        return await self._llm(part, request)
+
+    async def _llm(self, part: LlmParticipant, request: SpeakRequest) -> Reply:
+        """An `llm` participant's turn: a reply, with tools when it has any."""
         prompt = part.prompt if isinstance(part.prompt, str) else "\n".join(part.prompt)
         system = as_text(render(prompt, request.names))
-        messages = project(request.history, request.participant_id, self.labels)
-        completer, params = self.model(part.model)
+        schema = part.response_schema
+        if schema is not None:
+            system = f"{system}\n\n{REPLY_AS_JSON}\n{json.dumps(schema, ensure_ascii=False)}"
         own = self._own_tools(part)
-        tools = [*self.engine_tools(request), *(s for t in own.values() for s in t.specs)]
-        if tools == []:
-            text, usage = await completer.complete(messages, system, **params)
-            return Reply(text=text, cost_usd=_cost(usage))
         offered = {str(spec["name"]): tid for tid, t in own.items() for spec in t.specs}
-        return await self._with_tools(
+        completer, params = self.model(part.model)
+        ask = _Ask(
             completer,
-            [dict(m) for m in messages],
-            tools,
+            [*self.engine_tools(request), *(s for t in own.values() for s in t.specs)],
             system,
             params,
             _Turn(request, offered),
         )
+        messages = project(request.history, request.participant_id, self.labels)
+        if schema is None:
+            return await self._reply(ask, messages)
+        return await self._structured(part.name, schema, ask, messages)
+
+    async def _structured(
+        self, who: str, schema: JsonSchema, ask: "_Ask", messages: list[Message]
+    ) -> Reply:
+        """A reply that is an object matching ``schema``, asked again while it is not."""
+        cost = 0.0
+        retries = 0
+        while True:
+            reply = await self._reply(ask, messages)
+            cost += reply.cost_usd
+            value, problems = _structured_value(schema, reply.text)
+            if problems == []:
+                text = json.dumps(value, ensure_ascii=False)
+                return Reply(text=text, value=value, tools=ask.turn.called(), cost_usd=cost)
+            if retries == REPLY_RETRIES:
+                raise TurnFailedError(mismatch(who, problems))
+            retries += 1
+            again = REPLY_AGAIN.format("; ".join(problems[:NAMED_PROBLEMS]))
+            said = reply.text.strip()
+            messages = [
+                *messages,
+                {"role": "assistant", "content": said if said != "" else NO_REPLY},
+                {"role": "user", "content": again},
+            ]
+
+    async def _reply(self, ask: "_Ask", messages: list[Message]) -> Reply:
+        """The model's reply to ``messages``: one completion, or a tool-calling turn."""
+        if ask.tools == []:
+            text, usage = await ask.completer.complete(messages, ask.system, **ask.params)
+            return Reply(text=text, cost_usd=_cost(usage))
+        return await self._with_tools(ask, [dict(m) for m in messages])
 
     async def _function(self, part: FunctionParticipant, request: SpeakRequest) -> Reply:
         """A `function` participant's turn: its tool, called once with its rendered args."""
@@ -499,20 +561,15 @@ class NativeRuntime:
             )
         return tools
 
-    async def _with_tools(  # noqa: PLR0913, PLR0917  # one turn's whole model call, unpacked
-        self,
-        completer: Completer,
-        messages: list[ToolMessage],
-        tools: list[ToolSpec],
-        system: str,
-        params: dict[str, float],
-        turn: "_Turn",
-    ) -> Reply:
+    async def _with_tools(self, ask: "_Ask", messages: list[ToolMessage]) -> Reply:
         """A turn whose model is offered tools: answered until it stops calling them."""
+        turn = ask.turn
         cost = 0.0
         text = ""
         for _ in range(MAX_TOOL_ROUNDS):
-            reply = await completer.complete_with_tools(messages, tools, system, **params)
+            reply = await ask.completer.complete_with_tools(
+                messages, ask.tools, ask.system, **ask.params
+            )
             cost += _cost(reply.usage)
             text = reply.content
             if len(reply.tool_calls) == 0:
@@ -619,6 +676,38 @@ def _cost(usage: Mapping[str, object]) -> float:
     return float(cost) if isinstance(cost, int | float) and not isinstance(cost, bool) else 0.0
 
 
+def _structured_value(schema: JsonSchema, text: str) -> tuple[JsonValue, list[str]]:
+    """The object a structured reply's ``text`` holds, and what is wrong with it, if anything."""
+    try:
+        value = _read_json(text)
+    except ValueError as problem:
+        return None, [f"it is not JSON ({problem})"]
+    return value, reply_problems(schema, value)
+
+
+def _read_json(text: str) -> JsonValue:
+    """The JSON in a reply: all of it, else the object amid other words or in a code fence."""
+    reply = text.strip()
+    try:
+        return strict_json(reply)
+    except ValueError:
+        start, end = reply.find("{"), reply.rfind("}")
+        if start == -1 or end < start:
+            raise
+        return strict_json(reply[start : end + 1])
+
+
+@dataclass(frozen=True)
+class _Ask:
+    """How one turn asks its model: the provider, what it is offered, its system prompt."""
+
+    completer: Completer
+    tools: list[ToolSpec]
+    system: str
+    params: dict[str, float]
+    turn: "_Turn"
+
+
 @dataclass
 class _Turn:
     """One tool-calling turn: what it asked for, which tool each name is, what it called."""
@@ -679,6 +768,10 @@ __all__ = [
     "MAX_OPTIONS",
     "MAX_OPTION_CHARS",
     "MAX_TOOL_ROUNDS",
+    "NO_REPLY",
+    "REPLY_AGAIN",
+    "REPLY_AS_JSON",
+    "REPLY_RETRIES",
     "YOUR_TURN",
     "Asker",
     "Completer",
