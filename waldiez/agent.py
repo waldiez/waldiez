@@ -51,6 +51,7 @@ from jsonschema import Draft202012Validator
 from pydantic import JsonValue
 from typing_extensions import override
 from wactorz.agents.function_agent import AgentSpec, FunctionAgent
+from wactorz.core.topic_bus import topic_matches
 from wactorz.core.topics import OWN_ROOTS, publish_topic_error
 
 from .engine import DoneEvent, Engine, Event
@@ -100,6 +101,17 @@ class AskSelfError(ValueError):
     def __init__(self, actor_name: str) -> None:
         """The error for actor ``actor_name``."""
         super().__init__(f"{actor_name}: an agent participant cannot ask the flow's own agent")
+
+
+class HearsItselfError(ValueError):
+    """A subscription that takes in the agent's own events, each of which would start a run."""
+
+    def __init__(self, actor_name: str, topic: str) -> None:
+        """The error for actor ``actor_name`` subscribing to ``topic``."""
+        super().__init__(
+            f"{actor_name}: subscribing to {topic!r} would take in its own events"
+            f" ({events_topic(actor_name)}), each starting a run"
+        )
 
 
 class InvalidInputError(ValueError):
@@ -161,7 +173,12 @@ def binding(flow: Flow) -> Binding:
 
 
 def topic_refusals(flow: Flow) -> list[Problem]:
-    """What the data path refuses in a flow's topics: wactorz's own, and unpublishable ones."""
+    """What the data path refuses in a flow's topics, beyond what cannot be published.
+
+    wactorz's own roots are refused, and so is ``waldiez/``, where every flow
+    agent's run events go: a flow there could read other runs, or publish as
+    another agent and so fake its canvas.
+    """
     problems: list[Problem] = []
     subs = binding(flow).subscribes
     for i, topic in enumerate(subs):
@@ -173,6 +190,8 @@ def topic_refusals(flow: Flow) -> list[Problem]:
         root = topic.split("/", 1)[0]
         if root in OWN_ROOTS or root in {"#", "+"} or root.startswith("$"):
             problems.append(Problem(at, f"{topic!r} reaches wactorz's own topics"))
+        elif root == EVENTS_PREFIX:
+            problems.append(Problem(at, f"{topic!r} reaches flow agents' run events"))
     publishes = flow.agent.publishes
     if publishes is not None:
         error = publish_topic_error(publishes)
@@ -183,6 +202,10 @@ def topic_refusals(flow: Flow) -> list[Problem]:
         elif publishes.split("/", 1)[0] in OWN_ROOTS:
             problems.append(
                 Problem("/agent/publishes", f"{publishes!r} is one of wactorz's own topics")
+            )
+        elif publishes.split("/", 1)[0] == EVENTS_PREFIX:
+            problems.append(
+                Problem("/agent/publishes", f"{publishes!r} is where flow agents' events go")
             )
     return problems
 
@@ -251,6 +274,9 @@ class FlowAgent(FunctionAgent):
         for part in loaded.participants.values():
             if isinstance(part, AgentParticipant) and part.actor == self.name:
                 raise AskSelfError(self.name)
+        for topic in bound.subscribes:
+            if topic_matches(topic, self.events_topic):
+                raise HearsItselfError(self.name, topic)
         #: The flow this agent runs.
         self.flow: Flow = loaded
         #: The flow's tools by id, ready to call.
@@ -558,6 +584,7 @@ __all__ = [
     "FlowAgent",
     "FlowOptionError",
     "FlowRunner",
+    "HearsItselfError",
     "InvalidInputError",
     "NoModelError",
     "binding",

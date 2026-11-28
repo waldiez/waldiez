@@ -24,6 +24,7 @@ from waldiez.agent import (
     FlowAgent,
     FlowOptionError,
     FlowRunner,
+    HearsItselfError,
     InvalidInputError,
     NoModelError,
     events_topic,
@@ -287,6 +288,9 @@ def test_a_flow_option_is_never_read_as_a_path(tmp_path: Path) -> None:
         ("subscribes", "#", "reaches wactorz's own topics"),
         ("subscribes", ["drafts/new", "$SYS/broker"], "reaches wactorz's own topics"),
         ("publishes", "main/chat", "is one of wactorz's own topics"),
+        ("subscribes", "waldiez/+/turns", "reaches flow agents' run events"),
+        ("subscribes", ["drafts/new", "waldiez/other/turns"], "reaches flow agents' run events"),
+        ("publishes", "waldiez/other/turns", "is where flow agents' events go"),
         ("publishes", "drafts/+", "cannot be published: the topic contains '+'"),
     ],
 )
@@ -298,6 +302,16 @@ def test_the_data_path_keeps_flows_off_wactorzs_own_topics(
     with pytest.raises(FlowError, match=re.escape(message)):
         _ = built(FlowRunner, options={"flow": raw})
     _ = waldiez.build(raw)  # an export is a person's choice
+
+
+@pytest.mark.parametrize("topic", ["waldiez/+/turns", "waldiez/draft-review/#", "waldiez/#"])
+def test_an_agent_never_subscribes_to_its_own_events(topic: str) -> None:
+    raw = read(REVIEW)
+    put(raw, "agent.subscribes", ["drafts/new", topic])
+    with pytest.raises(HearsItselfError, match="would take in its own events"):
+        _ = built(waldiez.build(raw))
+    put(raw, "agent.subscribes", "waldiez/other-agent/turns")  # another agent's: a person's choice
+    _ = built(waldiez.build(raw))
 
 
 def test_the_flow_runner_is_registered_and_waits_to_be_spawned() -> None:
