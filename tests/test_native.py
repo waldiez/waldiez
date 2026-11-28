@@ -270,8 +270,10 @@ def test_a_participant_and_a_conversation_may_share_an_id() -> None:
     assert Labels.of(flow).conversations == {"review": "review"}  # unnamed: its id
 
 
-def test_unsupported_finds_a_coordinator_inside_return_to() -> None:
+def test_unsupported_finds_a_person_choosing_inside_return_to() -> None:
     raw = review_flow().to_json()
+    put(raw, "participants.critic.name", "writer")
+    put(raw, "participants.editor", {"kind": "human", "name": "editor"})
     put(
         raw,
         "conversations.inner",
@@ -283,12 +285,16 @@ def test_unsupported_finds_a_coordinator_inside_return_to() -> None:
         {
             "kind": "conversation",
             "conversation": "inner",
-            "return_to": {"kind": "choose", "among": ["writer"], "by": {"participant": "critic"}},
+            "return_to": {
+                "kind": "choose",
+                "among": ["writer", "critic"],
+                "by": {"participant": "editor"},
+            },
         },
     )
     found = [str(p) for p in unsupported(waldiez.load(raw).flow)]
     assert found == [
-        "/conversations/review/routing/default/return_to/by: a participant choosing the speaker",
+        "/conversations/review/routing/default/return_to/by: option 'writer' offered twice",
     ]
 
 
@@ -298,7 +304,7 @@ async def test_turns_it_cannot_make_say_so() -> None:
     human = SpeakRequest("desk", "supervisor", flow.participants["supervisor"], (), {})
     with pytest.raises(UnsupportedTurnError, match="human participants without a way to ask"):
         _ = await runtime.speak(human)
-    with pytest.raises(UnsupportedTurnError, match="a participant choosing"):
+    with pytest.raises(UnsupportedTurnError, match="human participants without a way to ask"):
         _ = await runtime.choose(choose_request(ByParticipant(participant="supervisor")))
 
 

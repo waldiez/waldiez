@@ -36,9 +36,17 @@ wrong, up to `REPLY_RETRIES` times, and then fails the conversation
 JSON. Ordinary tools are offered as usual; it is the reply after them that is
 the object.
 
-What the native runtime does not make yet (free-text answers, a participant
-choosing the speaker) is listed by `unsupported`, so a flow that needs it is
-refused before it runs rather than halfway through.
+A `choose` by a participant asks that participant, by its kind: an `llm` one
+picks the way a model does, with its own prompt and model; a `human` one is
+asked "who speaks next?" with the candidates' names as the options; a
+`function` one's tool is called with its args and returns the id; an `agent`
+one's actor is sent the last message and the candidate ids and answers with
+one. None of it is a turn: the pick is not in the history. The core checks the
+pick is a candidate, whoever made it.
+
+What the native runtime does not make yet (free-text answers) is listed by
+`unsupported`, so a flow that needs it is refused before it runs rather than
+halfway through.
 """
 
 import json
@@ -63,7 +71,7 @@ from waldiez.flow.model import (
     Model,
 )
 from waldiez.flow.replies import NAMED_PROBLEMS, mismatch, reply_problems
-from waldiez.flow.templates import as_text, render, render_object
+from waldiez.flow.templates import Names, as_text, render, render_object
 from waldiez.flow.values import strict_json
 from waldiez.tools import ToolError, Toolset, ToolSpec
 
@@ -113,6 +121,9 @@ YOUR_TURN = "(Your turn.)"
 HAND_OFF_TO = "Hand off to {}"
 #: The option a person picks to end the conversation.
 FINISH_OPTION = "Finish"
+#: What a person choosing the speaker is asked when the `choose` has no prompt,
+#: followed by the candidates and their descriptions.
+WHO_NEXT = "Who speaks next?"
 #: What wactorz shows a person (`wactorz.core.outbound`): at most this many
 #: options, each at most `MAX_OPTION_CHARS` long.
 MAX_OPTIONS = 10
@@ -235,11 +246,6 @@ class UnsupportedTurnError(ValueError):
         return cls(f"a turn with tool {tid!r}, which this runtime was not given")
 
     @classmethod
-    def participant_choosing(cls) -> "UnsupportedTurnError":
-        """The error for a choice made by a coordinator participant."""
-        return cls("a participant choosing the speaker")
-
-    @classmethod
     def no_operator(cls) -> "UnsupportedTurnError":
         """The error for a `human` turn on a runtime given no operator."""
         return cls("human participants without a way to ask a person (it was given none)")
@@ -311,16 +317,17 @@ def unsupported(flow: Flow, *, other_models: bool = False) -> list[Problem]:
     without one, every model a flow uses other than the system's is listed.
     """
     problems: list[Problem] = []
+    speaking = {pid for conv in flow.conversations.values() for pid in conv.participants}
     for pid, part in flow.participants.items():
-        at = f"/participants/{pid}"
-        if isinstance(part, HumanParticipant):
-            problems += _option_problems(flow, at, part)
+        if isinstance(part, HumanParticipant) and pid in speaking:
+            problems += _option_problems(flow, f"/participants/{pid}", part)
     for cid, conv in flow.conversations.items():
         for at, tgt in conv.targets():
-            if isinstance(tgt, Choose) and isinstance(tgt.by, ByParticipant):
-                problems.append(
-                    Problem(f"/conversations/{cid}/{at}/by", "a participant choosing the speaker")
-                )
+            if not isinstance(tgt, Choose) or not isinstance(tgt.by, ByParticipant):
+                continue
+            if isinstance(flow.participants.get(tgt.by.participant), HumanParticipant):
+                names = [flow.participants[p].name for p in tgt.among]
+                problems += _offer_problems(f"/conversations/{cid}/{at}/by", names)
     if not other_models:
         problems += [
             Problem(at, f"models other than the system's ({mid}: {model.provider})")
@@ -349,6 +356,11 @@ def _option_problems(flow: Flow, at: str, part: HumanParticipant) -> list[Proble
     options = human_options(flow, part)
     if options == ():
         return [Problem(at, "a person answering in their own words (give it options)")]
+    return _offer_problems(at, options)
+
+
+def _offer_problems(at: str, options: Sequence[str]) -> list[Problem]:
+    """What wactorz cannot show a person among ``options``: too many, too long, twice."""
     problems: list[Problem] = []
     if len(options) > MAX_OPTIONS:
         problems.append(
@@ -469,10 +481,14 @@ class NativeRuntime:
 
     async def _function(self, part: FunctionParticipant, request: SpeakRequest) -> Reply:
         """A `function` participant's turn: its tool, called once with its rendered args."""
-        toolset = self._toolset(part.tool)
-        args = render_object(part.call_args, request.names)
-        value = await toolset.call(str(toolset.specs[0]["name"]), args)
+        value = await self._call_function(part, request.names)
         return Reply(text=as_text(value), value=value, tools=(part.tool,))
+
+    async def _call_function(self, part: FunctionParticipant, names: Names) -> JsonValue:
+        """A `function` participant's tool, called once with its args rendered on ``names``."""
+        toolset = self._toolset(part.tool)
+        args = render_object(part.call_args, names)
+        return await toolset.call(str(toolset.specs[0]["name"]), args)
 
     async def _human(self, part: HumanParticipant, request: SpeakRequest) -> Reply:
         """A `human` participant's turn: a question, answered with an option."""
@@ -487,7 +503,7 @@ class NativeRuntime:
             if part.prompt is None
             else as_text(render(part.prompt, request.names))
         )
-        question = Question(text, options, self._said_last(request), part.timeout_s)
+        question = Question(text, options, self._said_last(request.history), part.timeout_s)
         try:
             answer = (await self.operator.ask(question)).strip()
         except TimeoutError:
@@ -500,22 +516,26 @@ class NativeRuntime:
 
     async def _agent(self, part: AgentParticipant, request: SpeakRequest) -> Reply:
         """An `agent` participant's turn: a task to its actor, whose reply is the turn."""
+        value = await self._ask_actor(part, {"text": _last_text(request.history)})
+        return Reply(text=as_text(value), value=value)
+
+    async def _ask_actor(self, part: AgentParticipant, payload: JsonValue) -> JsonValue:
+        """``payload`` sent to an `agent` participant's actor; its reply, as JSON."""
         if self.asker is None:
             raise UnsupportedTurnError.no_asker()
-        last = request.history[-1].text if request.history != () else ""
         try:
-            got = await self.asker(part.actor, {"text": last}, part.timeout_s)
+            got = await self.asker(part.actor, payload, part.timeout_s)
         except TimeoutError:
             raise TurnFailedError.actor_silent(part.name, part.actor) from None
         except (LookupError, RuntimeError) as problem:  # missing, not taking tasks, or failed
             raise TurnFailedError.actor_failed(part.name, part.actor, problem) from None
-        value = _json(got)
-        return Reply(text=as_text(value), value=value)
+        return _json(got)
 
-    def _said_last(self, request: SpeakRequest) -> str:
-        if request.history == ():
+    def _said_last(self, history: tuple[Entry, ...]) -> str:
+        """The last message, as a person reads it: who said it, then what."""
+        if history == ():
             return ""
-        entry = request.history[-1]
+        entry = history[-1]
         return (
             entry.text if entry.kind == "start" else f"{self.labels.speaker(entry)}: {entry.text}"
         )
@@ -600,26 +620,62 @@ class NativeRuntime:
         return part.name if part.description is None else part.description
 
     async def choose(self, request: ChooseRequest) -> str:
-        """A model's pick of the next speaker (the core checks it is a candidate)."""
+        """The next speaker, picked by a model or a participant (the core checks the pick)."""
         by = request.by
-        if isinstance(by, ByParticipant):
-            raise UnsupportedTurnError.participant_choosing()
-        candidates = "\n".join(f"- {pid}: {request.descriptions[pid]}" for pid in request.among)
-        instruction = (
-            ""
-            if request.prompt is None
-            else as_text(render(request.prompt, request.names)) + "\n\n"
-        )
-        system = (
-            f"{instruction}You pick who speaks next in this conversation. The candidates:\n"
-            f"{candidates}\n\nReply with the id of one candidate and nothing else."
+        if isinstance(by, ByModel):
+            return await self._model_pick(by.model, [], request)
+        part = self.flow.participants[by.participant]
+        if isinstance(part, LlmParticipant):
+            prompt = part.prompt if isinstance(part.prompt, str) else "\n".join(part.prompt)
+            return await self._model_pick(part.model, [prompt], request)
+        if isinstance(part, HumanParticipant):
+            return await self._person_pick(part, request)
+        if isinstance(part, FunctionParticipant):
+            return as_text(await self._call_function(part, request.names)).strip()
+        payload: JsonValue = {"text": _last_text(request.history), "among": list(request.among)}
+        return as_text(await self._ask_actor(part, payload)).strip()
+
+    async def _model_pick(
+        self, model_id: str | None, prompts: list[str], request: ChooseRequest
+    ) -> str:
+        """A model's pick: ``prompts`` (rendered), the choice's own, then the candidates."""
+        own: list[str] = [] if request.prompt is None else [request.prompt]
+        instructions = [as_text(render(p, request.names)) for p in [*prompts, *own]]
+        system = "".join(f"{text}\n\n" for text in instructions) + (
+            "You pick who speaks next in this conversation. The candidates:\n"
+            f"{self._candidates(request)}\n\nReply with the id of one candidate and nothing else."
         )
         content = transcript(request.history, self.labels)
-        completer, params = self.model(by.model)
+        completer, params = self.model(model_id)
         text, _usage = await completer.complete(
             [{"role": "user", "content": content}], system, **params
         )
         return _pick(text, request.among)
+
+    async def _person_pick(self, part: HumanParticipant, request: ChooseRequest) -> str:
+        """A person's pick, among the candidates' names (an unknown answer is passed on)."""
+        if self.operator is None:
+            raise UnsupportedTurnError.no_operator()
+        ids = {self.labels.participants[pid]: pid for pid in request.among}
+        asked = (
+            WHO_NEXT if request.prompt is None else as_text(render(request.prompt, request.names))
+        )
+        text = f"{asked}\n\n{self._candidates(request, by_name=True)}"
+        context = self._said_last(request.history)
+        question = Question(text, tuple(ids), context, part.timeout_s)
+        try:
+            answer = (await self.operator.ask(question)).strip()
+        except TimeoutError:
+            raise TurnFailedError.no_answer(part.name, part.timeout_s) from None
+        return ids.get(answer, answer)
+
+    def _candidates(self, request: ChooseRequest, *, by_name: bool = False) -> str:
+        """One line per candidate, by its id (or its name, for a person): its description."""
+        lines = [
+            f"- {self.labels.participants[pid] if by_name else pid}: {request.descriptions[pid]}"
+            for pid in request.among
+        ]
+        return "\n".join(lines)
 
     async def summarize(self, request: SummaryRequest) -> str:
         """A conversation's result, written by a model from its transcript."""
@@ -650,6 +706,11 @@ class NativeRuntime:
     def labels(self) -> Labels:
         """How this flow's transcripts name participants and conversations."""
         return Labels.of(self.flow)
+
+
+def _last_text(history: tuple[Entry, ...]) -> str:
+    """The text of the last message, or nothing before the first."""
+    return history[-1].text if history != () else ""
 
 
 def _json(value: object) -> JsonValue:
@@ -772,6 +833,7 @@ __all__ = [
     "REPLY_AGAIN",
     "REPLY_AS_JSON",
     "REPLY_RETRIES",
+    "WHO_NEXT",
     "YOUR_TURN",
     "Asker",
     "Completer",
