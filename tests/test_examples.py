@@ -7,7 +7,11 @@ import pytest
 
 import waldiez
 from tests.conftest import CONFORMANCE, FLOWS, HERE, messages, node, obj, read
+from waldiez.flow import DataPathPolicy
 from waldiez.flow.model import JsonObject
+
+#: The actors the examples ask, as a deployment running them would allow.
+EXAMPLE_ACTORS = DataPathPolicy(actor_allowlist=frozenset({"uptime"}))
 
 
 def _stem(path: Path) -> str:
@@ -23,12 +27,12 @@ def test_example_loads_for_export(path: Path) -> None:
 
 @pytest.mark.parametrize("path", [p for p in FLOWS if p.stem != "support"], ids=_stem)
 def test_example_loads_on_the_data_path(path: Path) -> None:
-    _ = waldiez.load(path, path="data")
+    _ = waldiez.load(path, path="data", policy=EXAMPLE_ACTORS)
 
 
 def test_support_is_export_only_because_of_its_module_tools() -> None:
     with pytest.raises(waldiez.FlowError) as caught:
-        _ = waldiez.load(HERE / "flows" / "support.waldiez", path="data")
+        _ = waldiez.load(HERE / "flows" / "support.waldiez", path="data", policy=EXAMPLE_ACTORS)
     assert messages(caught.value) == [
         "/tools/lookup_order: a module tool is code: export only, refused by the flow runner",
         "/tools/issue_refund: a module tool is code: export only, refused by the flow runner",

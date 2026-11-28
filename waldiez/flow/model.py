@@ -539,6 +539,21 @@ class Flow(Strict):
         model = self.models.get(chosen)
         return None if model is None else (chosen, model)
 
+    def schemas(self) -> list[tuple[str, JsonSchema]]:
+        """Every JSON Schema the flow carries, by pointer.
+
+        The one walk of a flow's schemas, so the checks and the data path's
+        refusals see the same set.
+        """
+        found: list[tuple[str, JsonSchema | None]] = [
+            ("/agent/input_schema", self.agent.input_schema),
+            ("/agent/output_schema", self.agent.output_schema),
+        ]
+        for pid, part in self.participants.items():
+            if isinstance(part, LlmParticipant):
+                found.append((f"/participants/{pid}/response_schema", part.response_schema))
+        return [(at, schema) for at, schema in found if schema is not None]
+
     def to_json(self) -> JsonObject:
         """The flow as the JSON a `.waldiez` file holds, defaults left out."""
         return cast("JsonObject", self.model_dump(mode="json", by_alias=True, exclude_unset=True))

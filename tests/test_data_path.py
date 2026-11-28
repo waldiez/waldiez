@@ -56,13 +56,18 @@ def test_wactorz_own_actors_are_never_reached(review: JsonObject, actor: str) ->
     ]
 
 
-def test_an_allowlist_limits_the_actors(review: JsonObject) -> None:
+def test_no_actor_is_allowed_unless_the_deployment_says(review: JsonObject) -> None:
     with_actor(review, "uptime")
-    assert data_problems(review) == []
-    assert data_problems(review, DataPathPolicy(actor_allowlist=frozenset({"weather"}))) == [
-        "/participants/helper/actor: 'uptime' is not in this flow runner's allowlist"
+    refused = [
+        (
+            "/participants/helper/actor: 'uptime' is not in this flow runner's allowlist"
+            " (the deployment sets which actors a flow may ask)"
+        )
     ]
+    assert data_problems(review) == refused
+    assert data_problems(review, DataPathPolicy(actor_allowlist=frozenset({"weather"}))) == refused
     assert data_problems(review, DataPathPolicy(actor_allowlist=frozenset({"uptime"}))) == []
+    assert data_problems(review, DataPathPolicy(actor_allowlist=None)) == []
 
 
 def test_packages_are_checked_never_installed(review: JsonObject) -> None:
@@ -103,3 +108,36 @@ def test_every_provider_is_one_wactorz_builds() -> None:
     assert isinstance(builders, dict)
     named = set(get_args(ProviderName)) - {"system"}
     assert named <= set(cast("dict[str, object]", builders))
+
+
+def test_a_regex_in_any_schema_is_export_only(review: JsonObject) -> None:
+    put(
+        review,
+        "agent.input_schema",
+        {
+            "type": "object",
+            "properties": {
+                "text": {"type": "string"},
+                "id": {"type": "integer"},
+                "code": {"type": "string", "pattern": "^(a+)+$"},
+                "pattern": {"type": "string"},  # a field named so, not the keyword
+                "a/b": {"allOf": [{"type": "string"}, {"pattern": "x"}]},
+            },
+            "const": {"pattern": "data, never matched"},
+        },
+    )
+    put(review, "agent.output_schema", {"x-extra": {"pattern": "y"}})
+    put(
+        review,
+        "participants.critic.response_schema",
+        {"type": "object", "patternProperties": {"^v": {"type": "string"}}},
+    )
+    refused = (
+        ": a regex can take time without bound to match: export only, refused by the flow runner"
+    )
+    assert data_problems(review) == [
+        f"/agent/input_schema/properties/code/pattern{refused}",
+        f"/agent/input_schema/properties/a~1b/allOf/1/pattern{refused}",
+        f"/agent/output_schema/x-extra/pattern{refused}",
+        f"/participants/critic/response_schema/patternProperties{refused}",
+    ]

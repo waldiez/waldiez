@@ -326,17 +326,8 @@ class _Checker:
                 )
 
     def check_schemas(self) -> None:
-        agent = self.flow.agent
-        schemas: list[tuple[str, JsonObject | None]] = [
-            ("/agent/input_schema", agent.input_schema),
-            ("/agent/output_schema", agent.output_schema),
-        ]
-        for pid, part in self.flow.participants.items():
-            if isinstance(part, LlmParticipant):
-                schemas.append((f"/participants/{pid}/response_schema", part.response_schema))
-        for at, schema in schemas:
-            if schema is not None:
-                self.check_schema(at, schema)
+        for at, schema in self.flow.schemas():
+            self.check_schema(at, schema)
 
     def check_schema(self, at: str, schema: JsonObject) -> None:
         try:
