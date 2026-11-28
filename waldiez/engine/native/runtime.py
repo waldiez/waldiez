@@ -1,68 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The native runtime: turns made by wactorz's own model providers, in-process.
-
-An `llm` participant's turn is one completion: its prompt (rendered) as the
-system prompt, and the conversation's transcript rewritten for it by the one
-history rule every engine follows (`project`). Model calls go through a
-`Completer`, which is what both a wactorz provider and an agent's ``me.llm``
-are, so cost and the cost limit come with them.
-
-A participant is offered its own tools (`waldiez.tools`), and, when it may
-hand off or finish, two the engine makes: `handoff`, whose ``to`` is one of the
-participants it may hand to, and `finish`. Calling either ends its turn. A call
-to one of its own tools is answered with the tool's result (or what went wrong,
-for the model to read) and the model is asked again. Tool calls stay private to
-the speaker: only the turn's text goes into the transcript.
-
-A `function` participant's turn is one call of its tool, with its ``args``
-rendered; the result is the turn's value, and as text its message.
-
-A `human` participant's turn is a question to the person (an `Operator`): its
-prompt, rendered, with the last message as context, answered by picking one of
-its ``options``, or, when it may hand off or finish, one of those (`HAND_OFF_TO`,
-`FINISH_OPTION`). wactorz asks with options only, so a human with none to offer
-is refused (free-text answers wait for wactorz). An `agent` participant's turn
-is a task to that wactorz actor (an `Asker`), ``{"text": <the last message>}``;
-its reply is the turn's value, and as text its message. A person who does not
-answer in time, or an actor that is missing, fails or does not answer, fails
-the conversation with the reason (`TurnFailedError`).
-
-An `llm` participant with a ``response_schema`` is told to reply with one JSON
-object matching it (the schema is added to its system prompt). Its reply is
-read as JSON (a code fence or words around the object are tolerated) and
-checked against the schema; one that does not match is sent back with what is
-wrong, up to `REPLY_RETRIES` times, and then fails the conversation
-(`TurnFailedError`). The turn's value is the object, and its text the object as
-JSON. Ordinary tools are offered as usual; it is the reply after them that is
-the object.
-
-A `choose` by a participant asks that participant, by its kind: an `llm` one
-picks the way a model does, with its own prompt and model; a `human` one is
-asked "who speaks next?" with the candidates' names as the options; a
-`function` one's tool is called with its args and returns the id; an `agent`
-one's actor is sent the last message and the candidate ids and answers with
-one. None of it is a turn: the pick is not in the history. The core checks the
-pick is a candidate, whoever made it.
-
-What the native runtime does not make yet (free-text answers) is listed by
-`unsupported`, so a flow that needs it is refused before it runs rather than
-halfway through.
-"""
+"""The native runtime itself: each kind of turn, choice and summary."""
 
 import json
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from functools import cached_property
-from typing import Literal, Protocol, cast
+from typing import cast
 
 from pydantic import JsonValue
 
-from waldiez.flow.errors import Problem
+from waldiez.engine.history import NO_REPLY, Labels, Message, project, transcript
+from waldiez.engine.runtime import (
+    ChooseRequest,
+    Entry,
+    Reply,
+    SpeakRequest,
+    SummaryRequest,
+    TurnFailedError,
+)
 from waldiez.flow.model import (
     AgentParticipant,
     ByModel,
-    ByParticipant,
-    Choose,
     Flow,
     FunctionParticipant,
     HumanParticipant,
@@ -75,13 +33,8 @@ from waldiez.flow.templates import Names, as_text, render, render_object
 from waldiez.flow.values import strict_json
 from waldiez.tools import ToolError, Toolset, ToolSpec
 
-from .runtime import ChooseRequest, Entry, Reply, SpeakRequest, SummaryRequest, TurnFailedError
-
-#: A chat message as wactorz providers take it.
-Message = dict[str, str]
-#: A message of a call with tools: also the model's tool calls and their results.
-ToolMessage = dict[str, object]
-Role = Literal["user", "assistant"]
+from .ports import Asker, Completer, ModelResolver, Operator, Question, ToolCall, ToolMessage
+from .support import FINISH_OPTION, HAND_OFF_TO, UnsupportedModelError, UnsupportedTurnError
 
 #: The engine-made tool that hands the turn to another participant.
 HANDOFF_TOOL = "handoff"
@@ -105,301 +58,15 @@ REPLY_AS_JSON = (
 REPLY_AGAIN = (
     "That reply does not match the JSON Schema: {}. Reply again, with only the JSON object."
 )
-#: What stands for an empty reply when it is sent back to the model.
-NO_REPLY = "(no reply)"
 
 #: The summary prompt of a ``summary`` result that names none.
 DEFAULT_SUMMARY_PROMPT = (
     "Summarize the conversation above: what was decided, and what is left open."
 )
 
-#: Appended when the transcript ends on the speaker's own turn, since a
-#: completion is asked of the model after a user message.
-YOUR_TURN = "(Your turn.)"
-
-#: The option a person picks to hand the turn to a participant: ``HAND_OFF_TO.format(name)``.
-HAND_OFF_TO = "Hand off to {}"
-#: The option a person picks to end the conversation.
-FINISH_OPTION = "Finish"
 #: What a person choosing the speaker is asked when the `choose` has no prompt,
 #: followed by the candidates and their descriptions.
 WHO_NEXT = "Who speaks next?"
-#: What wactorz shows a person (`wactorz.core.outbound`): at most this many
-#: options, each at most `MAX_OPTION_CHARS` long.
-MAX_OPTIONS = 10
-MAX_OPTION_CHARS = 60
-
-
-@dataclass(frozen=True)
-class Question:
-    """What a `human` participant's turn asks the person."""
-
-    text: str
-    options: tuple[str, ...]
-    #: What they read before answering: the message they are answering.
-    context: str
-    timeout_s: float | None = None
-
-
-class Operator(Protocol):
-    """Asks the person a question and waits for the option they pick."""
-
-    async def ask(self, question: Question, /) -> str:
-        """The option picked (raises ``TimeoutError`` past ``timeout_s``)."""
-        ...
-
-
-#: Sends a wactorz actor a task and waits for its reply: ``me.ask`` with the
-#: actor's name, the payload and the timeout (None: wactorz's own).
-Asker = Callable[[str, JsonValue, "float | None"], Awaitable[object]]
-
-
-class ToolCall(Protocol):
-    """One tool call in a model's reply (wactorz's ``ToolCall``)."""
-
-    @property
-    def id(self) -> str:
-        """The call's id, which its result answers."""
-        ...
-
-    @property
-    def name(self) -> str:
-        """The tool called."""
-        ...
-
-    @property
-    def arguments(self) -> Mapping[str, object]:
-        """The arguments the model gave."""
-        ...
-
-
-class ToolCompletion(Protocol):
-    """A model's reply when it was offered tools (wactorz's ``ToolCompletion``)."""
-
-    @property
-    def content(self) -> str:
-        """The reply's text."""
-        ...
-
-    @property
-    def usage(self) -> Mapping[str, object]:
-        """The call's usage, with ``cost_usd``."""
-        ...
-
-    @property
-    def tool_calls(self) -> Sequence[ToolCall]:
-        """The tools the model called, in order."""
-        ...
-
-    @property
-    def assistant_message(self) -> Mapping[str, object] | None:
-        """The reply as the provider wants it back before the calls' results."""
-        ...
-
-
-class Completer(Protocol):
-    """A model provider as wactorz has one: ``LLMProvider`` or an agent's ``me.llm``."""
-
-    async def complete(
-        self, messages: list[Message], system: str = "", **kwargs: float
-    ) -> tuple[str, Mapping[str, object]]:
-        """The model's reply to ``messages`` and the call's usage (with ``cost_usd``)."""
-        ...
-
-    async def complete_with_tools(
-        self,
-        messages: list[ToolMessage],
-        tools: list[ToolSpec],
-        system: str = "",
-        **kwargs: float,
-    ) -> ToolCompletion:
-        """The model's reply to ``messages`` with ``tools`` offered."""
-        ...
-
-
-#: Finds the provider for a flow's model that is not the system's
-#: (wactorz#309); given the model's id and its definition.
-ModelResolver = Callable[[str, Model], Completer]
-
-
-class UnsupportedModelError(ValueError):
-    """A model this runtime has no provider for."""
-
-    def __init__(self, model_id: str, provider: str) -> None:
-        """The error for model ``model_id`` of ``provider``."""
-        super().__init__(
-            f"model {model_id!r} ({provider}) needs a provider other than the system's,"
-            " and this runtime was given no way to make one"
-        )
-
-
-class UnsupportedTurnError(ValueError):
-    """A turn of a kind the native runtime does not make yet."""
-
-    def __init__(self, what: str) -> None:
-        """The error for ``what`` the runtime cannot do."""
-        super().__init__(f"the native runtime does not support {what} yet")
-
-    @classmethod
-    def missing_tool(cls, tid: str) -> "UnsupportedTurnError":
-        """The error for a tool the runtime was not given."""
-        return cls(f"a turn with tool {tid!r}, which this runtime was not given")
-
-    @classmethod
-    def no_operator(cls) -> "UnsupportedTurnError":
-        """The error for a `human` turn on a runtime given no operator."""
-        return cls("human participants without a way to ask a person (it was given none)")
-
-    @classmethod
-    def no_asker(cls) -> "UnsupportedTurnError":
-        """The error for an `agent` turn on a runtime given no way to ask actors."""
-        return cls("agent participants without a way to ask another actor (it was given none)")
-
-
-@dataclass(frozen=True)
-class Labels:
-    """How a transcript names who said what: participants and conversations apart."""
-
-    participants: Mapping[str, str]
-    conversations: Mapping[str, str]
-
-    @classmethod
-    def of(cls, flow: Flow) -> "Labels":
-        """Each participant's ``name``, and each conversation's (its id when unnamed)."""
-        return cls(
-            participants={pid: p.name for pid, p in flow.participants.items()},
-            conversations={
-                cid: cid if c.name is None else c.name for cid, c in flow.conversations.items()
-            },
-        )
-
-    def speaker(self, entry: Entry) -> str:
-        """Who an entry is from: a participant for a turn, a conversation for a result."""
-        names = self.conversations if entry.kind == "result" else self.participants
-        return names.get(entry.speaker, entry.speaker)
-
-
-def project(history: tuple[Entry, ...], me: str, labels: Labels) -> list[Message]:
-    """The transcript as participant ``me`` sees it.
-
-    Its own turns are ``assistant``; everything else (the opening message,
-    other participants, a sub-conversation's result) is ``user``, prefixed with
-    who said it. An entry with no words (a turn that only handed off or
-    finished) is `NO_REPLY`, since providers refuse an empty message.
-    Consecutive messages of one role are merged, and a transcript ending on
-    ``me``'s own turn gets a closing user message, so it always alternates and
-    ends on the user.
-    """
-    messages: list[Message] = []
-    for entry in history:
-        role: Role = "assistant" if entry.kind == "turn" and entry.speaker == me else "user"
-        said = entry.text if entry.text.strip() != "" else NO_REPLY
-        if entry.kind == "start" or role == "assistant":
-            text = said
-        else:
-            text = f"{labels.speaker(entry)}: {said}"
-        if messages != [] and messages[-1]["role"] == role:
-            messages[-1]["content"] += f"\n\n{text}"
-        else:
-            messages.append({"role": role, "content": text})
-    if messages == [] or messages[-1]["role"] == "assistant":
-        messages.append({"role": "user", "content": YOUR_TURN})
-    return messages
-
-
-def transcript(history: tuple[Entry, ...], labels: Labels) -> str:
-    """The whole conversation as one text, as an observer reads it."""
-    lines = [e.text if e.kind == "start" else f"{labels.speaker(e)}: {e.text}" for e in history]
-    return "\n\n".join(lines)
-
-
-def unsupported(flow: Flow, *, other_models: bool = False) -> list[Problem]:
-    """What in ``flow`` the native runtime cannot run yet, where it is.
-
-    ``other_models`` says whether the runtime will be given a `ModelResolver`;
-    without one, every model a flow uses other than the system's is listed.
-    """
-    problems: list[Problem] = []
-    speaking = {pid for conv in flow.conversations.values() for pid in conv.participants}
-    for pid, part in flow.participants.items():
-        if isinstance(part, HumanParticipant) and pid in speaking:
-            problems += _option_problems(flow, f"/participants/{pid}", part)
-    for cid, conv in flow.conversations.items():
-        for at, tgt in conv.targets():
-            if not isinstance(tgt, Choose) or not isinstance(tgt.by, ByParticipant):
-                continue
-            if isinstance(flow.participants.get(tgt.by.participant), HumanParticipant):
-                names = [flow.participants[p].name for p in tgt.among]
-                problems += _offer_problems(f"/conversations/{cid}/{at}/by", names)
-    if not other_models:
-        problems += [
-            Problem(at, f"models other than the system's ({mid}: {model.provider})")
-            for at, mid, model in _models_used(flow)
-            if model.provider != "system"
-        ]
-    return problems
-
-
-def human_options(flow: Flow, part: HumanParticipant) -> tuple[str, ...]:
-    """Every option a person is offered at a turn of ``part``, wherever it may hand off.
-
-    Its own ``options``, then one per participant it may hand off to and the
-    finish, when it may (a turn offers those of them in its conversation).
-    """
-    handoffs = part.handoffs
-    ends: list[str] = []
-    if handoffs is not None:
-        ends += [HAND_OFF_TO.format(flow.participants[p].name) for p in handoffs.to]
-        if handoffs.finish:
-            ends.append(FINISH_OPTION)
-    return (*(o.strip() for o in ([] if part.options is None else part.options)), *ends)
-
-
-def _option_problems(flow: Flow, at: str, part: HumanParticipant) -> list[Problem]:
-    options = human_options(flow, part)
-    if options == ():
-        return [Problem(at, "a person answering in their own words (give it options)")]
-    return _offer_problems(at, options)
-
-
-def _offer_problems(at: str, options: Sequence[str]) -> list[Problem]:
-    """What wactorz cannot show a person among ``options``: too many, too long, twice."""
-    problems: list[Problem] = []
-    if len(options) > MAX_OPTIONS:
-        problems.append(
-            Problem(at, f"more than {MAX_OPTIONS} options for a person, with its handoffs")
-        )
-    seen: set[str] = set()
-    for option in options:
-        if option == "" or len(option) > MAX_OPTION_CHARS:
-            problems.append(Problem(at, f"option {option!r} (1 to {MAX_OPTION_CHARS} characters)"))
-        elif option.casefold() in seen:
-            problems.append(Problem(at, f"option {option!r} offered twice"))
-        seen.add(option.casefold())
-    return problems
-
-
-def _models_used(flow: Flow) -> list[tuple[str, str, Model]]:
-    """Every model a run can call, with where it is named (or implied, as the default)."""
-    refs: list[tuple[str, str | None]] = [
-        (f"/participants/{pid}", p.model)
-        for pid, p in flow.participants.items()
-        if isinstance(p, LlmParticipant)
-    ]
-    for cid, conv in flow.conversations.items():
-        refs += [
-            (f"/conversations/{cid}/{at}/by", tgt.by.model)
-            for at, tgt in conv.targets()
-            if isinstance(tgt, Choose) and isinstance(tgt.by, ByModel)
-        ]
-        if conv.result.summary is not None:
-            refs.append((f"/conversations/{cid}/result/summary", conv.result.summary.model))
-    used: list[tuple[str, str, Model]] = []
-    for at, ref in refs:
-        found = flow.model_for(ref)
-        if found is not None:
-            used.append((at, found[0], found[1]))
-    return used
 
 
 @dataclass
@@ -825,35 +492,12 @@ def _pick(text: str, among: tuple[str, ...]) -> str:
 
 __all__ = [
     "DEFAULT_SUMMARY_PROMPT",
-    "FINISH_OPTION",
     "FINISH_TOOL",
     "HANDOFF_TOOL",
-    "HAND_OFF_TO",
-    "MAX_OPTIONS",
-    "MAX_OPTION_CHARS",
     "MAX_TOOL_ROUNDS",
-    "NO_REPLY",
     "REPLY_AGAIN",
     "REPLY_AS_JSON",
     "REPLY_RETRIES",
     "WHO_NEXT",
-    "YOUR_TURN",
-    "Asker",
-    "Completer",
-    "Labels",
-    "Message",
-    "ModelResolver",
     "NativeRuntime",
-    "Operator",
-    "Question",
-    "ToolCall",
-    "ToolCompletion",
-    "ToolMessage",
-    "ToolSpec",
-    "UnsupportedModelError",
-    "UnsupportedTurnError",
-    "human_options",
-    "project",
-    "transcript",
-    "unsupported",
 ]

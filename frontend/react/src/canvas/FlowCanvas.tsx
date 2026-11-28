@@ -22,7 +22,7 @@ import type { Run } from "../run";
 import { flowGraph, type Graph, type GraphEdge, type GraphNode, type ParticipantNode } from "./graph";
 import { layout } from "./layout";
 import { liveOf, type Live } from "./live";
-import { CARD_HANDLES, FRAME_HANDLES, MOOD_WORDS, NODE_TYPES, type CanvasNode } from "./nodes";
+import { CARD_HANDLES, FRAME_HANDLES, MOOD_WORDS, NODE_TYPES, type CanvasNode, type CardData } from "./nodes";
 
 /** Light, dark, or whatever the reader's system is set to. */
 export type ColorScheme = "light" | "dark" | "system";
@@ -79,6 +79,13 @@ function FitToFlow({ nodes }: { readonly nodes: readonly CanvasNode[] }): null {
     return null;
 }
 
+/** A participant's card: its mood, and what it said while it is the one speaking. */
+function cardData(node: ParticipantNode, live: Live): CardData {
+    const mood = live.moods.get(node.id) ?? "idle";
+    const said = mood === "speaking" ? live.last?.text : undefined;
+    return { node, mood, ...(said === undefined ? {} : { said }) };
+}
+
 /** The graph's nodes, placed, with the run's state in each. */
 export function canvasNodes(graph: Graph, live: Live): CanvasNode[] {
     return layout(graph).map((placed): CanvasNode => {
@@ -92,15 +99,8 @@ export function canvasNodes(graph: Graph, live: Live): CanvasNode[] {
             ...(parent === undefined ? {} : { parentId: parent, extent: "parent" as const }),
         };
         switch (node.type) {
-            case "participant": {
-                const mood = live.moods.get(node.id) ?? "idle";
-                const said = mood === "speaking" ? live.last?.text : undefined;
-                return {
-                    ...common,
-                    type: "participant",
-                    data: { node, mood, ...(said === undefined ? {} : { said }) },
-                };
-            }
+            case "participant":
+                return { ...common, type: "participant", data: cardData(node, live) };
             case "frame": {
                 const state = live.frames.get(node.id);
                 return {

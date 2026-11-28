@@ -1,0 +1,159 @@
+# SPDX-License-Identifier: Apache-2.0
+"""What the native runtime does not make yet, found before a run rather than in it."""
+
+from collections.abc import Sequence
+
+from waldiez.flow.errors import Problem
+from waldiez.flow.model import (
+    ByModel,
+    ByParticipant,
+    Choose,
+    Flow,
+    HumanParticipant,
+    LlmParticipant,
+    Model,
+)
+
+#: The option a person picks to hand the turn to a participant: ``HAND_OFF_TO.format(name)``.
+HAND_OFF_TO = "Hand off to {}"
+#: The option a person picks to end the conversation.
+FINISH_OPTION = "Finish"
+#: What wactorz shows a person (`wactorz.core.outbound`): at most this many
+#: options, each at most `MAX_OPTION_CHARS` long.
+MAX_OPTIONS = 10
+MAX_OPTION_CHARS = 60
+
+
+class UnsupportedModelError(ValueError):
+    """A model this runtime has no provider for."""
+
+    def __init__(self, model_id: str, provider: str) -> None:
+        """The error for model ``model_id`` of ``provider``."""
+        super().__init__(
+            f"model {model_id!r} ({provider}) needs a provider other than the system's,"
+            " and this runtime was given no way to make one"
+        )
+
+
+class UnsupportedTurnError(ValueError):
+    """A turn of a kind the native runtime does not make yet."""
+
+    def __init__(self, what: str) -> None:
+        """The error for ``what`` the runtime cannot do."""
+        super().__init__(f"the native runtime does not support {what} yet")
+
+    @classmethod
+    def missing_tool(cls, tid: str) -> "UnsupportedTurnError":
+        """The error for a tool the runtime was not given."""
+        return cls(f"a turn with tool {tid!r}, which this runtime was not given")
+
+    @classmethod
+    def no_operator(cls) -> "UnsupportedTurnError":
+        """The error for a `human` turn on a runtime given no operator."""
+        return cls("human participants without a way to ask a person (it was given none)")
+
+    @classmethod
+    def no_asker(cls) -> "UnsupportedTurnError":
+        """The error for an `agent` turn on a runtime given no way to ask actors."""
+        return cls("agent participants without a way to ask another actor (it was given none)")
+
+
+def unsupported(flow: Flow, *, other_models: bool = False) -> list[Problem]:
+    """What in ``flow`` the native runtime cannot run yet, where it is.
+
+    ``other_models`` says whether the runtime will be given a `ModelResolver`;
+    without one, every model a flow uses other than the system's is listed.
+    """
+    problems: list[Problem] = []
+    speaking = {pid for conv in flow.conversations.values() for pid in conv.participants}
+    for pid, part in flow.participants.items():
+        if isinstance(part, HumanParticipant) and pid in speaking:
+            problems += _option_problems(flow, f"/participants/{pid}", part)
+    for cid, conv in flow.conversations.items():
+        for at, tgt in conv.targets():
+            if not isinstance(tgt, Choose) or not isinstance(tgt.by, ByParticipant):
+                continue
+            if isinstance(flow.participants.get(tgt.by.participant), HumanParticipant):
+                names = [flow.participants[p].name for p in tgt.among]
+                problems += _offer_problems(f"/conversations/{cid}/{at}/by", names)
+    if not other_models:
+        problems += [
+            Problem(at, f"models other than the system's ({mid}: {model.provider})")
+            for at, mid, model in _models_used(flow)
+            if model.provider != "system"
+        ]
+    return problems
+
+
+def human_options(flow: Flow, part: HumanParticipant) -> tuple[str, ...]:
+    """Every option a person is offered at a turn of ``part``, wherever it may hand off.
+
+    Its own ``options``, then one per participant it may hand off to and the
+    finish, when it may (a turn offers those of them in its conversation).
+    """
+    handoffs = part.handoffs
+    ends: list[str] = []
+    if handoffs is not None:
+        ends += [HAND_OFF_TO.format(flow.participants[p].name) for p in handoffs.to]
+        if handoffs.finish:
+            ends.append(FINISH_OPTION)
+    return (*(o.strip() for o in ([] if part.options is None else part.options)), *ends)
+
+
+def _option_problems(flow: Flow, at: str, part: HumanParticipant) -> list[Problem]:
+    options = human_options(flow, part)
+    if options == ():
+        return [Problem(at, "a person answering in their own words (give it options)")]
+    return _offer_problems(at, options)
+
+
+def _offer_problems(at: str, options: Sequence[str]) -> list[Problem]:
+    """What wactorz cannot show a person among ``options``: too many, too long, twice."""
+    problems: list[Problem] = []
+    if len(options) > MAX_OPTIONS:
+        problems.append(
+            Problem(at, f"more than {MAX_OPTIONS} options for a person, with its handoffs")
+        )
+    seen: set[str] = set()
+    for option in options:
+        if option == "" or len(option) > MAX_OPTION_CHARS:
+            problems.append(Problem(at, f"option {option!r} (1 to {MAX_OPTION_CHARS} characters)"))
+        elif option.casefold() in seen:
+            problems.append(Problem(at, f"option {option!r} offered twice"))
+        seen.add(option.casefold())
+    return problems
+
+
+def _models_used(flow: Flow) -> list[tuple[str, str, Model]]:
+    """Every model a run can call, with where it is named (or implied, as the default)."""
+    refs: list[tuple[str, str | None]] = [
+        (f"/participants/{pid}", p.model)
+        for pid, p in flow.participants.items()
+        if isinstance(p, LlmParticipant)
+    ]
+    for cid, conv in flow.conversations.items():
+        refs += [
+            (f"/conversations/{cid}/{at}/by", tgt.by.model)
+            for at, tgt in conv.targets()
+            if isinstance(tgt, Choose) and isinstance(tgt.by, ByModel)
+        ]
+        if conv.result.summary is not None:
+            refs.append((f"/conversations/{cid}/result/summary", conv.result.summary.model))
+    used: list[tuple[str, str, Model]] = []
+    for at, ref in refs:
+        found = flow.model_for(ref)
+        if found is not None:
+            used.append((at, found[0], found[1]))
+    return used
+
+
+__all__ = [
+    "FINISH_OPTION",
+    "HAND_OFF_TO",
+    "MAX_OPTIONS",
+    "MAX_OPTION_CHARS",
+    "UnsupportedModelError",
+    "UnsupportedTurnError",
+    "human_options",
+    "unsupported",
+]

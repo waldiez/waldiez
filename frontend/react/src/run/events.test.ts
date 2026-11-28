@@ -73,6 +73,8 @@ test.each([
     ["a negative depth", { ...TURN, depth: -1 }],
     ["a fractional depth", { ...TURN, depth: 0.5 }],
     ["another event", { ...TURN, event: "start" }],
+    ["an event named after an inherited property", { ...TURN, event: "toString" }],
+    ["an event that is not a name", { ...TURN, event: 1 }],
     ["a turn without a speaker", { ...TURN, speaker: "" }],
     ["a turn without text", { ...TURN, text: null }],
     ["a turn number that is not one", { ...TURN, turn: "1" }],

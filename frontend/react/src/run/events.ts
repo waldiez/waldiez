@@ -79,41 +79,76 @@ export function readEvent(payload: unknown): RunEvent | undefined {
     if (!isObject(payload)) {
         return undefined;
     }
-    const { event, run, conversation, depth } = payload;
-    if (!isText(run)) {
-        return undefined;
-    }
-    if (event === "done") {
-        const { outcome, reason, output = null } = payload;
-        const where = conversation === null || isText(conversation);
-        if (where && (isOutcome(outcome) || outcome === "error") && typeof reason === "string") {
-            return { event, run, outcome, conversation, reason, output };
-        }
-        return undefined;
-    }
-    if (!isText(conversation) || !isCount(depth)) {
-        return undefined;
-    }
-    if (event === "speaking") {
-        const { turn, speaker } = payload;
-        if (isCount(turn) && isText(speaker)) {
-            return { event, run, conversation, depth, turn, speaker };
-        }
-    } else if (event === "turn") {
-        const { turn, speaker, text, cost_usd: cost } = payload;
-        if (isCount(turn) && isText(speaker) && typeof text === "string" && isCost(cost)) {
-            return { event, run, conversation, depth, turn, speaker, text, cost_usd: cost };
-        }
-    } else if (event === "end") {
-        const { reason, outcome, result = null, context = {} } = payload;
-        if (typeof reason === "string" && isOutcome(outcome) && isObject(context)) {
-            return { event, run, conversation, depth, reason, outcome, result, context };
-        }
-    }
-    return undefined;
+    const { event, run } = payload;
+    return isText(run) && isKind(event) ? readers[event](payload, run) : undefined;
 }
 
-function isObject(value: unknown): value is Readonly<Record<string, unknown>> & JsonObject {
+type Payload = Readonly<Record<string, unknown>> & JsonObject;
+type Reader = (payload: Payload, run: string) => RunEvent | undefined;
+
+/** Each kind's reader, given a payload already known to be an object with a run. */
+const readers: Readonly<Record<RunEvent["event"], Reader>> = {
+    speaking: readSpeaking,
+    turn: readTurn,
+    end: readEnd,
+    done: readDone,
+};
+
+function isKind(value: unknown): value is RunEvent["event"] {
+    return typeof value === "string" && Object.hasOwn(readers, value);
+}
+
+/** Where an event in a conversation happened, or undefined when it does not say. */
+function placeOf(payload: Payload): { conversation: Id; depth: number } | undefined {
+    const { conversation, depth } = payload;
+    return isText(conversation) && isCount(depth) ? { conversation, depth } : undefined;
+}
+
+function readSpeaking(payload: Payload, run: string): SpeakingEvent | undefined {
+    const place = placeOf(payload);
+    const { turn, speaker } = payload;
+    if (place === undefined || !isCount(turn) || !isText(speaker)) {
+        return undefined;
+    }
+    return { event: "speaking", run, ...place, turn, speaker };
+}
+
+function readTurn(payload: Payload, run: string): TurnEvent | undefined {
+    const place = placeOf(payload);
+    const { turn, speaker, text, cost_usd: cost } = payload;
+    if (place === undefined || !isCount(turn) || !isText(speaker)) {
+        return undefined;
+    }
+    if (typeof text !== "string" || !isCost(cost)) {
+        return undefined;
+    }
+    return { event: "turn", run, ...place, turn, speaker, text, cost_usd: cost };
+}
+
+function readEnd(payload: Payload, run: string): EndEvent | undefined {
+    const place = placeOf(payload);
+    const { reason, outcome, result = null, context = {} } = payload;
+    if (place === undefined || typeof reason !== "string") {
+        return undefined;
+    }
+    if (!isOutcome(outcome) || !isObject(context)) {
+        return undefined;
+    }
+    return { event: "end", run, ...place, reason, outcome, result, context };
+}
+
+function readDone(payload: Payload, run: string): DoneEvent | undefined {
+    const { conversation, outcome, reason, output = null } = payload;
+    if (conversation !== null && !isText(conversation)) {
+        return undefined;
+    }
+    if (!(isOutcome(outcome) || outcome === "error") || typeof reason !== "string") {
+        return undefined;
+    }
+    return { event: "done", run, outcome, conversation, reason, output };
+}
+
+function isObject(value: unknown): value is Payload {
     return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 

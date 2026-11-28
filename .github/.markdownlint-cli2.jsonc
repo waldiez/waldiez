@@ -1,0 +1,7 @@
+// An issue or pull request template is part of a page, not a page: it need not
+// open with a top-level heading.
+{
+  "config": {
+    "MD041": false
+  }
+}

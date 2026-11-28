@@ -41,31 +41,40 @@ export function liveOf(graph: Graph, run: Run | undefined): Live {
         return IDLE;
     }
     const last = lastTurn(run);
-    const failed = run.ended !== undefined && run.ended.outcome !== "success";
     const active = run.speaking?.conversation ?? last?.conversation;
     const moods = new Map<string, Mood>();
     const frames = new Map<string, FrameLive>();
     for (const node of graph.nodes) {
         if (node.type === "participant") {
-            moods.set(node.id, failed ? "failed" : moodOf(node.conversation, node.participant, active, run));
+            moods.set(node.id, moodOf(node.conversation, node.participant, active, run));
         } else if (node.type === "frame") {
-            const state = run.conversations.get(node.conversation);
-            if (state !== undefined) {
-                const current = active === node.conversation && run.ended === undefined;
-                const making =
-                    run.speaking?.conversation === node.conversation ? run.speaking.turn : undefined;
-                frames.set(node.id, {
-                    turns: making ?? state.turns,
-                    current,
-                    ...(state.ended === undefined ? {} : { ended: state.ended }),
-                });
+            const frame = frameOf(node.conversation, active, run);
+            if (frame !== undefined) {
+                frames.set(node.id, frame);
             }
         }
     }
     return { moods, frames, ...(last === undefined ? {} : { last }) };
 }
 
+/** How a conversation's frame shows: undefined until the run reaches it. */
+function frameOf(conversation: Id, active: Id | undefined, run: Run): FrameLive | undefined {
+    const state = run.conversations.get(conversation);
+    if (state === undefined) {
+        return undefined;
+    }
+    const making = run.speaking?.conversation === conversation ? run.speaking.turn : undefined;
+    return {
+        turns: making ?? state.turns,
+        current: active === conversation && run.ended === undefined,
+        ...(state.ended === undefined ? {} : { ended: state.ended }),
+    };
+}
+
 function moodOf(conversation: Id, participant: Id, active: Id | undefined, run: Run): Mood {
+    if (run.ended !== undefined && run.ended.outcome !== "success") {
+        return "failed";
+    }
     if (active !== conversation || run.conversations.get(conversation)?.ended !== undefined) {
         return "waiting";
     }

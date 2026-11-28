@@ -36,6 +36,12 @@ repos:
         entry: .venv/bin/python -m ruff check --fix
         language: system
         types: [python]
+      - id: py-lines
+        name: no Python module past the line limit
+        entry: make py-lines
+        language: system
+        pass_filenames: false
+        types: [python]
       # The whole project, not the staged files: a changed signature breaks
       # the callers, staged or not.
       - id: basedpyright
@@ -72,6 +78,12 @@ repos:
         language: system
         pass_filenames: false
         files: ^frontend/
+      - id: markdownlint
+        name: markdownlint
+        entry: make md-lint
+        language: system
+        pass_filenames: false
+        types: [markdown]
       - id: frontend-test
         name: frontend tests (100% coverage)
         entry: bun --cwd=frontend run test

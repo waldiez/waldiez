@@ -23,6 +23,7 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: uv sync --locked --extra dev
+      - run: make py-lines
       - run: uv run --no-sync ruff format --check waldiez tests
       - run: uv run --no-sync ruff check waldiez tests
       - run: uv run --no-sync basedpyright
@@ -46,3 +47,4 @@ jobs:
         working-directory: frontend
       - run: bun run docs
         working-directory: frontend
+      - run: make md-lint

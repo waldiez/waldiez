@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The native runtime: history projection, model calls, choices and summaries."""
+"""The native runtime: model calls, choices and summaries."""
 
 import random
 from collections.abc import Mapping
@@ -13,10 +13,7 @@ from tests.conftest import HERE, node, obj, put
 from waldiez.engine import ChooseRequest, Engine, Entry, Event, SpeakRequest, SummaryRequest
 from waldiez.engine.native import (
     DEFAULT_SUMMARY_PROMPT,
-    NO_REPLY,
-    YOUR_TURN,
     Completer,
-    Labels,
     Message,
     NativeRuntime,
     ToolCompletion,
@@ -24,13 +21,9 @@ from waldiez.engine.native import (
     ToolSpec,
     UnsupportedModelError,
     UnsupportedTurnError,
-    project,
-    transcript,
     unsupported,
 )
 from waldiez.flow.model import ByModel, ByParticipant, Flow, JsonObject, Model, Summary
-
-NAMES = Labels(participants={"w": "writer", "c": "critic"}, conversations={"sub": "Status check"})
 
 
 @dataclass
@@ -61,56 +54,6 @@ class Recording:
 
 def review_flow() -> Flow:
     return waldiez.load(HERE / "flows" / "review.waldiez").flow
-
-
-# ── the history rule ──────────────────────────────────────────────────────────
-
-
-def test_own_turns_are_assistant_and_the_rest_user_with_names() -> None:
-    history = (
-        Entry("start", "", "Improve this."),
-        Entry("turn", "w", "v1"),
-        Entry("turn", "c", "too long"),
-        Entry("result", "sub", "all up"),
-    )
-    assert project(history, "w", NAMES) == [
-        {"role": "user", "content": "Improve this."},
-        {"role": "assistant", "content": "v1"},
-        {"role": "user", "content": "critic: too long\n\nStatus check: all up"},
-    ]
-    assert project(history, "c", NAMES) == [
-        {"role": "user", "content": "Improve this.\n\nwriter: v1"},
-        {"role": "assistant", "content": "too long"},
-        {"role": "user", "content": "Status check: all up"},
-    ]
-
-
-def test_a_transcript_ending_on_ones_own_turn_asks_for_the_next() -> None:
-    history = (Entry("start", "", "go"), Entry("turn", "w", "v1"))
-    assert project(history, "w", NAMES)[-1] == {"role": "user", "content": YOUR_TURN}
-    assert project((), "w", NAMES) == [{"role": "user", "content": YOUR_TURN}]
-    assert project((Entry("turn", "x", "hi"),), "w", NAMES) == [
-        {"role": "user", "content": "x: hi"}
-    ]
-
-
-def test_a_turn_with_no_words_is_no_reply_not_an_empty_message() -> None:
-    history = (
-        Entry("start", "", "go"),
-        Entry("turn", "w", ""),
-        Entry("turn", "c", " "),
-    )
-    assert project(history, "w", NAMES) == [
-        {"role": "user", "content": "go"},
-        {"role": "assistant", "content": NO_REPLY},
-        {"role": "user", "content": f"critic: {NO_REPLY}"},
-    ]
-    assert project((Entry("start", "", ""),), "w", NAMES) == [{"role": "user", "content": NO_REPLY}]
-
-
-def test_transcript_reads_as_an_observer() -> None:
-    history = (Entry("start", "", "go"), Entry("turn", "w", "v1"))
-    assert transcript(history, NAMES) == "go\n\nwriter: v1"
 
 
 # ── end to end on a wactorz provider ──────────────────────────────────────────
@@ -274,15 +217,6 @@ def test_the_implicit_default_model_counts_as_used() -> None:
         "/participants/writer: models other than the system's (default: openai)",
         "/participants/critic: models other than the system's (default: openai)",
     ]
-
-
-def test_a_participant_and_a_conversation_may_share_an_id() -> None:
-    labels = Labels(participants={"check": "checker"}, conversations={"check": "Status check"})
-    history = (Entry("turn", "check", "is it up?"), Entry("result", "check", "it is up"))
-    assert transcript(history, labels) == "checker: is it up?\n\nStatus check: it is up"
-    flow = review_flow()
-    assert Labels.of(flow).participants == {"writer": "writer", "critic": "critic"}
-    assert Labels.of(flow).conversations == {"review": "review"}  # unnamed: its id
 
 
 def test_unsupported_finds_a_person_choosing_inside_return_to() -> None:

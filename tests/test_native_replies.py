@@ -11,8 +11,8 @@ from tests.conftest import HERE, put
 from tests.test_native import Recording
 from tests.test_native_tools import TOOLS, Tooling, calling, saying
 from waldiez.engine import Engine, Entry, SpeakRequest, TurnFailedError
+from waldiez.engine.history import NO_REPLY
 from waldiez.engine.native import (
-    NO_REPLY,
     REPLY_AGAIN,
     REPLY_AS_JSON,
     REPLY_RETRIES,

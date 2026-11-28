@@ -22,7 +22,18 @@
  * | `handoffs.to` | dotted edges between participants; `finish` a flag |
  * | `agent.then` | an edge from each conversation of the sequence to the next |
  */
-import type { Avatar, ChooseBy, Condition, Conversation, Flow, From, Id, Participant, Target } from "../flow";
+import type {
+    Avatar,
+    ChooseBy,
+    Condition,
+    Conversation,
+    Flow,
+    From,
+    Handoffs,
+    Id,
+    Participant,
+    Target,
+} from "../flow";
 import { maxTurns, modelFor, own, sequence } from "../flow";
 
 /** A participant in one conversation's frame. */
@@ -166,47 +177,22 @@ function frame(flow: Flow, cid: Id, conversation: Conversation): Graph {
         const data = own(flow.participants, pid);
         return data === undefined ? [] : [[pid, data] as const];
     });
-    const inFrame = new Set(members.map(([pid]) => pid));
-    const steps = sequence(flow.agent);
-    const step = steps.indexOf(cid);
-    const chips: string[] = [];
-    const nodes: GraphNode[] = [];
-    const edges: GraphEdge[] = [];
-    const choices: ChooseNode[] = [];
-    const id = frameId(cid);
-    const at = (pid: Id): string | undefined => (inFrame.has(pid) ? participantId(cid, pid) : undefined);
-
+    const drawing: Drawing = {
+        flow,
+        cid,
+        id: frameId(cid),
+        inFrame: new Set(members.map(([pid]) => pid)),
+        nodes: [],
+        edges: [],
+        choices: [],
+        chips: [],
+    };
     members.forEach(([pid, data], index) => {
-        const avatar = own(flow.ui?.nodes, pid)?.avatar;
-        const handoffs = data.kind === "llm" || data.kind === "human" ? data.handoffs : undefined;
-        nodes.push({
-            type: "participant",
-            id: participantId(cid, pid),
-            frame: id,
-            conversation: cid,
-            participant: pid,
-            data,
-            ...(avatar === undefined ? {} : { avatar }),
-            canFinish: handoffs?.finish === true,
-            ...(data.kind === "llm" ? { model: modelLabel(flow, data.model) } : {}),
-            index,
-        });
-        for (const to of handoffs?.to ?? []) {
-            const target = at(to);
-            if (target !== undefined) {
-                edges.push({
-                    id: `handoff:${cid}:${pid}:${to}`,
-                    kind: "handoff",
-                    source: participantId(cid, pid),
-                    target,
-                });
-            }
-        }
+        drawParticipant(drawing, pid, data, index);
     });
-
-    const first = at(conversation.start.speaker);
+    const first = at(drawing, conversation.start.speaker);
     if (first !== undefined) {
-        edges.push({
+        drawing.edges.push({
             id: `start:${cid}`,
             kind: "start",
             source: startId(cid),
@@ -214,100 +200,190 @@ function frame(flow: Flow, cid: Id, conversation: Conversation): Graph {
             label: "start",
         });
     }
-
-    /** The edges from ``sources`` to ``target``, and what they need drawn. */
-    const route = (
-        key: string,
-        kind: "transition" | "default" | "return",
-        sources: readonly string[],
-        target: Target,
-        label: string | undefined,
-        priority: number,
-    ): void => {
-        const extra = {
-            ...(label === undefined ? {} : { label }),
-            ...(priority === 0 ? {} : { priority }),
-        };
-        const to = (dest: string, more: Partial<GraphEdge> = {}): void => {
-            for (const source of sources) {
-                edges.push({ id: `${key}:${source}`, kind, source, target: dest, ...extra, ...more });
-            }
-        };
-        switch (target.kind) {
-            case "participant": {
-                const dest = at(target.participant);
-                if (dest !== undefined) {
-                    to(dest);
-                }
-                return;
-            }
-            case "terminate":
-                to(endId(cid), target.outcome === "failure" ? { failure: true } : {});
-                return;
-            case "choose": {
-                const choice: ChooseNode = {
-                    type: "choose",
-                    id: `choose:${key}`,
-                    frame: id,
-                    by: describeBy(flow, target.by),
-                    ...(target.prompt === undefined ? {} : { prompt: target.prompt }),
-                    index: choices.length,
-                };
-                choices.push(choice);
-                to(choice.id);
-                for (const candidate of target.among) {
-                    const dest = at(candidate);
-                    if (dest !== undefined) {
-                        edges.push({
-                            id: `${choice.id}:${candidate}`,
-                            kind: "candidate",
-                            source: choice.id,
-                            target: dest,
-                        });
-                    }
-                }
-                return;
-            }
-            case "conversation": {
-                if (own(flow.conversations, target.conversation) === undefined) {
-                    return;
-                }
-                to(frameId(target.conversation));
-                if (target.return_to !== undefined) {
-                    const back = `${key}:return`;
-                    route(back, "return", [frameId(target.conversation)], target.return_to, "back", 0);
-                }
-                return;
-            }
-            case "round_robin":
-            case "stay":
-            case "initiator":
-                chips.push(
-                    label === undefined ? RELATIVE[target.kind] : `${label}: ${RELATIVE[target.kind]}`,
-                );
-                return;
-        }
-    };
-
-    (conversation.routing?.transitions ?? []).forEach(transition => {
+    for (const transition of conversation.routing?.transitions ?? []) {
         const { sources, rest } = split(transition.when);
-        const from = sources.flatMap(pid => at(pid) ?? []);
-        const label = rest === undefined ? undefined : describe(flow, rest);
-        const key = `transition:${cid}:${transition.id}`;
-        route(
-            key,
-            "transition",
-            from.length > 0 ? from : [routerId(cid)],
-            transition.then,
-            label,
-            transition.priority ?? 0,
-        );
-    });
+        const from = sources.flatMap(pid => at(drawing, pid) ?? []);
+        const leg: Leg = {
+            key: `transition:${cid}:${transition.id}`,
+            kind: "transition",
+            sources: from.length > 0 ? from : [routerId(cid)],
+            label: rest === undefined ? undefined : describe(flow, rest),
+            priority: transition.priority ?? 0,
+        };
+        route(drawing, leg, transition.then);
+    }
     const fallback = conversation.routing?.default;
     if (fallback !== undefined) {
-        route(`default:${cid}`, "default", [routerId(cid)], fallback, "then", 0);
+        const leg: Leg = {
+            key: `default:${cid}`,
+            kind: "default",
+            sources: [routerId(cid)],
+            label: "then",
+            priority: 0,
+        };
+        route(drawing, leg, fallback);
     }
+    const { nodes, edges, choices } = drawing;
+    return { nodes: [...frameHead(drawing, conversation, members.length), ...nodes, ...choices], edges };
+}
 
+/** A conversation being drawn: what it is, and what has been drawn of it so far. */
+interface Drawing {
+    readonly flow: Flow;
+    readonly cid: Id;
+    /** The frame's node id. */
+    readonly id: string;
+    /** The participants drawn in the frame; an edge to anyone else is not drawn. */
+    readonly inFrame: ReadonlySet<Id>;
+    readonly nodes: GraphNode[];
+    readonly edges: GraphEdge[];
+    readonly choices: ChooseNode[];
+    /** What the frame's header says of routing that has no edge (round robin…). */
+    readonly chips: string[];
+}
+
+/** The edges one routing entry draws: what they are keyed by, and where they leave from. */
+interface Leg {
+    readonly key: string;
+    readonly kind: "transition" | "default" | "return";
+    readonly sources: readonly string[];
+    readonly label: string | undefined;
+    readonly priority: number;
+}
+
+/** A participant's node id in the frame, or undefined when it is not in it. */
+function at(drawing: Drawing, pid: Id): string | undefined {
+    return drawing.inFrame.has(pid) ? participantId(drawing.cid, pid) : undefined;
+}
+
+function drawParticipant(drawing: Drawing, pid: Id, data: Participant, index: number): void {
+    const { flow, cid } = drawing;
+    const avatar = own(flow.ui?.nodes, pid)?.avatar;
+    const handoffs = handoffsOf(data);
+    drawing.nodes.push({
+        type: "participant",
+        id: participantId(cid, pid),
+        frame: drawing.id,
+        conversation: cid,
+        participant: pid,
+        data,
+        ...(avatar === undefined ? {} : { avatar }),
+        canFinish: handoffs?.finish === true,
+        ...(data.kind === "llm" ? { model: modelLabel(flow, data.model) } : {}),
+        index,
+    });
+    drawHandoffs(drawing, pid, handoffs?.to ?? []);
+}
+
+/** The handoffs a participant may make: only `llm` and `human` ones make any. */
+function handoffsOf(data: Participant): Handoffs | undefined {
+    return data.kind === "llm" || data.kind === "human" ? data.handoffs : undefined;
+}
+
+/** An edge from ``pid`` to each participant it may hand off to in the frame. */
+function drawHandoffs(drawing: Drawing, pid: Id, to: readonly Id[]): void {
+    const { cid } = drawing;
+    for (const other of to) {
+        const target = at(drawing, other);
+        if (target !== undefined) {
+            const source = participantId(cid, pid);
+            drawing.edges.push({ id: `handoff:${cid}:${pid}:${other}`, kind: "handoff", source, target });
+        }
+    }
+}
+
+/** The edges of ``leg`` to ``target``, and what they need drawn. */
+function route(drawing: Drawing, leg: Leg, target: Target): void {
+    switch (target.kind) {
+        case "participant":
+            connect(drawing, leg, at(drawing, target.participant));
+            return;
+        case "terminate":
+            connect(drawing, leg, endId(drawing.cid), target.outcome === "failure" ? { failure: true } : {});
+            return;
+        case "choose":
+            routeChoice(drawing, leg, target);
+            return;
+        case "conversation":
+            routeCall(drawing, leg, target);
+            return;
+        case "round_robin":
+        case "stay":
+        case "initiator":
+            drawing.chips.push(
+                leg.label === undefined ? RELATIVE[target.kind] : `${leg.label}: ${RELATIVE[target.kind]}`,
+            );
+            return;
+    }
+}
+
+/** An edge of ``leg`` from each of its sources to ``target``, when it is drawn. */
+function connect(
+    drawing: Drawing,
+    leg: Leg,
+    target: string | undefined,
+    more: Partial<GraphEdge> = {},
+): void {
+    if (target === undefined) {
+        return;
+    }
+    const extra = {
+        ...(leg.label === undefined ? {} : { label: leg.label }),
+        ...(leg.priority === 0 ? {} : { priority: leg.priority }),
+    };
+    for (const source of leg.sources) {
+        drawing.edges.push({ id: `${leg.key}:${source}`, kind: leg.kind, source, target, ...extra, ...more });
+    }
+}
+
+/** A choice: its node, the edges to it, and one to each candidate in the frame. */
+function routeChoice(drawing: Drawing, leg: Leg, target: Extract<Target, { kind: "choose" }>): void {
+    const choice: ChooseNode = {
+        type: "choose",
+        id: `choose:${leg.key}`,
+        frame: drawing.id,
+        by: describeBy(drawing.flow, target.by),
+        ...(target.prompt === undefined ? {} : { prompt: target.prompt }),
+        index: drawing.choices.length,
+    };
+    drawing.choices.push(choice);
+    connect(drawing, leg, choice.id);
+    for (const candidate of target.among) {
+        const dest = at(drawing, candidate);
+        if (dest !== undefined) {
+            drawing.edges.push({
+                id: `${choice.id}:${candidate}`,
+                kind: "candidate",
+                source: choice.id,
+                target: dest,
+            });
+        }
+    }
+}
+
+/** A sub-conversation: an edge to its frame, and the way back when there is one. */
+function routeCall(drawing: Drawing, leg: Leg, target: Extract<Target, { kind: "conversation" }>): void {
+    if (own(drawing.flow.conversations, target.conversation) === undefined) {
+        return;
+    }
+    const called = frameId(target.conversation);
+    connect(drawing, leg, called);
+    if (target.return_to !== undefined) {
+        const back: Leg = {
+            key: `${leg.key}:return`,
+            kind: "return",
+            sources: [called],
+            label: "back",
+            priority: 0,
+        };
+        route(drawing, back, target.return_to);
+    }
+}
+
+/** The frame itself and its stops: the router and the end only when an edge needs them. */
+function frameHead(drawing: Drawing, conversation: Conversation, width: number): GraphNode[] {
+    const { cid, id, edges, flow } = drawing;
+    const step = sequence(flow.agent).indexOf(cid);
     const head: GraphNode[] = [
         {
             type: "frame",
@@ -317,19 +393,18 @@ function frame(flow: Flow, cid: Id, conversation: Conversation): Graph {
             title: conversation.name ?? cid,
             maxTurns: maxTurns(conversation),
             ...(step === -1 ? {} : { step: step + 1 }),
-            chips,
-            width: members.length,
+            chips: drawing.chips,
+            width,
         },
         { type: "start", id: startId(cid), frame: id },
     ];
-    // The router and the end stop are drawn only when an edge leaves from or reaches them.
     if (edges.some(e => e.source === routerId(cid))) {
         head.push({ type: "router", id: routerId(cid), frame: id });
     }
     if (edges.some(e => e.target === endId(cid))) {
         head.push({ type: "end", id: endId(cid), frame: id });
     }
-    return { nodes: [...head, ...nodes, ...choices], edges };
+    return head;
 }
 
 // ── describing routing ────────────────────────────────────────────────────────
@@ -397,15 +472,18 @@ export function describe(flow: Flow, condition: Condition): string {
         case "text_contains":
             return `says “${condition.text}”`;
         case "all":
-        case "any": {
-            const joined = condition.of
-                .map(part => describe(flow, part))
-                .join(condition.kind === "all" ? " and " : " or ");
-            return condition.of.length > 1 ? `(${joined})` : joined;
-        }
+            return describeGroup(flow, condition.of, " and ");
+        case "any":
+            return describeGroup(flow, condition.of, " or ");
         case "not":
             return `not ${describe(flow, condition.condition)}`;
     }
+}
+
+/** The parts of an `all` or an `any`, joined; in brackets when there are several. */
+function describeGroup(flow: Flow, parts: readonly Condition[], joiner: string): string {
+    const joined = parts.map(part => describe(flow, part)).join(joiner);
+    return parts.length > 1 ? `(${joined})` : joined;
 }
 
 /** Who chooses, in a few words. */

@@ -30,7 +30,7 @@ const layerZones = layers.flatMap((layer, i) =>
 );
 
 export default defineConfig(
-    globalIgnores(["**/dist", "coverage", "docs", "node_modules"]),
+    globalIgnores(["**/dist", "coverage", "**/docs", "node_modules"]),
     {
         files: ["**/*.{ts,tsx,mjs}"],
         extends: [
@@ -81,6 +81,16 @@ export default defineConfig(
             "no-console": "error",
             "no-param-reassign": "error",
             curly: ["error", "all"],
+            // A module past this is doing more than one job; split it. The Python side's
+            // limit is the same (`make py-lines`).
+            "max-lines": ["error", { max: 600 }],
+            // A function's size, held to ruff's limits (C901, PLR0913, PLR0915), so both
+            // sides of the repository mean the same by "too big".
+            complexity: ["error", 10],
+            "max-params": ["error", 5],
+            "max-statements": ["error", 50],
+            "max-depth": ["error", 4],
+            "max-nested-callbacks": ["error", 4],
         },
     },
     {

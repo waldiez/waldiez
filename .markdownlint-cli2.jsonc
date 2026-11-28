@@ -1,0 +1,9 @@
+// markdownlint-cli2 (`make md-lint`): the Markdown this repository tracks.
+{
+  "config": {
+    // As the code's: 100 characters. A table row cannot be wrapped.
+    "MD013": { "line_length": 100, "tables": false }
+  },
+  "globs": ["**/*.md"],
+  "ignores": ["**/node_modules/**", ".local/**", ".venv/**", "frontend/react/docs/**"]
+}
