@@ -24,6 +24,23 @@ const END = {
     context: { approval: "yes" },
 };
 
+const SPEAKING = {
+    run: "r1",
+    event: "speaking",
+    conversation: "review",
+    depth: 0,
+    turn: 1,
+    speaker: "writer",
+};
+const DONE = {
+    run: "r1",
+    event: "done",
+    outcome: "success",
+    conversation: "review",
+    reason: "approved",
+    output: { text: "v1" },
+};
+
 test("the topic is the flow agent's own", () => {
     expect(eventsTopic("draft-review")).toBe("waldiez/draft-review/turns");
 });
@@ -31,6 +48,15 @@ test("the topic is the flow agent's own", () => {
 test("a turn and an end read as published", () => {
     expect(readEvent(TURN)).toEqual(TURN);
     expect(readEvent(END)).toEqual(END);
+});
+
+test("a turn starting and a run done read as published", () => {
+    expect(readEvent(SPEAKING)).toEqual(SPEAKING);
+    expect(readEvent(DONE)).toEqual(DONE);
+    const broke = { ...DONE, outcome: "error", conversation: null, output: null };
+    expect(readEvent(broke)).toEqual(broke);
+    const { output: _output, ...bare } = DONE;
+    expect(readEvent(bare)).toEqual({ ...bare, output: null });
 });
 
 test("an end without a result or context has none", () => {
@@ -55,6 +81,13 @@ test.each([
     ["an end without a reason", { ...END, reason: 1 }],
     ["an end with another outcome", { ...END, outcome: "maybe" }],
     ["an end whose context is a list", { ...END, context: [] }],
+    ["a turn starting without a speaker", { ...SPEAKING, speaker: "" }],
+    ["a turn starting with no number", { ...SPEAKING, turn: -1 }],
+    ["a turn starting with no depth", { ...SPEAKING, depth: undefined }],
+    ["a done with another outcome", { ...DONE, outcome: "maybe" }],
+    ["a done with no reason", { ...DONE, reason: undefined }],
+    ["a done in no known conversation", { ...DONE, conversation: 7 }],
+    ["a done with no run", { ...DONE, run: undefined }],
 ])("%s is not an event", (_what, payload) => {
     expect(readEvent(payload)).toBeUndefined();
 });

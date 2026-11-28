@@ -53,7 +53,7 @@ from typing_extensions import override
 from wactorz.agents.function_agent import AgentSpec, FunctionAgent
 from wactorz.core.topics import OWN_ROOTS, publish_topic_error
 
-from .engine import Engine, Event
+from .engine import DoneEvent, Engine, Event
 from .engine.journal import Journal, JournalRuntime
 from .engine.native import Completer, NativeRuntime, Question, unsupported
 from .flow import DataPathPolicy, Flow, FlowError, Problem, load
@@ -327,7 +327,9 @@ class FlowAgent(FunctionAgent):
         """Run (or resume) the run ``run_id`` from its record, kept until it ends.
 
         A run that is cancelled keeps its record, to be resumed when the agent
-        starts again; one that ends, or fails, has it removed.
+        starts again; one that ends, or fails, has it removed. One that raises
+        is told on the events topic as done with an ``error``, so whoever
+        follows it does not wait for it, and the exception goes on.
         """
         journal = Journal.from_json(record["journal"])
         topic = self.events_topic
@@ -362,11 +364,21 @@ class FlowAgent(FunctionAgent):
             outcome = await engine.run(cast("JsonObject", record["input"]))
         except asyncio.CancelledError:
             raise
-        except Exception:
+        except Exception as problem:
             self._forget_run(run_id)
+            await self._tell_broken(run_id, problem)
             raise
         self._forget_run(run_id)
         return outcome.output
+
+    async def _tell_broken(self, run_id: str, problem: Exception) -> None:
+        """Say on the events topic that run ``run_id`` broke (logged, if that fails too)."""
+        try:
+            await self.publish(
+                self.events_topic, {"run": run_id, **DoneEvent.broken(problem).to_json()}
+            )
+        except Exception:  # the run's own error is the one to raise
+            logger.exception("[%s] could not say run %s broke", self.name, run_id)
 
     def runs(self) -> dict[str, JsonObject]:
         """The unfinished runs kept in this agent's state, by run id (anything else is skipped)."""

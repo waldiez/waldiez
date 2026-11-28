@@ -1,9 +1,16 @@
 /**
  * SPDX-License-Identifier: Apache-2.0
  */
-import { conformance, node, type Json } from "../../../testing/flows";
-import { parseFlow, sequence, type Flow } from "../flow";
-import { readEvent, type EndEvent, type RunEvent, type TurnEvent } from "./events";
+import { conformance, defined, node, type Json } from "../../../testing/flows";
+import { parseFlow, type Flow } from "../flow";
+import {
+    readEvent,
+    type DoneEvent,
+    type EndEvent,
+    type RunEvent,
+    type SpeakingEvent,
+    type TurnEvent,
+} from "./events";
 import { follow, lastTurn, MAX_RUNS, NO_RUNS, type Runs } from "./state";
 
 function turn(run: string, conversation: string, n: number, speaker: string, cost = 0): TurnEvent {
@@ -32,8 +39,16 @@ function end(run: string, conversation: string, outcome: "success" | "failure", 
     };
 }
 
-function play(events: readonly RunEvent[], order: readonly string[] = ["review"]): Runs {
-    return events.reduce((runs, event) => follow(runs, event, order), NO_RUNS);
+function speaking(run: string, conversation: string, n: number, speaker: string): SpeakingEvent {
+    return { event: "speaking", run, conversation, depth: 0, turn: n, speaker };
+}
+
+function done(run: string, outcome: DoneEvent["outcome"], conversation: string | null = "review"): DoneEvent {
+    return { event: "done", run, outcome, conversation, reason: outcome, output: null };
+}
+
+function play(events: readonly RunEvent[]): Runs {
+    return events.reduce(follow, NO_RUNS);
 }
 
 test("a run's turns, cost and last speaker", () => {
@@ -95,16 +110,39 @@ test("a sub-conversation run again starts its count again", () => {
     expect(run?.conversations.get("inner")).toEqual({ turns: 1 });
 });
 
-test("a run ends with its last conversation, or the first that fails", () => {
-    const order = ["first", "second"];
-    const middle = play([end("r1", "first", "success")], order).byId.get("r1");
+test("a run ends when it says it is done, not when a conversation ends", () => {
+    const middle = play([end("r1", "first", "failure")]).byId.get("r1");
     expect(middle?.ended).toBeUndefined();
-    const done = play([end("r1", "first", "success"), end("r1", "second", "success")], order).byId.get("r1");
-    expect(done?.ended).toEqual({ conversation: "second", reason: "done", outcome: "success" });
-    const failed = play([end("r1", "first", "failure")], order).byId.get("r1");
-    expect(failed?.ended?.outcome).toBe("failure");
-    const nested = play([end("r1", "second", "failure", 1)], order).byId.get("r1");
-    expect(nested?.ended).toBeUndefined();
+    const over = play([end("r1", "second", "success"), done("r1", "success", "second")]).byId.get("r1");
+    expect(over?.ended).toEqual({ conversation: "second", reason: "success", outcome: "success" });
+    const broke = play([speaking("r1", "review", 1, "writer"), done("r1", "error", null)]).byId.get("r1");
+    expect(broke?.ended).toEqual({ conversation: null, reason: "error", outcome: "error" });
+    expect(broke?.speaking).toBeUndefined();
+});
+
+test("a turn being made is known from its start until it is taken, or its conversation ends", () => {
+    const started = play([turn("r1", "review", 1, "writer"), speaking("r1", "review", 2, "critic")]);
+    expect(started.byId.get("r1")?.speaking).toEqual({
+        conversation: "review",
+        depth: 0,
+        turn: 2,
+        speaker: "critic",
+    });
+    const taken = play([speaking("r1", "review", 1, "writer"), turn("r1", "review", 1, "writer")]);
+    expect(taken.byId.get("r1")?.speaking).toBeUndefined();
+    const failed = play([speaking("r1", "review", 1, "writer"), end("r1", "review", "failure")]);
+    expect(failed.byId.get("r1")?.speaking).toBeUndefined();
+});
+
+test("a first turn starting runs its conversation again, from no turns", () => {
+    const run = play([
+        turn("r1", "inner", 1, "a"),
+        end("r1", "inner", "success", 1),
+        speaking("r1", "inner", 1, "a"),
+    ]).byId.get("r1");
+    expect(run?.conversations.get("inner")).toEqual({ turns: 0 });
+    const later = play([turn("r1", "inner", 1, "a"), speaking("r1", "inner", 2, "b")]).byId.get("r1");
+    expect(later?.conversations.get("inner")).toEqual({ turns: 1 });
 });
 
 /** Each conformance fixture's expected events, as the flow agent would publish them. */
@@ -115,14 +153,15 @@ const fixtures = conformance().map(([name, fixture]): [string, Flow, RunEvent[]]
     }
     const expected = node(fixture, "expect.events") as Json[];
     const events = expected.map(e => readEvent({ cost_usd: 0, ...(e as object), run: "r1" }));
-    return [name, parsed.flow, events.filter((e): e is RunEvent => e !== undefined)];
+    return [name, parsed.flow, events.map(e => defined(e))];
 });
 
-test.each(fixtures)("the events of %s are read and followed", (_name, flow, events) => {
+test.each(fixtures)("the events of %s are read and followed", (_name, _flow, events) => {
     const expected = conformanceCounts(events);
-    const run = play(events, sequence(flow.agent)).byId.get("r1");
+    const run = play(events).byId.get("r1");
     expect(run?.turns).toHaveLength(events.filter(e => e.event === "turn").length);
     expect(run?.ended).toBeDefined();
+    expect(run?.speaking).toBeUndefined();
     for (const [conversation, turns] of expected) {
         expect(run?.conversations.get(conversation)?.turns, conversation).toBe(turns);
     }

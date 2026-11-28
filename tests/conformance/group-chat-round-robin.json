@@ -86,12 +86,26 @@
   "expect": {
     "events": [
       {
+        "event": "speaking",
+        "conversation": "c",
+        "depth": 0,
+        "turn": 1,
+        "speaker": "a"
+      },
+      {
         "event": "turn",
         "conversation": "c",
         "depth": 0,
         "turn": 1,
         "speaker": "a",
         "text": "a says"
+      },
+      {
+        "event": "speaking",
+        "conversation": "c",
+        "depth": 0,
+        "turn": 2,
+        "speaker": "b"
       },
       {
         "event": "turn",
@@ -102,6 +116,13 @@
         "text": "b says"
       },
       {
+        "event": "speaking",
+        "conversation": "c",
+        "depth": 0,
+        "turn": 3,
+        "speaker": "c"
+      },
+      {
         "event": "turn",
         "conversation": "c",
         "depth": 0,
@@ -110,12 +131,26 @@
         "text": "c says"
       },
       {
+        "event": "speaking",
+        "conversation": "c",
+        "depth": 0,
+        "turn": 4,
+        "speaker": "a"
+      },
+      {
         "event": "turn",
         "conversation": "c",
         "depth": 0,
         "turn": 4,
         "speaker": "a",
         "text": "a says"
+      },
+      {
+        "event": "speaking",
+        "conversation": "c",
+        "depth": 0,
+        "turn": 5,
+        "speaker": "b"
       },
       {
         "event": "turn",
@@ -133,6 +168,15 @@
         "outcome": "success",
         "result": "b says",
         "context": {}
+      },
+      {
+        "event": "done",
+        "outcome": "success",
+        "conversation": "c",
+        "reason": "max_turns",
+        "output": {
+          "result": "b says"
+        }
       }
     ],
     "output": {

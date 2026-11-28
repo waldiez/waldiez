@@ -102,12 +102,26 @@
   "expect": {
     "events": [
       {
+        "event": "speaking",
+        "conversation": "c",
+        "depth": 0,
+        "turn": 1,
+        "speaker": "triage"
+      },
+      {
         "event": "turn",
         "conversation": "c",
         "depth": 0,
         "turn": 1,
         "speaker": "triage",
         "text": "wifi broken"
+      },
+      {
+        "event": "speaking",
+        "conversation": "c",
+        "depth": 0,
+        "turn": 2,
+        "speaker": "tech"
       },
       {
         "event": "turn",
@@ -125,6 +139,15 @@
         "outcome": "success",
         "result": "reboot router",
         "context": {}
+      },
+      {
+        "event": "done",
+        "outcome": "success",
+        "conversation": "c",
+        "reason": "answered",
+        "output": {
+          "result": "reboot router"
+        }
       }
     ],
     "output": {

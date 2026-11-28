@@ -89,7 +89,8 @@ async def test_a_run_replayed_from_its_journal_ends_the_same_without_asking() ->
     again = await Engine(flow, replay, heard, rng=reseeded).run({"text": "a draft"})
     assert again == first
     assert idle.asked == 0
-    assert len(events) == TURNS + 1  # the turns and the end, as the first run told them
+    # each turn's start and the turn, the end and the run's done, as the first run told them
+    assert len(events) == 2 * TURNS + 2
 
 
 async def test_choices_and_summaries_are_kept_too() -> None:

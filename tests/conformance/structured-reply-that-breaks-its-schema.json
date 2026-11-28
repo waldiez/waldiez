@@ -93,6 +93,13 @@
   "expect": {
     "events": [
       {
+        "event": "speaking",
+        "conversation": "c",
+        "depth": 0,
+        "turn": 1,
+        "speaker": "triage"
+      },
+      {
         "event": "end",
         "conversation": "c",
         "depth": 0,
@@ -100,6 +107,18 @@
         "outcome": "failure",
         "result": "",
         "context": {}
+      },
+      {
+        "event": "done",
+        "outcome": "failure",
+        "conversation": "c",
+        "reason": "triage's reply does not match its response_schema: at /category: 7 is not of type 'string'",
+        "output": {
+          "error": {
+            "conversation": "c",
+            "reason": "triage's reply does not match its response_schema: at /category: 7 is not of type 'string'"
+          }
+        }
       }
     ],
     "output": {

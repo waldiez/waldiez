@@ -403,7 +403,8 @@
 .waldiez .wz-ended-success {
   color: var(--wz-ok);
 }
-.waldiez .wz-ended-failure {
+.waldiez .wz-ended-failure,
+.waldiez .wz-ended-error {
   color: var(--wz-fail);
 }
 

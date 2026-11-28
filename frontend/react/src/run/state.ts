@@ -12,7 +12,7 @@
  * where no id can be mistaken for something every object has.
  */
 import type { Id, Outcome } from "../flow";
-import type { EndEvent, RunEvent, TurnEvent } from "./events";
+import type { DoneEvent, EndEvent, RunEvent, RunOutcome, SpeakingEvent, TurnEvent } from "./events";
 
 /** How many runs are kept; the oldest go first. */
 export const MAX_RUNS = 20;
@@ -23,12 +23,22 @@ export interface Turn extends Omit<TurnEvent, "event" | "run"> {
     readonly seq: number;
 }
 
-/** How a conversation or a run ended. */
+/** How a conversation ended. */
 export interface Ending {
     readonly conversation: Id;
     readonly reason: string;
     readonly outcome: Outcome;
 }
+
+/** How a run ended: in which conversation (none when it broke), why, and how. */
+export interface RunEnding {
+    readonly conversation: Id | null;
+    readonly reason: string;
+    readonly outcome: RunOutcome;
+}
+
+/** The turn being made: who is speaking, where, and the number the turn will have. */
+export type Speaking = Omit<SpeakingEvent, "event" | "run">;
 
 /** Where one conversation of a run stands. */
 export interface ConversationState {
@@ -45,8 +55,10 @@ export interface Run {
     /** What its model calls cost so far, in dollars. */
     readonly cost: number;
     readonly conversations: ReadonlyMap<Id, ConversationState>;
-    /** How the run ended: its last conversation ended, or one ended in failure. */
-    readonly ended?: Ending;
+    /** The turn being made, from its start until it is taken or its conversation ends. */
+    readonly speaking?: Speaking;
+    /** How the run ended, once its `done` came. */
+    readonly ended?: RunEnding;
 }
 
 /** Every run kept, oldest first. */
@@ -57,15 +69,11 @@ export interface Runs {
 
 export const NO_RUNS: Runs = { order: [], byId: new Map() };
 
-/**
- * The runs after ``event``. ``sequence`` is the flow's conversations in the
- * order a run goes through them (`sequence(flow.agent)`): the run has ended
- * when the last of them ends, or when any of them ends in failure.
- */
-export function follow(runs: Runs, event: RunEvent, sequence: readonly Id[]): Runs {
+/** The runs after ``event``. */
+export function follow(runs: Runs, event: RunEvent): Runs {
     const known = runs.byId.get(event.run);
     const run = known ?? { id: event.run, turns: [], cost: 0, conversations: new Map() };
-    const next = event.event === "turn" ? withTurn(run, event) : withEnd(run, event, sequence);
+    const next = withEvent(run, event);
     const order = (known === undefined ? [...runs.order, event.run] : runs.order).slice(-MAX_RUNS);
     const kept = new Set(order);
     const byId = new Map(runs.byId).set(event.run, next);
@@ -82,21 +90,48 @@ export function lastTurn(run: Run): Turn | undefined {
     return run.turns.at(-1);
 }
 
+function withEvent(run: Run, event: RunEvent): Run {
+    switch (event.event) {
+        case "speaking":
+            return withSpeaking(run, event);
+        case "turn":
+            return withTurn(run, event);
+        case "end":
+            return withEnd(run, event);
+        case "done":
+            return withDone(run, event);
+    }
+}
+
+/** ``run`` with no turn being made. */
+function settled({ speaking: _speaking, ...run }: Run): Run {
+    return run;
+}
+
+function withSpeaking(run: Run, event: SpeakingEvent): Run {
+    const { event: _event, run: _run, ...speaking } = event;
+    // A first turn starts the conversation again: a sub-conversation may run more than once.
+    const conversations =
+        speaking.turn === 1
+            ? new Map(run.conversations).set(speaking.conversation, { turns: 0 })
+            : run.conversations;
+    return { ...run, conversations, speaking };
+}
+
 function withTurn(run: Run, event: TurnEvent): Run {
     const { event: _event, run: _run, ...said } = event;
     const turn: Turn = { ...said, seq: run.turns.length + 1 };
-    // A first turn starts the conversation again: a sub-conversation may run more than once.
     const earlier = turn.turn === 1 ? undefined : run.conversations.get(turn.conversation);
     const conversation: ConversationState = { ...earlier, turns: turn.turn };
     return {
-        ...run,
+        ...settled(run),
         turns: [...run.turns, turn],
         cost: run.cost + turn.cost_usd,
         conversations: new Map(run.conversations).set(turn.conversation, conversation),
     };
 }
 
-function withEnd(run: Run, event: EndEvent, sequence: readonly Id[]): Run {
+function withEnd(run: Run, event: EndEvent): Run {
     const ending: Ending = {
         conversation: event.conversation,
         reason: event.reason,
@@ -104,6 +139,10 @@ function withEnd(run: Run, event: EndEvent, sequence: readonly Id[]): Run {
     };
     const turns = run.conversations.get(event.conversation)?.turns ?? 0;
     const conversations = new Map(run.conversations).set(event.conversation, { turns, ended: ending });
-    const last = event.depth === 0 && (event.outcome === "failure" || event.conversation === sequence.at(-1));
-    return last ? { ...run, conversations, ended: ending } : { ...run, conversations };
+    return { ...settled(run), conversations };
+}
+
+function withDone(run: Run, event: DoneEvent): Run {
+    const { conversation, reason, outcome } = event;
+    return { ...settled(run), ended: { conversation, reason, outcome } };
 }

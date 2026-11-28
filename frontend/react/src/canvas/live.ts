@@ -12,7 +12,7 @@ import type { Graph } from "./graph";
 
 /** A frame, as the run has it. */
 export interface FrameLive {
-    /** Turns taken in its latest run. */
+    /** The turn it is on in its latest run: the one being made, else the last taken. */
     readonly turns: number;
     /** It is the conversation the latest turn was in. */
     readonly current: boolean;
@@ -31,27 +31,31 @@ export interface Live {
 export const IDLE: Live = { moods: new Map(), frames: new Map() };
 
 /**
- * How ``run`` shows on ``graph``. The latest speaker is speaking and the rest of
- * its conversation idle; the participants of every other conversation are
- * waiting; when the run has ended in failure, every one is failed.
+ * How ``run`` shows on ``graph``. While a turn is being made its speaker is
+ * thinking; between turns the latest speaker is speaking. The rest of that
+ * conversation is idle, the participants of every other conversation are
+ * waiting, and when the run has ended other than in success, every one is failed.
  */
 export function liveOf(graph: Graph, run: Run | undefined): Live {
     if (run === undefined) {
         return IDLE;
     }
     const last = lastTurn(run);
-    const failed = run.ended?.outcome === "failure";
+    const failed = run.ended !== undefined && run.ended.outcome !== "success";
+    const active = run.speaking?.conversation ?? last?.conversation;
     const moods = new Map<string, Mood>();
     const frames = new Map<string, FrameLive>();
     for (const node of graph.nodes) {
         if (node.type === "participant") {
-            moods.set(node.id, failed ? "failed" : moodOf(node.conversation, node.participant, last, run));
+            moods.set(node.id, failed ? "failed" : moodOf(node.conversation, node.participant, active, run));
         } else if (node.type === "frame") {
             const state = run.conversations.get(node.conversation);
             if (state !== undefined) {
-                const current = last?.conversation === node.conversation && run.ended === undefined;
+                const current = active === node.conversation && run.ended === undefined;
+                const making =
+                    run.speaking?.conversation === node.conversation ? run.speaking.turn : undefined;
                 frames.set(node.id, {
-                    turns: state.turns,
+                    turns: making ?? state.turns,
                     current,
                     ...(state.ended === undefined ? {} : { ended: state.ended }),
                 });
@@ -61,9 +65,12 @@ export function liveOf(graph: Graph, run: Run | undefined): Live {
     return { moods, frames, ...(last === undefined ? {} : { last }) };
 }
 
-function moodOf(conversation: Id, participant: Id, last: Turn | undefined, run: Run): Mood {
-    if (last?.conversation !== conversation || run.conversations.get(conversation)?.ended !== undefined) {
+function moodOf(conversation: Id, participant: Id, active: Id | undefined, run: Run): Mood {
+    if (active !== conversation || run.conversations.get(conversation)?.ended !== undefined) {
         return "waiting";
     }
-    return last.speaker === participant ? "speaking" : "idle";
+    if (run.speaking !== undefined) {
+        return run.speaking.speaker === participant ? "thinking" : "idle";
+    }
+    return lastTurn(run)?.speaker === participant ? "speaking" : "idle";
 }

@@ -9,12 +9,19 @@ import type { ReactElement } from "react";
 
 import { avatarUrl, lookFor } from "../avatars";
 import { own, type Flow } from "../flow";
-import type { Run, Turn } from "../run";
+import type { Run, RunOutcome, Turn } from "../run";
 
 export interface RunTimelineProps {
     readonly flow: Flow;
     readonly run: Run;
 }
+
+/** How a run that has ended is labelled. */
+export const OUTCOME_LABELS: Readonly<Record<RunOutcome, string>> = {
+    success: "done",
+    failure: "failed",
+    error: "broke",
+};
 
 /** Dollars, as a timeline shows a cost. */
 export function dollars(amount: number): string {
@@ -32,7 +39,7 @@ export function RunTimeline({ flow, run }: RunTimelineProps): ReactElement {
                     <span className="wz-running">running</span>
                 ) : (
                     <span className={`wz-ended wz-ended-${run.ended.outcome}`}>
-                        {run.ended.outcome === "failure" ? "failed" : "done"}: {run.ended.reason}
+                        {OUTCOME_LABELS[run.ended.outcome]}: {run.ended.reason}
                     </span>
                 )}
             </header>

@@ -203,12 +203,26 @@
   "expect": {
     "events": [
       {
+        "event": "speaking",
+        "conversation": "c",
+        "depth": 0,
+        "turn": 1,
+        "speaker": "triage"
+      },
+      {
         "event": "turn",
         "conversation": "c",
         "depth": 0,
         "turn": 1,
         "speaker": "triage",
         "text": "{\"category\": \"billing\"}"
+      },
+      {
+        "event": "speaking",
+        "conversation": "c",
+        "depth": 0,
+        "turn": 2,
+        "speaker": "billing"
       },
       {
         "event": "turn",
@@ -219,6 +233,13 @@
         "text": "refund of 250 needs approval"
       },
       {
+        "event": "speaking",
+        "conversation": "c",
+        "depth": 0,
+        "turn": 3,
+        "speaker": "approver"
+      },
+      {
         "event": "turn",
         "conversation": "c",
         "depth": 0,
@@ -227,12 +248,26 @@
         "text": "approve"
       },
       {
+        "event": "speaking",
+        "conversation": "c",
+        "depth": 0,
+        "turn": 4,
+        "speaker": "billing"
+      },
+      {
         "event": "turn",
         "conversation": "c",
         "depth": 0,
         "turn": 4,
         "speaker": "billing",
         "text": "refunded 250"
+      },
+      {
+        "event": "speaking",
+        "conversation": "check",
+        "depth": 1,
+        "turn": 1,
+        "speaker": "checker"
       },
       {
         "event": "turn",
@@ -266,6 +301,15 @@
           "routed": "triage -> billing",
           "attempt": 1,
           "check": "order 42 exists"
+        }
+      },
+      {
+        "event": "done",
+        "outcome": "success",
+        "conversation": "c",
+        "reason": "refunded",
+        "output": {
+          "result": "refunded 250"
         }
       }
     ],

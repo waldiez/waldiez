@@ -5,12 +5,15 @@ import asyncio
 import json
 import re
 import sys
+from collections.abc import Mapping
 from importlib.metadata import entry_points
 from pathlib import Path
 from typing import ClassVar, cast
 
 import pytest
 from pydantic import JsonValue
+from typing_extensions import override
+from wactorz.agents.llm.base import ToolCompletion
 from wactorz.agents.llm.providers.fake import FakeProvider
 from wactorz.core.actor import Actor
 from wactorz.plugins import plugin_from
@@ -26,6 +29,7 @@ from waldiez.agent import (
     events_topic,
     flow_input,
 )
+from waldiez.engine.native import Message, ToolMessage, ToolSpec
 from waldiez.flow import DataPathPolicy, FlowError
 from waldiez.flow.model import JsonObject
 from waldiez.tools.servers import ENV_VAR
@@ -55,10 +59,17 @@ def fresh_published() -> None:
     Published.sent = []
 
 
-def built(cls: type[Actor], *, options: JsonObject | None = None, model: bool = True) -> FlowAgent:
-    """The agent, built by wactorz's plugin machinery with ``Published`` in front."""
+def built(
+    cls: type[Actor],
+    *,
+    options: JsonObject | None = None,
+    model: bool = True,
+    mixin: type[Published] | None = None,
+) -> FlowAgent:
+    """The agent, built by wactorz's plugin machinery with ``Published`` (or ``mixin``) in front."""
     provider = FakeProvider(script=SCRIPT) if model else None
-    actor = plugin_from(cls).build(llm_provider=provider, options=options, mixin=Published)
+    front = Published if mixin is None else mixin
+    actor = plugin_from(cls).build(llm_provider=provider, options=options, mixin=front)
     assert isinstance(actor, FlowAgent)
     return actor
 
@@ -85,7 +96,7 @@ async def test_a_built_flow_runs_as_a_wactorz_agent() -> None:
     events = [obj(p) for _t, p in Published.sent]
     assert len({str(e["run"]) for e in events}) == 1
     assert [e["speaker"] for e in turns()] == ["writer", "critic", "writer", "critic"]
-    assert events[-1]["event"] == "end"
+    assert [e["event"] for e in events[-2:]] == ["end", "done"]
 
 
 def test_a_built_class_tells_wactorz_what_the_flow_says() -> None:
@@ -165,6 +176,71 @@ async def test_without_the_system_model_a_run_says_why() -> None:
     agent = built(waldiez.build(REVIEW), model=False)
     with pytest.raises(NoModelError, match="draft-review: wactorz gave this agent no model"):
         _ = await call(agent, {"text": "a draft"})
+
+
+class ProviderDownError(RuntimeError):
+    """What a provider that is down raises."""
+
+    def __init__(self) -> None:
+        """Say the provider is down."""
+        super().__init__("provider down")
+
+
+class Down:
+    """A model provider that is down: every completion raises."""
+
+    async def complete(
+        self, messages: list[Message], system: str = "", **kwargs: float
+    ) -> tuple[str, Mapping[str, object]]:
+        _ = messages, system, kwargs
+        raise ProviderDownError
+
+    async def complete_with_tools(
+        self, messages: list[ToolMessage], tools: list[ToolSpec], system: str = "", **kwargs: float
+    ) -> ToolCompletion:
+        _ = messages, tools, system, kwargs
+        raise ProviderDownError
+
+
+def down(mixin: type[Published]) -> FlowAgent:
+    """The review agent, on a provider that is down."""
+    actor = built(waldiez.build(REVIEW), mixin=mixin)
+    actor.completer = Down()
+    return actor
+
+
+class Unheard(Published):
+    """Records nothing, and the done that says a run broke cannot be sent either."""
+
+    @override
+    async def publish(self, topic: str, payload: JsonValue, **_kwargs: object) -> None:
+        if obj(payload)["event"] == "done":
+            raise ConnectionError(topic)
+        await super().publish(topic, payload)
+
+
+async def test_a_run_that_breaks_is_told_done_with_the_error() -> None:
+    actor = down(Published)
+    with pytest.raises(RuntimeError, match="provider down"):
+        _ = await call(actor, {"text": "a draft"})
+    [(_topic, last)] = Published.sent[-1:]
+    assert {k: v for k, v in obj(last).items() if k != "run"} == {
+        "event": "done",
+        "outcome": "error",
+        "conversation": None,
+        "reason": "ProviderDownError: provider down",
+        "output": None,
+    }
+    assert actor.runs() == {}
+
+
+async def test_a_run_that_breaks_raises_its_own_error_when_telling_it_fails_too(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    actor = down(Unheard)
+    with pytest.raises(RuntimeError, match="provider down"):
+        _ = await call(actor, {"text": "a draft"})
+    assert "could not say run" in caplog.text
 
 
 def test_the_feed_says_which_flow_is_running() -> None:

@@ -13,6 +13,7 @@ from tests.conftest import HERE, node, obj, put
 from waldiez.engine import ChooseRequest, Engine, Entry, Event, SpeakRequest, SummaryRequest
 from waldiez.engine.native import (
     DEFAULT_SUMMARY_PROMPT,
+    NO_REPLY,
     YOUR_TURN,
     Completer,
     Labels,
@@ -91,6 +92,20 @@ def test_a_transcript_ending_on_ones_own_turn_asks_for_the_next() -> None:
     assert project((Entry("turn", "x", "hi"),), "w", NAMES) == [
         {"role": "user", "content": "x: hi"}
     ]
+
+
+def test_a_turn_with_no_words_is_no_reply_not_an_empty_message() -> None:
+    history = (
+        Entry("start", "", "go"),
+        Entry("turn", "w", ""),
+        Entry("turn", "c", " "),
+    )
+    assert project(history, "w", NAMES) == [
+        {"role": "user", "content": "go"},
+        {"role": "assistant", "content": NO_REPLY},
+        {"role": "user", "content": f"critic: {NO_REPLY}"},
+    ]
+    assert project((Entry("start", "", ""),), "w", NAMES) == [{"role": "user", "content": NO_REPLY}]
 
 
 def test_transcript_reads_as_an_observer() -> None:

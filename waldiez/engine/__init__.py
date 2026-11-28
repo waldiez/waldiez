@@ -2,7 +2,7 @@
 """The conversation engine: the routing core and the runtimes that make its turns."""
 
 from .core import DEFAULT_MAX_TURNS, Engine, Failure, FlowOutcome
-from .events import EndEvent, Event, Listener, TurnEvent
+from .events import DoneEvent, EndEvent, Event, Listener, RunOutcome, SpeakingEvent, TurnEvent
 from .runtime import (
     ChooseRequest,
     Entry,
@@ -16,6 +16,7 @@ from .runtime import (
 __all__ = [
     "DEFAULT_MAX_TURNS",
     "ChooseRequest",
+    "DoneEvent",
     "EndEvent",
     "Engine",
     "Entry",
@@ -24,8 +25,10 @@ __all__ = [
     "FlowOutcome",
     "Listener",
     "Reply",
+    "RunOutcome",
     "Runtime",
     "SpeakRequest",
+    "SpeakingEvent",
     "SummaryRequest",
     "TurnEvent",
     "TurnFailedError",

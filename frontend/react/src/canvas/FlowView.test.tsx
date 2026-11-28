@@ -6,8 +6,8 @@ import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 
 import { defined, example, put, type Json } from "../../../testing/flows";
-import { parseFlow, sequence, type Flow } from "../flow";
-import { follow, NO_RUNS, type RunEvent, type Runs } from "../run";
+import { parseFlow, type Flow } from "../flow";
+import { follow, NO_RUNS, type RunEvent, type RunOutcome, type Runs } from "../run";
 import { FlowView } from "./FlowView";
 
 function flowOf(name: string, ...edits: [string, Json][]): Flow {
@@ -28,8 +28,13 @@ function turn(run: string, n: number, speaker: string, text: string, cost = 0): 
     return { event: "turn", run, conversation: "review", depth: 0, turn: n, speaker, text, cost_usd: cost };
 }
 
-function runsOf(flow: Flow, events: readonly RunEvent[]): Runs {
-    return events.reduce((runs, event) => follow(runs, event, sequence(flow.agent)), NO_RUNS);
+function doneEvent(run: string, outcome: RunOutcome, reason: string): RunEvent {
+    const conversation = outcome === "error" ? null : "review";
+    return { event: "done", run, outcome, conversation, reason, output: null };
+}
+
+function runsOf(events: readonly RunEvent[]): Runs {
+    return events.reduce(follow, NO_RUNS);
 }
 
 function node(name: string | RegExp): HTMLElement {
@@ -60,10 +65,7 @@ test("the view styles itself, once", () => {
 });
 
 test("a run shows who speaks, what was said, and how far it got", () => {
-    const runs = runsOf(REVIEW, [
-        turn("r1", 1, "writer", "v1", 0.25),
-        turn("r1", 2, "critic", "too long", 0.005),
-    ]);
+    const runs = runsOf([turn("r1", 1, "writer", "v1", 0.25), turn("r1", 2, "critic", "too long", 0.005)]);
     render(<FlowView flow={REVIEW} runs={runs} />);
     const critic = node("critic, llm, speaking");
     expect(within(critic).getByText("too long")).toBeDefined();
@@ -83,7 +85,7 @@ test("a run shows who speaks, what was said, and how far it got", () => {
 });
 
 test("a run that ended says how, and a failed one marks everyone", () => {
-    const done = runsOf(REVIEW, [
+    const done = runsOf([
         turn("r1", 1, "writer", "v1"),
         {
             event: "end",
@@ -95,13 +97,14 @@ test("a run that ended says how, and a failed one marks everyone", () => {
             result: "v1",
             context: {},
         },
+        doneEvent("r1", "success", "approved"),
     ]);
     const { unmount } = render(<FlowView flow={REVIEW} runs={done} />);
     expect(screen.getByText("done: approved")).toBeDefined();
     expect(within(node(/^Conversation Review/)).getByText("ended: approved")).toBeDefined();
     expect(node("writer, llm, waiting")).toBeDefined();
     unmount();
-    const failed = runsOf(REVIEW, [
+    const failed = runsOf([
         turn("r1", 1, "writer", "v1"),
         {
             event: "end",
@@ -113,6 +116,7 @@ test("a run that ended says how, and a failed one marks everyone", () => {
             result: null,
             context: {},
         },
+        doneEvent("r1", "failure", "no route"),
     ]);
     render(<FlowView flow={REVIEW} runs={failed} />);
     expect(within(screen.getByRole("region", { name: "Turns" })).getByText("failed: no route")).toBeDefined();
@@ -122,7 +126,7 @@ test("a run that ended says how, and a failed one marks everyone", () => {
 
 test("with several runs, the newest is followed until another is picked", async () => {
     const user = userEvent.setup();
-    const runs = runsOf(REVIEW, [
+    const runs = runsOf([
         turn("first-run", 1, "writer", "old draft"),
         turn("second-run", 1, "writer", "new draft"),
     ]);
@@ -140,7 +144,7 @@ test("with several runs, the newest is followed until another is picked", async 
     expect(screen.getByText("new draft", { selector: ".wz-turn-text" })).toBeDefined();
     await user.selectOptions(picker, "first-run");
     // A picked run that is no longer kept: the view goes back to the newest.
-    const later = runsOf(REVIEW, [
+    const later = runsOf([
         turn("second-run", 1, "writer", "new draft"),
         turn("third-run", 1, "writer", "newer"),
     ]);
@@ -149,7 +153,7 @@ test("with several runs, the newest is followed until another is picked", async 
 });
 
 test("the picker says how each run ended", () => {
-    const runs = runsOf(REVIEW, [
+    const runs = runsOf([
         turn("a", 1, "writer", "x"),
         {
             event: "end",
@@ -161,6 +165,7 @@ test("the picker says how each run ended", () => {
             result: null,
             context: {},
         },
+        doneEvent("a", "failure", "r"),
         turn("b", 1, "writer", "y"),
         {
             event: "end",
@@ -172,10 +177,35 @@ test("the picker says how each run ended", () => {
             result: null,
             context: {},
         },
+        doneEvent("b", "success", "r"),
+        turn("c", 1, "writer", "z"),
+        doneEvent("c", "error", "RuntimeError: provider down"),
     ]);
     render(<FlowView flow={REVIEW} runs={runs} />);
     const options = [...screen.getByLabelText<HTMLSelectElement>("Run").options].map(o => o.textContent);
-    expect(options).toEqual(["the newest", "#2 (b), done", "#1 (a), failed"]);
+    expect(options).toEqual(["the newest", "#3 (c), broke", "#2 (b), done", "#1 (a), failed"]);
+    expect(screen.getByText("broke: RuntimeError: provider down")).toBeDefined();
+    expect(node("writer, llm, failed")).toBeDefined();
+});
+
+test("whoever is making a turn is thinking, and the rest of the conversation idle", () => {
+    const speaking: RunEvent = {
+        event: "speaking",
+        run: "r1",
+        conversation: "review",
+        depth: 0,
+        turn: 2,
+        speaker: "critic",
+    };
+    const { unmount } = render(
+        <FlowView flow={REVIEW} runs={runsOf([turn("r1", 1, "writer", "v1"), speaking])} />,
+    );
+    expect(node("critic, llm, thinking")).toBeDefined();
+    expect(node("writer, llm")).toBeDefined(); // idle says nothing more
+    unmount();
+    render(<FlowView flow={REVIEW} runs={runsOf([{ ...speaking, turn: 1, speaker: "writer" }])} />);
+    expect(node("writer, llm, thinking")).toBeDefined();
+    expect(within(node(/^Conversation Review/)).getByText("turn 1 of 6")).toBeDefined();
 });
 
 test("a colour scheme can be forced", () => {
@@ -201,7 +231,7 @@ test("every kind of node draws", () => {
 
 test("a run in a sub-conversation is indented, and an unknown speaker still drawn", () => {
     const support = flowOf("support.waldiez");
-    const runs = runsOf(support, [
+    const runs = runsOf([
         {
             event: "turn",
             run: "r",
@@ -250,7 +280,7 @@ test("a flow without a description draws no line for one", () => {
 });
 
 test("a run that has taken no turn has nobody speaking", () => {
-    const runs = runsOf(REVIEW, [
+    const runs = runsOf([
         {
             event: "end",
             run: "r",
@@ -270,7 +300,7 @@ test("a run that has taken no turn has nobody speaking", () => {
 
 test("a conversation the run has not reached shows no turns, and an avatar of a flow's own is drawn", () => {
     const support = flowOf("support.waldiez", ["ui.nodes.tech.avatar", { prop: "gear", top: "hardhat" }]);
-    const runs = runsOf(support, [
+    const runs = runsOf([
         {
             event: "turn",
             run: "r",
@@ -293,13 +323,13 @@ test("a conversation the run has not reached shows no turns, and an avatar of a 
 });
 
 test("one turn is said as one", () => {
-    render(<FlowView flow={REVIEW} runs={runsOf(REVIEW, [turn("r", 1, "writer", "v1")])} />);
+    render(<FlowView flow={REVIEW} runs={runsOf([turn("r", 1, "writer", "v1")])} />);
     expect(screen.getByText("1 turn")).toBeDefined();
     expect(screen.getByText("free")).toBeDefined();
 });
 
 test("nothing an accessibility check finds", async () => {
-    const runs = runsOf(REVIEW, [turn("a", 1, "writer", "v1"), turn("b", 1, "writer", "v2")]);
+    const runs = runsOf([turn("a", 1, "writer", "v1"), turn("b", 1, "writer", "v2")]);
     const { container } = render(<FlowView flow={REVIEW} runs={runs} />);
     // Contrast needs a layout, which the test page does not do; the colours are checked by eye and in the page.
     const results = await axe.run(container, { rules: { "color-contrast": { enabled: false } } });

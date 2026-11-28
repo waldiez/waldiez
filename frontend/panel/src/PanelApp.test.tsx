@@ -132,6 +132,15 @@ test("a run's events are followed live", async () => {
         context: {},
     });
     const turns = screen.getByRole("region", { name: "Turns" });
+    expect(within(turns).getByText("running")).toBeDefined(); // until the run says it is done
+    host.send("waldiez/draft-review/turns", {
+        run: "r1",
+        event: "done",
+        outcome: "success",
+        conversation: "review",
+        reason: "approved",
+        output: { text: "v1" },
+    });
     expect(within(turns).getByText("2 turns")).toBeDefined();
     expect(within(turns).getByText("done: approved")).toBeDefined();
 });

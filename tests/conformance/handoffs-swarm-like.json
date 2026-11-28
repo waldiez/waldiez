@@ -81,12 +81,26 @@
   "expect": {
     "events": [
       {
+        "event": "speaking",
+        "conversation": "c",
+        "depth": 0,
+        "turn": 1,
+        "speaker": "triage"
+      },
+      {
         "event": "turn",
         "conversation": "c",
         "depth": 0,
         "turn": 1,
         "speaker": "triage",
         "text": "this is billing"
+      },
+      {
+        "event": "speaking",
+        "conversation": "c",
+        "depth": 0,
+        "turn": 2,
+        "speaker": "billing"
       },
       {
         "event": "turn",
@@ -104,6 +118,15 @@
         "outcome": "success",
         "result": "refunded",
         "context": {}
+      },
+      {
+        "event": "done",
+        "outcome": "success",
+        "conversation": "c",
+        "reason": "finish",
+        "output": {
+          "result": "refunded"
+        }
       }
     ],
     "output": {

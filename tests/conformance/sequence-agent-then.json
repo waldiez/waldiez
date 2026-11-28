@@ -100,6 +100,13 @@
   "expect": {
     "events": [
       {
+        "event": "speaking",
+        "conversation": "research",
+        "depth": 0,
+        "turn": 1,
+        "speaker": "r"
+      },
+      {
         "event": "turn",
         "conversation": "research",
         "depth": 0,
@@ -115,6 +122,13 @@
         "outcome": "success",
         "result": "facts",
         "context": {}
+      },
+      {
+        "event": "speaking",
+        "conversation": "draft",
+        "depth": 0,
+        "turn": 1,
+        "speaker": "w"
       },
       {
         "event": "turn",
@@ -134,6 +148,13 @@
         "context": {}
       },
       {
+        "event": "speaking",
+        "conversation": "review",
+        "depth": 0,
+        "turn": 1,
+        "speaker": "x"
+      },
+      {
         "event": "turn",
         "conversation": "review",
         "depth": 0,
@@ -149,6 +170,15 @@
         "outcome": "success",
         "result": "reviewed",
         "context": {}
+      },
+      {
+        "event": "done",
+        "outcome": "success",
+        "conversation": "review",
+        "reason": "no_route",
+        "output": {
+          "result": "reviewed"
+        }
       }
     ],
     "output": {

@@ -137,12 +137,17 @@ async def test_a_person_answers_a_run_while_it_waits() -> None:
     answer("q2", "APPROVED")
     assert await running == {"id": "d-1", "text": "v2"}
     assert agent.runs() == {}
-    assert [e.get("speaker") for e in events(run_id)] == [
-        "writer",
-        "editor",
-        "writer",
-        "editor",
-        None,
+    assert [(e["event"], e.get("speaker")) for e in events(run_id)] == [
+        ("speaking", "writer"),
+        ("turn", "writer"),
+        ("speaking", "editor"),
+        ("turn", "editor"),
+        ("speaking", "writer"),
+        ("turn", "writer"),
+        ("speaking", "editor"),
+        ("turn", "editor"),
+        ("end", None),
+        ("done", None),
     ]
 
 
@@ -155,7 +160,8 @@ async def test_a_run_stopped_while_waiting_resumes_and_asks_nobody_twice() -> No
         await running
     kept = first.runs()
     [run_id] = kept
-    assert kept[run_id]["events"] == 1  # the writer's turn went out
+    went_out = ("writer speaking", "writer's turn", "editor speaking")
+    assert kept[run_id]["events"] == len(went_out)
     answer("q1", "APPROVED")  # the person answered while the agent was down
 
     second = agent_of(approval())
@@ -165,8 +171,15 @@ async def test_a_run_stopped_while_waiting_resumes_and_asks_nobody_twice() -> No
     assert len(Operated.book) == 1  # found by its run and step, not asked again
     assert second.runs() == {}
     assert ("drafts/reviewed", {"id": "d-2", "text": "v1"}) in Published.sent
-    # the writer's turn is not sent again: the editor's and the end are new
-    assert [e.get("speaker") for e in events(run_id)] == ["writer", "editor", None]
+    # nothing is sent twice: the editor's turn, the end and the done are new
+    assert [(e["event"], e.get("speaker")) for e in events(run_id)] == [
+        ("speaking", "writer"),
+        ("turn", "writer"),
+        ("speaking", "editor"),
+        ("turn", "editor"),
+        ("end", None),
+        ("done", None),
+    ]
 
 
 async def test_a_question_still_open_on_resume_is_waited_for() -> None:

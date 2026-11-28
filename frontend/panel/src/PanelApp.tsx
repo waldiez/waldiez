@@ -6,7 +6,7 @@
  * live. The address names the one shown (`#/waldiez/<agent>`), so a refresh or
  * a shared link opens the same one.
  */
-import { eventsTopic, FlowView, follow, NO_RUNS, readEvent, sequence, type Runs } from "@waldiez/react";
+import { eventsTopic, FlowView, follow, NO_RUNS, readEvent, type Runs } from "@waldiez/react";
 import { useCallback, useEffect, useReducer, useRef, useState, type ReactElement } from "react";
 
 import { agentOf, FLOWS_ROUTE, readListing, type Listed } from "./flows";
@@ -24,15 +24,14 @@ type AllRuns = ReadonlyMap<string, Runs>;
 interface Followed {
     readonly agent: string;
     readonly payload: unknown;
-    readonly sequence: readonly string[];
 }
 
-function withEvent(all: AllRuns, { agent, payload, sequence: order }: Followed): AllRuns {
+function withEvent(all: AllRuns, { agent, payload }: Followed): AllRuns {
     const event = readEvent(payload);
     if (event === undefined) {
         return all;
     }
-    return new Map(all).set(agent, follow(all.get(agent) ?? NO_RUNS, event, order));
+    return new Map(all).set(agent, follow(all.get(agent) ?? NO_RUNS, event));
 }
 
 export function PanelApp({ host }: { readonly host: PanelHost }): ReactElement {
@@ -70,8 +69,7 @@ export function PanelApp({ host }: { readonly host: PanelHost }): ReactElement {
                 if (known === undefined) {
                     void load();
                 }
-                const order = known?.ok === true ? sequence(known.flow.agent) : [];
-                dispatch({ agent, payload, sequence: order });
+                dispatch({ agent, payload });
             }),
         [host, load],
     );

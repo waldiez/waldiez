@@ -1,5 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-"""What a run says while it runs: one event per turn, one per conversation's end.
+"""What a run says while it runs.
+
+In order: ``speaking`` when a participant's turn begins (a model call, a person
+or an actor is being waited on), ``turn`` when it has been taken, ``end`` when a
+conversation ends (a sub-conversation's too), and one ``done`` when the run is
+over. A turn that fails has a ``speaking`` and no ``turn``: its conversation's
+``end`` says why.
 
 These are what the flow agent publishes on its own topic for the editor's live
 canvas and wactorz's feed, and what the conformance fixtures expect a run to
@@ -13,6 +19,28 @@ from typing import Literal
 from pydantic import JsonValue
 
 from waldiez.flow.model import JsonObject, Outcome
+
+
+@dataclass(frozen=True)
+class SpeakingEvent:
+    """A participant's turn began; a `TurnEvent` follows when it is taken."""
+
+    conversation: str
+    depth: int
+    #: The number the turn will have.
+    turn: int
+    speaker: str
+    event: Literal["speaking"] = "speaking"
+
+    def to_json(self) -> JsonObject:
+        """The event as published."""
+        return {
+            "event": self.event,
+            "conversation": self.conversation,
+            "depth": self.depth,
+            "turn": self.turn,
+            "speaker": self.speaker,
+        }
 
 
 @dataclass(frozen=True)
@@ -67,10 +95,54 @@ class EndEvent:
         }
 
 
-Event = TurnEvent | EndEvent
+#: How a run ended: as its conversations did, or with an ``error`` that stopped it
+#: (a model provider down, a bug), which only the agent running it can tell.
+RunOutcome = Outcome | Literal["error"]
+
+
+@dataclass(frozen=True)
+class DoneEvent:
+    """The run is over: its last conversation ended, one of the sequence failed, or it broke.
+
+    ``conversation`` and ``reason`` are that conversation's and how it ended
+    (no conversation, and the error, when it broke); ``output`` is what the run
+    gives back (the error output, on a failure; nothing, when it broke).
+    """
+
+    outcome: RunOutcome
+    conversation: str | None
+    reason: str
+    output: JsonValue
+    event: Literal["done"] = "done"
+
+    @classmethod
+    def broken(cls, problem: Exception) -> "DoneEvent":
+        """A run stopped by ``problem``."""
+        return cls("error", None, f"{type(problem).__name__}: {problem}", None)
+
+    def to_json(self) -> JsonObject:
+        """The event as published."""
+        return {
+            "event": self.event,
+            "outcome": self.outcome,
+            "conversation": self.conversation,
+            "reason": self.reason,
+            "output": self.output,
+        }
+
+
+Event = SpeakingEvent | TurnEvent | EndEvent | DoneEvent
 
 #: Told each event as it happens.
 Listener = Callable[[Event], Awaitable[None]]
 
 
-__all__ = ["EndEvent", "Event", "Listener", "TurnEvent"]
+__all__ = [
+    "DoneEvent",
+    "EndEvent",
+    "Event",
+    "Listener",
+    "RunOutcome",
+    "SpeakingEvent",
+    "TurnEvent",
+]

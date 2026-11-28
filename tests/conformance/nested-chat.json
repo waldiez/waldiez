@@ -108,6 +108,13 @@
   "expect": {
     "events": [
       {
+        "event": "speaking",
+        "conversation": "outer",
+        "depth": 0,
+        "turn": 1,
+        "speaker": "tech"
+      },
+      {
         "event": "turn",
         "conversation": "outer",
         "depth": 0,
@@ -116,12 +123,26 @@
         "text": "maybe an outage"
       },
       {
+        "event": "speaking",
+        "conversation": "status-check",
+        "depth": 1,
+        "turn": 1,
+        "speaker": "checker"
+      },
+      {
         "event": "turn",
         "conversation": "status-check",
         "depth": 1,
         "turn": 1,
         "speaker": "checker",
         "text": "is mail up?"
+      },
+      {
+        "event": "speaking",
+        "conversation": "status-check",
+        "depth": 1,
+        "turn": 2,
+        "speaker": "status"
       },
       {
         "event": "turn",
@@ -141,6 +162,13 @@
         "context": {}
       },
       {
+        "event": "speaking",
+        "conversation": "outer",
+        "depth": 0,
+        "turn": 2,
+        "speaker": "tech"
+      },
+      {
         "event": "turn",
         "conversation": "outer",
         "depth": 0,
@@ -156,6 +184,15 @@
         "outcome": "success",
         "result": "confirmed down, ticket filed",
         "context": {}
+      },
+      {
+        "event": "done",
+        "outcome": "success",
+        "conversation": "outer",
+        "reason": "no_route",
+        "output": {
+          "result": "confirmed down, ticket filed"
+        }
       }
     ],
     "output": {

@@ -100,12 +100,26 @@
   "expect": {
     "events": [
       {
+        "event": "speaking",
+        "conversation": "c",
+        "depth": 0,
+        "turn": 1,
+        "speaker": "writer"
+      },
+      {
         "event": "turn",
         "conversation": "c",
         "depth": 0,
         "turn": 1,
         "speaker": "writer",
         "text": "v1"
+      },
+      {
+        "event": "speaking",
+        "conversation": "c",
+        "depth": 0,
+        "turn": 2,
+        "speaker": "critic"
       },
       {
         "event": "turn",
@@ -116,12 +130,26 @@
         "text": "too long"
       },
       {
+        "event": "speaking",
+        "conversation": "c",
+        "depth": 0,
+        "turn": 3,
+        "speaker": "writer"
+      },
+      {
         "event": "turn",
         "conversation": "c",
         "depth": 0,
         "turn": 3,
         "speaker": "writer",
         "text": "v2"
+      },
+      {
+        "event": "speaking",
+        "conversation": "c",
+        "depth": 0,
+        "turn": 4,
+        "speaker": "critic"
       },
       {
         "event": "turn",
@@ -139,6 +167,15 @@
         "outcome": "success",
         "result": "v2",
         "context": {}
+      },
+      {
+        "event": "done",
+        "outcome": "success",
+        "conversation": "c",
+        "reason": "approved",
+        "output": {
+          "result": "v2"
+        }
       }
     ],
     "output": {

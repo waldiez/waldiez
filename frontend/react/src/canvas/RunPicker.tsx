@@ -5,6 +5,7 @@
 import { useId, type ReactElement } from "react";
 
 import type { Runs } from "../run";
+import { OUTCOME_LABELS } from "./RunTimeline";
 
 export interface RunPickerProps {
     readonly runs: Runs;
@@ -31,8 +32,7 @@ export function RunPicker({ runs, selected, onSelect }: RunPickerProps): ReactEl
                 <option value={NEWEST}>the newest</option>
                 {[...runs.order].reverse().map((run, i) => {
                     const ended = runs.byId.get(run)?.ended;
-                    const state =
-                        ended === undefined ? "running" : ended.outcome === "failure" ? "failed" : "done";
+                    const state = ended === undefined ? "running" : OUTCOME_LABELS[ended.outcome];
                     return (
                         <option key={run} value={run}>
                             {`#${String(runs.order.length - i)} (${run.slice(0, 6)}), ${state}`}

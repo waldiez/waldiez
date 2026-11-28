@@ -284,17 +284,20 @@ def project(history: tuple[Entry, ...], me: str, labels: Labels) -> list[Message
 
     Its own turns are ``assistant``; everything else (the opening message,
     other participants, a sub-conversation's result) is ``user``, prefixed with
-    who said it. Consecutive messages of one role are merged, and a transcript
-    ending on ``me``'s own turn gets a closing user message, so it always
-    alternates and ends on the user.
+    who said it. An entry with no words (a turn that only handed off or
+    finished) is `NO_REPLY`, since providers refuse an empty message.
+    Consecutive messages of one role are merged, and a transcript ending on
+    ``me``'s own turn gets a closing user message, so it always alternates and
+    ends on the user.
     """
     messages: list[Message] = []
     for entry in history:
         role: Role = "assistant" if entry.kind == "turn" and entry.speaker == me else "user"
+        said = entry.text if entry.text.strip() != "" else NO_REPLY
         if entry.kind == "start" or role == "assistant":
-            text = entry.text
+            text = said
         else:
-            text = f"{labels.speaker(entry)}: {entry.text}"
+            text = f"{labels.speaker(entry)}: {said}"
         if messages != [] and messages[-1]["role"] == role:
             messages[-1]["content"] += f"\n\n{text}"
         else:

@@ -62,7 +62,7 @@ from waldiez.flow.templates import (
     render_object,
 )
 
-from .events import EndEvent, Event, Listener, TurnEvent
+from .events import DoneEvent, EndEvent, Event, Listener, SpeakingEvent, TurnEvent
 from .runtime import (
     ChooseRequest,
     Entry,
@@ -161,6 +161,14 @@ class _EndedError(Exception):
         return cls(f"{conversation}: {reason}", "failure")
 
 
+@dataclass(frozen=True)
+class _Said:
+    """A conversation's last turn: who took it, and their reply."""
+
+    speaker: str
+    reply: Reply
+
+
 @dataclass
 class _Run:
     """The state of one run of one conversation."""
@@ -173,14 +181,17 @@ class _Run:
     context: JsonObject
     history: list[Entry] = field(default_factory=list[Entry])
     turn: int = 0
+    #: Who speaks now: the one who just spoke while their turn is routed, then the next.
     speaker: str = ""
-    last: Reply | None = None
+    last: _Said | None = None
+    #: The sub-conversation this one waits on while a target runs it.
+    inner: "_Run | None" = None
 
     def names(self) -> Names:
         """The names in reach of a template rendered in this conversation now."""
         names: JsonObject = {**self.base, "context": self.context}
         if self.last is not None:
-            names["last"] = {"text": self.last.text, "speaker": self.speaker}
+            names["last"] = {"text": self.last.reply.text, "speaker": self.last.speaker}
         return names
 
 
@@ -195,6 +206,15 @@ class Engine:
 
     async def run(self, flow_input: JsonObject) -> FlowOutcome:
         """One run of the flow: ``agent.entry`` then each of ``agent.then``."""
+        outcome, (last, ended) = await self._sequence(flow_input)
+        await self._tell(DoneEvent(ended.outcome, last, ended.reason, outcome.output))
+        return outcome
+
+    async def _sequence(
+        self, flow_input: JsonObject
+    ) -> tuple[FlowOutcome, tuple[str, "_EndedError"]]:
+        """The sequence run: its outcome, and the last conversation run and how it ended."""
+        ends: list[tuple[str, _EndedError]] = []
         results: JsonObject = {}
         previous: JsonValue = None
         for cid in self.flow.agent.sequence:
@@ -204,9 +224,10 @@ class Engine:
                 "previous": {"result": previous},
             }
             result, ended = await self.conversation(cid, base, depth=0)
+            ends.append((cid, ended))
             if ended.outcome == "failure":
                 error: JsonObject = {"error": {"conversation": cid, "reason": ended.reason}}
-                return FlowOutcome(None, results, Failure(cid, ended.reason), error)
+                return FlowOutcome(None, results, Failure(cid, ended.reason), error), ends[-1]
             results[cid] = previous = result
         names: JsonObject = {
             "input": flow_input,
@@ -215,7 +236,7 @@ class Engine:
             "previous": {"result": previous},
         }
         output = render_object(self.flow.agent.output_template, names)
-        return FlowOutcome(previous, results, None, output)
+        return FlowOutcome(previous, results, None, output), ends[-1]
 
     # ── one conversation ──────────────────────────────────────────────────────
 
@@ -223,16 +244,33 @@ class Engine:
         self, cid: str, base: JsonObject, depth: int, message: str | None = None
     ) -> tuple[JsonValue, _EndedError]:
         """Run conversation ``cid`` to its end: its result, and how it ended."""
+        return await self._to_end(self._open(cid, base, depth, message))
+
+    def _open(self, cid: str, base: JsonObject, depth: int, message: str | None) -> _Run:
         conv = self.flow.conversations[cid]
         run = _Run(cid, conv, depth, base, dict(conv.context), speaker=conv.start.speaker)
         if message is None:
             message = as_text(render(conv.start.message, run.names()))
         run.history.append(Entry("start", "", message))
+        return run
+
+    async def _to_end(self, run: _Run) -> tuple[JsonValue, _EndedError]:
         ended = await self._until_ended(run)
+        return await self._end(run, ended), ended
+
+    async def _end(self, run: _Run, ended: _EndedError) -> JsonValue:
+        """Say how ``run`` ended, and its result.
+
+        A sub-conversation still open was cut off by this one's deadline, the
+        only end that leaves one open: it ends first, the same way.
+        """
+        if run.inner is not None:
+            _ = await self._end(run.inner, ended)
+            run.inner = None
         result = await self._result(run)
-        end = EndEvent(cid, depth, ended.reason, ended.outcome, result, dict(run.context))
+        end = EndEvent(run.cid, run.depth, ended.reason, ended.outcome, result, dict(run.context))
         await self._tell(end)
-        return result, ended
+        return result
 
     async def _until_ended(self, run: _Run) -> _EndedError:
         deadline = asyncio.timeout(run.conv.timeout_s)
@@ -251,9 +289,10 @@ class Engine:
         while True:
             if run.turn >= cap:
                 raise _EndedError.max_turns()
+            await self._tell(SpeakingEvent(run.cid, run.depth, run.turn + 1, run.speaker))
             reply = await self._speak(run)
             run.turn += 1
-            run.last = reply
+            run.last = _Said(run.speaker, reply)
             run.history.append(Entry("turn", run.speaker, reply.text))
             writes = self.flow.participants[run.speaker].writes
             if writes is not None:  # before routing, so this turn's conditions see it
@@ -345,7 +384,9 @@ class Engine:
         triggered_by = run.speaker
         # The target's message is rendered here, in the calling conversation.
         message = None if tgt.message is None else as_text(render(tgt.message, run.names()))
-        result, ended = await self.conversation(tgt.conversation, run.base, run.depth + 1, message)
+        run.inner = self._open(tgt.conversation, run.base, run.depth + 1, message)
+        result, ended = await self._to_end(run.inner)
+        run.inner = None
         run.history.append(Entry("result", tgt.conversation, as_text(result)))
         if tgt.writes is not None:
             run.context[tgt.writes] = result
@@ -386,7 +427,7 @@ def _description(flow: Flow, pid: str) -> str:
 
 
 def _leaf_holds(cond: Leaf, run: _Run) -> bool:
-    last = run.last
+    last = None if run.last is None else run.last.reply
     if isinstance(cond, From):
         return run.speaker == cond.participant
     if isinstance(cond, ToolCalled):

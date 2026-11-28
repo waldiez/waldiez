@@ -66,6 +66,10 @@ async def run(
     return outcome, [e.to_json() for e in runtime.events]
 
 
+def last_end(events: list[JsonObject]) -> JsonObject:
+    return [e for e in events if e["event"] == "end"][-1]
+
+
 def ends(events: list[JsonObject]) -> list[tuple[JsonValue, JsonValue, JsonValue]]:
     return [(e["conversation"], e["reason"], e["outcome"]) for e in events if e["event"] == "end"]
 
@@ -100,6 +104,40 @@ async def test_timeout_ends_a_conversation_as_a_success() -> None:
 
 
 @dataclass
+class SlowFor(Scripted):
+    """A runtime in which only the participants of ``slow`` take long."""
+
+    slow: tuple[str, ...] = ()
+
+    @override
+    async def speak(self, request: SpeakRequest) -> Reply:
+        if request.participant_id in self.slow:
+            await asyncio.sleep(1)
+        return await super().speak(request)
+
+
+async def test_a_callers_timeout_ends_the_sub_conversations_it_cut_off() -> None:
+    flow = flow_of(
+        {
+            "outer": conv(["a"], {"default": {"kind": "conversation", "conversation": "mid"}}),
+            "mid": conv(["b"], {"default": {"kind": "conversation", "conversation": "inner"}}),
+            "inner": conv(["c"], {"default": {"kind": "stay"}}),
+        }
+    )
+    put(flow, "conversations.outer.timeout_s", 0.05)
+    script = {"a": [R("a")], "b": [R("b")], "c": [R("c")]}
+    outcome, events = await run(flow, SlowFor(script, slow=("c",)))
+    assert [e["event"] for e in events][-5:] == ["speaking", "end", "end", "end", "done"]
+    assert ends(events) == [
+        ("inner", "timeout", "success"),
+        ("mid", "timeout", "success"),
+        ("outer", "timeout", "success"),
+    ]
+    assert [e["depth"] for e in events if e["event"] == "end"] == [2, 1, 0]
+    assert outcome.result == "a"
+
+
+@dataclass
 class Failing(Scripted):
     """A runtime whose turns raise ``raised``."""
 
@@ -115,6 +153,46 @@ async def test_a_turn_the_runtime_cannot_make_fails_the_conversation() -> None:
     outcome, events = await run(flow, Failing({}))
     assert ends(events) == [("c", "b is away", "failure")]
     assert outcome.output == {"error": {"conversation": "c", "reason": "b is away"}}
+
+
+async def test_a_failed_turn_began_but_was_never_taken() -> None:
+    flow = flow_of({"c": conv(["a"], {"default": {"kind": "stay"}})})
+    _, events = await run(flow, Failing({}))
+    assert [e["event"] for e in events] == ["speaking", "end", "done"]
+    assert events[0] == {
+        "event": "speaking",
+        "conversation": "c",
+        "depth": 0,
+        "turn": 1,
+        "speaker": "a",
+    }
+    assert events[-1] == {
+        "event": "done",
+        "outcome": "failure",
+        "conversation": "c",
+        "reason": "b is away",
+        "output": {"error": {"conversation": "c", "reason": "b is away"}},
+    }
+
+
+async def test_a_run_is_done_when_its_last_conversation_ends() -> None:
+    flow = flow_of(
+        {
+            "one": conv(["a"], max_turns=1),
+            "two": conv(["b"], {"default": {"kind": "terminate", "reason": "said"}}),
+        },
+        then=["two"],
+    )
+    _, events = await run(flow, Scripted({"a": [R("a")], "b": [R("b")]}))
+    kinds = [e["event"] for e in events]
+    assert kinds == ["speaking", "turn", "end", "speaking", "turn", "end", "done"]
+    assert events[-1] == {
+        "event": "done",
+        "outcome": "success",
+        "conversation": "two",
+        "reason": "said",
+        "output": {"result": "b"},
+    }
 
 
 async def test_a_turns_own_timeout_is_not_the_conversations() -> None:
@@ -225,7 +303,7 @@ async def test_return_to_and_writes_of_a_sub_conversation() -> None:
     runtime = Scripted({"a": [R("a")], "b": [R("b")]})
     _, events = await run(flow, runtime)
     assert runtime.requests[1].history[0].text == "about a"
-    outer_end = events[-1]
+    outer_end = last_end(events)
     assert (outer_end["reason"], outer_end["context"]) == ("done", {"found": "b"})
 
 
@@ -280,14 +358,22 @@ async def test_set_renders_typed_values_before_the_target() -> None:
     }
     flow = flow_of({"x": conv(["a"], routing)})
     _, events = await run(flow, Scripted({"a": [R("a")]}), {"text": "go", "n": 3})
-    assert events[-1]["context"] == {"n": 3, "who": "by a"}
+    assert last_end(events)["context"] == {"n": 3, "who": "by a"}
+
+
+async def test_last_names_who_spoke_last_not_who_speaks_now() -> None:
+    flow = flow_of({"x": conv(["a", "b"], {"default": {"kind": "round_robin"}}, max_turns=2)})
+    runtime = Scripted({"a": [R("from a")], "b": [R("from b")]})
+    _ = await run(flow, runtime)
+    assert runtime.requests[1].participant_id == "b"
+    assert runtime.requests[1].names["last"] == {"text": "from a", "speaker": "a"}
 
 
 async def test_a_structured_value_is_what_writes_stores() -> None:
     flow = flow_of({"x": conv(["a"], max_turns=1)})
     put(flow, "participants.a.writes", "v")
     _, events = await run(flow, Scripted({"a": [R('{"ok": true}', value={"ok": True})]}))
-    assert events[-1]["context"] == {"v": {"ok": True}}
+    assert last_end(events)["context"] == {"v": {"ok": True}}
 
 
 # ── results and output ────────────────────────────────────────────────────────
