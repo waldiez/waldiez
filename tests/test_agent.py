@@ -16,9 +16,11 @@ from typing_extensions import override
 from wactorz.agents.llm.base import ToolCompletion
 from wactorz.agents.llm.providers.fake import FakeProvider
 from wactorz.core.actor import Actor
+from wactorz.core.avatars import AvatarError
 from wactorz.plugins import plugin_from
 
 import waldiez
+import waldiez.binding as binding_module
 from tests.conftest import HERE, append, obj, put, read
 from waldiez.agent import (
     FlowAgent,
@@ -126,6 +128,28 @@ def test_descriptions_fall_back_to_the_flow_name() -> None:
     assert plugin_from(cls).description == "Draft review"
     assert plugin_from(cls).requires == {"packages": ["pydantic"], "ram_mb": 64}
     assert built(cls).spec.requires == {"packages": ["pydantic"], "ram_mb": 64}
+
+
+def test_the_flow_agent_wears_the_flows_avatar_on_both_paths() -> None:
+    raw = read(REVIEW)
+    put(raw, "agent.avatar", {"kind": "robot", "hat": "#ff8800", "eyes": 3})
+    worn = {"kind": "robot", "hat": "#ff8800", "eyes": 3}
+    assert built(waldiez.build(raw)).avatar == worn
+    assert built(FlowRunner, options={"flow": raw}).avatar == worn
+    assert built(waldiez.build(REVIEW)).avatar == {"kind": "function"}
+
+
+def test_an_avatar_wactorz_refuses_is_left_out_with_a_warning(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    def refuse(_value: object) -> dict[str, str | int]:
+        raise AvatarError.too_many_parts()
+
+    monkeypatch.setattr(binding_module, "checked_avatar", refuse)
+    raw = read(REVIEW)
+    put(raw, "agent.avatar", {"kind": "robot"})
+    assert built(waldiez.build(raw)).avatar == {"kind": "function"}
+    assert "Flow agent 'draft-review' runs without its avatar" in caplog.text
 
 
 def test_a_built_agent_runs_only_its_own_flow() -> None:

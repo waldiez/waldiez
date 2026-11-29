@@ -207,6 +207,21 @@ def test_unsupported_lists_what_the_native_runtime_cannot_run() -> None:
     assert unsupported(review_flow()) == []
 
 
+def test_unsupported_lists_settings_it_would_otherwise_ignore() -> None:
+    raw = review_flow().to_json()
+    raw["engine"] = "ag2"
+    put(raw, "agent.schedule", "15m")
+    found = [str(p) for p in unsupported(waldiez.load(raw).flow)]
+    assert found == [
+        "/engine: flows written for the ag2 engine",
+        "/agent/schedule: scheduled runs",
+    ]
+    raw["engine"] = "wactorz"
+    del obj(node(raw, "agent"))["schedule"]
+    put(raw, "agent.schedule_input", {"tick": True})
+    assert unsupported(waldiez.load(raw).flow) == []
+
+
 def test_the_implicit_default_model_counts_as_used() -> None:
     raw = review_flow().to_json()
     put(raw, "models.default", {"provider": "openai", "model": "gpt-5"})

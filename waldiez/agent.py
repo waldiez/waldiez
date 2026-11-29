@@ -52,12 +52,12 @@ from pydantic import JsonValue
 from typing_extensions import override
 from wactorz.agents.function_agent import AgentSpec, FunctionAgent
 from wactorz.core.topic_bus import topic_matches
-from wactorz.core.topics import OWN_ROOTS, publish_topic_error
 
+from .binding import EVENTS_PREFIX, Binding, binding, events_topic, topic_refusals
 from .engine import DoneEvent, Engine, Event
 from .engine.journal import Journal, JournalRuntime
 from .engine.native import Completer, NativeRuntime, Question, unsupported
-from .flow import DataPathPolicy, Flow, FlowError, Problem, load
+from .flow import DataPathPolicy, Flow, FlowError, load
 from .flow.loader import DeployPath, Source
 from .flow.model import AgentParticipant, JsonObject
 from .tools import Toolset, close_tools, open_tools, resolve
@@ -65,8 +65,6 @@ from .tools import Toolset, close_tools, open_tools, resolve
 if TYPE_CHECKING:
     from jsonschema.protocols import Validator
 
-#: The topic family a flow agent's events go out on: ``waldiez/<actor>/turns``.
-EVENTS_PREFIX = "waldiez"
 #: The persisted key of a flow agent's unfinished runs: run id to its record.
 RUNS_KEY = "waldiez_runs"
 
@@ -77,11 +75,6 @@ def fingerprint(flow: Flow) -> str:
     """What a run's record says it ran, so a run of another flow is never resumed on this one."""
     text = json.dumps(flow.to_json(), sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(text.encode()).hexdigest()
-
-
-def events_topic(actor_name: str) -> str:
-    """Where the actor named ``actor_name`` publishes its runs' events."""
-    return f"{EVENTS_PREFIX}/{actor_name}/turns"
 
 
 class NoModelError(RuntimeError):
@@ -142,74 +135,6 @@ class FlowOptionError(ValueError):
         return cls(f"{agent_name} runs its own flow; it takes no 'flow' option")
 
 
-@dataclass(frozen=True)
-class Binding:
-    """What wactorz is told about a flow's agent, worked out in one place."""
-
-    name: str
-    description: str
-    subscribes: tuple[str, ...]
-    publishes: str | None
-    input_schema: JsonObject
-    output_schema: JsonObject
-    requires: JsonObject
-    concurrency: int
-
-
-def binding(flow: Flow) -> Binding:
-    """The wactorz side of ``flow``'s ``agent`` section."""
-    agent = flow.agent
-    subscribes = agent.subscribes
-    return Binding(
-        name=agent.name,
-        description=flow.name if agent.description is None else agent.description,
-        subscribes=() if subscribes is None else _as_tuple(subscribes),
-        publishes=agent.publishes,
-        input_schema={} if agent.input_schema is None else dict(agent.input_schema),
-        output_schema={} if agent.output_schema is None else dict(agent.output_schema),
-        requires={} if agent.requires is None else agent.requires.model_dump(exclude_none=True),
-        concurrency=agent.concurrency,
-    )
-
-
-def topic_refusals(flow: Flow) -> list[Problem]:
-    """What the data path refuses in a flow's topics, beyond what cannot be published.
-
-    wactorz's own roots are refused, and so is ``waldiez/``, where every flow
-    agent's run events go: a flow there could read other runs, or publish as
-    another agent and so fake its canvas.
-    """
-    problems: list[Problem] = []
-    subs = binding(flow).subscribes
-    for i, topic in enumerate(subs):
-        at = (
-            "/agent/subscribes"
-            if isinstance(flow.agent.subscribes, str)
-            else f"/agent/subscribes/{i}"
-        )
-        root = topic.split("/", 1)[0]
-        if root in OWN_ROOTS or root in {"#", "+"} or root.startswith("$"):
-            problems.append(Problem(at, f"{topic!r} reaches wactorz's own topics"))
-        elif root == EVENTS_PREFIX:
-            problems.append(Problem(at, f"{topic!r} reaches flow agents' run events"))
-    publishes = flow.agent.publishes
-    if publishes is not None:
-        error = publish_topic_error(publishes)
-        if error is not None:
-            problems.append(
-                Problem("/agent/publishes", f"{publishes!r} cannot be published: {error}")
-            )
-        elif publishes.split("/", 1)[0] in OWN_ROOTS:
-            problems.append(
-                Problem("/agent/publishes", f"{publishes!r} is one of wactorz's own topics")
-            )
-        elif publishes.split("/", 1)[0] == EVENTS_PREFIX:
-            problems.append(
-                Problem("/agent/publishes", f"{publishes!r} is where flow agents' events go")
-            )
-    return problems
-
-
 def flow_input(payload: object) -> JsonObject:
     """A run's input from what arrived: a JSON object, or text as ``{"text": ...}``."""
     if isinstance(payload, dict):
@@ -263,6 +188,7 @@ class FlowAgent(FunctionAgent):
             output_schema=bound.output_schema,
             requires=bound.requires,
             concurrency=bound.concurrency,
+            avatar=bound.avatar,
         )
         super().__init__(
             spec,
@@ -565,10 +491,6 @@ def _folder_of(source: Source | Flow) -> Path | None:
 def _whole(value: JsonValue) -> int:
     """A kept count or seed: the number it is, 0 for anything else."""
     return value if isinstance(value, int) and not isinstance(value, bool) else 0
-
-
-def _as_tuple(value: str | list[str]) -> tuple[str, ...]:
-    return (value,) if isinstance(value, str) else tuple(value)
 
 
 def _class_name(agent_name: str) -> str:
