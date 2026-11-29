@@ -14,9 +14,8 @@ from wactorz.core.questions import QUESTIONS_KEY, Question
 from wactorz.plugins import plugin_from
 
 import waldiez
-from tests.conftest import HERE, drop, obj, put
-from tests.test_agent import Published
-from waldiez.agent import RUNS_KEY, AskSelfError, FlowAgent, fingerprint
+from tests.conftest import HERE, Published, drop, obj, put
+from waldiez.agent import RUNS_KEY, AskSelfError, FlowAgent, fingerprint, question_id
 from waldiez.flow.model import JsonObject
 
 #: The writer drafts, the editor (a person) approves or asks for a revision.
@@ -52,17 +51,21 @@ class Operated(Published):
     replies: ClassVar[dict[str, JsonValue]] = {}
     sent: ClassVar[list[tuple[str, JsonValue]]] = []
 
-    async def ask_operator(
+    async def ask_operator(  # noqa: PLR0913  # wactorz's signature
         self,
         text: str,
         *,
         options: tuple[str, ...],
         timeout: float | None = None,  # noqa: ASYNC109  # wactorz's signature
         context: str = "",
+        id: str,  # noqa: A002  # wactorz's signature
+        free_text: bool = False,
     ) -> str:
-        qid = f"q{len(Operated.book) + 1}"
-        Operated.book[qid] = Question(qid, text, tuple(options), "dashboard", context=context)
-        return await self.wait_for_answer(qid, timeout=timeout)
+        if id not in Operated.book:  # one asked under this id is waited for, as wactorz does
+            Operated.book[id] = Question(
+                id, text, tuple(options), "dashboard", context=context, free_text=free_text
+            )
+        return await self.wait_for_answer(id, timeout=timeout)
 
     async def wait_for_answer(
         self,
@@ -94,7 +97,6 @@ class Operated(Published):
 
 @pytest.fixture(autouse=True)
 def fresh_book() -> None:
-    Published.sent = []
     Operated.book = {}
     Operated.times_out = False
     Operated.replies = {}
@@ -108,8 +110,15 @@ def agent_of(cls: type[FlowAgent], *, model: bool = True) -> FlowAgent:
     return actor
 
 
-def answer(qid: str, option: str) -> None:
-    Operated.book[qid] = dataclasses.replace(Operated.book[qid], answer=option)
+def nth(n: int) -> Question:
+    """The ``n``th question asked, from 1."""
+    return list(Operated.book.values())[n - 1]
+
+
+def answer(n: int, given: str) -> None:
+    """Answer the ``n``th question asked with ``given``."""
+    qid = nth(n).id
+    Operated.book[qid] = dataclasses.replace(Operated.book[qid], answer=given)
 
 
 async def asked(count: int = 1) -> None:
@@ -129,14 +138,15 @@ async def test_a_person_answers_a_run_while_it_waits() -> None:
     agent = agent_of(approval())
     running = asyncio.create_task(agent.run({"id": "d-1", "text": "a draft"}))
     await asked()
-    question = Operated.book["q1"]
+    question = nth(1)
     assert question.text == "Publish this?\n\nv1"
     assert question.options == ("APPROVED", "revise")
     [run_id] = agent.runs()
-    assert question.context == f"(waldiez run {run_id}, step 1)\nwriter: v1"
-    answer("q1", "revise")
+    assert (question.id, question.context) == (question_id(run_id, 1), "writer: v1")
+    assert not question.free_text
+    answer(1, "revise")
     await asked(2)
-    answer("q2", "APPROVED")
+    answer(2, "APPROVED")
     assert await running == {"id": "d-1", "text": "v2"}
     assert agent.runs() == {}
     assert [(e["event"], e.get("speaker")) for e in events(run_id)] == [
@@ -164,13 +174,13 @@ async def test_a_run_stopped_while_waiting_resumes_and_asks_nobody_twice() -> No
     [run_id] = kept
     went_out = ("writer speaking", "writer's turn", "editor speaking")
     assert kept[run_id]["events"] == len(went_out)
-    answer("q1", "APPROVED")  # the person answered while the agent was down
+    answer(1, "APPROVED")  # the person answered while the agent was down
 
     second = agent_of(approval())
     second.persist(RUNS_KEY, kept)  # what the restarted agent reads back from its state
     assert second.resume_runs() == [run_id]
     _ = await asyncio.gather(*second.resuming)
-    assert len(Operated.book) == 1  # found by its run and step, not asked again
+    assert len(Operated.book) == 1  # named by its run and step, so not asked again
     assert second.runs() == {}
     assert ("drafts/reviewed", {"id": "d-2", "text": "v1"}) in Published.sent
     # nothing is sent twice: the editor's turn, the end and the done are new
@@ -198,7 +208,7 @@ async def test_a_question_still_open_on_resume_is_waited_for() -> None:
     _ = second.resume_runs()
     await asyncio.sleep(0.02)
     assert second.runs() != {}
-    answer("q1", "APPROVED")
+    answer(1, "APPROVED")
     _ = await asyncio.gather(*second.resuming)
     assert len(Operated.book) == 1
     assert second.runs() == {}
@@ -308,7 +318,7 @@ async def test_a_flow_that_calls_no_model_runs_and_resumes_without_one() -> None
     assert not first.needs_model
     running = asyncio.create_task(first.run({"id": "d-9", "text": "a draft"}))
     await asked()
-    answer("q1", "v1")
+    answer(1, "v1")
     await asked(2)
     _ = running.cancel()
     with pytest.raises(asyncio.CancelledError):
@@ -316,7 +326,7 @@ async def test_a_flow_that_calls_no_model_runs_and_resumes_without_one() -> None
     second = agent_of(people_only(), model=False)
     second.persist(RUNS_KEY, first.runs())
     assert second.resume_runs() == list(first.runs())
-    answer("q2", "APPROVED")
+    answer(2, "APPROVED")
     assert await asyncio.gather(*second.resuming) == [{"id": "d-9", "text": "v1"}]
 
 
@@ -450,7 +460,7 @@ async def test_a_resumed_run_waits_on_wactorzs_own_question_and_asks_it_once() -
     topic = answer_topic("flow-1")
     await until(lambda: topic in Broker.heard)
     [question] = second.questions().values()
-    assert question.context.startswith(f"(waldiez run {run_id}, step 1)")
+    assert (question.id, question.context) == (question_id(run_id, 1), "writer: v1")
     answer = {"id": question.id, "option": "APPROVED", "index": 0, "channel": DASHBOARD}
     _ = await cast("Awaitable[None]", Broker.heard[topic](answer))
     assert await asyncio.gather(*second.resuming) == [{"id": "d-3", "text": "v1"}]

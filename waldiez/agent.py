@@ -25,8 +25,9 @@ A run keeps a journal of what its runtime answered (`waldiez.engine.journal`),
 saved with the agent's state after every turn under `RUNS_KEY`. An agent that
 starts with unfinished runs there (it was stopped, restarted or moved while
 they ran, or a person has yet to answer) resumes each: the journal is replayed
-with no model calls and no events sent twice, and a question already asked is
-waited for, not asked again. A resumed run publishes its output when the flow
+with no model calls and no events sent twice. A person's question is named by
+its run and step (`question_id`), so wactorz returns its answer, or waits for
+it, rather than asking it again. A resumed run publishes its output when the flow
 has ``agent.publishes``; whoever sent a task for it is no longer waiting.
 
 Either way the same class runs the flow, so the two paths cannot diverge. The
@@ -68,6 +69,7 @@ from .engine.native import (
     Completer,
     NativeRuntime,
     Question,
+    asks_for_words,
     other_models_used,
     unsupported,
     uses_system_model,
@@ -102,6 +104,23 @@ class NoModelError(RuntimeError):
             f"{actor_name}: wactorz gave this agent no model (it runs without an LLM),"
             " and its flow calls the system's model"
         )
+
+
+class NoWordsError(RuntimeError):
+    """A flow agent that may not ask a person for words, which its flow does."""
+
+    def __init__(self, actor_name: str, where: list[str]) -> None:
+        """The error for actor ``actor_name``, whose flow asks for words at ``where``."""
+        super().__init__(
+            f"{actor_name}: wactorz lets this agent ask a person for options only (on a node,"
+            " words need main's signature enforced), and its flow asks for words at "
+            + ", ".join(where)
+        )
+
+
+def question_id(run_id: str, step: int) -> str:
+    """The id of the question run ``run_id`` asks at journal step ``step``."""
+    return f"waldiez-{run_id}-{step}"
 
 
 class AskSelfError(ValueError):
@@ -227,6 +246,8 @@ class FlowAgent(FunctionAgent):
         self.completer: Completer | None = cast("Completer | None", self.llm)
         #: Whether a run can call the system's model, so must be refused without one.
         self.needs_model: bool = uses_system_model(loaded)
+        #: Where a run asks a person for words, so must be refused where wactorz takes none.
+        self.asks_words: list[str] = asks_for_words(loaded)
         #: The flow's other models by id, as this agent meters them (``me.llm_for``).
         self.models: dict[str, Completer] = self._other_models(loaded)
         schema = loaded.agent.input_schema
@@ -309,6 +330,8 @@ class FlowAgent(FunctionAgent):
                 raise InvalidInputError(errors)
         if self.completer is None and self.needs_model:
             raise NoModelError(self.name)
+        if self.asks_words != [] and not self.takes_words:
+            raise NoWordsError(self.name, self.asks_words)
         record: JsonObject = {
             "input": given,
             "seed": random.getrandbits(64),
@@ -402,14 +425,16 @@ class FlowAgent(FunctionAgent):
         """Resume every unfinished run kept for this flow; the ids resumed.
 
         A record of another flow (the agent was given a new one) is dropped and
-        logged, and so is every record when its flow calls the system's model
-        and there is none to run it on.
+        logged, and so is every record when a run could not start here either:
+        its flow calls the system's model and there is none, or asks a person
+        for words and this agent may not.
         """
         resumed: list[str] = []
+        cannot_run = (self.completer is None and self.needs_model) or (
+            self.asks_words != [] and not self.takes_words
+        )
         for run_id, record in self.runs().items():
-            if record.get("flow") != fingerprint(self.flow) or (
-                self.completer is None and self.needs_model
-            ):
+            if record.get("flow") != fingerprint(self.flow) or cannot_run:
                 logger.warning("[%s] dropped run %s: it cannot be resumed here", self.name, run_id)
                 self._forget_run(run_id)
                 continue
@@ -446,33 +471,19 @@ class FlowAgent(FunctionAgent):
         """The resumed runs still going."""
         return tuple(self._resumed)
 
-    def asked(self, marker: str) -> "Asked | None":
-        """The question this agent asked whose context starts with ``marker``, if still kept."""
-        for question in self.questions().values():
-            if question.context.startswith(marker):
-                return Asked(question.id, question.answer)
-        return None
-
     @override
     def _current_task_description(self) -> str:
         return f"running flow {self.flow.name!r}"
-
-
-@dataclass(frozen=True)
-class Asked:
-    """A question already put to the person: its id, and its answer once there is one."""
-
-    id: str
-    answer: str | None
 
 
 @dataclass
 class _RunOperator:
     """Asks the person a run's questions, each once, whatever restarts come between.
 
-    A question's context starts with the run and the step it was asked at, so a
-    resumed run finds it in the agent's question book and waits for its answer
-    (or takes the one that came meanwhile) rather than asking it again.
+    Each is named by the run and the step it is asked at (`question_id`). A
+    resumed run replays to the same step and asks the same question, so wactorz
+    finds it in the agent's question book and returns its answer, or waits for
+    it, rather than asking it again.
     """
 
     agent: FlowAgent
@@ -480,15 +491,13 @@ class _RunOperator:
     journal: Journal
 
     async def ask(self, question: Question, /) -> str:
-        marker = f"(waldiez run {self.run_id}, step {self.journal.step})"
-        asked = self.agent.asked(marker)
-        if asked is not None:
-            if asked.answer is not None:
-                return asked.answer
-            return await self.agent.wait_for_answer(asked.id, timeout=question.timeout_s)
-        context = marker if question.context == "" else f"{marker}\n{question.context}"
         return await self.agent.ask_operator(
-            question.text, options=question.options, timeout=question.timeout_s, context=context
+            question.text,
+            options=question.options,
+            timeout=question.timeout_s,
+            context=question.context,
+            id=question_id(self.run_id, self.journal.step),
+            free_text=question.words,
         )
 
 
@@ -556,7 +565,6 @@ __all__ = [
     "EVENTS_PREFIX",
     "RUNS_KEY",
     "AskSelfError",
-    "Asked",
     "Binding",
     "FlowAgent",
     "FlowOptionError",
@@ -564,11 +572,13 @@ __all__ = [
     "HearsItselfError",
     "InvalidInputError",
     "NoModelError",
+    "NoWordsError",
     "binding",
     "build",
     "events_topic",
     "fingerprint",
     "flow_input",
+    "question_id",
     "run_flow",
     "topic_refusals",
 ]

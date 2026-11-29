@@ -8,7 +8,7 @@ list items by index), so a test reads as the change it makes to a file.
 import copy
 import json
 from pathlib import Path
-from typing import cast
+from typing import ClassVar, cast
 
 import pytest
 from pydantic import JsonValue
@@ -19,6 +19,21 @@ from waldiez.flow.model import JsonObject
 HERE = Path(__file__).parent
 FLOWS = sorted((HERE / "flows").glob("*.waldiez"))
 CONFORMANCE = sorted((HERE / "conformance").glob("*.json"))
+
+
+class Published:
+    """Put in front of an agent's class: records what it publishes instead of sending it."""
+
+    sent: ClassVar[list[tuple[str, JsonValue]]] = []
+
+    async def publish(self, topic: str, payload: JsonValue, **_kwargs: object) -> None:
+        Published.sent.append((topic, payload))
+
+
+@pytest.fixture(autouse=True)
+def fresh_published() -> None:
+    """Every test starts with nothing published, whatever ran before it."""
+    Published.sent = []
 
 
 @pytest.fixture(autouse=True)

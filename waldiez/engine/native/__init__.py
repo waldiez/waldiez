@@ -21,8 +21,9 @@ rendered; the result is the turn's value, and as text its message.
 A `human` participant's turn is a question to the person (an `Operator`): its
 prompt, rendered, with the last message as context, answered by picking one of
 its ``options``, or, when it may hand off or finish, one of those (`HAND_OFF_TO`,
-`FINISH_OPTION`). wactorz asks with options only, so a human with none to offer
-is refused (free-text answers wait for wactorz). An `agent` participant's turn
+`FINISH_OPTION`). A turn with nothing to offer asks for words instead: what the
+person types is the turn (`Question.words`; `asks_for_words` says where a flow
+does). An `agent` participant's turn
 is a task to that wactorz actor (an `Asker`), ``{"text": <the last message>}``;
 its reply is the turn's value, and as text its message. A person who does not
 answer in time, or an actor that is missing, fails or does not answer, fails
@@ -85,6 +86,7 @@ from .support import (
     NoSystemModelError,
     UnsupportedModelError,
     UnsupportedTurnError,
+    asks_for_words,
     human_options,
     other_models_used,
     unsupported,
@@ -118,6 +120,7 @@ __all__ = [
     "ToolSpec",
     "UnsupportedModelError",
     "UnsupportedTurnError",
+    "asks_for_words",
     "human_options",
     "other_models_used",
     "unsupported",

@@ -14,6 +14,7 @@ from waldiez.engine.native import (
     NativeRuntime,
     Question,
     UnsupportedTurnError,
+    asks_for_words,
     human_options,
     unsupported,
 )
@@ -74,6 +75,43 @@ async def test_a_person_is_asked_the_rendered_prompt_and_answers_with_an_option(
     ]
 
 
+async def test_a_person_with_nothing_to_pick_answers_in_words() -> None:
+    flow = support({"participants.supervisor.options": None})
+    person = Person(["Only if the order is older than a week."])
+    runtime = NativeRuntime(flow, Recording([]), operator=person)
+    reply = await runtime.speak(supervisor_turn(flow))
+    words = "Only if the order is older than a week."
+    assert reply == Reply(text=words, value=words)
+    [question] = person.asked
+    assert (question.options, question.words) == ((), True)
+    assert unsupported(flow, other_models=True) == []
+
+
+@pytest.mark.parametrize(
+    ("edit", "where"),
+    [
+        ({}, []),
+        ({"participants.supervisor.options": None}, ["/participants/supervisor"]),
+        (  # it may hand off, but to nobody in its conversation
+            {
+                "participants.supervisor.options": None,
+                "participants.supervisor.handoffs": {"to": ["status"]},
+            },
+            ["/participants/supervisor"],
+        ),
+        (
+            {
+                "participants.supervisor.options": None,
+                "participants.supervisor.handoffs": {"finish": True},
+            },
+            [],
+        ),
+    ],
+)
+def test_where_a_flow_asks_for_words_is_known_up_front(edit: JsonObject, where: list[str]) -> None:
+    assert asks_for_words(support(edit)) == where
+
+
 async def test_a_person_may_hand_off_or_finish_when_offered() -> None:
     flow = support(
         {"participants.supervisor.handoffs": {"to": ["billing", "tech"], "finish": True}}
@@ -126,7 +164,6 @@ def test_every_option_a_person_may_be_offered_is_known_up_front() -> None:
 @pytest.mark.parametrize(
     ("edit", "problem"),
     [
-        ({"participants.supervisor.options": []}, "a person answering in their own words"),
         (
             {"participants.supervisor.options": [f"o{i}" for i in range(11)]},
             "more than 10 options for a person, with its handoffs",

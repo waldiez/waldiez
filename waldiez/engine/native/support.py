@@ -125,10 +125,31 @@ def own_options(part: HumanParticipant) -> tuple[str, ...]:
 
 
 def _option_problems(flow: Flow, at: str, part: HumanParticipant) -> list[Problem]:
-    options = human_options(flow, part)
-    if options == ():
-        return [Problem(at, "a person answering in their own words (give it options)")]
-    return _offer_problems(at, options)
+    return _offer_problems(at, human_options(flow, part))
+
+
+def asks_for_words(flow: Flow) -> list[str]:
+    """Where a run of ``flow`` asks a person for words: each `human` participant that may.
+
+    A person's turn offers its own options, then the handoffs and the finish
+    open in that conversation (`person_options`); one that offers nothing in
+    some conversation it speaks in asks for words there.
+    """
+    found: list[str] = []
+    for conv in flow.conversations.values():
+        for pid in conv.participants:
+            part = flow.participants[pid]
+            if not isinstance(part, HumanParticipant) or f"/participants/{pid}" in found:
+                continue
+            handoffs = part.handoffs
+            to: list[str] = (
+                [] if handoffs is None else [p for p in handoffs.to if p in conv.participants]
+            )
+            names = [flow.participants[p].name for p in to]
+            can_finish = handoffs is not None and handoffs.finish
+            if person_options(part, names, can_finish=can_finish) == ():
+                found.append(f"/participants/{pid}")
+    return found
 
 
 def _offer_problems(at: str, options: Sequence[str]) -> list[Problem]:
@@ -184,6 +205,7 @@ __all__ = [
     "NoSystemModelError",
     "UnsupportedModelError",
     "UnsupportedTurnError",
+    "asks_for_words",
     "human_options",
     "other_models_used",
     "own_options",

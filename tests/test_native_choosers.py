@@ -16,6 +16,7 @@ from waldiez.engine.native import (
     NativeRuntime,
     Question,
     UnsupportedTurnError,
+    asks_for_words,
     unsupported,
 )
 from waldiez.flow.model import ByParticipant, Flow, JsonObject
@@ -194,10 +195,10 @@ def test_a_person_only_choosing_needs_no_options_of_their_own() -> None:
     assert unsupported(flow) == []
     raw = flow.to_json()
     put(raw, "conversations.review.participants", ["writer", "critic", "editor"])
-    found = [str(p) for p in unsupported(waldiez.load(raw).flow)]
-    assert found == [
-        "/participants/editor: a person answering in their own words (give it options)"
-    ]
+    speaking = waldiez.load(raw).flow
+    assert unsupported(speaking) == []
+    assert asks_for_words(flow) == []
+    assert asks_for_words(speaking) == ["/participants/editor"]  # its own turns, in words
 
 
 def test_the_candidates_a_person_picks_among_must_fit_wactorz() -> None:

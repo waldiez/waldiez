@@ -184,7 +184,7 @@ class NativeRuntime:
         return await toolset.call(str(toolset.specs[0]["name"]), args)
 
     async def _human(self, part: HumanParticipant, request: SpeakRequest) -> Reply:
-        """A `human` participant's turn: a question, answered with an option."""
+        """A `human` participant's turn: a question, answered with an option or in words."""
         if self.operator is None:
             raise UnsupportedTurnError.no_operator()
         names = {pid: self.flow.participants[pid].name for pid in request.handoffs}

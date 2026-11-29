@@ -21,7 +21,7 @@ from wactorz.plugins import plugin_from
 
 import waldiez
 import waldiez.binding as binding_module
-from tests.conftest import HERE, append, obj, put, read
+from tests.conftest import HERE, Published, append, obj, put, read
 from waldiez.agent import (
     FlowAgent,
     FlowOptionError,
@@ -46,20 +46,6 @@ SCRIPT = {
     "critic: too long": "v2",
     "writer: v2": "Good now. APPROVED",
 }
-
-
-class Published:
-    """Put in front of an agent's class: records what it publishes instead of sending it."""
-
-    sent: ClassVar[list[tuple[str, JsonValue]]] = []
-
-    async def publish(self, topic: str, payload: JsonValue, **_kwargs: object) -> None:
-        Published.sent.append((topic, payload))
-
-
-@pytest.fixture(autouse=True)
-def fresh_published() -> None:
-    Published.sent = []
 
 
 def built(

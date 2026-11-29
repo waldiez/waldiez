@@ -25,17 +25,23 @@ class Question:
     """What a `human` participant's turn asks the person."""
 
     text: str
+    #: What they may pick; none asks for words (`words`).
     options: tuple[str, ...]
     #: What they read before answering: the message they are answering.
     context: str
     timeout_s: float | None = None
 
+    @property
+    def words(self) -> bool:
+        """Whether the person answers in their own words: there is nothing to pick."""
+        return self.options == ()
+
 
 class Operator(Protocol):
-    """Asks the person a question and waits for the option they pick."""
+    """Asks the person a question and waits for their answer."""
 
     async def ask(self, question: Question, /) -> str:
-        """The option picked (raises ``TimeoutError`` past ``timeout_s``)."""
+        """The option picked, or the words typed (raises ``TimeoutError`` past ``timeout_s``)."""
         ...
 
 
