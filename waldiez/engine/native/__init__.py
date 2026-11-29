@@ -46,7 +46,8 @@ pick is a candidate, whoever made it.
 
 What the native runtime does not make yet (free-text answers) is listed by
 `unsupported`, so a flow that needs it is refused before it runs rather than
-halfway through.
+halfway through. A runtime may be given no system model: `uses_system_model`
+says whether a flow can call it.
 """
 
 from waldiez.engine.history import Message
@@ -78,10 +79,12 @@ from .support import (
     HAND_OFF_TO,
     MAX_OPTION_CHARS,
     MAX_OPTIONS,
+    NoSystemModelError,
     UnsupportedModelError,
     UnsupportedTurnError,
     human_options,
     unsupported,
+    uses_system_model,
 )
 
 __all__ = [
@@ -102,6 +105,7 @@ __all__ = [
     "Message",
     "ModelResolver",
     "NativeRuntime",
+    "NoSystemModelError",
     "Operator",
     "Question",
     "ToolCall",
@@ -112,4 +116,5 @@ __all__ = [
     "UnsupportedTurnError",
     "human_options",
     "unsupported",
+    "uses_system_model",
 ]

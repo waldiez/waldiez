@@ -34,7 +34,13 @@ from waldiez.flow.values import strict_json
 from waldiez.tools import ToolError, Toolset, ToolSpec
 
 from .ports import Asker, Completer, ModelResolver, Operator, Question, ToolCall, ToolMessage
-from .support import FINISH_OPTION, HAND_OFF_TO, UnsupportedModelError, UnsupportedTurnError
+from .support import (
+    FINISH_OPTION,
+    HAND_OFF_TO,
+    NoSystemModelError,
+    UnsupportedModelError,
+    UnsupportedTurnError,
+)
 
 #: The engine-made tool that hands the turn to another participant.
 HANDOFF_TOOL = "handoff"
@@ -75,7 +81,8 @@ class NativeRuntime:
 
     flow: Flow
     #: The system's provider: what ``{"provider": "system"}`` means (``me.llm``).
-    system: Completer
+    #: None for a runtime without one, which refuses every call that needs it.
+    system: Completer | None
     #: Providers for the flow's other models; None refuses them.
     resolve: ModelResolver | None = None
     #: The flow's tools by id, made by `waldiez.tools.resolve`.
@@ -363,14 +370,19 @@ class NativeRuntime:
         """The provider and call parameters for a model id (None: the flow's default)."""
         found = self.flow.model_for(model_id)
         if found is None:  # no such model, and no `default`: the system's
-            return self.system, {}
+            return self._system(), {}
         chosen, model = found
         params = _params(model)
         if model.provider == "system":
-            return self.system, params
+            return self._system(), params
         if self.resolve is None:
             raise UnsupportedModelError(chosen, model.provider)
         return self.resolve(chosen, model), params
+
+    def _system(self) -> Completer:
+        if self.system is None:
+            raise NoSystemModelError
+        return self.system
 
     @cached_property
     def labels(self) -> Labels:

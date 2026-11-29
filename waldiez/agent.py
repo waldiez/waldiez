@@ -56,7 +56,7 @@ from wactorz.core.topic_bus import topic_matches
 from .binding import EVENTS_PREFIX, Binding, binding, events_topic, topic_refusals
 from .engine import DoneEvent, Engine, Event
 from .engine.journal import Journal, JournalRuntime
-from .engine.native import Completer, NativeRuntime, Question, unsupported
+from .engine.native import Completer, NativeRuntime, Question, unsupported, uses_system_model
 from .flow import DataPathPolicy, Flow, FlowError, load
 from .flow.loader import DeployPath, Source
 from .flow.model import AgentParticipant, JsonObject
@@ -84,7 +84,7 @@ class NoModelError(RuntimeError):
         """The error for actor ``actor_name``."""
         super().__init__(
             f"{actor_name}: wactorz gave this agent no model (it runs without an LLM),"
-            " and its flow's participants need one"
+            " and its flow calls the system's model"
         )
 
 
@@ -209,6 +209,8 @@ class FlowAgent(FunctionAgent):
         self.tools: dict[str, Toolset] = resolve(loaded, folder=type(self).FOLDER)
         #: The system's model as this agent meters it, or None without one.
         self.completer: Completer | None = cast("Completer | None", self.llm)
+        #: Whether a run can call the system's model, so must be refused without one.
+        self.needs_model: bool = uses_system_model(loaded)
         schema = loaded.agent.input_schema
         self._input: Validator | None = None if schema is None else Draft202012Validator(schema)
         #: The resumed runs still going, so a stop cancels them (and keeps their records).
@@ -264,7 +266,7 @@ class FlowAgent(FunctionAgent):
             errors = [e.message for e in self._input.iter_errors(given)]
             if errors != []:
                 raise InvalidInputError(errors)
-        if self.completer is None:
+        if self.completer is None and self.needs_model:
             raise NoModelError(self.name)
         record: JsonObject = {
             "input": given,
@@ -275,7 +277,7 @@ class FlowAgent(FunctionAgent):
         }
         return await self._go(uuid.uuid4().hex, record, self.completer)
 
-    async def _go(self, run_id: str, record: JsonObject, completer: Completer) -> JsonValue:
+    async def _go(self, run_id: str, record: JsonObject, completer: Completer | None) -> JsonValue:
         """Run (or resume) the run ``run_id`` from its record, kept until it ends.
 
         A run that is cancelled keeps its record, to be resumed when the agent
@@ -352,11 +354,14 @@ class FlowAgent(FunctionAgent):
         """Resume every unfinished run kept for this flow; the ids resumed.
 
         A record of another flow (the agent was given a new one) is dropped and
-        logged, and so is every record when there is no model to run them on.
+        logged, and so is every record when its flow calls the system's model
+        and there is none to run it on.
         """
         resumed: list[str] = []
         for run_id, record in self.runs().items():
-            if record.get("flow") != fingerprint(self.flow) or self.completer is None:
+            if record.get("flow") != fingerprint(self.flow) or (
+                self.completer is None and self.needs_model
+            ):
                 logger.warning("[%s] dropped run %s: it cannot be resumed here", self.name, run_id)
                 self._forget_run(run_id)
                 continue
@@ -366,7 +371,9 @@ class FlowAgent(FunctionAgent):
             resumed.append(run_id)
         return resumed
 
-    async def _resume(self, run_id: str, record: JsonObject, completer: Completer) -> JsonValue:
+    async def _resume(
+        self, run_id: str, record: JsonObject, completer: Completer | None
+    ) -> JsonValue:
         """A run resumed after a start: its output published, as a topic message's would be."""
         try:
             output = await self._go(run_id, record, completer)

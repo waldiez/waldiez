@@ -288,6 +288,34 @@ async def test_runs_of_another_flow_or_with_no_model_are_dropped(
     assert no_model.runs() == {}
 
 
+def people_only() -> type[FlowAgent]:
+    """The approval flow with a person drafting too: nothing in it calls a model."""
+    writer: JsonObject = {
+        "kind": "human",
+        "name": "writer",
+        "prompt": "Draft?",
+        "options": ["v1", "v2"],
+    }
+    return approval({"participants.writer": writer})
+
+
+async def test_a_flow_that_calls_no_model_runs_and_resumes_without_one() -> None:
+    first = agent_of(people_only(), model=False)
+    assert not first.needs_model
+    running = asyncio.create_task(first.run({"id": "d-9", "text": "a draft"}))
+    await asked()
+    answer("q1", "v1")
+    await asked(2)
+    _ = running.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await running
+    second = agent_of(people_only(), model=False)
+    second.persist(RUNS_KEY, first.runs())
+    assert second.resume_runs() == list(first.runs())
+    answer("q2", "APPROVED")
+    assert await asyncio.gather(*second.resuming) == [{"id": "d-9", "text": "v1"}]
+
+
 async def test_an_agent_starts_by_resuming_its_runs(monkeypatch: pytest.MonkeyPatch) -> None:
     agent = agent_of(approval())
     resumed: list[str] = []

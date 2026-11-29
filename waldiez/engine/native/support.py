@@ -35,6 +35,14 @@ class UnsupportedModelError(ValueError):
         )
 
 
+class NoSystemModelError(ValueError):
+    """A call to the system's model on a runtime that was given none."""
+
+    def __init__(self) -> None:
+        """The error for a call that needs the system's model."""
+        super().__init__("this call needs the system's model, and this runtime was given none")
+
+
 class UnsupportedTurnError(ValueError):
     """A turn of a kind the native runtime does not make yet."""
 
@@ -134,8 +142,22 @@ def _offer_problems(at: str, options: Sequence[str]) -> list[Problem]:
     return problems
 
 
-def _models_used(flow: Flow) -> list[tuple[str, str, Model]]:
-    """Every model a run can call, with where it is named (or implied, as the default)."""
+def uses_system_model(flow: Flow) -> bool:
+    """Whether a run of ``flow`` can call the system's model.
+
+    It can when a participant, choice or summary names a model of provider
+    ``system``, or names none and the flow has no ``default`` model. A flow
+    with no `llm` participants, model choices or summaries never does.
+    """
+    for _at, ref in _model_refs(flow):
+        found = flow.model_for(ref)
+        if found is None or found[1].provider == "system":
+            return True
+    return False
+
+
+def _model_refs(flow: Flow) -> list[tuple[str, str | None]]:
+    """Every model reference a run can follow, with where it is (None: the default)."""
     refs: list[tuple[str, str | None]] = [
         (f"/participants/{pid}", p.model)
         for pid, p in flow.participants.items()
@@ -149,8 +171,13 @@ def _models_used(flow: Flow) -> list[tuple[str, str, Model]]:
         ]
         if conv.result.summary is not None:
             refs.append((f"/conversations/{cid}/result/summary", conv.result.summary.model))
+    return refs
+
+
+def _models_used(flow: Flow) -> list[tuple[str, str, Model]]:
+    """Every model a run can call, with where it is named (or implied, as the default)."""
     used: list[tuple[str, str, Model]] = []
-    for at, ref in refs:
+    for at, ref in _model_refs(flow):
         found = flow.model_for(ref)
         if found is not None:
             used.append((at, found[0], found[1]))
@@ -162,8 +189,10 @@ __all__ = [
     "HAND_OFF_TO",
     "MAX_OPTIONS",
     "MAX_OPTION_CHARS",
+    "NoSystemModelError",
     "UnsupportedModelError",
     "UnsupportedTurnError",
     "human_options",
     "unsupported",
+    "uses_system_model",
 ]

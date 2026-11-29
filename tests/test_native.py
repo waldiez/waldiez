@@ -16,12 +16,14 @@ from waldiez.engine.native import (
     Completer,
     Message,
     NativeRuntime,
+    NoSystemModelError,
     ToolCompletion,
     ToolMessage,
     ToolSpec,
     UnsupportedModelError,
     UnsupportedTurnError,
     unsupported,
+    uses_system_model,
 )
 from waldiez.flow.model import ByModel, ByParticipant, Flow, JsonObject, Model, Summary
 
@@ -205,6 +207,30 @@ def test_unsupported_lists_what_the_native_runtime_cannot_run() -> None:
     with_resolver = [str(p) for p in unsupported(flow, other_models=True)]
     assert with_resolver == []
     assert unsupported(review_flow()) == []
+
+
+def test_a_flow_uses_the_system_model_unless_every_reference_is_another() -> None:
+    assert uses_system_model(review_flow())
+    raw = review_flow().to_json()
+    put(raw, "models", {"fast": {"provider": "anthropic", "model": "claude-haiku-5-5"}})
+    for part in ("writer", "critic"):
+        put(raw, f"participants.{part}.model", "fast")
+    assert not uses_system_model(waldiez.load(raw).flow)
+    put(raw, "conversations.review.result.summary", {"prompt": "Sum up."})
+    assert uses_system_model(waldiez.load(raw).flow)  # no model named, no default
+    put(raw, "conversations.review.result.summary.model", "fast")
+    put(raw, "models.default", {"provider": "system"})
+    assert not uses_system_model(waldiez.load(raw).flow)
+
+
+def test_a_runtime_without_the_system_model_refuses_calls_to_it() -> None:
+    runtime = NativeRuntime(review_flow(), None)
+    with pytest.raises(NoSystemModelError, match="needs the system's model"):
+        _ = runtime.model(None)
+    raw = review_flow().to_json()
+    put(raw, "models.default", {"provider": "system"})
+    with pytest.raises(NoSystemModelError):
+        _ = NativeRuntime(waldiez.load(raw).flow, None).model("default")
 
 
 def test_unsupported_lists_settings_it_would_otherwise_ignore() -> None:
