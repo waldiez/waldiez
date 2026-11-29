@@ -114,7 +114,7 @@ async def test_a_reply_that_is_not_json_is_sent_back(said: str, problem: str) ->
     ]
 
 
-async def test_tools_come_first_and_the_reply_after_them_is_the_object() -> None:
+async def test_tools_come_first_and_a_retry_goes_on_from_their_results() -> None:
     flow = verdict_flow(tools=True)
     completer = Tooling(
         [
@@ -127,7 +127,14 @@ async def test_tools_come_first_and_the_reply_after_them_is_the_object() -> None
     assert (reply.value, reply.tools, reply.cost_usd) == ({"approved": True}, ("count",), 0.75)
     asked_again, _, system = completer.calls[2]
     assert REPLY_AS_JSON in system
-    assert asked_again[-1] == {"role": "user", "content": REPLY_AGAIN.format(WRONG_TYPE)}
+    after_the_tool, _, _ = completer.calls[1]
+    # The retry goes on from the tool's call and result; it does not start over.
+    assert [m["role"] for m in after_the_tool[-2:]] == ["assistant", "tool"]
+    assert asked_again == [
+        *after_the_tool,
+        {"role": "assistant", "content": '{"approved": "yes"}'},
+        {"role": "user", "content": REPLY_AGAIN.format(WRONG_TYPE)},
+    ]
 
 
 async def test_the_object_is_written_and_routed_on() -> None:

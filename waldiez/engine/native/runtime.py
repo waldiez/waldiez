@@ -116,15 +116,22 @@ class NativeRuntime:
             params,
             _Turn(request, offered),
         )
-        messages = project(request.history, request.participant_id, self.labels)
+        messages: list[ToolMessage] = [
+            dict(m) for m in project(request.history, request.participant_id, self.labels)
+        ]
         if schema is None:
             return await self._reply(ask, messages)
         return await self._structured(part.name, schema, ask, messages)
 
     async def _structured(
-        self, who: str, schema: JsonSchema, ask: "_Ask", messages: list[Message]
+        self, who: str, schema: JsonSchema, ask: "_Ask", messages: list[ToolMessage]
     ) -> Reply:
-        """A reply that is an object matching ``schema``, asked again while it is not."""
+        """A reply that is an object matching ``schema``, asked again while it is not.
+
+        Each attempt goes on from the one before, its tool calls and their
+        results included, so the model is told what was wrong with its reply
+        rather than made to call its tools again.
+        """
         cost = 0.0
         retries = 0
         while True:
@@ -139,18 +146,27 @@ class NativeRuntime:
             retries += 1
             again = REPLY_AGAIN.format("; ".join(problems[:NAMED_PROBLEMS]))
             said = reply.text.strip()
-            messages = [
-                *messages,
-                {"role": "assistant", "content": said if said != "" else NO_REPLY},
-                {"role": "user", "content": again},
-            ]
+            messages.extend(
+                (
+                    {"role": "assistant", "content": said if said != "" else NO_REPLY},
+                    {"role": "user", "content": again},
+                )
+            )
 
-    async def _reply(self, ask: "_Ask", messages: list[Message]) -> Reply:
-        """The model's reply to ``messages``: one completion, or a tool-calling turn."""
+    async def _reply(self, ask: "_Ask", messages: list[ToolMessage]) -> Reply:
+        """The model's reply to ``messages``: one completion, or a tool-calling turn.
+
+        A tool-calling turn adds its exchange (the model's calls, their results)
+        to ``messages``; without tools there is none, and ``messages`` is only
+        what was said.
+        """
         if ask.tools == []:
-            text, usage = await ask.completer.complete(messages, ask.system, **ask.params)
+            said: list[Message] = [
+                {"role": str(m["role"]), "content": str(m["content"])} for m in messages
+            ]
+            text, usage = await ask.completer.complete(said, ask.system, **ask.params)
             return Reply(text=text, cost_usd=_cost(usage))
-        return await self._with_tools(ask, [dict(m) for m in messages])
+        return await self._with_tools(ask, messages)
 
     async def _function(self, part: FunctionParticipant, request: SpeakRequest) -> Reply:
         """A `function` participant's turn: its tool, called once with its rendered args."""
