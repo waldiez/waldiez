@@ -14,14 +14,15 @@ from .flow import DataPathPolicy, Flow, FlowError, Loaded, Problem, load
 from .flow.needs import Need, unmet
 
 if TYPE_CHECKING:
-    from .agent import FlowAgent, FlowRunner, build
+    from .agent import FlowAgent, FlowRunner
+    from .export import build
     from .needs import env_needs
 
 #: The names imported when first used, by the module that has them.
 _ON_USE = {
     "FlowAgent": "waldiez.agent",
     "FlowRunner": "waldiez.agent",
-    "build": "waldiez.agent",
+    "build": "waldiez.export",
     "env_needs": "waldiez.needs",
 }
 

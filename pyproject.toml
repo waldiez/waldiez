@@ -156,7 +156,9 @@ name = "Each layer imports only those below it: format, engine, tools, then the 
 type = "layers"
 layers = [
     "waldiez.cli | waldiez.ext",
+    "waldiez.export",
     "waldiez.agent",
+    "waldiez.agent_errors",
     "waldiez.binding | waldiez.needs",
     "waldiez.tools",
     "waldiez.engine",

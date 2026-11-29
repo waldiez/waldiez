@@ -9,6 +9,11 @@ first one it does not have; from there it asks the real runtime and keeps each
 new answer. A person asked a question before a restart is found again by the
 run's step (`Journal.step`), never asked twice.
 
+A recorded run can also be replayed with no runtime at all (`replay`): every
+answer comes from its journal, and a run that goes past the last one (it was
+recorded unfinished) stops there with `ReplayEndedError`. With a debugger, that
+is how a recorded run is stepped through.
+
 What a replay does not bring back: wall-clock time (a conversation's
 ``timeout_s`` counts again from the resume), and anything a tool did, which is
 not done again: its result is in the journal.
@@ -119,6 +124,39 @@ def _cost_of(kept: JsonObject) -> float:
     return float(cost) if isinstance(cost, int | float) and not isinstance(cost, bool) else 0.0
 
 
+class ReplayEndedError(RuntimeError):
+    """A replay that went past the last answer its journal kept."""
+
+    def __init__(self, step: int, asked: Ask) -> None:
+        """The error for the run asking to ``asked`` at ``step``, past the recording."""
+        super().__init__(f"the recording ends at step {step}, where the run asked to {asked}")
+
+
+@dataclass
+class _Ended:
+    """The runtime behind a replay: there is nothing past the journal."""
+
+    journal: Journal
+
+    async def speak(self, request: SpeakRequest) -> Reply:
+        del request  # nothing past the journal is asked of anyone
+        raise ReplayEndedError(self.journal.step, "speak")
+
+    async def choose(self, request: ChooseRequest) -> Picked:
+        del request  # nothing past the journal is asked of anyone
+        raise ReplayEndedError(self.journal.step, "choose")
+
+    async def summarize(self, request: SummaryRequest) -> Written:
+        del request  # nothing past the journal is asked of anyone
+        raise ReplayEndedError(self.journal.step, "summarize")
+
+
+def replay(journal: Journal) -> "JournalRuntime":
+    """A runtime that answers only from ``journal``, from its start, and asks nothing else."""
+    journal.replayed = 0
+    return JournalRuntime(_Ended(journal), journal)
+
+
 @dataclass
 class JournalRuntime:
     """A runtime that answers from ``journal`` while it can, then from ``inner``, keeping each."""
@@ -168,6 +206,8 @@ __all__ = [
     "Journal",
     "JournalMismatchError",
     "JournalRuntime",
+    "ReplayEndedError",
+    "replay",
     "reply_json",
     "reply_of",
 ]

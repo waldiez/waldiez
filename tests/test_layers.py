@@ -11,7 +11,7 @@ import sys
 import pytest
 
 import waldiez
-from waldiez import agent, needs
+from waldiez import agent, export, needs
 
 
 def test_the_format_and_the_engine_load_without_wactorz() -> None:
@@ -27,7 +27,7 @@ def test_the_format_and_the_engine_load_without_wactorz() -> None:
 
 
 def test_the_names_that_need_wactorz_are_there_when_used() -> None:
-    assert waldiez.build is agent.build
+    assert waldiez.build is export.build
     assert waldiez.FlowRunner is agent.FlowRunner
     assert waldiez.env_needs is needs.env_needs
     with pytest.raises(AttributeError, match="no attribute 'nothing'"):

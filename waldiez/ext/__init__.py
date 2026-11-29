@@ -28,6 +28,8 @@ from wactorz.ext import Panel
 from waldiez.agent import FlowAgent, events_topic
 from waldiez.tools.catalog import Catalog, catalog
 
+from . import debug
+
 HERE = Path(__file__).parent
 
 #: Where the tab asks for the flows this wactorz runs.
@@ -51,6 +53,7 @@ def setup(app: web.Application) -> None:
     """Add the route the tab reads the flows from."""
     _ = app.router.add_get(FLOWS_ROUTE, flows_handler)
     _ = app.router.add_get(TOOLS_ROUTE, tools_handler)
+    debug.add_routes(app)
 
 
 def panel(_app: web.Application) -> Panel:

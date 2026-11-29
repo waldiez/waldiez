@@ -9,7 +9,8 @@ over. A turn that fails has a ``speaking`` and no ``turn``: its conversation's
 
 These are what the flow agent publishes on its own topic for the editor's live
 canvas and wactorz's feed, and what the conformance fixtures expect a run to
-produce, in order.
+produce, in order. A debug run also says ``paused``, with a snapshot, each time
+it is held (`waldiez.engine.debug`); that one is the flow agent's, not the core's.
 
 ``cost_usd`` on ``speaking``, ``turn`` and ``end`` is what a conversation spent
 since its previous event: choosing who speaks next comes on the ``speaking``

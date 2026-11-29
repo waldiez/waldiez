@@ -2,7 +2,7 @@
 """What wactorz is told about a flow's agent, and what of it the data path refuses.
 
 `binding` reads a flow's ``agent`` section once, for both ways of deploying it:
-the agent class `waldiez.agent.build` makes, and the `FlowAgent` a spawn makes
+the agent class `waldiez.export.build` makes, and the `FlowAgent` a spawn makes
 on the data path. `topic_refusals` holds what only wactorz can judge about a
 flow's topics, for a flow that arrives as data. `redacted` is a run event as it
 may go on the broker.
