@@ -36,15 +36,16 @@ function end(run: string, conversation: string, outcome: "success" | "failure", 
         outcome,
         result: null,
         context: {},
+        cost_usd: 0,
     };
 }
 
 function speaking(run: string, conversation: string, n: number, speaker: string): SpeakingEvent {
-    return { event: "speaking", run, conversation, depth: 0, turn: n, speaker };
+    return { event: "speaking", run, conversation, depth: 0, turn: n, speaker, cost_usd: 0 };
 }
 
 function done(run: string, outcome: DoneEvent["outcome"], conversation: string | null = "review"): DoneEvent {
-    return { event: "done", run, outcome, conversation, reason: outcome, output: null };
+    return { event: "done", run, outcome, conversation, reason: outcome, output: null, total_cost_usd: null };
 }
 
 function play(events: readonly RunEvent[]): Runs {
@@ -68,6 +69,18 @@ test("a run's turns, cost and last speaker", () => {
         cost_usd: 0.5,
     });
     expect(run?.ended).toBeUndefined();
+});
+
+test("a run costs what every event says, and its total once it is done", () => {
+    const picked = { ...speaking("r1", "review", 2, "critic"), cost_usd: 0.125 };
+    const summed = { ...end("r1", "review", "success"), cost_usd: 0.5 };
+    const before = play([turn("r1", "review", 1, "writer", 0.25), picked, summed]);
+    expect(before.byId.get("r1")?.cost).toBe(0.875);
+    // A turn delivered twice is counted twice, until the run's total settles it.
+    const twice = turn("r1", "review", 1, "writer", 0.25);
+    const after = play([twice, twice, picked, summed, { ...done("r1", "success"), total_cost_usd: 0.875 }]);
+    expect(after.byId.get("r1")?.cost).toBe(0.875);
+    expect(play([twice, done("r1", "error", null)]).byId.get("r1")?.cost).toBe(0.25); // broke: no total
 });
 
 test("a run with no turn has no last speaker", () => {

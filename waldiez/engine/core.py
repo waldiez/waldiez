@@ -42,6 +42,7 @@ from waldiez.flow.model import (
     LlmParticipant,
     Not,
     Outcome,
+    Participant,
     Relative,
     Summary,
     Target,
@@ -186,6 +187,13 @@ class _Run:
     last: _Said | None = None
     #: The sub-conversation this one waits on while a target runs it.
     inner: "_Run | None" = None
+    #: What it spent since its last event (a pick, a failed turn, a summary).
+    spent: float = 0.0
+
+    def take_spent(self) -> float:
+        """What it spent since its last event, which the next event reports."""
+        spent, self.spent = self.spent, 0.0
+        return spent
 
     def names(self) -> Names:
         """The names in reach of a template rendered in this conversation now."""
@@ -203,11 +211,14 @@ class Engine:
     runtime: Runtime
     listener: Listener | None = None
     rng: random.Random = field(default_factory=random.Random)
+    #: What the run has cost so far: every event's ``cost_usd``.
+    spent: float = field(default=0.0, init=False)
 
     async def run(self, flow_input: JsonObject) -> FlowOutcome:
         """One run of the flow: ``agent.entry`` then each of ``agent.then``."""
         outcome, (last, ended) = await self._sequence(flow_input)
-        await self._tell(DoneEvent(ended.outcome, last, ended.reason, outcome.output))
+        done = DoneEvent(ended.outcome, last, ended.reason, outcome.output, self.spent)
+        await self._tell(done)
         return outcome
 
     async def _sequence(
@@ -268,7 +279,15 @@ class Engine:
             _ = await self._end(run.inner, ended)
             run.inner = None
         result = await self._result(run)
-        end = EndEvent(run.cid, run.depth, ended.reason, ended.outcome, result, dict(run.context))
+        end = EndEvent(
+            run.cid,
+            run.depth,
+            ended.reason,
+            ended.outcome,
+            result,
+            dict(run.context),
+            run.take_spent(),
+        )
         await self._tell(end)
         return result
 
@@ -289,7 +308,10 @@ class Engine:
         while True:
             if run.turn >= cap:
                 raise _EndedError.max_turns()
-            await self._tell(SpeakingEvent(run.cid, run.depth, run.turn + 1, run.speaker))
+            speaking = SpeakingEvent(
+                run.cid, run.depth, run.turn + 1, run.speaker, run.take_spent()
+            )
+            await self._tell(speaking)
             reply = await self._speak(run)
             run.turn += 1
             run.last = _Said(run.speaker, reply)
@@ -314,15 +336,12 @@ class Engine:
         try:
             reply = await self.runtime.speak(request)
         except TurnFailedError as failed:
+            run.spent += failed.cost_usd
             raise _EndedError(failed.reason, "failure") from None
-        if reply.handoff is not None and reply.handoff not in offered:
-            raise _EndedError.handoff_not_offered(run.speaker, reply.handoff)
-        if reply.finish and not can_finish:
-            raise _EndedError.may_not_finish(run.speaker)
-        if isinstance(part, LlmParticipant) and part.response_schema is not None:
-            problems = reply_problems(part.response_schema, reply.value)
-            if problems != []:  # whichever runtime made it, the reply is the schema's
-                raise _EndedError(mismatch(part.name, problems), "failure")
+        refused = _refusal(run.speaker, part, reply, offered, can_finish=can_finish)
+        if refused is not None:  # the turn is not taken, but it was paid for
+            run.spent += reply.cost_usd
+            raise refused
         return reply
 
     # ── routing ───────────────────────────────────────────────────────────────
@@ -375,9 +394,10 @@ class Engine:
             run.names(),
         )
         picked = await self.runtime.choose(request)
-        if picked not in tgt.among:  # a model's pick is checked, never trusted
-            raise _EndedError.bad_pick(picked, tgt.among)
-        return picked
+        run.spent += picked.cost_usd
+        if picked.id not in tgt.among:  # a model's pick is checked, never trusted
+            raise _EndedError.bad_pick(picked.id, tgt.among)
+        return picked.id
 
     async def _call(self, tgt: ToConversation, run: _Run) -> str:
         """Run a sub-conversation, post its result back, and say who speaks next."""
@@ -414,11 +434,30 @@ class Engine:
             tuple(run.history),
             run.names(),
         )
-        return await self.runtime.summarize(request)
+        written = await self.runtime.summarize(request)
+        run.spent += written.cost_usd
+        return written.text
 
     async def _tell(self, event: Event) -> None:
+        if not isinstance(event, DoneEvent):
+            self.spent += event.cost_usd
         if self.listener is not None:
             await self.listener(event)
+
+
+def _refusal(
+    speaker: str, part: Participant, reply: Reply, offered: tuple[str, ...], *, can_finish: bool
+) -> "_EndedError | None":
+    """Why the core refuses ``speaker``'s ``reply``, whichever runtime made it; None if not."""
+    if reply.handoff is not None and reply.handoff not in offered:
+        return _EndedError.handoff_not_offered(speaker, reply.handoff)
+    if reply.finish and not can_finish:
+        return _EndedError.may_not_finish(speaker)
+    if isinstance(part, LlmParticipant) and part.response_schema is not None:
+        problems = reply_problems(part.response_schema, reply.value)
+        if problems != []:
+            return _EndedError(mismatch(part.name, problems), "failure")
+    return None
 
 
 def _description(flow: Flow, pid: str) -> str:

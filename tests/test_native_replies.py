@@ -91,6 +91,7 @@ async def test_a_reply_that_never_matches_fails_the_turn() -> None:
         _ = await NativeRuntime(flow, completer).speak(critic_turn(flow))
     assert failed.value.reason == f"critic's reply does not match its response_schema: {WRONG_TYPE}"
     assert len(completer.calls) == REPLY_RETRIES + 1
+    assert failed.value.cost_usd == (REPLY_RETRIES + 1) * 0.25  # every attempt was paid for
 
 
 @pytest.mark.parametrize(

@@ -10,7 +10,7 @@ import waldiez
 from tests.conftest import HERE, put
 from tests.test_native import Recording
 from tests.test_native_people import Person
-from waldiez.engine import ChooseRequest, Engine, Entry, Event, TurnFailedError
+from waldiez.engine import ChooseRequest, Engine, Entry, Event, Picked, TurnFailedError
 from waldiez.engine.native import (
     WHO_NEXT,
     NativeRuntime,
@@ -75,7 +75,7 @@ def pick(text: str) -> str:
 async def test_an_llm_coordinator_picks_with_its_own_prompt_and_model() -> None:
     completer = Recording(["`critic`."])
     runtime = NativeRuntime(chosen_by("lead"), completer)
-    assert await runtime.choose(choice("lead", "Pick for {input.text}.")) == "critic"
+    assert await runtime.choose(choice("lead", "Pick for {input.text}.")) == Picked("critic", 0.25)
     messages, system, _ = completer.calls[0]
     assert system.startswith(
         "You lead a review about cats.\n\nPick for cats.\n\nYou pick who speaks next"
@@ -89,7 +89,7 @@ async def test_an_llm_coordinator_with_a_prompt_in_lines_and_no_choice_prompt() 
     put(raw, "participants.lead.prompt", ["You lead.", "Be brief."])
     completer = Recording(["writer"])
     runtime = NativeRuntime(waldiez.load(raw).flow, completer)
-    assert await runtime.choose(choice("lead")) == "writer"
+    assert await runtime.choose(choice("lead")) == Picked("writer", 0.25)
     assert completer.calls[0][1].startswith("You lead.\nBe brief.\n\nYou pick who speaks next")
 
 
@@ -102,7 +102,7 @@ async def test_a_person_picks_among_the_candidates_names() -> None:
     flow = waldiez.load(raw).flow
     person = Person([" the critic ", "nobody"])
     runtime = NativeRuntime(flow, Recording([]), operator=person)
-    assert await runtime.choose(choice("editor")) == "critic"
+    assert await runtime.choose(choice("editor")) == Picked("critic")
     assert person.asked == [
         Question(
             text=f"{WHO_NEXT}\n\n- writer: Writes the draft.\n- the critic: Reviews the draft.",
@@ -111,7 +111,7 @@ async def test_a_person_picks_among_the_candidates_names() -> None:
             timeout_s=60,
         )
     ]
-    assert await runtime.choose(choice("editor")) == "nobody"  # the core refuses it
+    assert await runtime.choose(choice("editor")) == Picked("nobody")  # the core refuses it
 
 
 async def test_a_person_is_asked_the_choice_prompt_when_it_has_one() -> None:
@@ -140,7 +140,7 @@ async def test_a_person_who_does_not_pick_in_time_fails_the_conversation() -> No
 async def test_a_function_coordinator_returns_the_id() -> None:
     tools = {"pick": FunctionTool.of(pick, "pick")}
     runtime = NativeRuntime(chosen_by("picker"), Recording([]), tools=tools)
-    assert await runtime.choose(choice("picker")) == "critic"
+    assert await runtime.choose(choice("picker")) == Picked("critic")
 
 
 async def test_an_agent_coordinator_is_sent_the_last_message_and_the_candidates() -> None:
@@ -151,7 +151,7 @@ async def test_an_agent_coordinator_is_sent_the_last_message_and_the_candidates(
         return " writer\n"
 
     runtime = NativeRuntime(chosen_by("router"), Recording([]), asker=asker)
-    assert await runtime.choose(choice("router")) == "writer"
+    assert await runtime.choose(choice("router")) == Picked("writer")
     assert sent == [("routing-desk", {"text": "v1", "among": ["writer", "critic"]}, 5)]
 
 

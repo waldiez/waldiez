@@ -30,7 +30,7 @@ function turn(run: string, n: number, speaker: string, text: string, cost = 0): 
 
 function doneEvent(run: string, outcome: RunOutcome, reason: string): RunEvent {
     const conversation = outcome === "error" ? null : "review";
-    return { event: "done", run, outcome, conversation, reason, output: null };
+    return { event: "done", run, outcome, conversation, reason, output: null, total_cost_usd: null };
 }
 
 function runsOf(events: readonly RunEvent[]): Runs {
@@ -96,6 +96,7 @@ test("a run that ended says how, and a failed one marks everyone", () => {
             outcome: "success",
             result: "v1",
             context: {},
+            cost_usd: 0,
         },
         doneEvent("r1", "success", "approved"),
     ]);
@@ -115,6 +116,7 @@ test("a run that ended says how, and a failed one marks everyone", () => {
             outcome: "failure",
             result: null,
             context: {},
+            cost_usd: 0,
         },
         doneEvent("r1", "failure", "no route"),
     ]);
@@ -164,6 +166,7 @@ test("the picker says how each run ended", () => {
             outcome: "failure",
             result: null,
             context: {},
+            cost_usd: 0,
         },
         doneEvent("a", "failure", "r"),
         turn("b", 1, "writer", "y"),
@@ -176,6 +179,7 @@ test("the picker says how each run ended", () => {
             outcome: "success",
             result: null,
             context: {},
+            cost_usd: 0,
         },
         doneEvent("b", "success", "r"),
         turn("c", 1, "writer", "z"),
@@ -196,6 +200,7 @@ test("whoever is making a turn is thinking, and the rest of the conversation idl
         depth: 0,
         turn: 2,
         speaker: "critic",
+        cost_usd: 0,
     };
     const { unmount } = render(
         <FlowView flow={REVIEW} runs={runsOf([turn("r1", 1, "writer", "v1"), speaking])} />,
@@ -290,6 +295,7 @@ test("a run that has taken no turn has nobody speaking", () => {
             outcome: "success",
             result: null,
             context: {},
+            cost_usd: 0,
         },
     ]);
     render(<FlowView flow={REVIEW} runs={runs} />);

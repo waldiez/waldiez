@@ -7,7 +7,15 @@ from typing import TypeVar
 from pydantic import JsonValue
 
 from tests.conftest import obj
-from waldiez.engine import ChooseRequest, Event, Reply, SpeakRequest, SummaryRequest
+from waldiez.engine import (
+    ChooseRequest,
+    Event,
+    Picked,
+    Reply,
+    SpeakRequest,
+    SummaryRequest,
+    Written,
+)
 from waldiez.flow.model import ByModel, JsonObject
 
 T = TypeVar("T")
@@ -43,14 +51,14 @@ class Scripted:
         self.requests.append(request)
         return self._next(request.participant_id, self.script)
 
-    async def choose(self, request: ChooseRequest) -> str:
+    async def choose(self, request: ChooseRequest) -> Picked:
         by = request.by
         key = f"model:{by.model}" if isinstance(by, ByModel) else f"participant:{by.participant}"
-        return self._next(key, self.picks)
+        return Picked(self._next(key, self.picks))
 
-    async def summarize(self, request: SummaryRequest) -> str:
+    async def summarize(self, request: SummaryRequest) -> Written:
         said = [e for e in request.history if e.kind == "turn"]
-        return f"<summary of {len(said)} turns>"
+        return Written(f"<summary of {len(said)} turns>")
 
     async def listen(self, event: Event) -> None:
         self.events.append(event)

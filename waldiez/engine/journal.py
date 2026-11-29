@@ -22,7 +22,7 @@ from pydantic import JsonValue
 
 from waldiez.flow.model import JsonObject
 
-from .runtime import ChooseRequest, Reply, Runtime, SpeakRequest, SummaryRequest
+from .runtime import ChooseRequest, Picked, Reply, Runtime, SpeakRequest, SummaryRequest, Written
 
 #: What the core asked of the runtime at a step.
 Ask = Literal["speak", "choose", "summarize"]
@@ -104,15 +104,19 @@ def reply_of(data: JsonValue) -> Reply:
     """A reply from what `reply_json` kept."""
     d = cast("JsonObject", data)
     handoff = d.get("handoff")
-    cost = d.get("cost_usd", 0.0)
     return Reply(
         text=str(d.get("text", "")),
         value=d.get("value"),
         handoff=handoff if isinstance(handoff, str) else None,
         finish=d.get("finish") is True,
         tools=tuple(str(t) for t in cast("list[JsonValue]", d.get("tools", []))),
-        cost_usd=float(cost) if isinstance(cost, int | float) else 0.0,
+        cost_usd=_cost_of(d),
     )
+
+
+def _cost_of(kept: JsonObject) -> float:
+    cost = kept.get("cost_usd", 0.0)
+    return float(cost) if isinstance(cost, int | float) and not isinstance(cost, bool) else 0.0
 
 
 @dataclass
@@ -137,21 +141,23 @@ class JournalRuntime:
         self._keep("speak", reply_json(reply))
         return reply
 
-    async def choose(self, request: ChooseRequest) -> str:
+    async def choose(self, request: ChooseRequest) -> Picked:
         """The kept pick, else ``inner``'s, kept."""
         if self.journal.replaying:
-            return str(self.journal.next("choose"))
+            kept = cast("JsonObject", self.journal.next("choose"))
+            return Picked(str(kept.get("id", "")), _cost_of(kept))
         picked = await self.inner.choose(request)
-        self._keep("choose", picked)
+        self._keep("choose", {"id": picked.id, "cost_usd": picked.cost_usd})
         return picked
 
-    async def summarize(self, request: SummaryRequest) -> str:
+    async def summarize(self, request: SummaryRequest) -> Written:
         """The kept summary, else ``inner``'s, kept."""
         if self.journal.replaying:
-            return str(self.journal.next("summarize"))
-        text = await self.inner.summarize(request)
-        self._keep("summarize", text)
-        return text
+            kept = cast("JsonObject", self.journal.next("summarize"))
+            return Written(str(kept.get("text", "")), _cost_of(kept))
+        written = await self.inner.summarize(request)
+        self._keep("summarize", {"text": written.text, "cost_usd": written.cost_usd})
+        return written
 
     def _keep(self, asked: Ask, answer: JsonValue) -> None:
         self.journal.keep(asked, answer)

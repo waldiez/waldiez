@@ -165,6 +165,7 @@ async def test_a_failed_turn_began_but_was_never_taken() -> None:
         "depth": 0,
         "turn": 1,
         "speaker": "a",
+        "cost_usd": 0.0,
     }
     assert events[-1] == {
         "event": "done",
@@ -172,6 +173,7 @@ async def test_a_failed_turn_began_but_was_never_taken() -> None:
         "conversation": "c",
         "reason": "b is away",
         "output": {"error": {"conversation": "c", "reason": "b is away"}},
+        "total_cost_usd": 0.0,
     }
 
 
@@ -192,6 +194,7 @@ async def test_a_run_is_done_when_its_last_conversation_ends() -> None:
         "conversation": "two",
         "reason": "said",
         "output": {"result": "b"},
+        "total_cost_usd": 0.0,
     }
 
 

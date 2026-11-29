@@ -22,6 +22,7 @@ const END = {
     outcome: "success",
     result: "v1",
     context: { approval: "yes" },
+    cost_usd: 0.5,
 };
 
 const SPEAKING = {
@@ -31,6 +32,7 @@ const SPEAKING = {
     depth: 0,
     turn: 1,
     speaker: "writer",
+    cost_usd: 0.125,
 };
 const DONE = {
     run: "r1",
@@ -39,6 +41,7 @@ const DONE = {
     conversation: "review",
     reason: "approved",
     output: { text: "v1" },
+    total_cost_usd: 0.875,
 };
 
 test("the topic is the flow agent's own", () => {
@@ -53,15 +56,22 @@ test("a turn and an end read as published", () => {
 test("a turn starting and a run done read as published", () => {
     expect(readEvent(SPEAKING)).toEqual(SPEAKING);
     expect(readEvent(DONE)).toEqual(DONE);
-    const broke = { ...DONE, outcome: "error", conversation: null, output: null };
+    const broke = { ...DONE, outcome: "error", conversation: null, output: null, total_cost_usd: null };
     expect(readEvent(broke)).toEqual(broke);
-    const { output: _output, ...bare } = DONE;
-    expect(readEvent(bare)).toEqual({ ...bare, output: null });
+    const { output: _output, total_cost_usd: _total, ...bare } = DONE;
+    expect(readEvent(bare)).toEqual({ ...bare, output: null, total_cost_usd: null });
 });
 
 test("an end without a result or context has none", () => {
     const { result: _result, context: _context, ...bare } = END;
     expect(readEvent(bare)).toEqual({ ...bare, result: null, context: {} });
+});
+
+test("a turn starting or an end that says no cost cost nothing", () => {
+    const { cost_usd: _speaking, ...starting } = SPEAKING;
+    expect(readEvent(starting)).toEqual({ ...starting, cost_usd: 0 });
+    const { cost_usd: _end, ...ended } = END;
+    expect(readEvent(ended)).toEqual({ ...ended, cost_usd: 0 });
 });
 
 test.each([
@@ -86,6 +96,9 @@ test.each([
     ["a turn starting without a speaker", { ...SPEAKING, speaker: "" }],
     ["a turn starting with no number", { ...SPEAKING, turn: -1 }],
     ["a turn starting with no depth", { ...SPEAKING, depth: undefined }],
+    ["a turn starting at a negative cost", { ...SPEAKING, cost_usd: -1 }],
+    ["an end with a cost that is not a number", { ...END, cost_usd: "0.5" }],
+    ["a done with an infinite total", { ...DONE, total_cost_usd: Number.POSITIVE_INFINITY }],
     ["a done with another outcome", { ...DONE, outcome: "maybe" }],
     ["a done with no reason", { ...DONE, reason: undefined }],
     ["a done in no known conversation", { ...DONE, conversation: 7 }],

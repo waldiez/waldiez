@@ -38,7 +38,7 @@ export interface RunEnding {
 }
 
 /** The turn being made: who is speaking, where, and the number the turn will have. */
-export type Speaking = Omit<SpeakingEvent, "event" | "run">;
+export type Speaking = Omit<SpeakingEvent, "event" | "run" | "cost_usd">;
 
 /** Where one conversation of a run stands. */
 export interface ConversationState {
@@ -52,7 +52,7 @@ export interface ConversationState {
 export interface Run {
     readonly id: string;
     readonly turns: readonly Turn[];
-    /** What its model calls cost so far, in dollars. */
+    /** What its model calls cost so far, in dollars: every event's cost, or the run's total once done. */
     readonly cost: number;
     readonly conversations: ReadonlyMap<Id, ConversationState>;
     /** The turn being made, from its start until it is taken or its conversation ends. */
@@ -109,13 +109,13 @@ function settled({ speaking: _speaking, ...run }: Run): Run {
 }
 
 function withSpeaking(run: Run, event: SpeakingEvent): Run {
-    const { event: _event, run: _run, ...speaking } = event;
+    const { event: _event, run: _run, cost_usd: cost, ...speaking } = event;
     // A first turn starts the conversation again: a sub-conversation may run more than once.
     const conversations =
         speaking.turn === 1
             ? new Map(run.conversations).set(speaking.conversation, { turns: 0 })
             : run.conversations;
-    return { ...run, conversations, speaking };
+    return { ...run, cost: run.cost + cost, conversations, speaking };
 }
 
 function withTurn(run: Run, event: TurnEvent): Run {
@@ -139,10 +139,11 @@ function withEnd(run: Run, event: EndEvent): Run {
     };
     const turns = run.conversations.get(event.conversation)?.turns ?? 0;
     const conversations = new Map(run.conversations).set(event.conversation, { turns, ended: ending });
-    return { ...settled(run), conversations };
+    return { ...settled(run), cost: run.cost + event.cost_usd, conversations };
 }
 
 function withDone(run: Run, event: DoneEvent): Run {
-    const { conversation, reason, outcome } = event;
-    return { ...settled(run), ended: { conversation, reason, outcome } };
+    const { conversation, reason, outcome, total_cost_usd: total } = event;
+    const cost = total ?? run.cost;
+    return { ...settled(run), cost, ended: { conversation, reason, outcome } };
 }

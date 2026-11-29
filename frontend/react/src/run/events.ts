@@ -7,6 +7,10 @@
  * `done` when the run is over. A turn that fails has a `speaking` and no
  * `turn`: its conversation's `end` says why.
  *
+ * `cost_usd` on `speaking`, `turn` and `end` is what the conversation spent
+ * since its previous event (choosing the speaker, the turn, then a summary or
+ * a failed turn), so their sum is the run's cost; `done` gives the total.
+ *
  * The flow agent publishes each on `waldiez/<agent>/turns` with the id of the
  * run it belongs to (`waldiez/engine/events.py` and `waldiez/agent.py` on the
  * Python side). A payload comes from a broker, so it is read as untrusted
@@ -23,6 +27,8 @@ export interface SpeakingEvent {
     /** The number the turn will have. */
     readonly turn: number;
     readonly speaker: Id;
+    /** What choosing this speaker cost. */
+    readonly cost_usd: number;
 }
 
 /** A participant took a turn. */
@@ -50,6 +56,8 @@ export interface EndEvent {
     readonly outcome: Outcome;
     readonly result: JsonValue;
     readonly context: JsonObject;
+    /** What it spent since its last turn: its summary, a failed turn or pick. */
+    readonly cost_usd: number;
 }
 
 /** How a run ended: as its conversations did, or with an error that stopped it. */
@@ -65,6 +73,8 @@ export interface DoneEvent {
     readonly reason: string;
     /** What the run gives back; null when it broke. */
     readonly output: JsonValue;
+    /** What the whole run cost; null when it broke. */
+    readonly total_cost_usd: number | null;
 }
 
 export type RunEvent = SpeakingEvent | TurnEvent | EndEvent | DoneEvent;
@@ -106,11 +116,11 @@ function placeOf(payload: Payload): { conversation: Id; depth: number } | undefi
 
 function readSpeaking(payload: Payload, run: string): SpeakingEvent | undefined {
     const place = placeOf(payload);
-    const { turn, speaker } = payload;
-    if (place === undefined || !isCount(turn) || !isText(speaker)) {
+    const { turn, speaker, cost_usd: cost = 0 } = payload;
+    if (place === undefined || !isCount(turn) || !isText(speaker) || !isCost(cost)) {
         return undefined;
     }
-    return { event: "speaking", run, ...place, turn, speaker };
+    return { event: "speaking", run, ...place, turn, speaker, cost_usd: cost };
 }
 
 function readTurn(payload: Payload, run: string): TurnEvent | undefined {
@@ -127,25 +137,28 @@ function readTurn(payload: Payload, run: string): TurnEvent | undefined {
 
 function readEnd(payload: Payload, run: string): EndEvent | undefined {
     const place = placeOf(payload);
-    const { reason, outcome, result = null, context = {} } = payload;
+    const { reason, outcome, result = null, context = {}, cost_usd: cost = 0 } = payload;
     if (place === undefined || typeof reason !== "string") {
         return undefined;
     }
-    if (!isOutcome(outcome) || !isObject(context)) {
+    if (!isOutcome(outcome) || !isObject(context) || !isCost(cost)) {
         return undefined;
     }
-    return { event: "end", run, ...place, reason, outcome, result, context };
+    return { event: "end", run, ...place, reason, outcome, result, context, cost_usd: cost };
 }
 
 function readDone(payload: Payload, run: string): DoneEvent | undefined {
-    const { conversation, outcome, reason, output = null } = payload;
+    const { conversation, outcome, reason, output = null, total_cost_usd: total = null } = payload;
     if (conversation !== null && !isText(conversation)) {
         return undefined;
     }
     if (!(isOutcome(outcome) || outcome === "error") || typeof reason !== "string") {
         return undefined;
     }
-    return { event: "done", run, outcome, conversation, reason, output };
+    if (total !== null && !isCost(total)) {
+        return undefined;
+    }
+    return { event: "done", run, outcome, conversation, reason, output, total_cost_usd: total };
 }
 
 function isObject(value: unknown): value is Payload {

@@ -8,7 +8,9 @@ the native engine, a scripted test runtime, and later the replay of a saved run.
 
 Every request carries the names a template may use where it is rendered
 (`waldiez.flow.templates`), so a runtime renders prompts itself and the core
-never needs to know which participant kind reads which field.
+never needs to know which participant kind reads which field. Every answer
+carries what it cost (a turn, a pick, a summary, and a turn that failed), so
+the run's events can say all of it.
 """
 
 from dataclasses import dataclass
@@ -91,6 +93,22 @@ class SummaryRequest:
     names: Names
 
 
+@dataclass(frozen=True)
+class Picked:
+    """A speaker picked, and what picking cost."""
+
+    id: str
+    cost_usd: float = 0.0
+
+
+@dataclass(frozen=True)
+class Written:
+    """A summary written, and what writing it cost."""
+
+    text: str
+    cost_usd: float = 0.0
+
+
 class TurnFailedError(Exception):
     """A turn the runtime could not make: the conversation fails, saying ``reason``.
 
@@ -100,10 +118,11 @@ class TurnFailedError(Exception):
     as an error instead.
     """
 
-    def __init__(self, reason: str) -> None:
-        """Carry the ``reason`` the conversation fails with."""
+    def __init__(self, reason: str, *, cost_usd: float = 0.0) -> None:
+        """Carry the ``reason`` the conversation fails with, and what the attempt cost."""
         super().__init__(reason)
         self.reason: str = reason
+        self.cost_usd: float = cost_usd
 
     @classmethod
     def no_answer(cls, who: str, timeout_s: float | None) -> "TurnFailedError":
@@ -129,11 +148,11 @@ class Runtime(Protocol):
         """The turn of ``request.participant_id``."""
         ...
 
-    async def choose(self, request: ChooseRequest) -> str:
+    async def choose(self, request: ChooseRequest) -> Picked:
         """The id picked among ``request.among`` (checked by the core, never trusted)."""
         ...
 
-    async def summarize(self, request: SummaryRequest) -> str:
+    async def summarize(self, request: SummaryRequest) -> Written:
         """The conversation's result, summarized."""
         ...
 
@@ -142,9 +161,11 @@ __all__ = [
     "ChooseRequest",
     "Entry",
     "EntryKind",
+    "Picked",
     "Reply",
     "Runtime",
     "SpeakRequest",
     "SummaryRequest",
     "TurnFailedError",
+    "Written",
 ]

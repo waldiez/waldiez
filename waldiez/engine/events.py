@@ -10,6 +10,12 @@ over. A turn that fails has a ``speaking`` and no ``turn``: its conversation's
 These are what the flow agent publishes on its own topic for the editor's live
 canvas and wactorz's feed, and what the conformance fixtures expect a run to
 produce, in order.
+
+``cost_usd`` on ``speaking``, ``turn`` and ``end`` is what a conversation spent
+since its previous event: choosing who speaks next comes on the ``speaking``
+that follows, a turn on its ``turn``, and a summary, a failed turn's attempts
+or a failed pick on the ``end``. Their sum is the run's cost, which ``done``
+gives as ``total_cost_usd`` (None for a run that broke, when the agent says it).
 """
 
 from collections.abc import Awaitable, Callable
@@ -30,16 +36,19 @@ class SpeakingEvent:
     #: The number the turn will have.
     turn: int
     speaker: str
+    #: What choosing this speaker cost.
+    cost_usd: float = 0.0
     event: Literal["speaking"] = "speaking"
 
     def to_json(self) -> JsonObject:
-        """The event as published."""
+        """The event as published (and as fixtures hold it, cost aside)."""
         return {
             "event": self.event,
             "conversation": self.conversation,
             "depth": self.depth,
             "turn": self.turn,
             "speaker": self.speaker,
+            "cost_usd": self.cost_usd,
         }
 
 
@@ -80,10 +89,12 @@ class EndEvent:
     outcome: Outcome
     result: JsonValue
     context: JsonObject
+    #: What it spent since its last turn: its summary, a failed turn or pick.
+    cost_usd: float = 0.0
     event: Literal["end"] = "end"
 
     def to_json(self) -> JsonObject:
-        """The event as published."""
+        """The event as published (and as fixtures hold it, cost aside)."""
         return {
             "event": self.event,
             "conversation": self.conversation,
@@ -92,6 +103,7 @@ class EndEvent:
             "outcome": self.outcome,
             "result": self.result,
             "context": dict(self.context),
+            "cost_usd": self.cost_usd,
         }
 
 
@@ -113,6 +125,8 @@ class DoneEvent:
     conversation: str | None
     reason: str
     output: JsonValue
+    #: What the whole run cost: every event's ``cost_usd``; None when it broke.
+    total_cost_usd: float | None = None
     event: Literal["done"] = "done"
 
     @classmethod
@@ -121,13 +135,14 @@ class DoneEvent:
         return cls("error", None, f"{type(problem).__name__}: {problem}", None)
 
     def to_json(self) -> JsonObject:
-        """The event as published."""
+        """The event as published (and as fixtures hold it, cost aside)."""
         return {
             "event": self.event,
             "outcome": self.outcome,
             "conversation": self.conversation,
             "reason": self.reason,
             "output": self.output,
+            "total_cost_usd": self.total_cost_usd,
         }
 
 

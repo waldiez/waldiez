@@ -10,7 +10,15 @@ from typing_extensions import override
 import waldiez
 from tests.conftest import HERE
 from tests.scripted import Scripted
-from waldiez.engine import ChooseRequest, Engine, Event, Reply, SpeakRequest, SummaryRequest
+from waldiez.engine import (
+    ChooseRequest,
+    Engine,
+    Event,
+    Picked,
+    Reply,
+    SpeakRequest,
+    SummaryRequest,
+)
 from waldiez.engine.journal import (
     Journal,
     JournalMismatchError,
@@ -98,11 +106,11 @@ async def test_choices_and_summaries_are_kept_too() -> None:
     inner = Scripted({}, picks={"model:fast": ["critic"]})
     runtime = JournalRuntime(inner, journal)
     choose = ChooseRequest("c", ("writer", "critic"), ByModel(model="fast"), {}, None, (), {})
-    assert await runtime.choose(choose) == "critic"
+    assert await runtime.choose(choose) == Picked("critic")
     summary = SummaryRequest("c", Summary(), (), {})
     said = await runtime.summarize(summary)
     replay = JournalRuntime(Scripted({}), Journal.from_json(journal.to_json()))
     assert replay.replaying
-    assert await replay.choose(choose) == "critic"
+    assert await replay.choose(choose) == Picked("critic")
     assert await replay.summarize(summary) == said
     assert not replay.replaying

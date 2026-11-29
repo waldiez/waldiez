@@ -13,10 +13,12 @@ from waldiez.engine.history import NO_REPLY, Labels, Message, project, transcrip
 from waldiez.engine.runtime import (
     ChooseRequest,
     Entry,
+    Picked,
     Reply,
     SpeakRequest,
     SummaryRequest,
     TurnFailedError,
+    Written,
 )
 from waldiez.engine.tools import FINISH_TOOL, HANDOFF_TOOL, ToolError, Toolset, ToolSpec
 from waldiez.flow.model import (
@@ -142,7 +144,7 @@ class NativeRuntime:
                 text = json.dumps(value, ensure_ascii=False)
                 return Reply(text=text, value=value, tools=ask.turn.called(), cost_usd=cost)
             if retries == REPLY_RETRIES:
-                raise TurnFailedError(mismatch(who, problems))
+                raise TurnFailedError(mismatch(who, problems), cost_usd=cost)
             retries += 1
             again = REPLY_AGAIN.format("; ".join(problems[:NAMED_PROBLEMS]))
             said = reply.text.strip()
@@ -308,7 +310,7 @@ class NativeRuntime:
         part = self.flow.participants[pid]
         return part.name if part.description is None else part.description
 
-    async def choose(self, request: ChooseRequest) -> str:
+    async def choose(self, request: ChooseRequest) -> Picked:
         """The next speaker, picked by a model or a participant (the core checks the pick)."""
         by = request.by
         if isinstance(by, ByModel):
@@ -318,15 +320,15 @@ class NativeRuntime:
             prompt = part.prompt if isinstance(part.prompt, str) else "\n".join(part.prompt)
             return await self._model_pick(part.model, [prompt], request)
         if isinstance(part, HumanParticipant):
-            return await self._person_pick(part, request)
+            return Picked(await self._person_pick(part, request))
         if isinstance(part, FunctionParticipant):
-            return as_text(await self._call_function(part, request.names)).strip()
+            return Picked(as_text(await self._call_function(part, request.names)).strip())
         payload: JsonValue = {"text": _last_text(request.history), "among": list(request.among)}
-        return as_text(await self._ask_actor(part, payload)).strip()
+        return Picked(as_text(await self._ask_actor(part, payload)).strip())
 
     async def _model_pick(
         self, model_id: str | None, prompts: list[str], request: ChooseRequest
-    ) -> str:
+    ) -> Picked:
         """A model's pick: ``prompts`` (rendered), the choice's own, then the candidates."""
         own: list[str] = [] if request.prompt is None else [request.prompt]
         instructions = [as_text(render(p, request.names)) for p in [*prompts, *own]]
@@ -336,10 +338,10 @@ class NativeRuntime:
         )
         content = transcript(request.history, self.labels)
         completer, params = self.model(model_id)
-        text, _usage = await completer.complete(
+        text, usage = await completer.complete(
             [{"role": "user", "content": content}], system, **params
         )
-        return _pick(text, request.among)
+        return Picked(_pick(text, request.among), _cost(usage))
 
     async def _person_pick(self, part: HumanParticipant, request: ChooseRequest) -> str:
         """A person's pick, among the candidates' names (an unknown answer is passed on)."""
@@ -366,17 +368,17 @@ class NativeRuntime:
         ]
         return "\n".join(lines)
 
-    async def summarize(self, request: SummaryRequest) -> str:
+    async def summarize(self, request: SummaryRequest) -> Written:
         """A conversation's result, written by a model from its transcript."""
         summary = request.summary
         prompt = DEFAULT_SUMMARY_PROMPT if summary.prompt is None else summary.prompt
         system = as_text(render(prompt, request.names))
         content = transcript(request.history, self.labels)
         completer, params = self.model(summary.model)
-        text, _usage = await completer.complete(
+        text, usage = await completer.complete(
             [{"role": "user", "content": content}], system, **params
         )
-        return text
+        return Written(text, _cost(usage))
 
     def model(self, model_id: str | None) -> tuple[Completer, dict[str, float]]:
         """The provider and call parameters for a model id (None: the flow's default)."""

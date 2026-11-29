@@ -255,6 +255,7 @@ async def test_a_run_that_breaks_is_told_done_with_the_error() -> None:
         "conversation": None,
         "reason": "ProviderDownError: provider down",
         "output": None,
+        "total_cost_usd": None,
     }
     assert actor.runs() == {}
 

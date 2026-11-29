@@ -10,7 +10,16 @@ from wactorz.agents.llm.providers.fake import FakeProvider
 
 import waldiez
 from tests.conftest import HERE, node, obj, put
-from waldiez.engine import ChooseRequest, Engine, Entry, Event, SpeakRequest, SummaryRequest
+from waldiez.engine import (
+    ChooseRequest,
+    Engine,
+    Entry,
+    Event,
+    Picked,
+    SpeakRequest,
+    SummaryRequest,
+    Written,
+)
 from waldiez.engine.native import (
     DEFAULT_SUMMARY_PROMPT,
     Completer,
@@ -142,10 +151,9 @@ def choose_request(by: ByModel | ByParticipant, prompt: str | None = None) -> Ch
 async def test_a_model_picks_and_the_core_checks(reply: str, picked: str) -> None:
     completer = Recording([reply])
     runtime = NativeRuntime(review_flow(), completer)
-    assert (
-        await runtime.choose(choose_request(ByModel(model="default"), "About {input.topic}."))
-        == picked
-    )
+    assert await runtime.choose(
+        choose_request(ByModel(model="default"), "About {input.topic}.")
+    ) == Picked(picked, 0.25)
     messages, system, _ = completer.calls[0]
     assert system.startswith("About cats.\n\nYou pick who speaks next")
     assert "- critic: Reviews." in system
@@ -157,7 +165,7 @@ async def test_summaries_use_their_prompt_or_the_default() -> None:
     runtime = NativeRuntime(review_flow(), completer)
     history = (Entry("start", "", "go"), Entry("turn", "writer", "v1"))
     request = SummaryRequest("review", Summary(), history, {})
-    assert await runtime.summarize(request) == "in short"
+    assert await runtime.summarize(request) == Written("in short", 0.25)
     assert completer.calls[0][1] == DEFAULT_SUMMARY_PROMPT
     assert completer.calls[0][0] == [{"role": "user", "content": "go\n\nwriter: v1"}]
     _ = await runtime.summarize(SummaryRequest("review", Summary(prompt="Two lines."), history, {}))

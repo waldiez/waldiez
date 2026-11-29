@@ -32,8 +32,9 @@ async def test_fixture_runs_as_expected(path: Path) -> None:
     engine = Engine(flow, runtime, runtime.listen, random.Random(0))  # noqa: S311 - seeded, for a repeatable run
     outcome = await engine.run(obj(fixture["input"]))
     events = [e.to_json() for e in runtime.events]
-    for event in events:
+    for event in events:  # the prototype makes no model calls
         _ = event.pop("cost_usd", None)
+        _ = event.pop("total_cost_usd", None)
     assert events == node(fixture, "expect.events")
     assert outcome.output == node(fixture, "expect.output")
     assert [asked(r) for r in runtime.requests] == node(fixture, "expect.asked")
