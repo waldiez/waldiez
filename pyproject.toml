@@ -124,6 +124,11 @@ ignore = [
 [tool.ruff.lint.pydocstyle]
 convention = "google"
 
+[tool.ruff.lint.flake8-type-checking]
+# pydantic reads a model's annotations when the class is made, so what they
+# name must be imported at run time.
+runtime-evaluated-base-classes = ["pydantic.BaseModel"]
+
 [tool.ruff.lint.flake8-copyright]
 notice-rgx = "SPDX-License-Identifier: Apache-2.0"
 

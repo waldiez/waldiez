@@ -42,6 +42,8 @@ from .model import (
     ToolCalled,
     ToParticipant,
 )
+from .replies import reply_problems
+from .schedules import schedule_problems
 from .templates import leaves, placeholders
 
 #: The names a template may start with.
@@ -83,6 +85,7 @@ class _Checker:
         self.check_cycles()
         self.check_sequence()
         self.check_models()
+        self.check_schedule()
         self.check_schemas()
         self.check_templates()
         self.check_unused()
@@ -341,6 +344,26 @@ class _Checker:
                     f"/models/{mid}/model",
                     "ignored: the system provider runs whatever model wactorz is configured with",
                 )
+
+    def check_schedule(self) -> None:
+        """The schedule itself, and the input each of its runs is given."""
+        agent = self.flow.agent
+        if agent.schedule is None:
+            if agent.schedule_input is not None:
+                self.warn("/agent/schedule_input", "ignored: the agent has no schedule")
+            return
+        self.problems += schedule_problems("/agent/schedule", agent.schedule)
+        if agent.input_schema is None:
+            return
+        given: JsonObject = {} if agent.schedule_input is None else agent.schedule_input
+        at = "/agent/schedule_input" if agent.schedule_input is not None else "/agent/schedule"
+        try:
+            Draft202012Validator.check_schema(agent.input_schema)
+        except SchemaError:  # said where the schema is (`check_schemas`)
+            return
+        errors = reply_problems(agent.input_schema, given)
+        if errors != []:
+            self.error(at, "a scheduled run's input breaks input_schema: " + "; ".join(errors))
 
     def check_schemas(self) -> None:
         for at, schema in self.flow.schemas():

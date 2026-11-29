@@ -992,8 +992,7 @@
           "type": "string"
         },
         "schedule": {
-          "type": "string",
-          "description": "cron expression or interval (e.g. 15m). The flow agent keeps its own timer; each tick is a run with schedule_input as input."
+          "$ref": "#/$defs/schedule"
         },
         "input_schema": {
           "$ref": "#/$defs/jsonSchema"
@@ -1039,7 +1038,7 @@
         },
         "schedule_input": {
           "type": "object",
-          "description": "input for scheduled runs; default {}"
+          "description": "input for scheduled runs; default {}. Checked against input_schema."
         },
         "avatar": {
           "$ref": "#/$defs/avatar",
@@ -1101,6 +1100,141 @@
           }
         }
       }
+    },
+    "schedule": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "description": "wactorz's schedule, as its ScheduledAgent and pipelines take it. The flow agent keeps its own timer; each tick is a run with schedule_input as input.",
+      "properties": {
+        "type": {
+          "enum": [
+            "interval",
+            "daily",
+            "weekly",
+            "once",
+            "cron"
+          ]
+        }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "type": {
+              "const": "interval"
+            },
+            "seconds": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": [
+            "type",
+            "seconds"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "daily"
+            },
+            "at": {
+              "type": "string",
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "description": "a time of day, HH:MM"
+            },
+            "tz": {
+              "type": "string",
+              "description": "an IANA time zone (Europe/Athens); the system's when unsaid"
+            }
+          },
+          "required": [
+            "type",
+            "at"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "weekly"
+            },
+            "at": {
+              "type": "string",
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "description": "a time of day, HH:MM"
+            },
+            "days": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "enum": [
+                  "mon",
+                  "tue",
+                  "wed",
+                  "thu",
+                  "fri",
+                  "sat",
+                  "sun"
+                ]
+              }
+            },
+            "tz": {
+              "type": "string",
+              "description": "an IANA time zone (Europe/Athens); the system's when unsaid"
+            }
+          },
+          "required": [
+            "type",
+            "at",
+            "days"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "once"
+            },
+            "at": {
+              "type": "string",
+              "description": "an ISO 8601 moment; in tz when it names no offset"
+            },
+            "tz": {
+              "type": "string",
+              "description": "an IANA time zone (Europe/Athens); the system's when unsaid"
+            }
+          },
+          "required": [
+            "type",
+            "at"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "cron"
+            },
+            "expr": {
+              "type": "string",
+              "minLength": 1,
+              "description": "export only: the flow runner refuses cron"
+            },
+            "tz": {
+              "type": "string",
+              "description": "an IANA time zone (Europe/Athens); the system's when unsaid"
+            }
+          },
+          "required": [
+            "type",
+            "expr"
+          ],
+          "additionalProperties": false
+        }
+      ]
     }
   }
 }

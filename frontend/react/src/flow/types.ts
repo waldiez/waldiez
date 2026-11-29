@@ -267,13 +267,57 @@ export interface Requires {
     readonly ram_mb?: number;
 }
 
+/** A day of the week, as wactorz names it. */
+export type Day = "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
+
+/** A run every `seconds`. */
+export interface IntervalSchedule {
+    readonly type: "interval";
+    readonly seconds: number;
+}
+
+/** A run every day at `at` (`HH:MM`). */
+export interface DailySchedule {
+    readonly type: "daily";
+    readonly at: string;
+    readonly tz?: string;
+}
+
+/** A run at `at` (`HH:MM`) on each of `days`. */
+export interface WeeklySchedule {
+    readonly type: "weekly";
+    readonly at: string;
+    readonly days: readonly Day[];
+    readonly tz?: string;
+}
+
+/** One run, at the ISO 8601 moment `at`. */
+export interface OnceSchedule {
+    readonly type: "once";
+    readonly at: string;
+    readonly tz?: string;
+}
+
+/** A run at each time a cron expression names. Export only. */
+export interface CronSchedule {
+    readonly type: "cron";
+    readonly expr: string;
+    readonly tz?: string;
+}
+
+/**
+ * When the flow agent runs by itself: wactorz's schedule, tagged by `type`
+ * (not `kind`, as the format's other tagged objects are). `tz` is an IANA zone.
+ */
+export type Schedule = IntervalSchedule | DailySchedule | WeeklySchedule | OnceSchedule | CronSchedule;
+
 /** How the flow runs as one wactorz agent. */
 export interface Agent {
     readonly name: string;
     readonly description?: string;
     readonly subscribes?: string | readonly string[];
     readonly publishes?: string;
-    readonly schedule?: string;
+    readonly schedule?: Schedule;
     readonly schedule_input?: JsonObject;
     readonly input_schema?: JsonObject;
     readonly output_schema?: JsonObject;

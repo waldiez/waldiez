@@ -55,10 +55,10 @@ function names(node: Node): string[] {
     return Object.keys(node.properties ?? {}).sort();
 }
 
-/** A tagged union's keys for one `kind`: the shared ones and its branch's. */
-function branch(union: Node, kind: string): string[] {
+/** A tagged union's keys for one `kind` (or other tag): the shared ones and its branch's. */
+function branch(union: Node, kind: string, by = "kind"): string[] {
     const found = union.oneOf?.find(b => {
-        const tag = b.properties?.["kind"] as { const?: string; enum?: readonly string[] } | undefined;
+        const tag = b.properties?.[by] as { const?: string; enum?: readonly string[] } | undefined;
         return tag?.const === kind || (tag?.enum?.includes(kind) ?? false);
     });
     if (found === undefined) {
@@ -273,6 +273,20 @@ test("the agent", () => {
     expect(sorted({ packages: true, ram_mb: true } satisfies Keys<F.Requires>)).toEqual(
         names(at(def("agent"), "requires")),
     );
+});
+
+test("schedules, by type", () => {
+    const schedule = at(def("agent"), "schedule");
+    const interval = { type: true, seconds: true } satisfies Keys<F.IntervalSchedule>;
+    const daily = { type: true, at: true, tz: true } satisfies Keys<F.DailySchedule>;
+    const weekly = { type: true, at: true, days: true, tz: true } satisfies Keys<F.WeeklySchedule>;
+    const once = { type: true, at: true, tz: true } satisfies Keys<F.OnceSchedule>;
+    const cron = { type: true, expr: true, tz: true } satisfies Keys<F.CronSchedule>;
+    expect(sorted(interval)).toEqual(branch(schedule, "interval", "type"));
+    expect(sorted(daily)).toEqual(branch(schedule, "daily", "type"));
+    expect(sorted(weekly)).toEqual(branch(schedule, "weekly", "type"));
+    expect(sorted(once)).toEqual(branch(schedule, "once", "type"));
+    expect(sorted(cron)).toEqual(branch(schedule, "cron", "type"));
 });
 
 test("editor data", () => {

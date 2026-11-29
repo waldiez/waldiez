@@ -26,6 +26,8 @@ from pydantic import (
     model_validator,
 )
 
+from .schedules import Schedule
+
 ProviderName = Literal["system", "anthropic", "openai", "gemini", "nim", "ollama"]
 Outcome = Literal["success", "failure"]
 #: A JSON object: what the format holds wherever its content is free.
@@ -493,7 +495,7 @@ class Agent(Strict):
     description: str | None = None
     subscribes: str | list[str] | None = None
     publishes: str | None = None
-    schedule: str | None = None
+    schedule: Schedule | None = None
     schedule_input: JsonObject | None = None
     input_schema: JsonSchema | None = None
     output_schema: JsonSchema | None = None

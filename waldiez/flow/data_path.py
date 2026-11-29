@@ -12,7 +12,9 @@ keys). Nor can it ask for more than the deployment allows of what a run
 uses up: model calls (each conversation's turn cap, how deep sub-conversations
 nest, and the most turns a run can take with all of them) and slots (its
 ``concurrency``). Wall time is not capped: a run waiting on a person costs one
-slot, and a deadline would end the flows that wait on people. The same file
+slot, and a deadline would end the flows that wait on people. A schedule may
+not run the flow more often than the deployment allows, and a cron schedule,
+whose rate is not known without reading it, is export only. The same file
 stays valid for an export, where a person chose to ship the folder it lives in.
 (No flow, on any path, names a key, an endpoint or a price: wactorz has its own.)
 """
@@ -26,6 +28,7 @@ from pydantic import JsonValue
 
 from .errors import Problem, pointer
 from .model import AgentParticipant, Flow, McpTool, Model, ModuleTool, ToConversation
+from .schedules import CronSchedule, shortest_gap_s
 
 #: The agents wactorz keeps for itself (`PROTECTED_AGENTS` in
 #: `wactorz.agents.main.lifecycle`, which is internal there and so mirrored
@@ -75,6 +78,8 @@ class DataPathPolicy:
     max_run_turns: int = 250
     #: The most runs the flow agent may take at once (``agent.concurrency``).
     max_concurrency: int = 4
+    #: The fewest seconds between two scheduled runs (`shortest_gap_s`). None: no floor.
+    min_schedule_s: float | None = 300
 
 
 def installed(requirement: Requirement) -> bool:
@@ -172,6 +177,27 @@ def _cap_refusals(flow: Flow, policy: DataPathPolicy) -> Iterator[Problem]:
             "/agent/concurrency",
             f"{flow.agent.concurrency} runs at once,"
             f" more than the {policy.max_concurrency} this flow runner allows",
+        )
+    yield from _schedule_refusals(flow, policy)
+
+
+def _schedule_refusals(flow: Flow, policy: DataPathPolicy) -> Iterator[Problem]:
+    schedule = flow.agent.schedule
+    if schedule is None:
+        return
+    if isinstance(schedule, CronSchedule):
+        yield Problem(
+            "/agent/schedule",
+            "a cron schedule is export only: its rate is not known without reading it;"
+            " use interval, daily, weekly or once",
+        )
+        return
+    gap = shortest_gap_s(schedule)
+    floor = policy.min_schedule_s
+    if floor is not None and gap is not None and gap < floor:
+        yield Problem(
+            "/agent/schedule",
+            f"a run every {gap:g}s, more often than the every {floor:g}s this flow runner allows",
         )
 
 

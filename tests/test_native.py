@@ -244,7 +244,8 @@ def test_a_runtime_without_the_system_model_refuses_calls_to_it() -> None:
 def test_unsupported_lists_settings_it_would_otherwise_ignore() -> None:
     raw = review_flow().to_json()
     raw["engine"] = "ag2"
-    put(raw, "agent.schedule", "15m")
+    put(raw, "agent.schedule", {"type": "interval", "seconds": 900})
+    put(raw, "agent.schedule_input", {"text": "the nightly draft"})
     found = [str(p) for p in unsupported(waldiez.load(raw).flow)]
     assert found == [
         "/engine: flows written for the ag2 engine",

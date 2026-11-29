@@ -127,9 +127,13 @@ def _explain(error: ValidationError) -> Iterator[ValidationError]:
     """The errors that say what is wrong, rather than "not valid under any of".
 
     The format's tagged objects (tools, participants, conditions, targets) are
-    a ``oneOf`` over their ``kind``. When one branch's ``kind`` matches, that
-    branch's own errors are the useful ones; otherwise the error stands.
+    a ``oneOf`` over their ``kind``, and a schedule over its ``type``. When one
+    branch's tag matches, that branch's own errors are the useful ones;
+    otherwise the error stands. A value that is not an object at all is said by
+    the type error beside it alone.
     """
+    if error.validator == "oneOf" and not isinstance(error.instance, dict):
+        return  # every tagged object is an object: its "not of type 'object'" says it
     if error.validator != "oneOf" or error.context == []:
         yield error
         return
@@ -145,7 +149,8 @@ def _explain(error: ValidationError) -> Iterator[ValidationError]:
 
 
 def _wrong_kind(error: ValidationError) -> bool:
-    return error.validator in {"const", "enum"} and list(error.relative_path) == ["kind"]
+    tag = list(error.relative_path)
+    return error.validator in {"const", "enum"} and tag in (["kind"], ["type"])
 
 
 def _unique(problems: list[Problem]) -> list[Problem]:
