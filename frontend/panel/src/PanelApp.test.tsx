@@ -178,6 +178,30 @@ test("an event from an agent started since the list was read reads the list agai
     expect(within(screen.getByRole("region", { name: "Turns" })).getByText("1 turn")).toBeDefined();
 });
 
+test("an agent that publishes without running reads the list once a gap, not once an event", async () => {
+    const host = new FakeHost(listing(["draft-review", REVIEW]));
+    const { unmount } = render(<PanelApp host={host} />);
+    await screen.findByRole("heading", { name: "Draft review" });
+    const turn = {
+        event: "turn",
+        conversation: "x",
+        depth: 0,
+        turn: 1,
+        speaker: "x",
+        text: "x",
+        cost_usd: 0,
+    };
+    for (let i = 0; i < 50; i += 1) {
+        host.send("waldiez/ghost/turns", { ...turn, run: `r${String(i)}` });
+    }
+    await act(async () => {
+        await Promise.resolve();
+    });
+    expect(host.requests).toHaveLength(2); // the first, and one for the ghost
+    expect(screen.queryByRole("button", { name: "ghost" })).toBeNull();
+    unmount(); // the reading waiting out the gap is cancelled
+});
+
 test("a flow the server lists that is not a flow says what is wrong", async () => {
     const broken = example("review.waldiez");
     put(broken, "conversations.review.max_turns", 0);

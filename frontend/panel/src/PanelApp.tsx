@@ -7,10 +7,11 @@
  * a shared link opens the same one.
  */
 import { eventsTopic, FlowView, follow, NO_RUNS, readEvent, type Runs } from "@waldiez/react";
-import { useCallback, useEffect, useReducer, useRef, useState, type ReactElement } from "react";
+import { useEffect, useMemo, useReducer, useState, type ReactElement } from "react";
 
 import { agentOf, FLOWS_ROUTE, readListing, type Listed } from "./flows";
 import type { PanelHost } from "./host";
+import { Relister } from "./relist";
 import { useHostScheme } from "./scheme";
 
 type Loading =
@@ -21,41 +22,56 @@ type Loading =
 /** Every flow agent's runs, by agent. */
 type AllRuns = ReadonlyMap<string, Runs>;
 
-interface Followed {
-    readonly agent: string;
-    readonly payload: unknown;
-}
+type Change =
+    | { readonly kind: "event"; readonly agent: string; readonly payload: unknown }
+    | { readonly kind: "keep"; readonly agents: ReadonlySet<string> };
 
-function withEvent(all: AllRuns, { agent, payload }: Followed): AllRuns {
-    const event = readEvent(payload);
+function changed(all: AllRuns, change: Change): AllRuns {
+    if (change.kind === "keep") {
+        return new Map([...all].filter(([agent]) => change.agents.has(agent)));
+    }
+    const event = readEvent(change.payload);
     if (event === undefined) {
         return all;
     }
-    return new Map(all).set(agent, follow(all.get(agent) ?? NO_RUNS, event));
+    return new Map(all).set(change.agent, follow(all.get(change.agent) ?? NO_RUNS, event));
 }
 
 export function PanelApp({ host }: { readonly host: PanelHost }): ReactElement {
     const [loading, setLoading] = useState<Loading>({ state: "loading" });
     const [route, setRoute] = useState<readonly string[]>(() => host.route());
-    const [runs, dispatch] = useReducer(withEvent, new Map<string, Runs>());
-    const listedRef = useRef<readonly Listed[]>([]);
+    const [runs, dispatch] = useReducer(changed, new Map<string, Runs>());
 
-    const load = useCallback(async (): Promise<void> => {
-        const answer = await host.request(FLOWS_ROUTE);
-        if (answer.ok) {
-            listedRef.current = readListing(answer.value);
-            setLoading({ state: "listed", flows: listedRef.current });
-        } else {
-            setLoading({ state: "failed", error: answer.error });
-        }
-    }, [host]);
+    const relister = useMemo(
+        () =>
+            new Relister({
+                read: async () => {
+                    const answer = await host.request(FLOWS_ROUTE);
+                    if (!answer.ok) {
+                        setLoading({ state: "failed", error: answer.error });
+                        return undefined;
+                    }
+                    const flows = readListing(answer.value);
+                    setLoading({ state: "listed", flows });
+                    return flows.map(entry => entry.agent);
+                },
+                kept: agents => {
+                    dispatch({ kind: "keep", agents });
+                },
+            }),
+        [host],
+    );
 
     useEffect(() => {
-        void load();
-        return host.onRoute(path => {
+        void relister.readNow();
+        const stop = host.onRoute(path => {
             setRoute(path);
         });
-    }, [host, load]);
+        return () => {
+            stop();
+            relister.stop();
+        };
+    }, [host, relister]);
 
     useEffect(
         () =>
@@ -64,14 +80,10 @@ export function PanelApp({ host }: { readonly host: PanelHost }): ReactElement {
                 if (agent === undefined) {
                     return;
                 }
-                const known = listedRef.current.find(entry => entry.agent === agent);
-                // An agent started since the list was read: read it again.
-                if (known === undefined) {
-                    void load();
-                }
-                dispatch({ agent, payload });
+                relister.heard(agent);
+                dispatch({ kind: "event", agent, payload });
             }),
-        [host, load],
+        [host, relister],
     );
 
     if (loading.state === "loading") {
@@ -81,7 +93,7 @@ export function PanelApp({ host }: { readonly host: PanelHost }): ReactElement {
         return (
             <div className="wz-panel-note" role="alert">
                 <p>The flows could not be read: {loading.error}</p>
-                <button type="button" onClick={() => void load()}>
+                <button type="button" onClick={() => void relister.readNow()}>
                     Try again
                 </button>
             </div>
