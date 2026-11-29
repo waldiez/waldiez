@@ -16,54 +16,12 @@ import asyncio
 import inspect
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
-from typing import Any, ClassVar, Protocol, cast
+from typing import Any, ClassVar, cast
 
 from pydantic import BaseModel, ConfigDict, JsonValue, ValidationError, create_model
 from pydantic_core import PydanticSerializationError, to_jsonable_python
 
-#: A tool as wactorz providers take it: ``name``, ``description``, ``parameters``.
-ToolSpec = dict[str, object]
-
-
-class ToolError(Exception):
-    """A tool call that did not produce a result; the message says why, for the model."""
-
-    @classmethod
-    def no_such_tool(cls, name: str) -> "ToolError":
-        """The error for a call to a name this toolset does not offer."""
-        return cls(f"there is no tool {name!r} here")
-
-    @classmethod
-    def arguments(cls, problem: ValidationError) -> "ToolError":
-        """The error for arguments that do not fit the signature, one problem each."""
-        lines: list[str] = []
-        for error in problem.errors(include_url=False, include_input=False):
-            where = ".".join(str(part) for part in error["loc"])
-            lines.append(f"{where if where != '' else 'arguments'}: {error['msg']}")
-        return cls("the arguments do not fit: " + "; ".join(lines))
-
-    @classmethod
-    def raised(cls, problem: Exception) -> "ToolError":
-        """The error for a tool that raised ``problem``."""
-        return cls(f"{type(problem).__name__}: {problem}")
-
-    @classmethod
-    def not_json(cls, value: object) -> "ToolError":
-        """The error for a return value that is not JSON."""
-        return cls(f"it returned a {type(value).__name__}, which is not JSON")
-
-
-class Toolset(Protocol):
-    """One of a flow's tools as the engine uses it: one function, or an MCP server's."""
-
-    @property
-    def specs(self) -> list[ToolSpec]:
-        """What the model is offered: one entry per callable name."""
-        ...
-
-    async def call(self, name: str, arguments: Mapping[str, object]) -> JsonValue:
-        """Call ``name`` (one of `specs`) with ``arguments``; `ToolError` if it fails."""
-        ...
+from waldiez.engine.tools import ToolError, Toolset, ToolSpec
 
 
 class SignatureError(TypeError):

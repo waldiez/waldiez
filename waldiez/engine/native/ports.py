@@ -13,8 +13,8 @@ from typing import Protocol
 from pydantic import JsonValue
 
 from waldiez.engine.history import Message
+from waldiez.engine.tools import ToolSpec
 from waldiez.flow.model import Model
-from waldiez.tools import ToolSpec
 
 #: A message of a call with tools: also the model's tool calls and their results.
 ToolMessage = dict[str, object]

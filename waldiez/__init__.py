@@ -1,10 +1,41 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Waldiez: design multi-agent flows and run them on wactorz."""
+"""Waldiez: design multi-agent flows and run them on wactorz.
+
+The format (`waldiez.flow`) and the engine (`waldiez.engine`) never load
+wactorz, so importing them, or this package, does not either. The names that
+need it (the flow agent, `build`, `env_needs`) are imported when first used.
+"""
+
+import importlib
+from typing import TYPE_CHECKING, cast
 
 from ._version import __version__
-from .agent import FlowAgent, FlowRunner, build
 from .flow import DataPathPolicy, Flow, FlowError, Loaded, Problem, load
-from .needs import Need, env_needs, unmet
+from .flow.needs import Need, unmet
+
+if TYPE_CHECKING:
+    from .agent import FlowAgent, FlowRunner, build
+    from .needs import env_needs
+
+#: The names imported when first used, by the module that has them.
+_ON_USE = {
+    "FlowAgent": "waldiez.agent",
+    "FlowRunner": "waldiez.agent",
+    "build": "waldiez.agent",
+    "env_needs": "waldiez.needs",
+}
+
+
+def __getattr__(name: str) -> object:
+    """A name that needs wactorz, imported now (PEP 562)."""
+    module = _ON_USE.get(name)
+    if module is None:
+        msg = f"module 'waldiez' has no attribute {name!r}"
+        raise AttributeError(msg)
+    value = cast("object", getattr(importlib.import_module(module), name))
+    globals()[name] = value
+    return value
+
 
 __all__ = [
     "DataPathPolicy",

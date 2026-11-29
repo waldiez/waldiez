@@ -24,6 +24,7 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: uv sync --locked --extra dev
       - run: make py-lines
+      - run: uv run --no-sync lint-imports
       - run: uv run --no-sync ruff format --check waldiez tests
       - run: uv run --no-sync ruff check waldiez tests
       - run: uv run --no-sync basedpyright

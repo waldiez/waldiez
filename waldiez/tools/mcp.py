@@ -35,7 +35,8 @@ from typing import TYPE_CHECKING, cast
 
 from pydantic import JsonValue
 
-from .function import ToolError, ToolSpec
+from waldiez.engine.tools import ToolError, ToolSpec
+
 from .servers import Server
 
 if TYPE_CHECKING:

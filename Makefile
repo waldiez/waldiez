@@ -1,5 +1,5 @@
 .PHONY: help install-dev hooks lock fmt lint test build docs check md-lint \
-	py-fmt py-lint py-lines py-typecheck py-test py-check \
+	py-fmt py-lint py-lines py-imports py-typecheck py-test py-check \
 	js-install js-fmt js-lint js-test js-build js-check
 
 PY ?= .venv/bin/python
@@ -51,7 +51,7 @@ py-fmt:
 	$(PY) -m ruff format waldiez tests
 	$(PY) -m ruff check --fix waldiez tests
 
-py-lint: py-lines
+py-lint: py-lines py-imports
 	$(PY) -m ruff format --check waldiez tests
 	$(PY) -m ruff check waldiez tests
 
@@ -60,6 +60,10 @@ py-lines:
 	@find waldiez tests -name '*.py' -exec awk -v max=$(MAX_LINES) \
 		'FNR > max { print FILENAME ": more than " max " lines; split it"; bad = 1; nextfile } \
 		END { exit bad }' {} +
+
+# The layers in pyproject.toml's [tool.importlinter]: none imports a layer above it.
+py-imports:
+	.venv/bin/lint-imports
 
 py-typecheck:
 	$(PY) -m basedpyright

@@ -7,12 +7,13 @@ history rule every engine follows (`project`). Model calls go through a
 `Completer`, which is what both a wactorz provider and an agent's ``me.llm``
 are, so cost and the cost limit come with them.
 
-A participant is offered its own tools (`waldiez.tools`), and, when it may
-hand off or finish, two the engine makes: `handoff`, whose ``to`` is one of the
-participants it may hand to, and `finish`. Calling either ends its turn. A call
-to one of its own tools is answered with the tool's result (or what went wrong,
-for the model to read) and the model is asked again. Tool calls stay private to
-the speaker: only the turn's text goes into the transcript.
+A participant is offered its own tools (each a `Toolset`, `waldiez.engine.tools`,
+made by `waldiez.tools`), and, when it may hand off or finish, two the engine
+makes: `handoff`, whose ``to`` is one of the participants it may hand to, and
+`finish`. Calling either ends its turn. A call to one of its own tools is
+answered with the tool's result (or what went wrong, for the model to read)
+and the model is asked again. Tool calls stay private to the speaker: only the
+turn's text goes into the transcript.
 
 A `function` participant's turn is one call of its tool, with its ``args``
 rendered; the result is the turn's value, and as text its message.
@@ -51,7 +52,7 @@ says whether a flow can call it.
 """
 
 from waldiez.engine.history import Message
-from waldiez.tools import ToolSpec
+from waldiez.engine.tools import ToolSpec
 
 from .ports import (
     Asker,

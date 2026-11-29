@@ -30,19 +30,17 @@ from typing import Protocol, cast
 
 from wactorz import installed
 
+from waldiez.engine.tools import ENGINE_TOOL_NAMES, Toolset
 from waldiez.flow.errors import FlowError, Problem
 from waldiez.flow.model import Flow, LlmParticipant, McpTool, ModuleTool, RegisteredTool
 
-from .function import FunctionTool, SignatureError, Toolset
+from .function import FunctionTool, SignatureError
 from .mcp import McpConnectError, McpToolset, available, by_command, by_server, by_url
 from .servers import ENV_VAR as SERVERS_ENV_VAR
 from .servers import Server, ServerFileError, servers
 
 #: The entry-point group registered tools come from.
 ENTRY_POINT_GROUP = "waldiez.tools"
-#: The names the engine gives its own tools (`waldiez.engine.native`), which no
-#: tool offered beside them may take.
-ENGINE_TOOL_NAMES = frozenset({"handoff", "finish"})
 
 
 class EntryPoint(Protocol):

@@ -42,6 +42,12 @@ repos:
         language: system
         pass_filenames: false
         types: [python]
+      - id: py-imports
+        name: no layer imports one above it (import-linter)
+        entry: .venv/bin/lint-imports
+        language: system
+        pass_filenames: false
+        types: [python]
       # The whole project, not the staged files: a changed signature breaks
       # the callers, staged or not.
       - id: basedpyright

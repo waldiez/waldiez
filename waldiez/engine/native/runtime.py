@@ -18,6 +18,7 @@ from waldiez.engine.runtime import (
     SummaryRequest,
     TurnFailedError,
 )
+from waldiez.engine.tools import FINISH_TOOL, HANDOFF_TOOL, ToolError, Toolset, ToolSpec
 from waldiez.flow.model import (
     AgentParticipant,
     ByModel,
@@ -31,7 +32,6 @@ from waldiez.flow.model import (
 from waldiez.flow.replies import NAMED_PROBLEMS, mismatch, reply_problems
 from waldiez.flow.templates import Names, as_text, render, render_object
 from waldiez.flow.values import strict_json
-from waldiez.tools import ToolError, Toolset, ToolSpec
 
 from .ports import Asker, Completer, ModelResolver, Operator, Question, ToolCall, ToolMessage
 from .support import (
@@ -42,10 +42,6 @@ from .support import (
     UnsupportedTurnError,
 )
 
-#: The engine-made tool that hands the turn to another participant.
-HANDOFF_TOOL = "handoff"
-#: The engine-made tool that ends the conversation.
-FINISH_TOOL = "finish"
 #: How many replies one turn may ask of its model when it calls tools. Each
 #: round answers the calls of the one before; a turn whose model is still
 #: calling tools after the last round ends on that reply's text.

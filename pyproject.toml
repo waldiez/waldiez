@@ -54,6 +54,8 @@ dev = [
     "types-jsonschema>=4.23",
     "prek>=0.5.3",
     "pyrefly>=1.4",
+    # The layers below (`[tool.importlinter]`), checked as `lint-imports`.
+    "import-linter>=2.17",
 ]
 
 [project.scripts]
@@ -138,6 +140,29 @@ reportImplicitStringConcatenation = false
 exclude-newer = "7 days"
 # wactorz is ours, released by us: no wait. Its own dependencies still wait.
 exclude-newer-package = { wactorz = "0 days" }
+
+[tool.importlinter]
+root_package = "waldiez"
+# wactorz is outside the package; it is named so a contract can keep it out.
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Each layer imports only those below it: format, engine, tools, then the agent"
+type = "layers"
+layers = [
+    "waldiez.cli | waldiez.ext",
+    "waldiez.agent",
+    "waldiez.binding | waldiez.needs",
+    "waldiez.tools",
+    "waldiez.engine",
+    "waldiez.flow",
+]
+
+[[tool.importlinter.contracts]]
+name = "The format and the engine never load wactorz"
+type = "forbidden"
+source_modules = ["waldiez.flow", "waldiez.engine"]
+forbidden_modules = ["wactorz"]
 
 [tool.pyrefly]
 # Beside basedpyright: pyrefly is fast (the editor's checker) and adds

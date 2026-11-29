@@ -19,10 +19,11 @@ from typing import TYPE_CHECKING, cast
 
 from wactorz import installed
 
+from waldiez.engine.tools import ToolSpec
 from waldiez.flow.model import JsonObject
 from waldiez.flow.needs import Need
 
-from .function import FunctionTool, SignatureError, ToolSpec
+from .function import FunctionTool, SignatureError
 from .load import ENTRY_POINT_GROUP, EntryPoints
 from .mcp import McpConnectError, McpToolset, available, by_server
 from .needs import declared
