@@ -6,11 +6,19 @@ from typing import cast, get_args
 
 import pytest
 from packaging.requirements import Requirement
+from pydantic import JsonValue
 
 import waldiez
 from tests.conftest import append, messages, put
+from tests.test_engine import conv, flow_of
 from waldiez.flow import DataPathPolicy, FlowError
-from waldiez.flow.data_path import WACTORZ_OWN_ACTORS, Installed, installed
+from waldiez.flow.data_path import (
+    WACTORZ_OWN_ACTORS,
+    Installed,
+    installed,
+    nesting,
+    worst_turns,
+)
 from waldiez.flow.model import JsonObject, ProviderName
 
 
@@ -141,3 +149,55 @@ def test_a_regex_in_any_schema_is_export_only(review: JsonObject) -> None:
         f"/agent/output_schema/x-extra/pattern{refused}",
         f"/participants/critic/response_schema/patternProperties{refused}",
     ]
+
+
+# ── what a run may use up ─────────────────────────────────────────────────────
+
+
+def chain(levels: int, turns: int = 2, **agent: JsonValue) -> JsonObject:
+    """Conversations c0 → c1 → … each starting the next after every turn."""
+    conversations: JsonObject = {}
+    for i in range(levels + 1):
+        routing: JsonValue = (
+            {"default": {"kind": "conversation", "conversation": f"c{i + 1}"}} if i < levels else {}
+        )
+        conversations[f"c{i}"] = conv([f"p{i}"], routing, max_turns=turns)
+    return flow_of(conversations, **agent)
+
+
+def test_a_runs_worst_case_counts_every_sub_conversation_at_every_cap() -> None:
+    flow = waldiez.load(chain(4)).flow
+    assert nesting(flow) == {"c0": 4, "c1": 3, "c2": 2, "c3": 1, "c4": 0}
+    assert worst_turns(flow) == {"c0": 62, "c1": 30, "c2": 14, "c3": 6, "c4": 2}
+
+
+def test_the_deployment_caps_what_a_data_path_run_uses_up() -> None:
+    assert data_problems(chain(3)) == []  # within every default
+    deep = chain(4)
+    assert data_problems(deep) == [
+        (
+            "/agent/entry: sub-conversations nest 4 deep below 'c0',"
+            " more than the 3 this flow runner allows"
+        ),
+    ]
+    assert data_problems(deep, DataPathPolicy(max_depth=4)) == []
+    assert data_problems(chain(3), DataPathPolicy(max_run_turns=20)) == [
+        (
+            "/agent: a run can take 30 turns with its sub-conversations,"
+            " more than the 20 this flow runner allows"
+        ),
+    ]
+    assert data_problems(chain(0, turns=30)) == [
+        "/conversations/c0/max_turns: 30 turns, more than the 25 this flow runner allows",
+    ]
+    assert data_problems(chain(0, concurrency=5)) == [
+        "/agent/concurrency: 5 runs at once, more than the 4 this flow runner allows",
+    ]
+
+
+def test_each_conversation_of_the_sequence_is_judged_where_it_is_named() -> None:
+    flow = chain(4)
+    put(flow, "agent.entry", "c4")
+    put(flow, "agent.then", ["c0"])
+    found = data_problems(flow, DataPathPolicy(max_run_turns=1000))
+    assert [f.split(":")[0] for f in found] == ["/agent/then/0"]

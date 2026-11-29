@@ -74,10 +74,6 @@ from .runtime import (
     TurnFailedError,
 )
 
-#: The turn cap of a conversation that names none: an unbounded loop of model
-#: calls ends only when the money does.
-DEFAULT_MAX_TURNS = 10
-
 #: The conditions that look at one turn, not at other conditions.
 Leaf = Always | From | ToolCalled | ContextEquals | TextContains
 
@@ -304,7 +300,7 @@ class Engine:
             raise
 
     async def _loop(self, run: _Run) -> NoReturn:
-        cap = DEFAULT_MAX_TURNS if run.conv.max_turns is None else run.conv.max_turns
+        cap = run.conv.turn_cap
         while True:
             if run.turn >= cap:
                 raise _EndedError.max_turns()
@@ -496,4 +492,4 @@ def _relative(tgt: Relative, run: _Run) -> str:
     return run.conv.start.speaker
 
 
-__all__ = ["DEFAULT_MAX_TURNS", "Engine", "Failure", "FlowOutcome"]
+__all__ = ["Engine", "Failure", "FlowOutcome"]

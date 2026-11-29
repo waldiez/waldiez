@@ -431,6 +431,11 @@ class Result(Closed):
         return self
 
 
+#: The turn cap of a conversation that names none: an unbounded loop of model
+#: calls ends only when the money does.
+DEFAULT_MAX_TURNS = 10
+
+
 class Conversation(Strict):
     """Participants taking turns under routing rules, until something ends it."""
 
@@ -443,6 +448,11 @@ class Conversation(Strict):
     timeout_s: float | None = Field(default=None, gt=0)
     context: dict[ContextKey, JsonValue] = Field(default_factory=dict)
     result: Result = Field(default_factory=lambda: Result.model_validate({"from": "last"}))
+
+    @property
+    def turn_cap(self) -> int:
+        """The most turns it takes: its ``max_turns``, or `DEFAULT_MAX_TURNS`."""
+        return DEFAULT_MAX_TURNS if self.max_turns is None else self.max_turns
 
     def targets(self) -> list[tuple[str, Target]]:
         """Every target in the routing, nested ``return_to`` ones included, by pointer.

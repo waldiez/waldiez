@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """The conversation engine: the routing core and the runtimes that make its turns."""
 
-from .core import DEFAULT_MAX_TURNS, Engine, Failure, FlowOutcome
+from waldiez.flow.model import DEFAULT_MAX_TURNS
+
+from .core import Engine, Failure, FlowOutcome
 from .events import DoneEvent, EndEvent, Event, Listener, RunOutcome, SpeakingEvent, TurnEvent
 from .runtime import (
     ChooseRequest,

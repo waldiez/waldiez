@@ -6,9 +6,13 @@ written by a model. So on that path a flow is data and nothing else: it
 cannot bring code, start a program, install a package, talk to an actor the
 deployment has not allowed, reach an address of its choosing (an MCP server is
 one the deployment names), or bring a regex, which can take time without bound
-to match. The same file stays valid for an
-export, where a person chose to ship the folder it lives in. (No flow, on any
-path, names a key, an endpoint or a price: wactorz has its own.)
+to match. Nor can it ask for more than the deployment allows of what a run
+uses up: model calls (each conversation's turn cap, how deep sub-conversations
+nest, and the most turns a run can take with all of them) and slots (its
+``concurrency``). Wall time is not capped: a run waiting on a person costs one
+slot, and a deadline would end the flows that wait on people. The same file
+stays valid for an export, where a person chose to ship the folder it lives in.
+(No flow, on any path, names a key, an endpoint or a price: wactorz has its own.)
 """
 
 from collections.abc import Callable, Iterator
@@ -19,7 +23,7 @@ from packaging.requirements import InvalidRequirement, Requirement
 from pydantic import JsonValue
 
 from .errors import Problem, pointer
-from .model import AgentParticipant, Flow, McpTool, ModuleTool
+from .model import AgentParticipant, Flow, McpTool, ModuleTool, ToConversation
 
 #: The agents wactorz keeps for itself (`PROTECTED_AGENTS` in
 #: `wactorz.agents.main.lifecycle`, which is internal there and so mirrored
@@ -56,6 +60,15 @@ class DataPathPolicy:
     #: Actors an `agent` participant may name; none unless the deployment says.
     #: None: any actor that is not wactorz's own.
     actor_allowlist: frozenset[str] | None = frozenset()
+    #: The most turns one conversation may take (its ``max_turns``, or the default).
+    max_turns: int = 25
+    #: How deep sub-conversations may nest below a conversation of the sequence.
+    max_depth: int = 3
+    #: The most turns a run may take, counting every sub-conversation each turn
+    #: may start, at every conversation's turn cap (`worst_turns`).
+    max_run_turns: int = 250
+    #: The most runs the flow agent may take at once (``agent.concurrency``).
+    max_concurrency: int = 4
 
 
 def installed(requirement: Requirement) -> bool:
@@ -76,7 +89,82 @@ def refusals(
         *_actor_refusals(flow, DataPathPolicy() if policy is None else policy),
         *_package_refusals(flow, is_installed),
         *_regex_refusals(flow),
+        *_cap_refusals(flow, DataPathPolicy() if policy is None else policy),
     ]
+
+
+def worst_turns(flow: Flow) -> dict[str, int]:
+    """The most turns each conversation can take, its sub-conversations' included.
+
+    After each of its turns, a conversation's routing runs one target, which may
+    start sub-conversations (one, then its ``return_to``'s). So at most it takes
+    its turn cap, and that many times every sub-conversation it can start. The
+    loader refuses conversations that call each other in a cycle, so it ends.
+    """
+    found: dict[str, int] = {}
+
+    def worst(cid: str) -> int:
+        if cid not in found:
+            conv = flow.conversations[cid]
+            subs = sum(
+                worst(t.conversation) for _at, t in conv.targets() if isinstance(t, ToConversation)
+            )
+            found[cid] = conv.turn_cap * (1 + subs)
+        return found[cid]
+
+    for cid in flow.conversations:
+        _ = worst(cid)
+    return found
+
+
+def nesting(flow: Flow) -> dict[str, int]:
+    """How many levels of sub-conversation each conversation can start below it."""
+    found: dict[str, int] = {}
+
+    def depth(cid: str) -> int:
+        if cid not in found:
+            conv = flow.conversations[cid]
+            below = [
+                depth(t.conversation) for _at, t in conv.targets() if isinstance(t, ToConversation)
+            ]
+            found[cid] = 1 + max(below) if below != [] else 0
+        return found[cid]
+
+    for cid in flow.conversations:
+        _ = depth(cid)
+    return found
+
+
+def _cap_refusals(flow: Flow, policy: DataPathPolicy) -> Iterator[Problem]:
+    for cid, conv in flow.conversations.items():
+        if conv.turn_cap > policy.max_turns:
+            yield Problem(
+                f"/conversations/{cid}/max_turns",
+                f"{conv.turn_cap} turns, more than the {policy.max_turns} this flow runner allows",
+            )
+    sequence = flow.agent.sequence
+    depths = nesting(flow)
+    for i, cid in enumerate(sequence):
+        if depths[cid] > policy.max_depth:
+            yield Problem(
+                "/agent/entry" if i == 0 else f"/agent/then/{i - 1}",
+                f"sub-conversations nest {depths[cid]} deep below {cid!r},"
+                f" more than the {policy.max_depth} this flow runner allows",
+            )
+    worst = worst_turns(flow)
+    total = sum(worst[cid] for cid in sequence)
+    if total > policy.max_run_turns:
+        yield Problem(
+            "/agent",
+            f"a run can take {total} turns with its sub-conversations,"
+            f" more than the {policy.max_run_turns} this flow runner allows",
+        )
+    if flow.agent.concurrency > policy.max_concurrency:
+        yield Problem(
+            "/agent/concurrency",
+            f"{flow.agent.concurrency} runs at once,"
+            f" more than the {policy.max_concurrency} this flow runner allows",
+        )
 
 
 def _tool_refusals(flow: Flow) -> Iterator[Problem]:
@@ -168,5 +256,7 @@ __all__ = [
     "DataPathPolicy",
     "Installed",
     "installed",
+    "nesting",
     "refusals",
+    "worst_turns",
 ]
