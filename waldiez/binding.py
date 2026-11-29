@@ -4,14 +4,17 @@
 `binding` reads a flow's ``agent`` section once, for both ways of deploying it:
 the agent class `waldiez.agent.build` makes, and the `FlowAgent` a spawn makes
 on the data path. `topic_refusals` holds what only wactorz can judge about a
-flow's topics, for a flow that arrives as data.
+flow's topics, for a flow that arrives as data. `redacted` is a run event as it
+may go on the broker.
 """
 
 import logging
 from dataclasses import dataclass
 
+from pydantic import JsonValue
 from wactorz.core.avatars import Avatar, AvatarError, checked_avatar
 from wactorz.core.topics import OWN_ROOTS, publish_topic_error
+from wactorz.monitoring.log_redaction import REDACTED, redact
 
 from .flow import Flow, Problem
 from .flow.model import JsonObject
@@ -116,6 +119,29 @@ def topic_refusals(flow: Flow) -> list[Problem]:
     return problems
 
 
+def redacted(value: JsonValue) -> JsonValue:
+    """``value`` as it may go on the broker, with what looks like a secret replaced.
+
+    Text is redacted as wactorz redacts a log line (keys, tokens, passwords,
+    credentials in URLs), and the value under a key named like a secret
+    (``api_key``, ``password``, ``OPENAI_API_KEY``) is replaced whole, since a
+    bare secret has no shape to find. Best-effort, as wactorz's own is.
+    """
+    if isinstance(value, str):
+        return redact(value)
+    if isinstance(value, list):
+        return [redacted(item) for item in value]
+    if isinstance(value, dict):
+        return {k: REDACTED if _names_a_secret(k) else redacted(v) for k, v in value.items()}
+    return value
+
+
+def _names_a_secret(key: str) -> bool:
+    """Whether wactorz would hide the value of ``key`` written as ``key=value``."""
+    probe = f"{key}=x"
+    return redact(probe) != probe
+
+
 def _as_tuple(value: str | list[str]) -> tuple[str, ...]:
     return (value,) if isinstance(value, str) else tuple(value)
 
@@ -125,6 +151,7 @@ __all__ = [
     "Binding",
     "binding",
     "events_topic",
+    "redacted",
     "topic_refusals",
     "worn_avatar",
 ]

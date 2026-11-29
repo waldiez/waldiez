@@ -7,7 +7,8 @@ flow's ``agent`` section (`binding`): its topics, schemas, requirements and
 is one run. A run has its own state (histories, contexts, turns) in a fresh
 `Engine`, so ``concurrency: N`` is N independent conversations. A run's turn and
 end events are published on the agent's own topic (`events_topic`) for the
-live view, and its ``agent.output`` is what the agent publishes or answers.
+live view, redacted as wactorz redacts its logs (`redacted`), and its
+``agent.output`` is what the agent publishes or answers, as the flow made it.
 
 - **Export (code):** `build` binds a flow to a subclass, which an exported
   folder's ``agent.py`` registers with wactorz. Its module tools are imported
@@ -53,7 +54,7 @@ from typing_extensions import override
 from wactorz.agents.function_agent import AgentSpec, FunctionAgent
 from wactorz.core.topic_bus import topic_matches
 
-from .binding import EVENTS_PREFIX, Binding, binding, events_topic, topic_refusals
+from .binding import EVENTS_PREFIX, Binding, binding, events_topic, redacted, topic_refusals
 from .engine import DoneEvent, Engine, Event
 from .engine.journal import Journal, JournalRuntime
 from .engine.native import Completer, NativeRuntime, Question, unsupported, uses_system_model
@@ -300,7 +301,7 @@ class FlowAgent(FunctionAgent):
             sent += 1
             if sent <= already:  # sent before the restart, and replayed since
                 return
-            await self.publish(topic, {"run": run_id, **event.to_json()})
+            await self.publish(topic, redacted({"run": run_id, **event.to_json()}))
             save()
 
         native = NativeRuntime(
@@ -329,7 +330,7 @@ class FlowAgent(FunctionAgent):
         """Say on the events topic that run ``run_id`` broke (logged, if that fails too)."""
         try:
             await self.publish(
-                self.events_topic, {"run": run_id, **DoneEvent.broken(problem).to_json()}
+                self.events_topic, redacted({"run": run_id, **DoneEvent.broken(problem).to_json()})
             )
         except Exception:  # the run's own error is the one to raise
             logger.exception("[%s] could not say run %s broke", self.name, run_id)
