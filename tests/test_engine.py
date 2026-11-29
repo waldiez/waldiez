@@ -19,8 +19,10 @@ from waldiez.engine import (
     FlowOutcome,
     Reply,
     SpeakRequest,
+    SummaryRequest,
     TurnEvent,
     TurnFailedError,
+    Written,
 )
 from waldiez.flow.model import JsonObject
 
@@ -101,6 +103,31 @@ async def test_timeout_ends_a_conversation_as_a_success() -> None:
     outcome, events = await run(flow, Slow({"a": [R("a")]}))
     assert ends(events) == [("c", "timeout", "success")]
     assert outcome.result == ""  # nobody finished a turn
+
+
+@dataclass
+class SlowSummary(Scripted):
+    """A runtime whose summaries take long, or raise a timeout of their own."""
+
+    raises: bool = False
+
+    @override
+    async def summarize(self, request: SummaryRequest) -> Written:
+        if self.raises:
+            raise TimeoutError
+        await asyncio.sleep(1)
+        return await super().summarize(request)
+
+
+async def test_a_summary_is_bounded_by_its_conversations_timeout() -> None:
+    summed: JsonValue = {"from": "summary", "summary": {}}
+    flow = flow_of({"c": conv(["a"], max_turns=1, timeout_s=0.05, result=summed)})
+    outcome, events = await run(flow, SlowSummary({"a": [R("a")]}))
+    assert ends(events) == [("c", "the summary took longer than timeout_s", "failure")]
+    assert last_end(events)["result"] == ""
+    assert outcome.failure is not None
+    with pytest.raises(TimeoutError):  # the runtime's own, not the deadline: it goes on
+        _ = await run(flow, SlowSummary({"a": [R("a")]}, raises=True))
 
 
 @dataclass

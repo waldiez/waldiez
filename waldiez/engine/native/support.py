@@ -110,12 +110,27 @@ def human_options(flow: Flow, part: HumanParticipant) -> tuple[str, ...]:
     finish, when it may (a turn offers those of them in its conversation).
     """
     handoffs = part.handoffs
-    ends: list[str] = []
-    if handoffs is not None:
-        ends += [HAND_OFF_TO.format(flow.participants[p].name) for p in handoffs.to]
-        if handoffs.finish:
-            ends.append(FINISH_OPTION)
-    return (*(o.strip() for o in ([] if part.options is None else part.options)), *ends)
+    if handoffs is None:
+        return person_options(part, (), can_finish=False)
+    names = [flow.participants[p].name for p in handoffs.to]
+    return person_options(part, names, can_finish=handoffs.finish)
+
+
+def person_options(
+    part: HumanParticipant, hand_to: Sequence[str], *, can_finish: bool
+) -> tuple[str, ...]:
+    """What a person is offered at a turn of ``part``, in order.
+
+    Its own options, then one per participant it may hand off to (by name, in
+    ``hand_to``), then the finish when it may finish.
+    """
+    ends = [HAND_OFF_TO.format(name) for name in hand_to]
+    return (*own_options(part), *ends, *([FINISH_OPTION] if can_finish else []))
+
+
+def own_options(part: HumanParticipant) -> tuple[str, ...]:
+    """The options ``part`` gives itself, trimmed."""
+    return tuple(o.strip() for o in ([] if part.options is None else part.options))
 
 
 def _option_problems(flow: Flow, at: str, part: HumanParticipant) -> list[Problem]:
@@ -193,6 +208,8 @@ __all__ = [
     "UnsupportedModelError",
     "UnsupportedTurnError",
     "human_options",
+    "own_options",
+    "person_options",
     "unsupported",
     "uses_system_model",
 ]

@@ -42,6 +42,8 @@ from .support import (
     NoSystemModelError,
     UnsupportedModelError,
     UnsupportedTurnError,
+    own_options,
+    person_options,
 )
 
 #: How many replies one turn may ask of its model when it calls tools. Each
@@ -187,8 +189,8 @@ class NativeRuntime:
             raise UnsupportedTurnError.no_operator()
         names = {pid: self.flow.participants[pid].name for pid in request.handoffs}
         ends = {HAND_OFF_TO.format(names[pid]): pid for pid in request.handoffs}
-        own = tuple(o.strip() for o in ([] if part.options is None else part.options))
-        options = (*own, *ends, *([FINISH_OPTION] if request.can_finish else []))
+        own = own_options(part)
+        options = person_options(part, list(names.values()), can_finish=request.can_finish)
         text = (
             f"Your turn as {part.name}."
             if part.prompt is None

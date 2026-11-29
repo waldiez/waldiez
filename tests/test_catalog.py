@@ -284,18 +284,17 @@ def test_other_packages_add_commands_and_a_broken_one_is_said(
         Plugin("odd", "odd:value", 3),
     ]
 
-    def found(*, group: str) -> Iterable[Plugin]:
+    def found(group: str) -> Iterable[Plugin]:
         assert group == "waldiez.cli"
         return plugins
 
-    monkeypatch.setattr(waldiez.cli, "entry_points", found)
     target = typer.Typer()
 
     @target.callback()
     def _root() -> None:
         pass
 
-    assert add_plugins(target) == [
+    assert add_plugins(target, found) == [
         "gone (gone:add): ImportError: no module named 'gone'",
         "odd (odd:value): TypeError: int is not a function",
     ]

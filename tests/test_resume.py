@@ -3,12 +3,14 @@
 
 import asyncio
 import dataclasses
+from collections.abc import Awaitable, Callable, Sequence
 from typing import ClassVar, cast
 
 import pytest
 from pydantic import JsonValue
 from wactorz.agents.llm.providers.fake import FakeProvider
-from wactorz.core.questions import Question
+from wactorz.core.outbound import DASHBOARD, answer_topic
+from wactorz.core.questions import QUESTIONS_KEY, Question
 from wactorz.plugins import plugin_from
 
 import waldiez
@@ -180,6 +182,8 @@ async def test_a_run_stopped_while_waiting_resumes_and_asks_nobody_twice() -> No
         ("end", None),
         ("done", None),
     ]
+    # and the restarted agent numbers its events on from where the first stopped
+    assert [e["seq"] for e in events(run_id)] == [1, 2, 3, 4, 5, 6]
 
 
 async def test_a_question_still_open_on_resume_is_waited_for() -> None:
@@ -382,3 +386,72 @@ async def test_an_actor_that_fails_or_is_missing_fails_the_conversation() -> Non
 def test_the_flow_agent_cannot_ask_itself() -> None:
     with pytest.raises(AskSelfError, match="cannot ask the flow's own agent"):
         _ = agent_of(asking("draft-review"))
+
+
+# ── against wactorz's own question book ───────────────────────────────────────
+
+
+class Broker(Published):
+    """Put in front of an agent: wactorz's own questions, with no broker under them.
+
+    Only the transport is stood in for: what reaches the person is recorded,
+    and each subscription's callback is kept for a test to deliver frames to.
+    """
+
+    told: ClassVar[list[str]] = []
+    heard: ClassVar[dict[str, Callable[[object], object]]] = {}
+
+    def subscribe(
+        self, topic: str, callback: Callable[[object], object], *, concurrency: int = 1
+    ) -> None:
+        del concurrency
+        Broker.heard[topic] = callback
+
+    async def notify_user(
+        self,
+        text: str,
+        *,
+        options: Sequence[str] = (),
+        channel: str = DASHBOARD,
+        user: str = "",
+        **extra: object,
+    ) -> str:
+        del options, channel, user, extra
+        Broker.told.append(text)
+        return f"m{len(Broker.told)}"
+
+
+def on_broker(actor_id: str) -> FlowAgent:
+    provider = FakeProvider(script=SCRIPT)
+    actor = plugin_from(approval()).build(llm_provider=provider, mixin=Broker, actor_id=actor_id)
+    assert isinstance(actor, FlowAgent)
+    return actor
+
+
+async def until(holds: Callable[[], bool]) -> None:
+    while not holds():  # noqa: ASYNC110  # the agent under test changes what is checked
+        await asyncio.sleep(0.005)
+
+
+async def test_a_resumed_run_waits_on_wactorzs_own_question_and_asks_it_once() -> None:
+    Broker.told = []
+    Broker.heard = {}
+    first = on_broker("flow-1")
+    running = asyncio.create_task(first.run({"id": "d-3", "text": "a draft"}))
+    await until(lambda: Broker.told != [])
+    _ = running.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await running
+    Broker.heard = {}  # the stopped agent hears nothing more
+    second = on_broker("flow-1")  # the same agent, started again from its state
+    second.persist(RUNS_KEY, first.runs())
+    second.persist(QUESTIONS_KEY, cast("JsonValue", first.recall(QUESTIONS_KEY)))
+    [run_id] = second.resume_runs()
+    topic = answer_topic("flow-1")
+    await until(lambda: topic in Broker.heard)
+    [question] = second.questions().values()
+    assert question.context.startswith(f"(waldiez run {run_id}, step 1)")
+    answer = {"id": question.id, "option": "APPROVED", "index": 0, "channel": DASHBOARD}
+    _ = await cast("Awaitable[None]", Broker.heard[topic](answer))
+    assert await asyncio.gather(*second.resuming) == [{"id": "d-3", "text": "v1"}]
+    assert Broker.told == ["Publish this?\n\nv1"]  # asked before the restart only

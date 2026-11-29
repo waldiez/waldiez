@@ -169,6 +169,10 @@ class FakeEntryPoint:
     name: str
     target: object
 
+    @property
+    def value(self) -> str:
+        return f"fake:{self.name}"
+
     def load(self) -> object:
         if isinstance(self.target, BaseException):
             raise self.target

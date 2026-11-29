@@ -4,7 +4,8 @@
 The core decides who speaks and when a conversation ends; a `Runtime` makes
 each turn happen: a model call, a question to the operator, a tool, an ask
 to another actor. Keeping the two apart is what lets one routing core serve
-the native engine, a scripted test runtime, and later the replay of a saved run.
+the native engine, a scripted test runtime, and the replay of a saved run
+(`waldiez.engine.journal`).
 
 Every request carries the names a template may use where it is rendered
 (`waldiez.flow.templates`), so a runtime renders prompts itself and the core

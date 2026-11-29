@@ -123,6 +123,11 @@ class _EndedError(Exception):
         return cls("timeout")
 
     @classmethod
+    def summary_timeout(cls) -> "_EndedError":
+        """Writing the summary result took longer than ``timeout_s``."""
+        return cls("the summary took longer than timeout_s", "failure")
+
+    @classmethod
     def no_route(cls) -> "_EndedError":
         """Nothing in the routing said who speaks next."""
         return cls("no_route")
@@ -230,7 +235,7 @@ class Engine:
                 "results": dict(results),
                 "previous": {"result": previous},
             }
-            result, ended = await self.conversation(cid, base, depth=0)
+            result, ended = await self._conversation(cid, base, depth=0)
             ends.append((cid, ended))
             if ended.outcome == "failure":
                 error: JsonObject = {"error": {"conversation": cid, "reason": ended.reason}}
@@ -247,7 +252,7 @@ class Engine:
 
     # ── one conversation ──────────────────────────────────────────────────────
 
-    async def conversation(
+    async def _conversation(
         self, cid: str, base: JsonObject, depth: int, message: str | None = None
     ) -> tuple[JsonValue, _EndedError]:
         """Run conversation ``cid`` to its end: its result, and how it ended."""
@@ -262,11 +267,10 @@ class Engine:
         return run
 
     async def _to_end(self, run: _Run) -> tuple[JsonValue, _EndedError]:
-        ended = await self._until_ended(run)
-        return await self._end(run, ended), ended
+        return await self._end(run, await self._until_ended(run))
 
-    async def _end(self, run: _Run, ended: _EndedError) -> JsonValue:
-        """Say how ``run`` ended, and its result.
+    async def _end(self, run: _Run, ended: _EndedError) -> tuple[JsonValue, _EndedError]:
+        """Say how ``run`` ended, with its result: the result, and how it ended.
 
         A sub-conversation still open was cut off by this one's deadline, the
         only end that leaves one open: it ends first, the same way.
@@ -274,7 +278,7 @@ class Engine:
         if run.inner is not None:
             _ = await self._end(run.inner, ended)
             run.inner = None
-        result = await self._result(run)
+        result, ended = await self._concluded(run, ended)
         end = EndEvent(
             run.cid,
             run.depth,
@@ -285,7 +289,23 @@ class Engine:
             run.take_spent(),
         )
         await self._tell(end)
-        return result
+        return result, ended
+
+    async def _concluded(self, run: _Run, ended: _EndedError) -> tuple[JsonValue, _EndedError]:
+        """Its result, and how it ended.
+
+        A summary is written within a ``timeout_s`` of its own: a conversation
+        its deadline ended still has a result to write. One that takes longer
+        fails the conversation, with no result.
+        """
+        deadline = asyncio.timeout(run.conv.timeout_s)
+        try:
+            async with deadline:
+                return await self._result(run), ended
+        except TimeoutError:
+            if deadline.expired():
+                return "", _EndedError.summary_timeout()
+            raise
 
     async def _until_ended(self, run: _Run) -> _EndedError:
         deadline = asyncio.timeout(run.conv.timeout_s)

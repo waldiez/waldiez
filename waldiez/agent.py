@@ -5,10 +5,12 @@
 flow's ``agent`` section (`binding`): its topics, schemas, requirements and
 ``concurrency``. Each message on a subscribed topic, and each task sent to it,
 is one run. A run has its own state (histories, contexts, turns) in a fresh
-`Engine`, so ``concurrency: N`` is N independent conversations. A run's turn and
-end events are published on the agent's own topic (`events_topic`) for the
-live view, redacted as wactorz redacts its logs (`redacted`), and its
-``agent.output`` is what the agent publishes or answers, as the flow made it.
+`Engine`, so ``concurrency: N`` is N independent conversations. A run's events
+(`waldiez.engine.events`) are published on the agent's own topic
+(`events_topic`) for the live view, numbered in the run from 1 (``seq``, so a
+frame delivered twice is seen as one), and redacted as wactorz redacts its logs
+(`redacted`). Its ``agent.output`` is what the agent publishes or answers, as
+the flow made it.
 
 - **Export (code):** `build` binds a flow to a subclass, which an exported
   folder's ``agent.py`` registers with wactorz. Its module tools are imported
@@ -301,7 +303,7 @@ class FlowAgent(FunctionAgent):
             sent += 1
             if sent <= already:  # sent before the restart, and replayed since
                 return
-            await self.publish(topic, redacted({"run": run_id, **event.to_json()}))
+            await self.publish(topic, redacted({"run": run_id, "seq": sent, **event.to_json()}))
             save()
 
         native = NativeRuntime(
@@ -321,17 +323,16 @@ class FlowAgent(FunctionAgent):
             raise
         except Exception as problem:
             self._forget_run(run_id)
-            await self._tell_broken(run_id, problem)
+            await self._tell_broken(run_id, max(sent, already) + 1, problem)
             raise
         self._forget_run(run_id)
         return outcome.output
 
-    async def _tell_broken(self, run_id: str, problem: Exception) -> None:
+    async def _tell_broken(self, run_id: str, seq: int, problem: Exception) -> None:
         """Say on the events topic that run ``run_id`` broke (logged, if that fails too)."""
+        broken = DoneEvent.broken(problem).to_json()
         try:
-            await self.publish(
-                self.events_topic, redacted({"run": run_id, **DoneEvent.broken(problem).to_json()})
-            )
+            await self.publish(self.events_topic, redacted({"run": run_id, "seq": seq, **broken}))
         except Exception:  # the run's own error is the one to raise
             logger.exception("[%s] could not say run %s broke", self.name, run_id)
 
@@ -344,6 +345,9 @@ class FlowAgent(FunctionAgent):
         return {k: cast("JsonObject", v) for k, v in book.items() if isinstance(v, dict)}
 
     def _keep_run(self, run_id: str, record: JsonObject) -> None:
+        # All runs under one key: wactorz cannot delete a key, so a key per run
+        # would outlive every run. What is rewritten is the unfinished runs, at
+        # most ``concurrency`` of them.
         self.persist(RUNS_KEY, {**self.runs(), run_id: dict(record)})
 
     def _forget_run(self, run_id: str) -> None:

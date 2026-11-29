@@ -100,6 +100,7 @@ async def test_a_built_flow_runs_as_a_wactorz_agent() -> None:
     assert len({str(e["run"]) for e in events}) == 1
     assert [e["speaker"] for e in turns()] == ["writer", "critic", "writer", "critic"]
     assert [e["event"] for e in events[-2:]] == ["end", "done"]
+    assert [e["seq"] for e in events] == list(range(1, len(events) + 1))
 
 
 def test_a_built_class_tells_wactorz_what_the_flow_says() -> None:
@@ -249,7 +250,8 @@ async def test_a_run_that_breaks_is_told_done_with_the_error() -> None:
     with pytest.raises(RuntimeError, match="provider down"):
         _ = await call(actor, {"text": "a draft"})
     [(_topic, last)] = Published.sent[-1:]
-    assert {k: v for k, v in obj(last).items() if k != "run"} == {
+    assert obj(last)["seq"] == len(Published.sent)  # after the writer's speaking, numbered on
+    assert {k: v for k, v in obj(last).items() if k not in {"run", "seq"}} == {
         "event": "done",
         "outcome": "error",
         "conversation": None,

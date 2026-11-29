@@ -7,18 +7,21 @@ Another package adds commands of its own through the entry-point group
 ``waldiez.cli``: each names a function that is given the app
 (``def add(app: typer.Typer) -> None``). waldiez imports none of them
 itself, so a command such as ``waldiez lab`` belongs to the package that
-provides it. One that fails to load is said, and the rest still work.
+provides it. Only packages the deployment allows add any, by the rule wactorz
+applies to its own groups (``WACTORZ_EXTENSIONS``, `wactorz.installed`): an
+agent's requirements install packages too, and typing ``waldiez`` should not
+run their code. One that fails to load is said, and the rest still work.
 """
 
 import asyncio
 import json
-from importlib.metadata import entry_points
 from typing import TYPE_CHECKING, Annotated, cast
 
 import typer
+from wactorz import installed
 
 from waldiez.tools.catalog import Catalog, Entry, catalog
-from waldiez.tools.load import ENTRY_POINT_GROUP
+from waldiez.tools.load import ENTRY_POINT_GROUP, EntryPoints
 from waldiez.tools.servers import ENV_VAR as SERVERS_ENV_VAR
 
 if TYPE_CHECKING:
@@ -94,12 +97,17 @@ def _entry(entry: Entry, *, registered: bool) -> list[str]:
     return lines
 
 
-def add_plugins(target: typer.Typer) -> list[str]:
-    """Give ``target`` the commands of the ``waldiez.cli`` group; what failed, said."""
+def add_plugins(
+    target: typer.Typer, entry_points: EntryPoints = installed.entry_points
+) -> list[str]:
+    """Give ``target`` the commands of the ``waldiez.cli`` group; what failed, said.
+
+    ``entry_points`` gives the group's entry points from the packages allowed.
+    """
     failed: list[str] = []
-    for ep in entry_points(group=PLUGIN_GROUP):
+    for ep in entry_points(PLUGIN_GROUP):
         try:
-            add = cast("object", ep.load())
+            add = ep.load()
             if not callable(add):
                 msg = f"{type(add).__name__} is not a function"
                 raise TypeError(msg)  # noqa: TRY301  # said as any other failure

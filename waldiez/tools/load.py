@@ -15,8 +15,10 @@
   are known once it is connected: `open_tools`, when the agent starts, which
   checks their names as `resolve` checks the others'.
 
-Each tool is offered to a model under its id in the flow, which the format
-already keeps to the names providers accept.
+A registered or a module tool is offered to a model under its id in the flow,
+which the format keeps to the names providers accept; an MCP server's tools
+under the names the server gives them. A name one participant would be offered
+twice, or one the engine keeps for itself, refuses the flow (`clashes`).
 """
 
 import asyncio
@@ -49,6 +51,11 @@ class EntryPoint(Protocol):
     @property
     def name(self) -> str:
         """Its name: a registered tool's ``name``."""
+        ...
+
+    @property
+    def value(self) -> str:
+        """What it points to, as ``module:attribute``."""
         ...
 
     def load(self) -> object:
