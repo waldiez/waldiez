@@ -78,6 +78,34 @@ def test_no_actor_is_allowed_unless_the_deployment_says(review: JsonObject) -> N
     assert data_problems(review, DataPathPolicy(actor_allowlist=None)) == []
 
 
+def not_allowed(mid: str, provider: str, model: str) -> str:
+    return (
+        f"/models/{mid}: {provider} model {model!r} is not in this flow runner's model"
+        " allowlist (the deployment sets which models other than the system's a flow may call)"
+    )
+
+
+def test_no_other_model_is_called_unless_the_deployment_says(review: JsonObject) -> None:
+    put(review, "models.spare", {"provider": "openai", "model": "gpt-5"})  # never called
+    assert data_problems(review) == []
+    put(review, "models.local", {"provider": "ollama", "model": "qwen2.5:7b"})
+    put(review, "participants.critic.model", "local")
+    refused = [not_allowed("local", "ollama", "qwen2.5:7b")]
+    assert data_problems(review) == refused
+    assert data_problems(review, DataPathPolicy(model_allowlist=frozenset({"openai"}))) == refused
+    assert data_problems(review, DataPathPolicy(model_allowlist=frozenset({"ollama:qwen3"}))) == (
+        refused
+    )
+    for allowed in ("ollama", "ollama:qwen2.5:7b"):
+        assert data_problems(review, DataPathPolicy(model_allowlist=frozenset({allowed}))) == []
+    assert data_problems(review, DataPathPolicy(model_allowlist=None)) == []
+
+
+def test_a_default_of_another_provider_is_refused_once(review: JsonObject) -> None:
+    put(review, "models.default", {"provider": "anthropic", "model": "claude-haiku-5-5"})
+    assert data_problems(review) == [not_allowed("default", "anthropic", "claude-haiku-5-5")]
+
+
 def test_packages_are_checked_never_installed(review: JsonObject) -> None:
     put(
         review,

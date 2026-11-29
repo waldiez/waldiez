@@ -6,7 +6,9 @@ written by a model. So on that path a flow is data and nothing else: it
 cannot bring code, start a program, install a package, talk to an actor the
 deployment has not allowed, reach an address of its choosing (an MCP server is
 one the deployment names), or bring a regex, which can take time without bound
-to match. Nor can it ask for more than the deployment allows of what a run
+to match. It calls only the models the deployment allows: the system's, and
+others only when the policy names them (they are paid for with the system's
+keys). Nor can it ask for more than the deployment allows of what a run
 uses up: model calls (each conversation's turn cap, how deep sub-conversations
 nest, and the most turns a run can take with all of them) and slots (its
 ``concurrency``). Wall time is not capped: a run waiting on a person costs one
@@ -23,7 +25,7 @@ from packaging.requirements import InvalidRequirement, Requirement
 from pydantic import JsonValue
 
 from .errors import Problem, pointer
-from .model import AgentParticipant, Flow, McpTool, ModuleTool, ToConversation
+from .model import AgentParticipant, Flow, McpTool, Model, ModuleTool, ToConversation
 
 #: The agents wactorz keeps for itself (`PROTECTED_AGENTS` in
 #: `wactorz.agents.main.lifecycle`, which is internal there and so mirrored
@@ -60,6 +62,10 @@ class DataPathPolicy:
     #: Actors an `agent` participant may name; none unless the deployment says.
     #: None: any actor that is not wactorz's own.
     actor_allowlist: frozenset[str] | None = frozenset()
+    #: Models other than the system's a run may call: ``provider`` for any of
+    #: its models, or ``provider:model`` for one (``ollama:qwen2.5:7b``). None
+    #: unless the deployment says; None: any the system has a key for.
+    model_allowlist: frozenset[str] | None = frozenset()
     #: The most turns one conversation may take (its ``max_turns``, or the default).
     max_turns: int = 25
     #: How deep sub-conversations may nest below a conversation of the sequence.
@@ -84,12 +90,14 @@ def refusals(
     flow: Flow, policy: DataPathPolicy | None = None, is_installed: Installed = installed
 ) -> list[Problem]:
     """What keeps ``flow`` off the data path."""
+    policy = DataPathPolicy() if policy is None else policy
     return [
         *_tool_refusals(flow),
-        *_actor_refusals(flow, DataPathPolicy() if policy is None else policy),
+        *_actor_refusals(flow, policy),
+        *_model_refusals(flow, policy),
         *_package_refusals(flow, is_installed),
         *_regex_refusals(flow),
-        *_cap_refusals(flow, DataPathPolicy() if policy is None else policy),
+        *_cap_refusals(flow, policy),
     ]
 
 
@@ -199,6 +207,28 @@ def _actor_refusals(flow: Flow, policy: DataPathPolicy) -> Iterator[Problem]:
                 at,
                 f"{part.actor!r} is not in this flow runner's allowlist"
                 " (the deployment sets which actors a flow may ask)",
+            )
+
+
+def _model_refusals(flow: Flow, policy: DataPathPolicy) -> Iterator[Problem]:
+    """Each model a run can call that the policy does not allow, once, at the model."""
+    allowed = policy.model_allowlist
+    if allowed is None:
+        return
+    called: dict[str, Model] = {}
+    for _at, ref in flow.model_refs():
+        found = flow.model_for(ref)
+        if found is not None:  # None: the system's model, implied
+            called[found[0]] = found[1]
+    for mid, model in called.items():
+        if model.provider == "system" or model.provider in allowed:
+            continue
+        if f"{model.provider}:{model.model}" not in allowed:
+            yield Problem(
+                f"/models/{mid}",
+                f"{model.provider} model {model.model!r} is not in this flow runner's"
+                " model allowlist (the deployment sets which models other than the"
+                " system's a flow may call)",
             )
 
 

@@ -549,6 +549,27 @@ class Flow(Strict):
         model = self.models.get(chosen)
         return None if model is None else (chosen, model)
 
+    def model_refs(self) -> list[tuple[str, str | None]]:
+        """Every model reference a run can follow, by pointer (None: the default).
+
+        The one walk of the models a flow calls, so the engines and the data
+        path's refusals see the same set; `model_for` says what each means.
+        """
+        refs: list[tuple[str, str | None]] = [
+            (f"/participants/{pid}", p.model)
+            for pid, p in self.participants.items()
+            if isinstance(p, LlmParticipant)
+        ]
+        for cid, conv in self.conversations.items():
+            refs += [
+                (f"/conversations/{cid}/{at}/by", tgt.by.model)
+                for at, tgt in conv.targets()
+                if isinstance(tgt, Choose) and isinstance(tgt.by, ByModel)
+            ]
+            if conv.result.summary is not None:
+                refs.append((f"/conversations/{cid}/result/summary", conv.result.summary.model))
+        return refs
+
     def schemas(self) -> list[tuple[str, JsonSchema]]:
         """Every JSON Schema the flow carries, by pointer.
 

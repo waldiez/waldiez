@@ -4,15 +4,7 @@
 from collections.abc import Sequence
 
 from waldiez.flow.errors import Problem
-from waldiez.flow.model import (
-    ByModel,
-    ByParticipant,
-    Choose,
-    Flow,
-    HumanParticipant,
-    LlmParticipant,
-    Model,
-)
+from waldiez.flow.model import ByParticipant, Choose, Flow, HumanParticipant, Model
 
 #: The option a person picks to hand the turn to a participant: ``HAND_OFF_TO.format(name)``.
 HAND_OFF_TO = "Hand off to {}"
@@ -163,29 +155,11 @@ def uses_system_model(flow: Flow) -> bool:
     ``system``, or names none and the flow has no ``default`` model. A flow
     with no `llm` participants, model choices or summaries never does.
     """
-    for _at, ref in _model_refs(flow):
+    for _at, ref in flow.model_refs():
         found = flow.model_for(ref)
         if found is None or found[1].provider == "system":
             return True
     return False
-
-
-def _model_refs(flow: Flow) -> list[tuple[str, str | None]]:
-    """Every model reference a run can follow, with where it is (None: the default)."""
-    refs: list[tuple[str, str | None]] = [
-        (f"/participants/{pid}", p.model)
-        for pid, p in flow.participants.items()
-        if isinstance(p, LlmParticipant)
-    ]
-    for cid, conv in flow.conversations.items():
-        refs += [
-            (f"/conversations/{cid}/{at}/by", tgt.by.model)
-            for at, tgt in conv.targets()
-            if isinstance(tgt, Choose) and isinstance(tgt.by, ByModel)
-        ]
-        if conv.result.summary is not None:
-            refs.append((f"/conversations/{cid}/result/summary", conv.result.summary.model))
-    return refs
 
 
 def other_models_used(flow: Flow) -> list[tuple[str, str, Model]]:
@@ -195,7 +169,7 @@ def other_models_used(flow: Flow) -> list[tuple[str, str, Model]]:
     is listed wherever a participant, choice or summary names no model.
     """
     used: list[tuple[str, str, Model]] = []
-    for at, ref in _model_refs(flow):
+    for at, ref in flow.model_refs():
         found = flow.model_for(ref)
         if found is not None and found[1].provider != "system":
             used.append((at, found[0], found[1]))
