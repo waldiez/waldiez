@@ -13,6 +13,9 @@ resolution-markers = [
 exclude-newer = "0001-01-01T00:00:00Z" # This has no effect and is included for backwards compatibility when using relative exclude-newer values.
 exclude-newer-span = "P7D"
 
+[options.exclude-newer-package]
+wactorz = { timestamp = "0001-01-01T00:00:00Z", span = "PT0S" }
+
 [[package]]
 name = "aiohappyeyeballs"
 version = "2.7.1"
@@ -1833,7 +1836,7 @@ wheels = [
 
 [[package]]
 name = "wactorz"
-version = "0.8.0"
+version = "0.8.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
@@ -1847,9 +1850,9 @@ dependencies = [
     { name = "tzdata", marker = "sys_platform == 'win32'" },
     { name = "websockets" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/1c/48/e19e6696c651418022666c086525bc96091678c72c568d7d6bf8190f78e6/wactorz-0.8.0.tar.gz", hash = "sha256:690bf33b14f8bbafe145cd81975388bd2ad823c59f2e4f032785f98dbd49e43b", size = 6641721, upload-time = "2026-11-15T15:27:30.396Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/e2/79/11094af55f82ca700897e8403d0969b46613e3e89580888cbef1440a0c21/wactorz-0.8.1.tar.gz", hash = "sha256:93bf8efadd8b2fbe31c4a640164fcdddeecfcab9304989d7ca996730a12ac27f", size = 6314987, upload-time = "2026-11-28T20:52:32.59Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/fc/d4/4e117591c5a7e270e0c8683af4b37db75fc2076247389cb140185cb13b30/wactorz-0.8.0-py3-none-any.whl", hash = "sha256:278526aed512196dadb749dd9324c42bfe8cfa23a9c73880f7b1afb6fdd2341c", size = 2422700, upload-time = "2026-11-15T15:27:28.389Z" },
+    { url = "https://files.pythonhosted.org/packages/6a/01/679f0ec15e041d206a2c84f5801b970750c47c4b31d5000477fe7ed87f5b/wactorz-0.8.1-py3-none-any.whl", hash = "sha256:b654d5ce43692d8f1fb0b906331942721d23a851f9f2fc4ec2feb3c8997e5128", size = 2244736, upload-time = "2026-11-28T20:52:30.932Z" },
 ]
 
 [[package]]
@@ -1899,7 +1902,7 @@ requires-dist = [
     { name = "typer", specifier = ">=0.29,<1" },
     { name = "types-jsonschema", marker = "extra == 'dev'", specifier = ">=4.23" },
     { name = "typing-extensions", specifier = ">=4.12" },
-    { name = "wactorz", specifier = ">=0.8.0,<0.9" },
+    { name = "wactorz", specifier = ">=0.8.1,<0.9" },
 ]
 provides-extras = ["dev", "mcp"]
 
