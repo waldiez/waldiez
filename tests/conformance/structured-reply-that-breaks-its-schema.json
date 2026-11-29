@@ -16,7 +16,7 @@
       "triage": {
         "kind": "llm",
         "name": "triage",
-        "prompt": "You are triage.",
+        "prompt": "You are triage, on: {input.text}. Last, {last.speaker}: {last.text}",
         "description": "triage.",
         "response_schema": {
           "type": "object",
@@ -34,7 +34,7 @@
       "tech": {
         "kind": "llm",
         "name": "tech",
-        "prompt": "You are tech.",
+        "prompt": "You are tech, on: {input.text}. Last, {last.speaker}: {last.text}",
         "description": "tech."
       }
     },
@@ -126,6 +126,20 @@
         "conversation": "c",
         "reason": "triage's reply does not match its response_schema: at /category: 7 is not of type 'string'"
       }
-    }
+    },
+    "asked": [
+      {
+        "conversation": "c",
+        "participant": "triage",
+        "prompt": "You are triage, on: help: mail outage?. Last, : ",
+        "history": [
+          [
+            "start",
+            "",
+            "help: mail outage?"
+          ]
+        ]
+      }
+    ]
   }
 }

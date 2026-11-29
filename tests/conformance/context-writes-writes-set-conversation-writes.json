@@ -16,7 +16,7 @@
       "triage": {
         "kind": "llm",
         "name": "triage",
-        "prompt": "You are triage.",
+        "prompt": "You are triage, on: {input.text}. Last, {last.speaker}: {last.text}",
         "description": "triage.",
         "response_schema": {
           "type": "object",
@@ -31,7 +31,7 @@
       "billing": {
         "kind": "llm",
         "name": "billing",
-        "prompt": "You are billing.",
+        "prompt": "You are billing, on: {input.text}. Last, {last.speaker}: {last.text}",
         "description": "billing.",
         "handoffs": {
           "to": [
@@ -52,13 +52,13 @@
       "tech": {
         "kind": "llm",
         "name": "tech",
-        "prompt": "You are tech.",
+        "prompt": "You are tech, on: {input.text}. Last, {last.speaker}: {last.text}",
         "description": "tech."
       },
       "checker": {
         "kind": "llm",
         "name": "checker",
-        "prompt": "You are checker.",
+        "prompt": "You are checker, on: {input.text}. Last, {last.speaker}: {last.text}",
         "description": "checker."
       }
     },
@@ -315,6 +315,98 @@
     ],
     "output": {
       "result": "refunded 250"
-    }
+    },
+    "asked": [
+      {
+        "conversation": "c",
+        "participant": "triage",
+        "prompt": "You are triage, on: help: mail outage?. Last, : ",
+        "history": [
+          [
+            "start",
+            "",
+            "help: mail outage?"
+          ]
+        ]
+      },
+      {
+        "conversation": "c",
+        "participant": "billing",
+        "prompt": "You are billing, on: help: mail outage?. Last, triage: {\"category\": \"billing\"}",
+        "history": [
+          [
+            "start",
+            "",
+            "help: mail outage?"
+          ],
+          [
+            "turn",
+            "triage",
+            "{\"category\": \"billing\"}"
+          ]
+        ]
+      },
+      {
+        "conversation": "c",
+        "participant": "approver",
+        "prompt": null,
+        "history": [
+          [
+            "start",
+            "",
+            "help: mail outage?"
+          ],
+          [
+            "turn",
+            "triage",
+            "{\"category\": \"billing\"}"
+          ],
+          [
+            "turn",
+            "billing",
+            "refund of 250 needs approval"
+          ]
+        ]
+      },
+      {
+        "conversation": "c",
+        "participant": "billing",
+        "prompt": "You are billing, on: help: mail outage?. Last, approver: approve",
+        "history": [
+          [
+            "start",
+            "",
+            "help: mail outage?"
+          ],
+          [
+            "turn",
+            "triage",
+            "{\"category\": \"billing\"}"
+          ],
+          [
+            "turn",
+            "billing",
+            "refund of 250 needs approval"
+          ],
+          [
+            "turn",
+            "approver",
+            "approve"
+          ]
+        ]
+      },
+      {
+        "conversation": "check",
+        "participant": "checker",
+        "prompt": "You are checker, on: help: mail outage?. Last, : ",
+        "history": [
+          [
+            "start",
+            "",
+            "help: mail outage?"
+          ]
+        ]
+      }
+    ]
   }
 }

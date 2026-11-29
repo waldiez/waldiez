@@ -16,19 +16,19 @@
       "a": {
         "kind": "llm",
         "name": "a",
-        "prompt": "You are a.",
+        "prompt": "You are a, on: {input.text}. Last, {last.speaker}: {last.text}",
         "description": "a."
       },
       "b": {
         "kind": "llm",
         "name": "b",
-        "prompt": "You are b.",
+        "prompt": "You are b, on: {input.text}. Last, {last.speaker}: {last.text}",
         "description": "b."
       },
       "c": {
         "kind": "llm",
         "name": "c",
-        "prompt": "You are c.",
+        "prompt": "You are c, on: {input.text}. Last, {last.speaker}: {last.text}",
         "description": "c."
       }
     },
@@ -181,6 +181,118 @@
     ],
     "output": {
       "result": "b says"
-    }
+    },
+    "asked": [
+      {
+        "conversation": "c",
+        "participant": "a",
+        "prompt": "You are a, on: help: mail outage?. Last, : ",
+        "history": [
+          [
+            "start",
+            "",
+            "help: mail outage?"
+          ]
+        ]
+      },
+      {
+        "conversation": "c",
+        "participant": "b",
+        "prompt": "You are b, on: help: mail outage?. Last, a: a says",
+        "history": [
+          [
+            "start",
+            "",
+            "help: mail outage?"
+          ],
+          [
+            "turn",
+            "a",
+            "a says"
+          ]
+        ]
+      },
+      {
+        "conversation": "c",
+        "participant": "c",
+        "prompt": "You are c, on: help: mail outage?. Last, b: b says",
+        "history": [
+          [
+            "start",
+            "",
+            "help: mail outage?"
+          ],
+          [
+            "turn",
+            "a",
+            "a says"
+          ],
+          [
+            "turn",
+            "b",
+            "b says"
+          ]
+        ]
+      },
+      {
+        "conversation": "c",
+        "participant": "a",
+        "prompt": "You are a, on: help: mail outage?. Last, c: c says",
+        "history": [
+          [
+            "start",
+            "",
+            "help: mail outage?"
+          ],
+          [
+            "turn",
+            "a",
+            "a says"
+          ],
+          [
+            "turn",
+            "b",
+            "b says"
+          ],
+          [
+            "turn",
+            "c",
+            "c says"
+          ]
+        ]
+      },
+      {
+        "conversation": "c",
+        "participant": "b",
+        "prompt": "You are b, on: help: mail outage?. Last, a: a says",
+        "history": [
+          [
+            "start",
+            "",
+            "help: mail outage?"
+          ],
+          [
+            "turn",
+            "a",
+            "a says"
+          ],
+          [
+            "turn",
+            "b",
+            "b says"
+          ],
+          [
+            "turn",
+            "c",
+            "c says"
+          ],
+          [
+            "turn",
+            "a",
+            "a says"
+          ]
+        ]
+      }
+    ]
   }
 }

@@ -16,19 +16,19 @@
       "tech": {
         "kind": "llm",
         "name": "tech",
-        "prompt": "You are tech.",
+        "prompt": "You are tech, on: {input.text}. Last, {last.speaker}: {last.text}",
         "description": "tech."
       },
       "checker": {
         "kind": "llm",
         "name": "checker",
-        "prompt": "You are checker.",
+        "prompt": "You are checker, on: {input.text}. Last, {last.speaker}: {last.text}",
         "description": "checker."
       },
       "status": {
         "kind": "llm",
         "name": "status",
-        "prompt": "You are status.",
+        "prompt": "You are status, on: {input.text}. Last, {last.speaker}: {last.text}",
         "description": "status."
       }
     },
@@ -197,6 +197,71 @@
     ],
     "output": {
       "result": "confirmed down, ticket filed"
-    }
+    },
+    "asked": [
+      {
+        "conversation": "outer",
+        "participant": "tech",
+        "prompt": "You are tech, on: help: mail outage?. Last, : ",
+        "history": [
+          [
+            "start",
+            "",
+            "help: mail outage?"
+          ]
+        ]
+      },
+      {
+        "conversation": "status-check",
+        "participant": "checker",
+        "prompt": "You are checker, on: help: mail outage?. Last, : ",
+        "history": [
+          [
+            "start",
+            "",
+            "maybe an outage"
+          ]
+        ]
+      },
+      {
+        "conversation": "status-check",
+        "participant": "status",
+        "prompt": "You are status, on: help: mail outage?. Last, checker: is mail up?",
+        "history": [
+          [
+            "start",
+            "",
+            "maybe an outage"
+          ],
+          [
+            "turn",
+            "checker",
+            "is mail up?"
+          ]
+        ]
+      },
+      {
+        "conversation": "outer",
+        "participant": "tech",
+        "prompt": "You are tech, on: help: mail outage?. Last, tech: maybe an outage",
+        "history": [
+          [
+            "start",
+            "",
+            "help: mail outage?"
+          ],
+          [
+            "turn",
+            "tech",
+            "maybe an outage"
+          ],
+          [
+            "result",
+            "status-check",
+            "mail is down"
+          ]
+        ]
+      }
+    ]
   }
 }

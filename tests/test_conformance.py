@@ -2,7 +2,9 @@
 """Every conformance fixture runs through the routing core as the prototype ran it.
 
 The fixtures come from the routing prototype (`.local/revive/prototype`); any
-engine must produce the same events, in the same order, and the same output.
+engine must produce the same events, in the same order, and the same output,
+and ask each turn the same: the prompt rendered on the same names, and the
+same history.
 """
 
 import random
@@ -13,7 +15,9 @@ import pytest
 import waldiez
 from tests.conftest import CONFORMANCE, node, obj, read
 from tests.scripted import from_fixture
-from waldiez.engine import Engine
+from waldiez.engine import Engine, SpeakRequest
+from waldiez.flow.model import HumanParticipant, JsonObject, LlmParticipant
+from waldiez.flow.templates import as_text, render
 
 
 def _stem(path: Path) -> str:
@@ -32,3 +36,18 @@ async def test_fixture_runs_as_expected(path: Path) -> None:
         _ = event.pop("cost_usd", None)
     assert events == node(fixture, "expect.events")
     assert outcome.output == node(fixture, "expect.output")
+    assert [asked(r) for r in runtime.requests] == node(fixture, "expect.asked")
+
+
+def asked(request: SpeakRequest) -> JsonObject:
+    """What a turn was asked, as a fixture records it."""
+    part = request.participant
+    prompt = part.prompt if isinstance(part, LlmParticipant | HumanParticipant) else None
+    if isinstance(prompt, list):
+        prompt = "\n".join(prompt)
+    return {
+        "conversation": request.conversation,
+        "participant": request.participant_id,
+        "prompt": None if prompt is None else as_text(render(prompt, request.names)),
+        "history": [[e.kind, e.speaker, e.text] for e in request.history],
+    }

@@ -16,19 +16,19 @@
       "triage": {
         "kind": "llm",
         "name": "triage",
-        "prompt": "You are triage.",
+        "prompt": "You are triage, on: {input.text}. Last, {last.speaker}: {last.text}",
         "description": "triage."
       },
       "billing": {
         "kind": "llm",
         "name": "billing",
-        "prompt": "You are billing.",
+        "prompt": "You are billing, on: {input.text}. Last, {last.speaker}: {last.text}",
         "description": "billing."
       },
       "tech": {
         "kind": "llm",
         "name": "tech",
-        "prompt": "You are tech.",
+        "prompt": "You are tech, on: {input.text}. Last, {last.speaker}: {last.text}",
         "description": "tech."
       }
     },
@@ -152,6 +152,37 @@
     ],
     "output": {
       "result": "reboot router"
-    }
+    },
+    "asked": [
+      {
+        "conversation": "c",
+        "participant": "triage",
+        "prompt": "You are triage, on: help: mail outage?. Last, : ",
+        "history": [
+          [
+            "start",
+            "",
+            "help: mail outage?"
+          ]
+        ]
+      },
+      {
+        "conversation": "c",
+        "participant": "tech",
+        "prompt": "You are tech, on: help: mail outage?. Last, triage: wifi broken",
+        "history": [
+          [
+            "start",
+            "",
+            "help: mail outage?"
+          ],
+          [
+            "turn",
+            "triage",
+            "wifi broken"
+          ]
+        ]
+      }
+    ]
   }
 }

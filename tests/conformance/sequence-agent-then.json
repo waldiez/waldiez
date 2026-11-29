@@ -16,19 +16,19 @@
       "r": {
         "kind": "llm",
         "name": "r",
-        "prompt": "You are r.",
+        "prompt": "You are r, on: {input.text}. Last, {last.speaker}: {last.text}",
         "description": "r."
       },
       "w": {
         "kind": "llm",
         "name": "w",
-        "prompt": "You are w.",
+        "prompt": "You are w. Draft from {previous.result}.",
         "description": "w."
       },
       "x": {
         "kind": "llm",
         "name": "x",
-        "prompt": "You are x.",
+        "prompt": "You are x. Review {previous.result} against {results.research}.",
         "description": "x."
       }
     },
@@ -183,6 +183,44 @@
     ],
     "output": {
       "result": "reviewed"
-    }
+    },
+    "asked": [
+      {
+        "conversation": "research",
+        "participant": "r",
+        "prompt": "You are r, on: help: mail outage?. Last, : ",
+        "history": [
+          [
+            "start",
+            "",
+            "help: mail outage?"
+          ]
+        ]
+      },
+      {
+        "conversation": "draft",
+        "participant": "w",
+        "prompt": "You are w. Draft from facts.",
+        "history": [
+          [
+            "start",
+            "",
+            "facts"
+          ]
+        ]
+      },
+      {
+        "conversation": "review",
+        "participant": "x",
+        "prompt": "You are x. Review draft against facts.",
+        "history": [
+          [
+            "start",
+            "",
+            "draft"
+          ]
+        ]
+      }
+    ]
   }
 }
