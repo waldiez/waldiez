@@ -16,7 +16,7 @@
       "triage": {
         "kind": "llm",
         "name": "triage",
-        "prompt": "You are triage, on: {input.text}. Last, {last.speaker}: {last.text}",
+        "prompt": "You are triage, on: {input.text}.",
         "description": "triage.",
         "response_schema": {
           "type": "object",
@@ -58,7 +58,7 @@
       "checker": {
         "kind": "llm",
         "name": "checker",
-        "prompt": "You are checker, on: {input.text}. Last, {last.speaker}: {last.text}",
+        "prompt": "You are checker, on: {input.text}.",
         "description": "checker."
       }
     },
@@ -320,7 +320,7 @@
       {
         "conversation": "c",
         "participant": "triage",
-        "prompt": "You are triage, on: help: mail outage?. Last, : ",
+        "prompt": "You are triage, on: help: mail outage?.",
         "history": [
           [
             "start",
@@ -398,7 +398,7 @@
       {
         "conversation": "check",
         "participant": "checker",
-        "prompt": "You are checker, on: help: mail outage?. Last, : ",
+        "prompt": "You are checker, on: help: mail outage?.",
         "history": [
           [
             "start",

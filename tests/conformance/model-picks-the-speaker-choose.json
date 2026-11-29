@@ -16,7 +16,7 @@
       "triage": {
         "kind": "llm",
         "name": "triage",
-        "prompt": "You are triage, on: {input.text}. Last, {last.speaker}: {last.text}",
+        "prompt": "You are triage, on: {input.text}.",
         "description": "triage."
       },
       "billing": {
@@ -157,7 +157,7 @@
       {
         "conversation": "c",
         "participant": "triage",
-        "prompt": "You are triage, on: help: mail outage?. Last, : ",
+        "prompt": "You are triage, on: help: mail outage?.",
         "history": [
           [
             "start",

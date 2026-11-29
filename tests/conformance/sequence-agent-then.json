@@ -16,7 +16,7 @@
       "r": {
         "kind": "llm",
         "name": "r",
-        "prompt": "You are r, on: {input.text}. Last, {last.speaker}: {last.text}",
+        "prompt": "You are r, on: {input.text}.",
         "description": "r."
       },
       "w": {
@@ -188,7 +188,7 @@
       {
         "conversation": "research",
         "participant": "r",
-        "prompt": "You are r, on: help: mail outage?. Last, : ",
+        "prompt": "You are r, on: help: mail outage?.",
         "history": [
           [
             "start",

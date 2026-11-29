@@ -16,7 +16,7 @@
       "writer": {
         "kind": "llm",
         "name": "writer",
-        "prompt": "You are writer, on: {input.text}. Last, {last.speaker}: {last.text}",
+        "prompt": "You are writer, on: {input.text}.",
         "description": "writer."
       },
       "critic": {
@@ -185,7 +185,7 @@
       {
         "conversation": "c",
         "participant": "writer",
-        "prompt": "You are writer, on: help: mail outage?. Last, : ",
+        "prompt": "You are writer, on: help: mail outage?.",
         "history": [
           [
             "start",
@@ -214,7 +214,7 @@
       {
         "conversation": "c",
         "participant": "writer",
-        "prompt": "You are writer, on: help: mail outage?. Last, critic: too long",
+        "prompt": "You are writer, on: help: mail outage?.",
         "history": [
           [
             "start",

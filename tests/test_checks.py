@@ -569,3 +569,16 @@ def test_a_model_name_on_the_system_provider_is_ignored_with_a_warning(review: J
             " configured with"
         )
     ]
+
+
+def test_last_in_the_openers_prompt_is_a_warning_its_first_turn_renders_empty(
+    review: JsonObject,
+) -> None:
+    put(review, "participants.writer.prompt", "Revise after {last.speaker}: {last.text}")
+    put(review, "participants.critic.prompt", "Review what {last.speaker} wrote.")
+    assert problems(review) == []  # in reach on the writer's later turns
+    opening = "empty on writer's first turn, which opens conversation 'review'"
+    assert warnings(review) == [
+        f"/participants/writer/prompt: {{last.speaker}}: {opening}",
+        f"/participants/writer/prompt: {{last.text}}: {opening}",
+    ]

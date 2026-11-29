@@ -16,7 +16,7 @@
       "a": {
         "kind": "llm",
         "name": "a",
-        "prompt": "You are a, on: {input.text}. Last, {last.speaker}: {last.text}",
+        "prompt": "You are a, on: {input.text}.",
         "description": "a."
       },
       "b": {
@@ -186,7 +186,7 @@
       {
         "conversation": "c",
         "participant": "a",
-        "prompt": "You are a, on: help: mail outage?. Last, : ",
+        "prompt": "You are a, on: help: mail outage?.",
         "history": [
           [
             "start",
@@ -237,7 +237,7 @@
       {
         "conversation": "c",
         "participant": "a",
-        "prompt": "You are a, on: help: mail outage?. Last, c: c says",
+        "prompt": "You are a, on: help: mail outage?.",
         "history": [
           [
             "start",

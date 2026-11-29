@@ -16,13 +16,13 @@
       "tech": {
         "kind": "llm",
         "name": "tech",
-        "prompt": "You are tech, on: {input.text}. Last, {last.speaker}: {last.text}",
+        "prompt": "You are tech, on: {input.text}.",
         "description": "tech."
       },
       "checker": {
         "kind": "llm",
         "name": "checker",
-        "prompt": "You are checker, on: {input.text}. Last, {last.speaker}: {last.text}",
+        "prompt": "You are checker, on: {input.text}.",
         "description": "checker."
       },
       "status": {
@@ -202,7 +202,7 @@
       {
         "conversation": "outer",
         "participant": "tech",
-        "prompt": "You are tech, on: help: mail outage?. Last, : ",
+        "prompt": "You are tech, on: help: mail outage?.",
         "history": [
           [
             "start",
@@ -214,7 +214,7 @@
       {
         "conversation": "status-check",
         "participant": "checker",
-        "prompt": "You are checker, on: help: mail outage?. Last, : ",
+        "prompt": "You are checker, on: help: mail outage?.",
         "history": [
           [
             "start",
@@ -243,7 +243,7 @@
       {
         "conversation": "outer",
         "participant": "tech",
-        "prompt": "You are tech, on: help: mail outage?. Last, tech: maybe an outage",
+        "prompt": "You are tech, on: help: mail outage?.",
         "history": [
           [
             "start",

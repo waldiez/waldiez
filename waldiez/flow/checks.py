@@ -235,8 +235,11 @@ class _Checker:
         for pid, part in self.flow.participants.items():
             texts = list(_participant_texts(pid, part))
             for cid in self.conversations_of(pid):
+                opens = self.flow.conversations[cid].start.speaker == pid
                 for at, text in texts:
                     self.check_text(at, text, Scope(cid, last=True), where=cid)
+                    if opens:
+                        self.warn_opening(at, text, pid, cid)
         for at, text in leaves(self.flow.agent.output_template, "/agent/output"):
             self.check_text(at, text, Scope(None, last=False, result=True))
 
@@ -251,6 +254,20 @@ class _Checker:
             )
             if message is not None:
                 self.error(at, f"{{{'.'.join(parts)}}}: {message}{suffix}")
+
+    def warn_opening(self, at: str, text: str, pid: str, cid: str) -> None:
+        """Warn of ``{last.*}`` in the prompt of the participant who opens ``cid``.
+
+        It is in reach on that participant's later turns, so it is not an
+        error; on the first, no turn has been taken and it renders empty.
+        """
+        for parts in placeholders(text):
+            if parts[0] == "last":
+                self.warn(
+                    at,
+                    f"{{{'.'.join(parts)}}}: empty on {pid}'s first turn,"
+                    f" which opens conversation {cid!r}",
+                )
 
     @property
     def judges(self) -> dict[str, Callable[[list[str], Scope], str | None]]:
