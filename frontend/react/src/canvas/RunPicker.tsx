@@ -30,12 +30,11 @@ export function RunPicker({ runs, selected, onSelect }: RunPickerProps): ReactEl
                 }}
             >
                 <option value={NEWEST}>the newest</option>
-                {[...runs.order].reverse().map((run, i) => {
-                    const ended = runs.byId.get(run)?.ended;
-                    const state = ended === undefined ? "running" : OUTCOME_LABELS[ended.outcome];
+                {[...runs.byId.values()].reverse().map(run => {
+                    const state = run.ended === undefined ? "running" : OUTCOME_LABELS[run.ended.outcome];
                     return (
-                        <option key={run} value={run}>
-                            {`#${String(runs.order.length - i)} (${run.slice(0, 6)}), ${state}`}
+                        <option key={run.id} value={run.id}>
+                            {`#${String(run.number)} (${run.id.slice(0, 6)}), ${state}`}
                         </option>
                     );
                 })}

@@ -7,8 +7,9 @@ import axe from "axe-core";
 
 import { defined, example, put, type Json } from "../../../testing/flows";
 import { parseFlow, type Flow } from "../flow";
-import { follow, NO_RUNS, type RunEvent, type RunOutcome, type Runs } from "../run";
+import { follow, NO_RUNS, type RunEvent, type RunOutcome, type Runs, type TurnEvent } from "../run";
 import { FlowView } from "./FlowView";
+import { MAX_INDENT } from "./RunTimeline";
 
 function flowOf(name: string, ...edits: [string, Json][]): Flow {
     const data = example(name);
@@ -340,4 +341,22 @@ test("nothing an accessibility check finds", async () => {
     // Contrast needs a layout, which the test page does not do; the colours are checked by eye and in the page.
     const results = await axe.run(container, { rules: { "color-contrast": { enabled: false } } });
     expect(results.violations.map(v => `${v.id}: ${v.nodes.map(n => n.html).join(" | ")}`)).toEqual([]);
+});
+
+test("a deep sub-conversation's turn is indented no further than the cap", () => {
+    const deep: TurnEvent = {
+        event: "turn",
+        run: "r1",
+        conversation: "review",
+        depth: MAX_INDENT + 4,
+        turn: 1,
+        speaker: "writer",
+        text: "deep",
+        cost_usd: 0,
+    };
+    render(<FlowView flow={REVIEW} runs={runsOf([deep])} />);
+    const item = within(screen.getByRole("region", { name: "Turns" }))
+        .getByText("deep")
+        .closest("li");
+    expect(item?.style.marginInlineStart).toBe(`${String(MAX_INDENT * 16)}px`);
 });

@@ -6,7 +6,11 @@
  *
  * `follow` is a pure reducer: the state after one more event. A flow agent with
  * `concurrency` above 1 runs several inputs at once, so the state holds each
- * run apart, newest last, and keeps only the latest `MAX_RUNS`.
+ * run apart, newest last, and keeps at most `MAX_RUNS`: past that, the oldest
+ * that has ended goes first, and a running one only when none has ended. Each
+ * run keeps the number it was given when it started. An event numbered
+ * no later than the last its run took (`seq`) was delivered twice, and changes
+ * nothing.
  *
  * Run and conversation ids arrive from a broker, so they are kept in maps,
  * where no id can be mistaken for something every object has.
@@ -14,7 +18,7 @@
 import type { Id, Outcome } from "../flow";
 import type { DoneEvent, EndEvent, RunEvent, RunOutcome, SpeakingEvent, TurnEvent } from "./events";
 
-/** How many runs are kept; the oldest go first. */
+/** How many runs are kept; the oldest ended ones go first. */
 export const MAX_RUNS = 20;
 
 /** One turn of a run, as the timeline shows it. */
@@ -51,6 +55,8 @@ export interface ConversationState {
 /** One run of a flow. */
 export interface Run {
     readonly id: string;
+    /** Its place among the runs seen, from 1: kept while older runs are let go. */
+    readonly number: number;
     readonly turns: readonly Turn[];
     /** What its model calls cost so far, in dollars: every event's cost, or the run's total once done. */
     readonly cost: number;
@@ -59,30 +65,40 @@ export interface Run {
     readonly speaking?: Speaking;
     /** How the run ended, once its `done` came. */
     readonly ended?: RunEnding;
+    /** The number of the latest event it took, when its events are numbered. */
+    readonly seq?: number;
 }
 
 /** Every run kept, oldest first. */
 export interface Runs {
     readonly order: readonly string[];
+    /** The same runs by id, in the same order (a map keeps its insertion order). */
     readonly byId: ReadonlyMap<string, Run>;
+    /** How many runs have started, kept or not: the number the latest was given. */
+    readonly started: number;
 }
 
-export const NO_RUNS: Runs = { order: [], byId: new Map() };
+export const NO_RUNS: Runs = { order: [], byId: new Map(), started: 0 };
 
 /** The runs after ``event``. */
 export function follow(runs: Runs, event: RunEvent): Runs {
     const known = runs.byId.get(event.run);
-    const run = known ?? { id: event.run, turns: [], cost: 0, conversations: new Map() };
-    const next = withEvent(run, event);
-    const order = (known === undefined ? [...runs.order, event.run] : runs.order).slice(-MAX_RUNS);
-    const kept = new Set(order);
-    const byId = new Map(runs.byId).set(event.run, next);
-    for (const id of byId.keys()) {
-        if (!kept.has(id)) {
-            byId.delete(id);
-        }
+    if (known?.seq !== undefined && event.seq !== undefined && event.seq <= known.seq) {
+        return runs; // delivered twice
     }
-    return { order, byId };
+    const started = known === undefined ? runs.started + 1 : runs.started;
+    const run = known ?? { id: event.run, number: started, turns: [], cost: 0, conversations: new Map() };
+    const taken = withEvent(run, event);
+    const next = event.seq === undefined ? taken : { ...taken, seq: event.seq };
+    const byId = new Map(runs.byId).set(event.run, next);
+    const all = known === undefined ? [...runs.order, event.run] : runs.order;
+    const ended = all.filter(id => byId.get(id)?.ended !== undefined);
+    const running = all.filter(id => byId.get(id)?.ended === undefined);
+    const gone = new Set([...ended, ...running].slice(0, Math.max(0, all.length - MAX_RUNS)));
+    for (const id of gone) {
+        byId.delete(id);
+    }
+    return { order: all.filter(id => !gone.has(id)), byId, started };
 }
 
 /** The run's latest turn, if it has taken one. */
@@ -109,7 +125,7 @@ function settled({ speaking: _speaking, ...run }: Run): Run {
 }
 
 function withSpeaking(run: Run, event: SpeakingEvent): Run {
-    const { event: _event, run: _run, cost_usd: cost, ...speaking } = event;
+    const { event: _event, run: _run, seq: _seq, cost_usd: cost, ...speaking } = event;
     // A first turn starts the conversation again: a sub-conversation may run more than once.
     const conversations =
         speaking.turn === 1
@@ -119,7 +135,7 @@ function withSpeaking(run: Run, event: SpeakingEvent): Run {
 }
 
 function withTurn(run: Run, event: TurnEvent): Run {
-    const { event: _event, run: _run, ...said } = event;
+    const { event: _event, run: _run, seq: _seq, ...said } = event;
     const turn: Turn = { ...said, seq: run.turns.length + 1 };
     const earlier = turn.turn === 1 ? undefined : run.conversations.get(turn.conversation);
     const conversation: ConversationState = { ...earlier, turns: turn.turn };

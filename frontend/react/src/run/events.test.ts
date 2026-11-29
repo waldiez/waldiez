@@ -67,6 +67,10 @@ test("an end without a result or context has none", () => {
     expect(readEvent(bare)).toEqual({ ...bare, result: null, context: {} });
 });
 
+test("an event's place in its run is read when it has one", () => {
+    expect(readEvent({ ...TURN, seq: 3 })).toEqual({ ...TURN, seq: 3 });
+});
+
 test("a turn starting or an end that says no cost cost nothing", () => {
     const { cost_usd: _speaking, ...starting } = SPEAKING;
     expect(readEvent(starting)).toEqual({ ...starting, cost_usd: 0 });
@@ -103,6 +107,9 @@ test.each([
     ["a done with no reason", { ...DONE, reason: undefined }],
     ["a done in no known conversation", { ...DONE, conversation: 7 }],
     ["a done with no run", { ...DONE, run: undefined }],
+    ["an event numbered from 0", { ...TURN, seq: 0 }],
+    ["an event numbered in words", { ...TURN, seq: "3" }],
+    ["a numbered event that is no event", { ...TURN, seq: 3, text: null }],
 ])("%s is not an event", (_what, payload) => {
     expect(readEvent(payload)).toBeUndefined();
 });

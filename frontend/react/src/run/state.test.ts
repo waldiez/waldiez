@@ -83,6 +83,16 @@ test("a run costs what every event says, and its total once it is done", () => {
     expect(play([twice, done("r1", "error", null)]).byId.get("r1")?.cost).toBe(0.25); // broke: no total
 });
 
+test("an event numbered no later than the last its run took was delivered twice", () => {
+    const first = { ...turn("r1", "review", 1, "writer", 0.25), seq: 1 };
+    const second = { ...turn("r1", "review", 2, "critic", 0.5), seq: 2 };
+    const runs = play([first, second, first, second, turn("r1", "review", 3, "writer")]);
+    const run = runs.byId.get("r1");
+    expect(run?.turns.map(t => t.turn)).toEqual([1, 2, 3]); // the unnumbered one is taken as it comes
+    expect(run?.cost).toBe(0.75);
+    expect(run?.seq).toBe(2);
+});
+
 test("a run with no turn has no last speaker", () => {
     const run = play([end("r1", "review", "success")]).byId.get("r1");
     expect(run === undefined ? null : lastTurn(run)).toBeUndefined();
@@ -111,6 +121,22 @@ test(`only the latest ${String(MAX_RUNS)} runs are kept`, () => {
     const runs = play(ids.map(id => turn(id, "review", 1, "writer")));
     expect(runs.order).toEqual(ids.slice(2));
     expect([...runs.byId.keys()]).toEqual(ids.slice(2));
+});
+
+test("past the limit, runs that have ended go first, and each keeps its number", () => {
+    const ids = Array.from({ length: MAX_RUNS }, (_, i) => `r${String(i)}`);
+    const started = ids.map(id => turn(id, "review", 1, "writer"));
+    // r5 ends while every other run goes on; two more runs start
+    const runs = play([
+        ...started,
+        done("r5", "success"),
+        turn("late1", "review", 1, "a"),
+        turn("late2", "review", 1, "a"),
+    ]);
+    expect(runs.order).toEqual([...ids.slice(1).filter(id => id !== "r5"), "late1", "late2"]);
+    expect(runs.byId.get("r6")?.number).toBe(7);
+    expect(runs.byId.get("late2")?.number).toBe(MAX_RUNS + 2);
+    expect(runs.started).toBe(MAX_RUNS + 2);
 });
 
 test("a sub-conversation run again starts its count again", () => {

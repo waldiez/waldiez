@@ -23,6 +23,14 @@ export const OUTCOME_LABELS: Readonly<Record<RunOutcome, string>> = {
     error: "broke",
 };
 
+/** How many levels of sub-conversation a turn is indented by, at most. */
+export const MAX_INDENT = 6;
+
+/** The indent of a turn at ``depth``, in pixels: one step a level, up to `MAX_INDENT`. */
+function indent(depth: number): number {
+    return Math.min(depth, MAX_INDENT) * 16;
+}
+
 /** Dollars, as a timeline shows a cost. */
 export function dollars(amount: number): string {
     return amount === 0 ? "free" : `$${amount < 0.01 ? amount.toFixed(4) : amount.toFixed(2)}`;
@@ -65,7 +73,7 @@ function TurnItem({ flow, turn }: { readonly flow: Flow; readonly turn: Turn }):
         ...(avatar === undefined ? {} : { avatar }),
     } as const;
     return (
-        <li className="wz-turn" style={{ marginInlineStart: `${String(turn.depth * 16)}px` }}>
+        <li className="wz-turn" style={{ marginInlineStart: `${String(indent(turn.depth))}px` }}>
             <img
                 className="wz-turn-avatar"
                 src={avatarUrl(lookFor(character, "idle"), "head")}

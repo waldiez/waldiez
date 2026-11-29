@@ -11,6 +11,9 @@
  * since its previous event (choosing the speaker, the turn, then a summary or
  * a failed turn), so their sum is the run's cost; `done` gives the total.
  *
+ * `seq` numbers a run's events from 1, in order, so a frame the broker delivers
+ * twice is seen as one; an event without one is taken as it comes.
+ *
  * The flow agent publishes each on `waldiez/<agent>/turns` with the id of the
  * run it belongs to (`waldiez/engine/events.py` and `waldiez/agent.py` on the
  * Python side). A payload comes from a broker, so it is read as untrusted
@@ -18,10 +21,17 @@
  */
 import type { Id, JsonObject, JsonValue, Outcome } from "../flow";
 
-/** A participant's turn began: a model call, a person or an actor is being waited on. */
-export interface SpeakingEvent {
-    readonly event: "speaking";
+/** What every event says of itself: its run, and its place in the run. */
+interface Numbered {
+    /** The run it is in: one input to the flow agent. */
     readonly run: string;
+    /** Its place among the run's events, from 1, when the publisher numbers them. */
+    readonly seq?: number;
+}
+
+/** A participant's turn began: a model call, a person or an actor is being waited on. */
+export interface SpeakingEvent extends Numbered {
+    readonly event: "speaking";
     readonly conversation: Id;
     readonly depth: number;
     /** The number the turn will have. */
@@ -32,10 +42,8 @@ export interface SpeakingEvent {
 }
 
 /** A participant took a turn. */
-export interface TurnEvent {
+export interface TurnEvent extends Numbered {
     readonly event: "turn";
-    /** The run it is in: one input to the flow agent. */
-    readonly run: string;
     readonly conversation: Id;
     /** 0 for a conversation of the sequence, one more per sub-conversation level. */
     readonly depth: number;
@@ -47,9 +55,8 @@ export interface TurnEvent {
 }
 
 /** A conversation ended. */
-export interface EndEvent {
+export interface EndEvent extends Numbered {
     readonly event: "end";
-    readonly run: string;
     readonly conversation: Id;
     readonly depth: number;
     readonly reason: string;
@@ -64,9 +71,8 @@ export interface EndEvent {
 export type RunOutcome = Outcome | "error";
 
 /** The run is over: its last conversation ended, one of the sequence failed, or it broke. */
-export interface DoneEvent {
+export interface DoneEvent extends Numbered {
     readonly event: "done";
-    readonly run: string;
     readonly outcome: RunOutcome;
     /** The conversation it ended in; null when it broke. */
     readonly conversation: Id | null;
@@ -89,8 +95,12 @@ export function readEvent(payload: unknown): RunEvent | undefined {
     if (!isObject(payload)) {
         return undefined;
     }
-    const { event, run } = payload;
-    return isText(run) && isKind(event) ? readers[event](payload, run) : undefined;
+    const { event, run, seq } = payload;
+    if (!isText(run) || !isKind(event) || !(seq === undefined || isPlace(seq))) {
+        return undefined;
+    }
+    const read = readers[event](payload, run);
+    return read === undefined || seq === undefined ? read : { ...read, seq };
 }
 
 type Payload = Readonly<Record<string, unknown>> & JsonObject;
@@ -171,6 +181,10 @@ function isText(value: unknown): value is string {
 
 function isCount(value: unknown): value is number {
     return typeof value === "number" && Number.isInteger(value) && value >= 0;
+}
+
+function isPlace(value: unknown): value is number {
+    return isCount(value) && value >= 1;
 }
 
 function isCost(value: unknown): value is number {
