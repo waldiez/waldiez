@@ -87,8 +87,7 @@ def unsupported(flow: Flow, *, other_models: bool = False) -> list[Problem]:
     if not other_models:
         problems += [
             Problem(at, f"models other than the system's ({mid}: {model.provider})")
-            for at, mid, model in _models_used(flow)
-            if model.provider != "system"
+            for at, mid, model in other_models_used(flow)
         ]
     return problems
 
@@ -189,12 +188,16 @@ def _model_refs(flow: Flow) -> list[tuple[str, str | None]]:
     return refs
 
 
-def _models_used(flow: Flow) -> list[tuple[str, str, Model]]:
-    """Every model a run can call, with where it is named (or implied, as the default)."""
+def other_models_used(flow: Flow) -> list[tuple[str, str, Model]]:
+    """Every model other than the system's a run can call: where it is named, its id, itself.
+
+    A model named in several places is listed at each; the flow's ``default``
+    is listed wherever a participant, choice or summary names no model.
+    """
     used: list[tuple[str, str, Model]] = []
     for at, ref in _model_refs(flow):
         found = flow.model_for(ref)
-        if found is not None:
+        if found is not None and found[1].provider != "system":
             used.append((at, found[0], found[1]))
     return used
 
@@ -208,6 +211,7 @@ __all__ = [
     "UnsupportedModelError",
     "UnsupportedTurnError",
     "human_options",
+    "other_models_used",
     "own_options",
     "person_options",
     "unsupported",

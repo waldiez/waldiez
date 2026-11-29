@@ -159,9 +159,11 @@ def test_a_built_agent_runs_only_its_own_flow() -> None:
 
 
 def test_what_the_native_engine_cannot_run_is_refused_up_front() -> None:
+    raw = read(REVIEW)
+    put(raw, "engine", "ag2")
     with pytest.raises(FlowError, match="native engine does not run yet") as caught:
-        _ = waldiez.build(HERE / "flows" / "support.waldiez")(llm_provider=FakeProvider())
-    assert "/participants/triage: models other than the system's" in str(caught.value)
+        _ = waldiez.build(raw)(llm_provider=FakeProvider())
+    assert "/engine: flows written for the ag2 engine" in str(caught.value)
 
 
 # ── runs ──────────────────────────────────────────────────────────────────────

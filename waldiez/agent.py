@@ -31,7 +31,11 @@ has ``agent.publishes``; whoever sent a task for it is no longer waiting.
 
 Either way the same class runs the flow, so the two paths cannot diverge. The
 flow's tools are made when the agent is (`waldiez.tools.resolve`), so a tool
-that cannot be found refuses the agent before it runs anything; its MCP servers
+that cannot be found refuses the agent before it runs anything. So are the
+models it calls other than the system's, each through wactorz's ``me.llm_for``
+(metered on this agent, keys and endpoints from the system's environment): a
+model whose provider cannot be built here refuses the agent with the reason,
+and nothing falls back to the system's model. Its MCP servers
 are connected when it starts, before it listens to anything, and disconnected
 when it stops. The
 actor's name is wactorz's to give (the spawn's ``name``): the flow's
@@ -55,14 +59,23 @@ from pydantic import JsonValue
 from typing_extensions import override
 from wactorz.agents.function_agent import AgentSpec, FunctionAgent
 from wactorz.core.topic_bus import topic_matches
+from wactorz.llm_factory import ProviderUnavailableError
 
 from .binding import EVENTS_PREFIX, Binding, binding, events_topic, redacted, topic_refusals
 from .engine import DoneEvent, Engine, Event
 from .engine.journal import Journal, JournalRuntime
-from .engine.native import Completer, NativeRuntime, Question, unsupported, uses_system_model
+from .engine.native import (
+    Completer,
+    NativeRuntime,
+    Question,
+    other_models_used,
+    unsupported,
+    uses_system_model,
+)
 from .flow import DataPathPolicy, Flow, FlowError, load
+from .flow.errors import Problem
 from .flow.loader import DeployPath, Source
-from .flow.model import AgentParticipant, JsonObject
+from .flow.model import AgentParticipant, JsonObject, Model
 from .tools import Toolset, close_tools, open_tools, resolve
 
 if TYPE_CHECKING:
@@ -177,7 +190,7 @@ class FlowAgent(FunctionAgent):
     ) -> None:
         """Bind the flow: the class's own, or the ``flow`` a spawn passed."""
         loaded = self._flow(flow)
-        problems = unsupported(loaded)
+        problems = unsupported(loaded, other_models=True)
         if problems != []:
             raise FlowError(problems, "this flow needs what the native engine does not run yet")
         bound = binding(loaded)
@@ -214,10 +227,35 @@ class FlowAgent(FunctionAgent):
         self.completer: Completer | None = cast("Completer | None", self.llm)
         #: Whether a run can call the system's model, so must be refused without one.
         self.needs_model: bool = uses_system_model(loaded)
+        #: The flow's other models by id, as this agent meters them (``me.llm_for``).
+        self.models: dict[str, Completer] = self._other_models(loaded)
         schema = loaded.agent.input_schema
         self._input: Validator | None = None if schema is None else Draft202012Validator(schema)
         #: The resumed runs still going, so a stop cancels them (and keeps their records).
         self._resumed: set[asyncio.Task[JsonValue]] = set()
+
+    def _other_models(self, flow: Flow) -> dict[str, Completer]:
+        """Every model other than the system's a run of ``flow`` can call, built here.
+
+        One that cannot be built (no key, no SDK, on a node) is a problem at
+        the model; all of them are raised together, as `FlowError`.
+        """
+        models: dict[str, Completer] = {}
+        problems: list[Problem] = []
+        for mid, model in {mid: model for _at, mid, model in other_models_used(flow)}.items():
+            try:
+                models[mid] = self._model(model)
+            except ProviderUnavailableError as why:
+                problems.append(Problem(f"/models/{mid}", str(why)))
+        if problems != []:
+            raise FlowError(problems, "this flow's models cannot be made here")
+        return models
+
+    def _model(self, model: Model) -> Completer:
+        # The format requires a model name for every provider but the system's;
+        # an empty one would be refused by wactorz all the same.
+        name = "" if model.model is None else model.model
+        return cast("Completer", self.llm_for(model.provider, name))
 
     def _flow(self, flow: object) -> Flow:
         bound = type(self).FLOW
@@ -309,6 +347,7 @@ class FlowAgent(FunctionAgent):
         native = NativeRuntime(
             self.flow,
             completer,
+            resolve=self._resolve,
             tools=self.tools,
             operator=_RunOperator(self, run_id, journal),
             asker=self._ask_actor,
@@ -327,6 +366,10 @@ class FlowAgent(FunctionAgent):
             raise
         self._forget_run(run_id)
         return outcome.output
+
+    def _resolve(self, model_id: str, _model: Model) -> Completer:
+        """A run's provider for the flow's model ``model_id``, built with the agent."""
+        return self.models[model_id]
 
     async def _tell_broken(self, run_id: str, seq: int, problem: Exception) -> None:
         """Say on the events topic that run ``run_id`` broke (logged, if that fails too)."""
