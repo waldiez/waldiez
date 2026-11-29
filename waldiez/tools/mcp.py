@@ -12,12 +12,20 @@ structured results as JSON text too), else its structured content when it has
 no text. A result the server marks as an error, or a call that fails on the
 way, is a `ToolError`, for the model to read.
 
+A connection that drops after it opened is not reopened; the agent's next
+start connects again. Until then the server's tools stay offered, and a call
+to one is a `ToolError` with the reason, so a model reads why and a `function`
+turn fails its run with it. When the server goes away, the SDK keeps the
+connection and fails each call ("Connection closed"); when the connection
+itself raises, that is logged and every call says the server disconnected.
+
 The ``mcp`` package is optional (``pip install waldiez[mcp]``); nothing here
 imports it until a flow with an MCP tool is built.
 """
 
 import asyncio
 import json
+import logging
 import os
 from collections.abc import AsyncGenerator, Callable, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
@@ -39,6 +47,8 @@ if TYPE_CHECKING:
 #: Opens a connection to a server for as long as the context lasts (an ``mcp.Client``).
 Connector = Callable[[], AbstractAsyncContextManager["Client"]]
 
+logger = logging.getLogger(__name__)
+
 
 class McpConnectError(RuntimeError):
     """A server that could not be connected, or that lacks a tool the flow includes."""
@@ -52,6 +62,13 @@ class McpConnectError(RuntimeError):
     def missing(cls, tid: str, names: Sequence[str]) -> "McpConnectError":
         """The error for included names the server does not list."""
         return cls(f"MCP tool {tid!r}: the server has no tool {', '.join(map(repr, names))}")
+
+    @classmethod
+    def dropped(cls, tid: str, problem: BaseException) -> "McpConnectError":
+        """The error for a connection that was open and dropped."""
+        return cls(
+            f"MCP tool {tid!r}: the server disconnected: {type(problem).__name__}: {problem}"
+        )
 
 
 def available() -> bool:
@@ -130,6 +147,8 @@ class McpToolset:
     _client: "Client | None" = None
     _task: "asyncio.Task[None] | None" = None
     _stop: asyncio.Event = field(default_factory=asyncio.Event)
+    #: Why the connection dropped after it opened; None while it holds.
+    _lost: McpConnectError | None = None
 
     @property
     def specs(self) -> list[ToolSpec]:
@@ -142,6 +161,7 @@ class McpToolset:
             return
         ready: asyncio.Future[None] = asyncio.get_running_loop().create_future()
         self._stop = asyncio.Event()
+        self._lost = None
         self._task = asyncio.create_task(self._hold(ready), name=f"mcp:{self.tid}")
         try:
             await ready
@@ -158,18 +178,22 @@ class McpToolset:
                 self._client = client
                 ready.set_result(None)
                 _ = await self._stop.wait()
-        except Exception as raised:  # noqa: BLE001  # said to whoever opened it
+        except Exception as raised:  # noqa: BLE001  # said to whoever opened it, or logged
+            problem = _innermost(raised)
             if not ready.done():
-                problem = _innermost(raised)
                 error = (
                     problem
                     if isinstance(problem, McpConnectError)
                     else McpConnectError.failed(self.tid, problem)
                 )
                 ready.set_exception(error)
+            elif not self._stop.is_set():
+                self._lost = McpConnectError.dropped(self.tid, problem)
+                logger.warning("%s", self._lost)
         finally:
             self._client = None
-            self._specs = []
+            if self._lost is None:  # closed, or never opened: nothing is offered
+                self._specs = []
 
     def _offered(self, listed: Sequence["Tool"]) -> list[ToolSpec]:
         by_name = {tool.name: tool for tool in listed}
@@ -194,9 +218,13 @@ class McpToolset:
             return
         self._stop.set()
         await task
+        self._lost = None
+        self._specs = []
 
     async def call(self, name: str, arguments: Mapping[str, object]) -> JsonValue:
         """The server's result for ``name`` called with ``arguments``."""
+        if self._lost is not None and name in {str(spec["name"]) for spec in self._specs}:
+            raise ToolError(str(self._lost))
         client = self._client
         if client is None or name not in {str(spec["name"]) for spec in self._specs}:
             raise ToolError.no_such_tool(name)

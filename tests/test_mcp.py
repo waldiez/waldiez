@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """MCP tools: the deployment's named servers, connecting, listing, calling, and opening them."""
 
+import asyncio
 import json
 import socket
 import sys
@@ -9,7 +10,7 @@ import time
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Self, cast
+from typing import Self, cast, final
 
 import pytest
 import uvicorn
@@ -235,6 +236,56 @@ async def test_every_page_of_a_listing_is_read() -> None:
     client.on_exit = ConnectionError("gone")
     await paged.close()  # a server lost on the way out is gone either way
     assert paged.specs == []
+
+
+@final
+@dataclass
+class Dropping(Paged):
+    """A connection that can be lost while open, as the SDK loses one.
+
+    Its task group cancels the body waiting on the connection, then raises
+    the transport's error on the way out.
+    """
+
+    holder: "asyncio.Task[object] | None" = None
+
+    @override
+    async def __aenter__(self) -> Self:
+        self.holder = asyncio.current_task()
+        return self
+
+    @override
+    async def __aexit__(self, *exc: object) -> None:
+        if isinstance(exc[1], asyncio.CancelledError):
+            raise ConnectionError(self.on_exit)
+
+    def drop(self, why: str) -> None:
+        self.on_exit = ConnectionError(why)
+        assert self.holder is not None
+        _ = self.holder.cancel()
+
+
+async def test_a_connection_that_drops_says_so_on_every_call(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    client = Dropping(CallToolResult(content=[TextContent(text="ok")]))
+    kb = McpToolset("kb", cast("Connector", lambda: client))
+    await kb.open()
+    assert await kb.call("first", {}) == "ok"
+    client.drop("reset by peer")
+    assert client.holder is not None
+    _ = await asyncio.wait({client.holder})  # the connection's task, ended by the drop
+    assert "MCP tool 'kb': the server disconnected: ConnectionError" in caplog.text
+    assert [spec["name"] for spec in kb.specs] == ["first", "second"]  # still offered
+    with pytest.raises(ToolError, match=r"the server disconnected.*reset by peer"):
+        _ = await kb.call("first", {})
+    with pytest.raises(ToolError, match="there is no tool 'hum'"):
+        _ = await kb.call("hum", {})
+    await kb.close()
+    assert kb.specs == []
+    await kb.open()  # the next start connects again
+    assert await kb.call("second", {}) == "ok"
+    await kb.close()
 
 
 async def test_several_errors_at_once_are_named_as_a_group() -> None:
