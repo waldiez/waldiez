@@ -108,9 +108,10 @@ class EndEvent:
         }
 
 
-#: How a run ended: as its conversations did, or with an ``error`` that stopped it
-#: (a model provider down, a bug), which only the agent running it can tell.
-RunOutcome = Outcome | Literal["error"]
+#: How a run ended: as its conversations did, with an ``error`` that stopped it
+#: (a model provider down, a bug), or ``stopped`` by a person or its agent's stop
+#: (a debug run); the last two only the agent running it can tell.
+RunOutcome = Outcome | Literal["error", "stopped"]
 
 
 @dataclass(frozen=True)
@@ -134,6 +135,11 @@ class DoneEvent:
     def broken(cls, problem: Exception) -> "DoneEvent":
         """A run stopped by ``problem``."""
         return cls("error", None, f"{type(problem).__name__}: {problem}", None)
+
+    @classmethod
+    def stopped(cls) -> "DoneEvent":
+        """A run stopped before it ended (a debug run, which is never resumed)."""
+        return cls("stopped", None, "stopped", None)
 
     def to_json(self) -> JsonObject:
         """The event as published (and as fixtures hold it, cost aside)."""

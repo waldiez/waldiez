@@ -147,3 +147,7 @@ async def test_a_stop_cancels_the_debug_runs() -> None:
     await agent.on_stop()
     assert task.cancelled()
     assert agent.debug_runs == {}
+    # told as done, so whoever follows it does not wait for it
+    [*_, done] = events(run)
+    assert (done["event"], done["outcome"], done["seq"]) == ("done", "stopped", 2)
+    assert (done["conversation"], done["output"]) == (None, None)

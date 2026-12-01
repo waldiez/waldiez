@@ -21,6 +21,7 @@ export const OUTCOME_LABELS: Readonly<Record<RunOutcome, string>> = {
     success: "done",
     failure: "failed",
     error: "broke",
+    stopped: "stopped",
 };
 
 /** How many levels of sub-conversation a turn is indented by, at most. */

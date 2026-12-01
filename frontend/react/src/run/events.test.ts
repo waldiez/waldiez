@@ -58,6 +58,9 @@ test("a turn starting and a run done read as published", () => {
     expect(readEvent(DONE)).toEqual(DONE);
     const broke = { ...DONE, outcome: "error", conversation: null, output: null, total_cost_usd: null };
     expect(readEvent(broke)).toEqual(broke);
+    const stopped = { ...broke, outcome: "stopped", reason: "stopped" };
+    expect(readEvent(stopped)).toEqual(stopped);
+    expect(readEvent({ ...broke, outcome: "paused" })).toBeUndefined();
     const { output: _output, total_cost_usd: _total, ...bare } = DONE;
     expect(readEvent(bare)).toEqual({ ...bare, output: null, total_cost_usd: null });
 });

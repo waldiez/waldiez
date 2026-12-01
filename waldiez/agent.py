@@ -36,22 +36,19 @@ that cannot be found refuses the agent before it runs anything. So are the
 models it calls other than the system's, each through wactorz's ``me.llm_for``
 (metered on this agent, keys and endpoints from the system's environment): a
 model whose provider cannot be built here refuses the agent with the reason,
-and nothing falls back to the system's model. Its MCP servers
-are connected when it starts, before it listens to anything, and disconnected
-when it stops. The
-actor's name is wactorz's to give (the spawn's ``name``): the flow's
+and nothing falls back to the system's model. Its MCP servers are connected
+when it starts, before it listens to anything, and disconnected when it stops.
+The actor's name is wactorz's to give (the spawn's ``name``): the flow's
 ``agent.name`` names the class an export registers, and nothing else.
 """
 
 import asyncio
-import hashlib
-import json
 import logging
 import random
 import time
 import uuid
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, cast
 
@@ -70,6 +67,15 @@ from .agent_errors import (
     NoModelError,
     NoWordsError,
     RecordingError,
+)
+from .agent_runs import (
+    RECORDS_KEY,
+    RUNS_KEY,
+    DebugRun,
+    fingerprint,
+    flow_input,
+    question_id,
+    whole,
 )
 from .binding import EVENTS_PREFIX, Binding, binding, events_topic, redacted, topic_refusals
 from .engine import DoneEvent, Engine, Event
@@ -93,30 +99,7 @@ from .tools import Toolset, close_tools, open_tools, resolve
 if TYPE_CHECKING:
     from jsonschema.protocols import Validator
 
-#: The persisted key of a flow agent's unfinished runs: run id to its record.
-RUNS_KEY = "waldiez_runs"
-#: The persisted key of its finished runs' records, oldest first, to replay.
-RECORDS_KEY = "waldiez_recorded"
-
 logger = logging.getLogger(__name__)
-
-
-def fingerprint(flow: Flow) -> str:
-    """What a run's record says it ran, so a run of another flow is never resumed on this one."""
-    text = json.dumps(flow.to_json(), sort_keys=True, separators=(",", ":"))
-    return hashlib.sha256(text.encode()).hexdigest()
-
-
-def question_id(run_id: str, step: int) -> str:
-    """The id of the question run ``run_id`` asks at journal step ``step``."""
-    return f"waldiez-{run_id}-{step}"
-
-
-def flow_input(payload: object) -> JsonObject:
-    """A run's input from what arrived: a JSON object, or text as ``{"text": ...}``."""
-    if isinstance(payload, dict):
-        return cast("JsonObject", payload)
-    return {"text": payload if isinstance(payload, str) else json.dumps(payload)}
 
 
 async def run_flow(payload: object, me: FunctionAgent) -> JsonValue:
@@ -306,13 +289,13 @@ class FlowAgent(FunctionAgent):
         starts again; one that ends, or fails, has it removed, and is recorded
         (`recorded`). One that raises is told on the events topic as done with
         an ``error``, so whoever follows it does not wait for it, and the
-        exception goes on. A debug run is held where its stepper says, each
-        pause told as a ``paused`` event; it is never kept to resume, and a
-        replay answers from its recording alone and is not recorded again.
+        exception goes on. A debug run is held where its stepper says, each pause
+        told as a ``paused`` event, and told as done ``stopped`` if cancelled; it is
+        never kept to resume, and a replay answers from its recording alone.
         """
         journal = Journal.from_json(record["journal"])
         topic = self.events_topic
-        already = _whole(record.get("events"))
+        already = whole(record.get("events"))
         sent = 0
 
         def save() -> None:
@@ -338,17 +321,30 @@ class FlowAgent(FunctionAgent):
         stepper = None if debug is None else debug.stepper
         if stepper is not None:
             stepper.on_pause = paused
-        rng = random.Random(_whole(record.get("seed")))  # noqa: S311  # routing, not secrets
+        rng = random.Random(whole(record.get("seed")))  # noqa: S311  # routing, not secrets
         runtime = self._runtime(run_id, journal, completer, debug, save)
         engine = Engine(self.flow, runtime, publish_event, rng=rng, debugger=stepper)
         save()
+        return await self._to_end(run_id, record, debug, engine, lambda: max(sent, already) + 1)
+
+    async def _to_end(
+        self,
+        run_id: str,
+        record: JsonObject,
+        debug: "DebugRun | None",
+        engine: Engine,
+        next_seq: Callable[[], int],
+    ) -> JsonValue:
+        """Run ``engine`` on the record's input; an end the engine cannot tell is told here."""
         try:
             outcome = await engine.run(cast("JsonObject", record["input"]))
         except asyncio.CancelledError:
+            if debug is not None:
+                await self._tell_done(run_id, next_seq(), DoneEvent.stopped())
             raise
         except Exception as problem:
             self._ended(run_id, record, debug, "error")
-            await self._tell_broken(run_id, max(sent, already) + 1, problem)
+            await self._tell_done(run_id, next_seq(), DoneEvent.broken(problem))
             raise
         self._ended(run_id, record, debug, "success" if outcome.failure is None else "failure")
         return outcome.output
@@ -439,13 +435,13 @@ class FlowAgent(FunctionAgent):
         """A run's provider for the flow's model ``model_id``, built with the agent."""
         return self.models[model_id]
 
-    async def _tell_broken(self, run_id: str, seq: int, problem: Exception) -> None:
-        """Say on the events topic that run ``run_id`` broke (logged, if that fails too)."""
-        broken = DoneEvent.broken(problem).to_json()
+    async def _tell_done(self, run_id: str, seq: int, done: DoneEvent) -> None:
+        """Say on the events topic that run ``run_id`` broke or stopped (logged, if that fails)."""
+        told = redacted({"run": run_id, "seq": seq, **done.to_json()})
         try:
-            await self.publish(self.events_topic, redacted({"run": run_id, "seq": seq, **broken}))
-        except Exception:  # the run's own error is the one to raise
-            logger.exception("[%s] could not say run %s broke", self.name, run_id)
+            await self.publish(self.events_topic, told)
+        except Exception:  # the run's own error, or its cancellation, is the one to raise
+            logger.exception("[%s] could not say run %s is done", self.name, run_id)
 
     def runs(self) -> dict[str, JsonObject]:
         """The unfinished runs kept in this agent's state, by run id (anything else is skipped)."""
@@ -546,17 +542,6 @@ class _RunOperator:
         )
 
 
-@dataclass
-class DebugRun:
-    """A debug run going: its stepper (step, go, pause, breakpoints) and its task."""
-
-    stepper: Stepper
-    #: Whether it replays a recorded run rather than calling anyone.
-    replaying: bool = False
-    #: The run itself, set once it is started.
-    task: "asyncio.Task[None]" = field(init=False)
-
-
 class FlowRunner(FlowAgent):
     """Runs the flow a spawn hands it, loaded as data (the flow runner)."""
 
@@ -567,11 +552,6 @@ class FlowRunner(FlowAgent):
     )
     #: Waits to be spawned with a flow; never started with the system.
     AUTOSTART: ClassVar[bool] = False
-
-
-def _whole(value: JsonValue) -> int:
-    """A kept count or seed: the number it is, 0 for anything else."""
-    return value if isinstance(value, int) and not isinstance(value, bool) else 0
 
 
 __all__ = [

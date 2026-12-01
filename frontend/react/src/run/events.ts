@@ -67,19 +67,19 @@ export interface EndEvent extends Numbered {
     readonly cost_usd: number;
 }
 
-/** How a run ended: as its conversations did, or with an error that stopped it. */
-export type RunOutcome = Outcome | "error";
+/** How a run ended: as its conversations did, with an error that stopped it, or stopped (a debug run). */
+export type RunOutcome = Outcome | "error" | "stopped";
 
 /** The run is over: its last conversation ended, one of the sequence failed, or it broke. */
 export interface DoneEvent extends Numbered {
     readonly event: "done";
     readonly outcome: RunOutcome;
-    /** The conversation it ended in; null when it broke. */
+    /** The conversation it ended in; null when it broke or was stopped. */
     readonly conversation: Id | null;
     readonly reason: string;
-    /** What the run gives back; null when it broke. */
+    /** What the run gives back; null when it broke or was stopped. */
     readonly output: JsonValue;
-    /** What the whole run cost; null when it broke. */
+    /** What the whole run cost; null when it broke or was stopped. */
     readonly total_cost_usd: number | null;
 }
 
@@ -162,7 +162,7 @@ function readDone(payload: Payload, run: string): DoneEvent | undefined {
     if (conversation !== null && !isText(conversation)) {
         return undefined;
     }
-    if (!(isOutcome(outcome) || outcome === "error") || typeof reason !== "string") {
+    if (!isRunOutcome(outcome) || typeof reason !== "string") {
         return undefined;
     }
     if (total !== null && !isCost(total)) {
@@ -193,4 +193,8 @@ function isCost(value: unknown): value is number {
 
 function isOutcome(value: unknown): value is Outcome {
     return value === "success" || value === "failure";
+}
+
+function isRunOutcome(value: unknown): value is RunOutcome {
+    return isOutcome(value) || value === "error" || value === "stopped";
 }
