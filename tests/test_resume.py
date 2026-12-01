@@ -3,6 +3,7 @@
 
 import asyncio
 import dataclasses
+import logging
 from collections.abc import Awaitable, Callable, Sequence
 from typing import ClassVar, cast
 
@@ -16,6 +17,7 @@ from wactorz.plugins import plugin_from
 import waldiez
 from tests.conftest import HERE, Published, drop, obj, put
 from waldiez.agent import RUNS_KEY, AskSelfError, FlowAgent, fingerprint, question_id
+from waldiez.agent_runs import run_of
 from waldiez.flow.model import JsonObject
 
 #: The writer drafts, the editor (a person) approves or asks for a revision.
@@ -245,6 +247,44 @@ async def test_a_person_who_does_not_answer_in_time_fails_the_run() -> None:
         "error": {"conversation": "review", "reason": "editor did not answer within 60s"}
     }
     assert agent.runs() == {}
+
+
+async def test_an_answer_after_its_run_ended_is_said_to_be_unused(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    Operated.times_out = True
+    agent = agent_of(approval({"participants.editor.timeout_s": 60}))
+    _ = await agent.run({"id": "d-5", "text": "a draft"})
+    late = nth(1)
+    run_id = run_of(late.id)
+    assert run_id is not None
+    with caplog.at_level(logging.INFO):
+        await agent.on_operator_answer(late, "APPROVED")
+    unused = f"question {late.id} was answered after its run {run_id} ended: the answer is not used"
+    assert unused in caplog.text
+    assert "APPROVED" not in caplog.text  # what the person said is not logged
+
+
+async def test_an_answer_a_kept_run_will_ask_for_again_is_left_to_wactorz(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    agent = agent_of(approval())
+    running = asyncio.create_task(agent.run({"id": "d-6", "text": "a draft"}))
+    await asked()
+    with caplog.at_level(logging.INFO):
+        await agent.on_operator_answer(nth(1), "APPROVED")  # its run is kept: no warning
+        await agent.on_operator_answer(dataclasses.replace(nth(1), id="someone-else"), "x")
+    assert "the answer is not used" not in caplog.text
+    assert "was answered 'APPROVED'" in caplog.text  # wactorz's own note
+    _ = running.cancel()
+    _ = await asyncio.gather(running, return_exceptions=True)
+
+
+def test_a_question_names_the_run_that_asked_it() -> None:
+    assert run_of(question_id("4f2a", 3)) == "4f2a"
+    assert run_of(question_id("with-dashes", 12)) == "with-dashes"
+    for other in ("4f2a-3", "waldiez-4f2a", "waldiez--3", "waldiez-4f2a-x"):
+        assert run_of(other) is None
 
 
 async def test_a_run_that_raises_is_not_kept(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -26,6 +26,8 @@ if TYPE_CHECKING:
 RUNS_KEY = "waldiez_runs"
 #: The persisted key of its finished runs' records, oldest first, to replay.
 RECORDS_KEY = "waldiez_recorded"
+#: What every question a run asks is named with, before its run and step.
+_QUESTION_PREFIX = "waldiez-"
 
 
 def fingerprint(flow: Flow) -> str:
@@ -36,7 +38,15 @@ def fingerprint(flow: Flow) -> str:
 
 def question_id(run_id: str, step: int) -> str:
     """The id of the question run ``run_id`` asks at journal step ``step``."""
-    return f"waldiez-{run_id}-{step}"
+    return f"{_QUESTION_PREFIX}{run_id}-{step}"
+
+
+def run_of(question_id: str) -> str | None:
+    """The run that asked the question ``question_id``; None for one no run asked."""
+    if not question_id.startswith(_QUESTION_PREFIX):
+        return None
+    run_id, _, step = question_id.removeprefix(_QUESTION_PREFIX).rpartition("-")
+    return run_id if run_id != "" and step.isdigit() else None
 
 
 def flow_input(payload: object) -> JsonObject:
@@ -69,5 +79,6 @@ __all__ = [
     "fingerprint",
     "flow_input",
     "question_id",
+    "run_of",
     "whole",
 ]

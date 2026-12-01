@@ -75,6 +75,7 @@ from .agent_runs import (
     fingerprint,
     flow_input,
     question_id,
+    run_of,
     whole,
 )
 from .binding import EVENTS_PREFIX, Binding, binding, events_topic, redacted, topic_refusals
@@ -98,6 +99,7 @@ from .tools import Toolset, close_tools, open_tools, resolve
 
 if TYPE_CHECKING:
     from jsonschema.protocols import Validator
+    from wactorz.core.questions import Question as AskedQuestion
 
 logger = logging.getLogger(__name__)
 
@@ -500,6 +502,25 @@ class FlowAgent(FunctionAgent):
         if publishes is not None:
             await self.publish(publishes, output)
         return output
+
+    @override
+    async def on_operator_answer(self, question: "AskedQuestion", option: str) -> None:
+        """A person's answer that nothing waits for: one to a run that has ended is not used.
+
+        A run that is kept (to resume) asks the same question again, by its id, and
+        finds the answer in the book; one that has ended (it failed, or was stopped
+        or dropped) never will, so that is said rather than the answer passing unseen.
+        """
+        run_id = run_of(question.id)
+        if run_id is None or run_id in self.runs():
+            await super().on_operator_answer(question, option)
+            return
+        logger.warning(
+            "[%s] question %s was answered after its run %s ended: the answer is not used",
+            self.name,
+            question.id,
+            run_id,
+        )
 
     async def _ask_actor(self, actor: str, payload: JsonValue, timeout_s: float | None) -> object:
         """An `agent` participant's task to ``actor``, answered (wactorz's timeout unless given)."""
