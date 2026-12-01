@@ -14,6 +14,10 @@ answer comes from its journal, and a run that goes past the last one (it was
 recorded unfinished) stops there with `ReplayEndedError`. With a debugger, that
 is how a recorded run is stepped through.
 
+A turn the runtime could not make (`TurnFailedError`: a person who did not
+answer, an actor that failed) is kept too, as ``{"failed": reason}``, and
+raised again in its place, so a run that failed replays to the same end.
+
 What a replay does not bring back: wall-clock time (a conversation's
 ``timeout_s`` counts again from the resume), and anything a tool did, which is
 not done again: its result is in the journal.
@@ -27,7 +31,16 @@ from pydantic import JsonValue
 
 from waldiez.flow.model import JsonObject
 
-from .runtime import ChooseRequest, Picked, Reply, Runtime, SpeakRequest, SummaryRequest, Written
+from .runtime import (
+    ChooseRequest,
+    Picked,
+    Reply,
+    Runtime,
+    SpeakRequest,
+    SummaryRequest,
+    TurnFailedError,
+    Written,
+)
 
 #: What the core asked of the runtime at a step.
 Ask = Literal["speak", "choose", "summarize"]
@@ -174,28 +187,52 @@ class JournalRuntime:
     async def speak(self, request: SpeakRequest) -> Reply:
         """The kept turn, else ``inner``'s, kept."""
         if self.journal.replaying:
-            return reply_of(self.journal.next("speak"))
-        reply = await self.inner.speak(request)
+            return reply_of(self._kept("speak"))
+        try:
+            reply = await self.inner.speak(request)
+        except TurnFailedError as failed:
+            self._keep_failed("speak", failed)
+            raise
         self._keep("speak", reply_json(reply))
         return reply
 
     async def choose(self, request: ChooseRequest) -> Picked:
         """The kept pick, else ``inner``'s, kept."""
         if self.journal.replaying:
-            kept = cast("JsonObject", self.journal.next("choose"))
+            kept = self._kept("choose")
             return Picked(str(kept.get("id", "")), _cost_of(kept))
-        picked = await self.inner.choose(request)
+        try:
+            picked = await self.inner.choose(request)
+        except TurnFailedError as failed:
+            self._keep_failed("choose", failed)
+            raise
         self._keep("choose", {"id": picked.id, "cost_usd": picked.cost_usd})
         return picked
 
     async def summarize(self, request: SummaryRequest) -> Written:
         """The kept summary, else ``inner``'s, kept."""
         if self.journal.replaying:
-            kept = cast("JsonObject", self.journal.next("summarize"))
+            kept = self._kept("summarize")
             return Written(str(kept.get("text", "")), _cost_of(kept))
-        written = await self.inner.summarize(request)
+        try:
+            written = await self.inner.summarize(request)
+        except TurnFailedError as failed:
+            self._keep_failed("summarize", failed)
+            raise
         self._keep("summarize", {"text": written.text, "cost_usd": written.cost_usd})
         return written
+
+    def _kept(self, asked: Ask) -> JsonObject:
+        """The kept answer to ``asked``; a kept failure is raised again."""
+        kept = cast("JsonObject", self.journal.next(asked))
+        failed = kept.get("failed")
+        if isinstance(failed, str):
+            raise TurnFailedError(failed, cost_usd=_cost_of(kept))
+        return kept
+
+    def _keep_failed(self, asked: Ask, failed: TurnFailedError) -> None:
+        """Keep ``failed`` as the answer to ``asked``."""
+        self._keep(asked, {"failed": failed.reason, "cost_usd": failed.cost_usd})
 
     def _keep(self, asked: Ask, answer: JsonValue) -> None:
         self.journal.keep(asked, answer)

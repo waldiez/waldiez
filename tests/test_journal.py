@@ -18,11 +18,14 @@ from waldiez.engine import (
     Reply,
     SpeakRequest,
     SummaryRequest,
+    TurnFailedError,
+    Written,
 )
 from waldiez.engine.journal import (
     Journal,
     JournalMismatchError,
     JournalRuntime,
+    replay,
     reply_json,
     reply_of,
 )
@@ -114,3 +117,59 @@ async def test_choices_and_summaries_are_kept_too() -> None:
     assert await replay.choose(choose) == Picked("critic")
     assert await replay.summarize(summary) == said
     assert not replay.replaying
+
+
+#: Who does not answer when a `Failing` runtime is asked to pick, or to summarize.
+PICKER = "editor"
+SUMMARIZER = "summarizer"
+
+
+class Failing(Scripted):
+    """The scripted runtime, where the critic, a pick and a summary all go unanswered."""
+
+    @override
+    async def speak(self, request: SpeakRequest) -> Reply:
+        if request.participant_id == "critic":
+            failed = TurnFailedError.no_answer("critic", None)
+            failed.cost_usd = 0.25
+            raise failed
+        return await super().speak(request)
+
+    @override
+    async def choose(self, request: ChooseRequest) -> Picked:
+        del request  # no one picks
+        raise TurnFailedError.no_answer(PICKER, 5)
+
+    @override
+    async def summarize(self, request: SummaryRequest) -> Written:
+        del request  # no one summarizes
+        raise TurnFailedError.no_answer(SUMMARIZER, None)
+
+
+async def test_a_run_that_failed_replays_to_the_same_failure() -> None:
+    flow = waldiez.load(REVIEW).flow
+    journal = Journal()
+    live = JournalRuntime(Failing({"writer": [Reply("v1")]}), journal)
+    first = await Engine(flow, live, rng=random.Random(1)).run({"text": "a draft"})  # noqa: S311
+    assert first.failure is not None
+    assert journal.entries[-1] == {"speak": {"failed": "critic did not answer", "cost_usd": 0.25}}
+    again = await Engine(flow, replay(journal), rng=random.Random(1)).run({"text": "a draft"})  # noqa: S311
+    assert again == first
+
+
+async def test_a_failed_pick_or_summary_is_kept_and_raised_again() -> None:
+    journal = Journal()
+    runtime = JournalRuntime(Failing({}), journal)
+    choose = ChooseRequest("c", ("writer", "critic"), ByModel(model="fast"), {}, None, (), {})
+    summary = SummaryRequest("c", Summary(), (), {})
+    with pytest.raises(TurnFailedError, match="editor did not answer within 5s"):
+        _ = await runtime.choose(choose)
+    with pytest.raises(TurnFailedError, match="summarizer did not answer"):
+        _ = await runtime.summarize(summary)
+    again = replay(journal)
+    with pytest.raises(TurnFailedError, match="editor did not answer within 5s"):
+        _ = await again.choose(choose)
+    with pytest.raises(TurnFailedError, match="summarizer did not answer") as failed:
+        _ = await again.summarize(summary)
+    assert failed.value.cost_usd == 0.0
+    assert not again.replaying
