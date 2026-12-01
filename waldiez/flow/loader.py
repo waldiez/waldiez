@@ -77,7 +77,7 @@ def load(
     found.
     """
     flow = _shape(_read(source))
-    problems = check(flow)
+    problems = check(flow, match_regexes=path != "data")
     if path == "data":
         problems += refusals(flow, policy, is_installed)
     if any(p.severity == "error" for p in problems):

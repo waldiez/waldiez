@@ -260,7 +260,7 @@ def _model_refusals(flow: Flow, policy: DataPathPolicy) -> Iterator[Problem]:
 
 def _regex_refusals(flow: Flow) -> Iterator[Problem]:
     for at, schema in flow.schemas():
-        for parts in _regexes(schema, []):
+        for parts in regexes(schema):
             yield Problem(
                 at + pointer(parts),
                 "a regex can take time without bound to match: export only,"
@@ -268,8 +268,13 @@ def _regex_refusals(flow: Flow) -> Iterator[Problem]:
             )
 
 
+def regexes(schema: JsonValue) -> Iterator[list[str | int]]:
+    """Where in ``schema`` a regex keyword is, as path parts."""
+    return _regexes(schema, [])
+
+
 def _regexes(schema: JsonValue, at: list[str | int]) -> Iterator[list[str | int]]:
-    """Where in ``schema`` a regex keyword is, as path parts.
+    """Where in ``schema``, found at ``at``, a regex keyword is, as path parts.
 
     A ``$ref`` may point anywhere in a schema, so every value is walked as one
     may be a schema, except data (``const``, ``enum``…) and the names a keyword
@@ -314,5 +319,6 @@ __all__ = [
     "installed",
     "nesting",
     "refusals",
+    "regexes",
     "worst_turns",
 ]

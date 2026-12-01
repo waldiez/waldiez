@@ -74,6 +74,23 @@ def test_a_scheduled_runs_input_is_checked_against_the_input_schema(review: Json
     assert [p for p in problems(review) if p.startswith("/agent/schedule")] == []
 
 
+def test_the_data_path_never_matches_a_scheduled_runs_input_against_a_regex(
+    review: JsonObject,
+) -> None:
+    # A regex can take time without bound to match (`^(a+)+$` against a's then
+    # "!"), so the flow runner refuses it before anything is matched against it.
+    put(review, "agent.schedule", EVERY_15M)
+    put(review, "agent.input_schema.properties.text.pattern", "^a+$")
+    put(review, "agent.schedule_input", {"text": "!"})
+    breaks = "/agent/schedule_input: a scheduled run's input breaks input_schema:"
+    assert any(p.startswith(breaks) for p in problems(review))  # an export matches it
+    with pytest.raises(FlowError) as refused:
+        _ = waldiez.load(review, path="data")
+    assert [p.split(":")[0] for p in messages(refused.value)] == [
+        "/agent/input_schema/properties/text/pattern"
+    ]
+
+
 def test_input_for_a_schedule_that_is_not_there_is_ignored(review: JsonObject) -> None:
     put(review, "agent.schedule_input", {"text": "the nightly draft"})
     assert warnings(review) == ["/agent/schedule_input: ignored: the agent has no schedule"]

@@ -19,6 +19,7 @@ from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError
 from pydantic import JsonValue
 
+from .data_path import regexes
 from .errors import Problem
 from .model import (
     AllAny,
@@ -69,6 +70,9 @@ class Scope:
 @dataclass
 class _Checker:
     flow: Flow
+    #: Whether a value may be matched against a schema's regexes, which can take
+    #: time without bound (`data_path.REGEX_KEYWORDS`).
+    match_regexes: bool = True
     problems: list[Problem] = field(default_factory=list[Problem])
 
     def error(self, pointer: str, message: str) -> None:
@@ -361,6 +365,8 @@ class _Checker:
             Draft202012Validator.check_schema(agent.input_schema)
         except SchemaError:  # said where the schema is (`check_schemas`)
             return
+        if not self.match_regexes and next(regexes(agent.input_schema), None) is not None:
+            return  # the regex is refused where it is (`data_path.refusals`)
         errors = reply_problems(agent.input_schema, given)
         if errors != []:
             self.error(at, "a scheduled run's input breaks input_schema: " + "; ".join(errors))
@@ -536,9 +542,13 @@ def _participant_texts(pid: str, part: Participant) -> Iterator[tuple[str, str]]
         yield from leaves(part.call_args, f"{at}/args")
 
 
-def check(flow: Flow) -> list[Problem]:
-    """Every cross-reference problem in ``flow``, errors and warnings."""
-    return _Checker(flow).run()
+def check(flow: Flow, *, match_regexes: bool = True) -> list[Problem]:
+    """Every cross-reference problem in ``flow``, errors and warnings.
+
+    Without ``match_regexes``, no value is matched against a schema that has a
+    regex: the flow runner refuses those, and matching one could block it first.
+    """
+    return _Checker(flow, match_regexes).run()
 
 
 __all__ = ["ROOTS", "Scope", "check"]
