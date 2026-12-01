@@ -481,18 +481,28 @@ class Engine:
     # ── debugging ─────────────────────────────────────────────────────────────
 
     async def _halt(self, run: _Run, kind: StopKind, transition: str | None = None) -> None:
-        """Tell the debugger of a stop, and move every open deadline on by the time held."""
+        """Tell the debugger of a stop, with every open deadline held while it waits.
+
+        A deadline is set aside for the stop, not moved on after it: a pause longer
+        than the time a conversation has left would otherwise end it as a timeout.
+        """
         if self.debugger is None:
             return
         at = Stop(kind, run.cid, run.depth, run.turn, run.speaker, run.why, transition)
         loop = asyncio.get_running_loop()
         began = loop.time()
-        await self.debugger.stop(at, _View(at, run, tuple(self._open_runs), self))
-        held = loop.time() - began
+        left: list[tuple[asyncio.Timeout, float]] = []
         for each in self._open_runs:
             when = None if each.deadline is None else each.deadline.when()
             if each.deadline is not None and when is not None:
-                each.deadline.reschedule(when + held)
+                left.append((each.deadline, when - began))
+                each.deadline.reschedule(None)
+        try:
+            await self.debugger.stop(at, _View(at, run, tuple(self._open_runs), self))
+        finally:
+            resumed = loop.time()
+            for deadline, remaining in left:
+                deadline.reschedule(resumed + remaining)
 
     def holds(self, condition: Condition, run: _Run) -> bool:
         """Whether ``condition`` holds in ``run``, read as routing reads it after the last turn."""

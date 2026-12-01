@@ -207,9 +207,10 @@ async def test_time_held_is_not_counted_against_a_conversations_timeout() -> Non
     stepper = Stepper()
     held = Held(stepper)
     running = asyncio.create_task(engine(flow, drafts(), stepper).run({"text": "a draft"}))
-    for _ in range(3):
+    # One hold longer than the 0.2s it has, then two that add up past it too.
+    for hold_s in (0.5, 0.15, 0.15):
         _ = await held.next()
-        await asyncio.sleep(0.15)  # three holds: 0.45s, more than the 0.2s it has
+        await asyncio.sleep(hold_s)
         stepper.step()
     stepper.go()
     outcome = await running
