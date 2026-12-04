@@ -1,49 +1,50 @@
 ---
+# Build Waldiez 0.7's documentation and publish it to the branch gh-pages-0.7, then tell waldiez/docs, which
+# serves it at docs.waldiez.io/canvas/. This workflow builds and publishes only: waldiez/docs assembles the site
+# and deploys it.
 name: Docs 📖
 # yamllint disable rule:truthy
 on:
   push:
     tags:
-      - "v[0-9]+.[0-9]+.[0-9]+"
+      - "v0.7.[0-9]+"
     branches:
-      - main
+      - 0.7.x
     paths:
       - "docs/**"
       - "mkdocs.yml"
   workflow_dispatch:
-  repository_dispatch:
-    types: [wactorz-docs-updated]
 
-permissions:
-  contents: read
-  pages: write
-  id-token: write
+permissions: {}
 
-# Allow only one concurrent deployment,
-# skipping runs queued between the run in-progress and latest queued.
+# One publish at a time; a newer run waits instead of cancelling one that is pushing.
 concurrency:
-  group: "pages"
+  group: docs-0.7
   cancel-in-progress: false
 
 jobs:
-  build-docs:
-    name: Build Docs
-    runs-on: ubuntu-latest
+  publish-docs:
+    name: Build and publish the 0.7 docs
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: write # push the built site to gh-pages-0.7
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          submodules: "recursive"
+          persist-credentials: false
 
-      - uses: actions/setup-python@v6.2.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: 3.12
+          python-version: "3.12"
 
-      - name: Setup bun
-        uses: oven-sh/setup-bun@v2.2.0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+          no-cache: true # this job publishes: nothing restored from a cache may end up in the docs
 
       - name: Install ts dependencies
-        run: bun install
+        run: bun install --frozen-lockfile
 
       - name: Install python dependencies
         run: |
@@ -54,44 +55,25 @@ jobs:
         run: |
           bun run docs
           cp CONTRIBUTING.md docs/contribute/index.md
-          mkdocs build --config-file mkdocs.yml --site-dir site/canvas
+          mkdocs build --config-file mkdocs.yml --site-dir site
 
-      - name: Fetch wactorz docs
-        run: |
-          mkdir -p site/wactorz
-          curl -L https://github.com/waldiez/wactorz/archive/refs/heads/gh-pages.tar.gz \
-            | tar -xz --strip-components=1 -C site/wactorz
-
-      - name: Add root files
-        run: |
-          echo "docs.waldiez.io" > site/CNAME
-          cat > site/index.html <<'EOF'
-          <!DOCTYPE html>
-          <html><head><meta charset="utf-8">
-          <meta http-equiv="refresh" content="0; url=/canvas/">
-          <link rel="canonical" href="/canvas/" />
-          </head><body>
-          <p>Redirecting to <a href="/canvas/">docs</a>...</p>
-          </body></html>
-          EOF
-
-
-      - name: Setup Pages
-        uses: actions/configure-pages@v5.0.0
-
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v4.0.0
+      - name: Publish to gh-pages-0.7
+        uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4.1.0
         with:
-          path: "./site"
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./site
+          publish_branch: gh-pages-0.7
+          force_orphan: true
 
-  deploy-docs:
-    name: Deploy Docs to GitHub Pages
-    needs: build-docs
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    runs-on: ubuntu-latest
-    steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4.0.5
+      # The docs are published by now: a notice that fails is a warning, not a failed run. waldiez/docs also
+      # rebuilds daily, so a missed notice reaches the site by the next day.
+      - name: Tell waldiez/docs
+        env:
+          # The token can do one thing, tell waldiez/docs to rebuild; it needs no environment to fence it.
+          GH_TOKEN: ${{ secrets.DOCS_DISPATCH_TOKEN }} # zizmor: ignore[secrets-outside-env]
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::No DOCS_DISPATCH_TOKEN: waldiez/docs not told (its daily run will pick this up)"
+          elif ! gh api repos/waldiez/docs/dispatches -f event_type=docs-updated; then
+            echo "::warning::Telling waldiez/docs failed (its daily run will pick this up)"
+          fi
