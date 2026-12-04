@@ -2,6 +2,7 @@
 """``waldiez validate`` and ``waldiez export``: a flow checked, or written out as an agent."""
 
 import json
+import os
 from pathlib import Path
 from typing import Annotated
 
@@ -12,13 +13,16 @@ from waldiez.export import ExportError, export
 from waldiez.flow import FlowError, load
 from waldiez.flow.errors import Problem
 from waldiez.flow.loader import DeployPath
+from waldiez.flow.policy import DataPathPolicy, PolicyError
 
 from .app import FlowFile, app
 
 DataPath = Annotated[
     bool,
     typer.Option(
-        "--data", help="As the flow runner loads it: with its refusals, by the default policy."
+        "--data",
+        help="As the flow runner loads it: with its refusals, by the policy the WALDIEZ_*"
+        " variables set (the default where unset).",
     ),
 ]
 ProblemsAsJson = Annotated[bool, typer.Option("--json", help="Print the result as JSON.")]
@@ -32,7 +36,11 @@ def validate(flow: FlowFile, data: DataPath = False, as_json: ProblemsAsJson = F
     on any error.
     """
     path: DeployPath = "data" if data else "export"
-    problems = validation(flow, path)
+    try:
+        problems = validation(flow, path)
+    except PolicyError as unreadable:
+        typer.echo(f"{flow}: not validated: {unreadable}", err=True)
+        raise typer.Exit(1) from None
     ok = all(p.severity != "error" for p in problems)
     if as_json:
         said = [
@@ -89,9 +97,14 @@ def export_command(
 
 
 def validation(flow: Path, path: DeployPath) -> list[Problem]:
-    """Everything wrong with (or worth saying about) the flow in ``flow``, loaded for ``path``."""
+    """Everything wrong with (or worth saying about) the flow in ``flow``, loaded for ``path``.
+
+    The data path judges by the environment's policy (`DataPathPolicy.from_env`),
+    as the flow runner here would; `PolicyError` when it cannot be read.
+    """
+    policy = DataPathPolicy.from_env(os.environ) if path == "data" else None
     try:
-        loaded = load(flow, path=path)
+        loaded = load(flow, path=path, policy=policy)
     except FlowError as refused:  # never without an error: it is raised for one
         return refused.problems
     cannot = [

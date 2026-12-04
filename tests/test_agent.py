@@ -348,7 +348,9 @@ def test_the_flow_runner_needs_a_flow_and_applies_the_data_path() -> None:
 
 def test_the_deployment_sets_the_runners_policy_not_the_spawn() -> None:
     class Allowing(FlowRunner):
-        POLICY: ClassVar[DataPathPolicy] = DataPathPolicy(actor_allowlist=frozenset({"uptime"}))
+        POLICY: ClassVar[DataPathPolicy | None] = DataPathPolicy(
+            actor_allowlist=frozenset({"uptime"})
+        )
 
     raw = read(REVIEW)
     put(raw, "participants.helper", {"kind": "agent", "name": "helper", "actor": "uptime"})

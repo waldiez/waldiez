@@ -44,6 +44,7 @@ The actor's name is wactorz's to give (the spawn's ``name``): the flow's
 
 import asyncio
 import logging
+import os
 import random
 import uuid
 from collections.abc import Callable, Mapping
@@ -117,8 +118,10 @@ class FlowAgent(FunctionAgent):
     #: Which refusals the flow is loaded with (see `waldiez.flow.data_path`).
     DEPLOY_PATH: ClassVar[DeployPath] = "export"
     #: How the data path judges a flow. Set by the deployment, never by a
-    #: spawn: a spawn config may be written by a model.
-    POLICY: ClassVar[DataPathPolicy] = DataPathPolicy()
+    #: spawn: a spawn config may be written by a model. None: read from the
+    #: environment when the agent is built (`DataPathPolicy.from_env`, the
+    #: ``WALDIEZ_*`` variables); a subclass may set its own instead.
+    POLICY: ClassVar[DataPathPolicy | None] = None
     #: What an exported agent requires of the machine it runs on: its flow's
     #: ``agent.requires`` and this waldiez (`waldiez.export.build` sets it). Empty
     #: on the flow runner, whose flows' requirements are checked when loaded.
@@ -232,14 +235,22 @@ class FlowAgent(FunctionAgent):
             raise FlowOptionError.missing()
         if not isinstance(flow, Mapping):  # never a path: a spawn must not read local files
             raise FlowOptionError.not_an_object()
-        loaded = load(
-            cast("Mapping[str, JsonValue]", flow), path=self.DEPLOY_PATH, policy=self.POLICY
-        )
-        if self.DEPLOY_PATH == "data":
+        data = self.DEPLOY_PATH == "data"
+        policy = self.data_policy() if data else None
+        loaded = load(cast("Mapping[str, JsonValue]", flow), path=self.DEPLOY_PATH, policy=policy)
+        if data:
             refused = topic_refusals(loaded.flow)
             if refused != []:
                 raise FlowError(refused)
         return loaded.flow
+
+    @classmethod
+    def data_policy(cls) -> DataPathPolicy:
+        """The policy the data path judges by: the class's own, else the environment's.
+
+        Raises `PolicyError` for settings it cannot read, so the agent is not built.
+        """
+        return DataPathPolicy.from_env(os.environ) if cls.POLICY is None else cls.POLICY
 
     @override
     async def on_start(self) -> None:
@@ -541,7 +552,13 @@ class FlowAgent(FunctionAgent):
 
 
 class FlowRunner(FlowAgent):
-    """Runs the flow a spawn hands it, loaded as data (the flow runner)."""
+    """Runs the flow a spawn hands it, loaded as data (the flow runner).
+
+    It judges each flow by the policy the deployment's ``WALDIEZ_*`` variables
+    set (`waldiez.flow.policy`), read when it is built: on a node, the node's own
+    ``.env``, which wactorz's ``/deploy`` rewrites without them (the strict
+    default then holds until they are set again).
+    """
 
     DEPLOY_PATH: ClassVar[DeployPath] = "data"
     AGENT_NAME: ClassVar[str] = "waldiez-flow-runner"

@@ -6,6 +6,7 @@ from .data_path import DataPathPolicy, refusals
 from .errors import FlowError, LegacyFlowError, Problem, UnsupportedSchemaError
 from .loader import SUPPORTED_SCHEMAS, DeployPath, Loaded, json_schema, load
 from .model import Flow
+from .policy import PolicyError
 
 __all__ = [
     "SUPPORTED_SCHEMAS",
@@ -15,6 +16,7 @@ __all__ = [
     "FlowError",
     "LegacyFlowError",
     "Loaded",
+    "PolicyError",
     "Problem",
     "UnsupportedSchemaError",
     "check",

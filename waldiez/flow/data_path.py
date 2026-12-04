@@ -20,7 +20,6 @@ stays valid for an export, where a person chose to ship the folder it lives in.
 """
 
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass
 from importlib import metadata
 
 from packaging.requirements import InvalidRequirement, Requirement
@@ -28,22 +27,8 @@ from pydantic import JsonValue
 
 from .errors import Problem, pointer
 from .model import AgentParticipant, Flow, McpTool, Model, ModuleTool, ToConversation
+from .policy import WACTORZ_OWN_ACTORS, DataPathPolicy
 from .schedules import CronSchedule, shortest_gap_s
-
-#: The agents wactorz keeps for itself (`PROTECTED_AGENTS` in
-#: `wactorz.agents.main.lifecycle`, which is internal there and so mirrored
-#: here; a test compares the two). A flow never reaches these.
-WACTORZ_OWN_ACTORS: frozenset[str] = frozenset(
-    {
-        "main",
-        "monitor",
-        "installer",
-        "home-assistant-agent",
-        "anomaly-detector",
-        "code-agent",
-        "catalog",
-    }
-)
 
 #: The JSON Schema keywords that match a regex against the data.
 REGEX_KEYWORDS: frozenset[str] = frozenset({"pattern", "patternProperties"})
@@ -56,30 +41,6 @@ _DATA = frozenset({"const", "default", "enum", "examples"})
 
 #: Tells whether a requirement is met where the flow would run.
 Installed = Callable[[Requirement], bool]
-
-
-@dataclass(frozen=True)
-class DataPathPolicy:
-    """How a flow runner is configured to judge the flows it is handed."""
-
-    #: Actors an `agent` participant may name; none unless the deployment says.
-    #: None: any actor that is not wactorz's own.
-    actor_allowlist: frozenset[str] | None = frozenset()
-    #: Models other than the system's a run may call: ``provider`` for any of
-    #: its models, or ``provider:model`` for one (``ollama:qwen2.5:7b``). None
-    #: unless the deployment says; None: any the system has a key for.
-    model_allowlist: frozenset[str] | None = frozenset()
-    #: The most turns one conversation may take (its ``max_turns``, or the default).
-    max_turns: int = 25
-    #: How deep sub-conversations may nest below a conversation of the sequence.
-    max_depth: int = 3
-    #: The most turns a run may take, counting every sub-conversation each turn
-    #: may start, at every conversation's turn cap (`worst_turns`).
-    max_run_turns: int = 250
-    #: The most runs the flow agent may take at once (``agent.concurrency``).
-    max_concurrency: int = 4
-    #: The fewest seconds between two scheduled runs (`shortest_gap_s`). None: no floor.
-    min_schedule_s: float | None = 300
 
 
 def installed(requirement: Requirement) -> bool:
