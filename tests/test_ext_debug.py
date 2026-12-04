@@ -16,8 +16,10 @@ import waldiez
 from tests.conftest import obj, put, read
 from tests.test_agent import REVIEW, built, call
 from tests.test_ext import Registry
-from waldiez.agent import FlowAgent
+from waldiez.agent import DebugRun, FlowAgent
+from waldiez.engine.debug import Stepper
 from waldiez.ext import setup
+from waldiez.ext.debug import summary
 from waldiez.flow.model import JsonObject
 
 DRAFT: JsonValue = {"id": "d-1", "text": "a draft"}
@@ -171,3 +173,34 @@ async def test_the_paused_snapshot_is_redacted_as_events_are() -> None:
         [review] = cast("list[JsonValue]", obj(held["paused"])["open"])
         assert obj(obj(review)["context"])["api_key"] != "plain"
         _ = await test_client.post(f"{BASE}/debug/{run}/stop")
+
+
+async def test_the_debug_runs_going_are_listed(client: Client, agent: FlowAgent) -> None:
+    started = await client.post(f"{BASE}/debug", json={"input": DRAFT})
+    run = str((await body_of(started))["run"])
+    _ = await until_paused(client, run, "start")
+    listed = await body_of(await client.get(f"{BASE}/debug"))
+    assert listed["limit"] == agent.debug_runs.limit
+    [going] = cast("list[JsonValue]", listed["runs"])
+    assert obj(going)["run"] == run
+    assert obj(obj(going)["paused_at"])["kind"] == "start"
+    assert set(obj(going)) == {"run", "replaying", "stepping", "paused_at"}  # not what it holds
+    _ = await client.post(f"{BASE}/debug/{run}/go")
+    async with asyncio.timeout(1):
+        while run in agent.debug_runs:  # noqa: ASYNC110  # it runs to its end
+            await asyncio.sleep(0.005)
+    assert (await body_of(await client.get(f"{BASE}/debug")))["runs"] == []
+
+
+def test_a_run_not_at_a_stop_is_listed_with_no_pause() -> None:
+    going = summary("r", DebugRun(Stepper()))
+    assert obj(going)["paused_at"] is None
+
+
+async def test_a_debug_run_past_the_limit_is_a_conflict(client: Client, agent: FlowAgent) -> None:
+    agent.debug_runs.limit = 1
+    first = await client.post(f"{BASE}/debug", json={"input": DRAFT})
+    refused = await client.post(f"{BASE}/debug", json={"input": DRAFT})
+    assert refused.status == HTTPStatus.CONFLICT
+    assert "as many as this agent allows" in str((await body_of(refused))["error"])
+    _ = await client.post(f"{BASE}/debug/{(await body_of(first))['run']}/stop")

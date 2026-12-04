@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """What a flow agent keeps of its runs, and how it names them.
 
-A run's record is kept in the agent's state under `RUNS_KEY` while it is
-unfinished, and under `RECORDS_KEY` once it has ended, to be replayed. A
+A run's record is kept in the agent's state (`RunBook`) under `RUNS_KEY` while
+it is unfinished, and under `RECORDS_KEY` once it has ended, to be replayed. A
 record names the flow it ran by its `fingerprint`, so a run of another flow is
 never resumed or replayed on this one. A person's question is named by its run
 and journal step (`question_id`), the same before and after a restart.
@@ -10,17 +10,17 @@ and journal step (`question_id`), the same before and after a restart.
 
 import hashlib
 import json
-from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, cast
+import time
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from typing import Protocol, cast
 
 from pydantic import JsonValue
 
-from .engine.debug import Stepper
+from .engine.journal import Journal
+from .engine.native import Question
 from .flow import Flow
 from .flow.model import JsonObject
-
-if TYPE_CHECKING:
-    import asyncio
 
 #: The persisted key of a flow agent's unfinished runs: run id to its record.
 RUNS_KEY = "waldiez_runs"
@@ -61,21 +61,108 @@ def whole(value: JsonValue) -> int:
     return value if isinstance(value, int) and not isinstance(value, bool) else 0
 
 
-@dataclass
-class DebugRun:
-    """A debug run going: its stepper (step, go, pause, breakpoints) and its task."""
+class Asks(Protocol):
+    """Who asks a person a run's questions: the flow agent, as wactorz's actor asks."""
 
-    stepper: Stepper
-    #: Whether it replays a recorded run rather than calling anyone.
-    replaying: bool = False
-    #: The run itself, set once it is started.
-    task: "asyncio.Task[None]" = field(init=False)
+    async def ask_operator(  # noqa: PLR0913  # wactorz's own signature, the part a run uses
+        self,
+        text: str,
+        *,
+        options: Sequence[str] = (),
+        timeout: float | None = None,  # noqa: ASYNC109  # wactorz's own parameter
+        context: str = "",
+        id: str | None = None,  # noqa: A002  # wactorz's name for it
+        free_text: bool = False,
+    ) -> str:
+        """The option picked, or the words typed."""
+        ...
+
+
+@dataclass
+class RunOperator:
+    """Asks the person a run's questions, each once, whatever restarts come between.
+
+    Each is named by the run and the step it is asked at (`question_id`). A
+    resumed run replays to the same step and asks the same question, so wactorz
+    finds it in the agent's question book and returns its answer, or waits for
+    it, rather than asking it again.
+    """
+
+    agent: Asks
+    run_id: str
+    journal: Journal
+
+    async def ask(self, question: Question, /) -> str:
+        """Ask ``question`` as this run's, at its journal's step."""
+        return await self.agent.ask_operator(
+            question.text,
+            options=question.options,
+            timeout=question.timeout_s,
+            context=question.context,
+            id=question_id(self.run_id, self.journal.step),
+            free_text=question.words,
+        )
+
+
+@dataclass
+class RunBook:
+    """A flow agent's runs as its state keeps them: unfinished to resume, finished to replay.
+
+    It reads and writes through the agent's own ``recall`` and ``persist``, so
+    the records go wherever the agent's state goes. Anything under its keys
+    that is not a record is skipped.
+    """
+
+    recall: Callable[[str, object], object]
+    persist: Callable[[str, object], None]
+
+    def runs(self) -> dict[str, JsonObject]:
+        """The unfinished runs, by run id."""
+        kept = self.recall(RUNS_KEY, {})
+        if not isinstance(kept, dict):
+            return {}
+        book = cast("dict[str, object]", kept)
+        return {k: cast("JsonObject", v) for k, v in book.items() if isinstance(v, dict)}
+
+    def keep(self, run_id: str, record: JsonObject) -> None:
+        """Keep (or update) the unfinished run ``run_id``."""
+        # All runs under one key: wactorz cannot delete a key, so a key per run
+        # would outlive every run. What is rewritten is the unfinished runs, at
+        # most ``concurrency`` of them.
+        self.persist(RUNS_KEY, {**self.runs(), run_id: dict(record)})
+
+    def forget(self, run_id: str) -> None:
+        """Keep run ``run_id`` no longer: it has ended, or cannot be resumed."""
+        runs = self.runs()
+        _ = runs.pop(run_id, None)
+        self.persist(RUNS_KEY, runs)
+
+    def recorded(self) -> list[JsonObject]:
+        """The finished runs' records kept to replay, oldest first."""
+        kept = self.recall(RECORDS_KEY, [])
+        if not isinstance(kept, list):
+            return []
+        return [cast("JsonObject", r) for r in cast("list[object]", kept) if isinstance(r, dict)]
+
+    def record(self, run_id: str, record: JsonObject, outcome: str, *, keep: int) -> None:
+        """Record the finished run ``run_id``, keeping the newest ``keep`` (0: none)."""
+        if keep <= 0:
+            return
+        entry: JsonObject = {
+            "run": run_id,
+            "outcome": outcome,
+            "ended_at": time.time(),
+            **{k: record[k] for k in ("input", "seed", "flow", "journal")},
+        }
+        self.persist(RECORDS_KEY, [*self.recorded(), entry][-keep:])
 
 
 __all__ = [
     "RECORDS_KEY",
     "RUNS_KEY",
-    "DebugRun",
+    "Asks",
+    "RunBook",
+    "RunOperator",
     "fingerprint",
     "flow_input",
     "question_id",

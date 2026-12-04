@@ -8,9 +8,11 @@ catalog (`waldiez.tools.catalog`), and one tab, whose script
 (``panel.js``, built from ``frontend/panel``) draws them and follows each run
 on the agent's events topic, which the dashboard relays to it.
 
-The routes are behind the dashboard's own sign-in, as every route is. The flows
-route reads the actors of this process only: a flow agent running on another
-node is not listed yet. The catalog is kept for `CATALOG_TTL_S`, since listing
+The routes are guarded as every dashboard route is: by its API key when one is
+set; with none, wactorz serves the dashboard on a loopback address only (unless
+the deployment says the way in is fenced already), open to whoever reaches it
+there. The flows route reads the actors of this process only: a flow agent
+running on another node is not listed yet. The catalog is kept for `CATALOG_TTL_S`, since listing
 connects to every named server; ``?refresh=1`` lists it again.
 """
 

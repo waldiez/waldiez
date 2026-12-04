@@ -2,14 +2,21 @@
 """The dashboard's routes for debug runs of the flow agents running here.
 
 A debug run is started for one flow agent, on input given here or as a replay
-of one of its recorded runs, and is held at its first stop. These routes step
-it, let it go to the next breakpoint, pause it, set its breakpoints, show where
-it is, and stop it. Its events, pauses included, go out on the agent's events
-topic as any run's do, so the tab follows it there.
+of one of its recorded runs, and is held at its first stop. These routes list
+the agent's debug runs going, step one, let it go to the next breakpoint, pause
+it, set its breakpoints, show where it is, and stop it. Its events, pauses
+included, go out on the agent's events topic as any run's do, so the tab follows
+it there. A pause's event leaves out the conversations' histories (each turn
+went out as it was taken); the state route gives the whole snapshot.
 
-The routes are behind the dashboard's sign-in, and its origin check on every
-request that changes something, as every route is. Only debug runs are ever
-held: a run from a topic or a task never is.
+The routes are guarded as the dashboard's every route is: by its API key when
+one is set, and by its origin check on every request that changes something.
+With no key, wactorz serves the dashboard on a loopback address only (unless the
+deployment says the way in is fenced already), and these routes answer anyone
+who can reach it there. They start model calls, so the agent's limits on debug
+runs (`FlowAgent.DEBUG_RUNS` at once, `FlowAgent.DEBUG_HOLD_S` at one pause)
+bound what they can hold. Only debug runs are ever held: a run from a topic or
+a task never is.
 """
 
 from typing import Literal, Protocol, cast, runtime_checkable
@@ -20,7 +27,13 @@ from wactorz.core import contract
 from wactorz.core.actor import Actor
 
 from waldiez.agent import DebugRun, FlowAgent
-from waldiez.agent_errors import InvalidInputError, NoModelError, NoWordsError, RecordingError
+from waldiez.agent_errors import (
+    DebugLimitError,
+    InvalidInputError,
+    NoModelError,
+    NoWordsError,
+    RecordingError,
+)
 from waldiez.binding import redacted
 from waldiez.engine.debug import BreakpointError, breakpoint_of
 
@@ -39,6 +52,7 @@ class _Actors(Protocol):
 def add_routes(app: web.Application) -> None:
     """Add the debug routes to the dashboard's ``app``."""
     _ = app.router.add_get(f"{AGENT_ROUTE}/recorded", recorded_handler)
+    _ = app.router.add_get(f"{AGENT_ROUTE}/debug", list_handler)
     _ = app.router.add_post(f"{AGENT_ROUTE}/debug", start_handler)
     _ = app.router.add_get(f"{AGENT_ROUTE}/debug/{{run}}", state_handler)
     _ = app.router.add_put(f"{AGENT_ROUTE}/debug/{{run}}/breakpoints", breakpoints_handler)
@@ -100,6 +114,24 @@ def state(run_id: str, debug: DebugRun) -> JsonValue:
     )
 
 
+def summary(run_id: str, debug: DebugRun) -> JsonValue:
+    """A debug run as the list gives it: where it is paused, not what it holds."""
+    paused = debug.stepper.paused
+    return {
+        "run": run_id,
+        "replaying": debug.replaying,
+        "stepping": debug.stepper.stepping,
+        "paused_at": None if paused is None else redacted(paused.stop.to_json()),
+    }
+
+
+async def list_handler(request: web.Request) -> web.Response:
+    """The agent's debug runs going, and how many it allows at once (0: no limit)."""
+    agent = _agent(request)
+    runs = [summary(run_id, debug) for run_id, debug in agent.debug_runs.items()]
+    return web.json_response({"runs": runs, "limit": agent.debug_runs.limit})
+
+
 async def recorded_handler(request: web.Request) -> web.Response:
     """The agent's recorded runs, newest first: what each did, not what it said."""
     runs = [
@@ -123,7 +155,7 @@ async def start_handler(request: web.Request) -> web.Response:
         return _refused(400, problem)
     except RecordingError as problem:
         return _refused(404, problem)
-    except (NoModelError, NoWordsError) as problem:
+    except (NoModelError, NoWordsError, DebugLimitError) as problem:
         return _refused(409, problem)
     return web.json_response(state(run_id, agent.debug_runs[run_id]), status=201)
 
@@ -157,7 +189,7 @@ async def action_handler(request: web.Request) -> web.Response:
     elif action == "pause":
         debug.stepper.pause()
     elif action == "stop":
-        _ = debug.task.cancel()
+        debug.stop()
     else:
         raise web.HTTPNotFound(text=f"a debug run cannot {action!r} (one of {', '.join(ACTIONS)})")
     return web.json_response(state(run_id, debug))
@@ -170,8 +202,10 @@ __all__ = [
     "action_handler",
     "add_routes",
     "breakpoints_handler",
+    "list_handler",
     "recorded_handler",
     "start_handler",
     "state",
     "state_handler",
+    "summary",
 ]

@@ -72,18 +72,20 @@ class OpenConversation:
     context: JsonObject
     history: tuple[Entry, ...]
 
-    def to_json(self) -> JsonObject:
-        """The conversation as published."""
-        return {
+    def to_json(self, *, history: bool = True) -> JsonObject:
+        """The conversation as published; without its history, if not ``history``."""
+        found: JsonObject = {
             "conversation": self.conversation,
             "depth": self.depth,
             "turn": self.turn,
             "speaker": self.speaker,
             "context": dict(self.context),
-            "history": [
-                {"kind": e.kind, "speaker": e.speaker, "text": e.text} for e in self.history
-            ],
         }
+        if history:
+            found["history"] = [
+                {"kind": e.kind, "speaker": e.speaker, "text": e.text} for e in self.history
+            ]
+        return found
 
 
 @dataclass(frozen=True)
@@ -95,11 +97,11 @@ class Snapshot:
     #: What the run has spent so far.
     spent_usd: float
 
-    def to_json(self) -> JsonObject:
-        """The snapshot as published."""
+    def to_json(self, *, histories: bool = True) -> JsonObject:
+        """The snapshot as published; without the conversations' histories, if not ``histories``."""
         return {
             "stop": self.stop.to_json(),
-            "open": [c.to_json() for c in self.open],
+            "open": [c.to_json(history=histories) for c in self.open],
             "spent_usd": self.spent_usd,
         }
 

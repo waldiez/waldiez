@@ -74,6 +74,17 @@ class FlowOptionError(ValueError):
         return cls(f"{agent_name} runs its own flow; it takes no 'flow' option")
 
 
+class DebugLimitError(RuntimeError):
+    """A debug run refused: the agent has as many going as it allows."""
+
+    def __init__(self, actor_name: str, limit: int) -> None:
+        """The error for actor ``actor_name``, which allows ``limit`` at once."""
+        super().__init__(
+            f"{actor_name}: {limit} debug runs are going, as many as this agent allows;"
+            " stop one first"
+        )
+
+
 class RecordingError(LookupError):
     """A recorded run that cannot be replayed here."""
 
@@ -90,6 +101,7 @@ class RecordingError(LookupError):
 
 __all__ = [
     "AskSelfError",
+    "DebugLimitError",
     "FlowOptionError",
     "HearsItselfError",
     "InvalidInputError",
