@@ -2,7 +2,8 @@
 """The ``waldiez`` command.
 
 ``waldiez tools`` shows this machine's catalog (`waldiez.tools.catalog`), and
-``waldiez validate`` says whether a flow loads, and runs here (`validation`).
+``waldiez validate`` says whether a flow loads, and runs here (`validation`), and
+``waldiez export`` writes a flow out as an agent folder (`waldiez.export.export`).
 
 Another package adds commands of its own through the entry-point group
 ``waldiez.cli``: each names a function that is given the app
@@ -23,6 +24,7 @@ import typer
 from wactorz import installed
 
 from waldiez.engine.native import unsupported
+from waldiez.export import ExportError, export
 from waldiez.flow import FlowError, load
 from waldiez.flow.errors import Problem
 from waldiez.flow.loader import DeployPath
@@ -104,6 +106,45 @@ def validate(flow: FlowFile, data: DataPath = False, as_json: ProblemsAsJson = F
             typer.echo(f"  {problem.severity}: {problem}")
     if not ok:
         raise typer.Exit(1)
+
+
+ExportTo = Annotated[
+    Path | None,
+    typer.Option(
+        "--output", "-o", file_okay=False, help="The folder to write (default: the agent's name)."
+    ),
+]
+ModuleName = Annotated[
+    str | None,
+    typer.Option("--module", help="The agent module's name (default: the agent's, snake case)."),
+]
+Force = Annotated[bool, typer.Option("--force", help="Write over the folder's files.")]
+
+
+@app.command(name="export")
+def export_command(
+    flow: FlowFile,
+    output: ExportTo = None,
+    module: ModuleName = None,
+    force: Force = False,  # noqa: FBT002  # typer reads an option's default here
+) -> None:
+    """Write a flow out as an agent folder for wactorz.
+
+    The folder holds the agent's module (the flow inside it), the modules its
+    module tools import, requirements.txt, .env.example and a README. Exits 1,
+    writing nothing, when the flow cannot be exported.
+    """
+    try:
+        done = export(flow, output, module=module, force=force)
+    except (FlowError, ExportError) as refused:
+        typer.echo(f"{flow}: not exported: {refused}", err=True)
+        raise typer.Exit(1) from None
+    typer.echo(f"{flow}: exported to {done.folder}/ as {done.module}")
+    for name in done.written:
+        typer.echo(f"  {name}")
+    for warning in done.warnings:
+        typer.echo(f"  {warning}")
+    typer.echo(f"Run it from the folder: {done.run_command}")
 
 
 def validation(flow: Path, path: DeployPath) -> list[Problem]:

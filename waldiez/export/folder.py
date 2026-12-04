@@ -1,0 +1,174 @@
+# SPDX-License-Identifier: Apache-2.0
+"""A flow exported to an agent folder: what wactorz starts, and moves to a node.
+
+The folder holds:
+
+- ``<module>.py``: the flow, as a string, and the agent class built from it
+  (`waldiez.export.build`). wactorz sends only an agent folder's ``.py`` files
+  when it moves the agent to a node, so the flow lives in the module rather
+  than in a ``.waldiez`` file beside it. The module is named for the agent
+  (``draft-review`` → ``draft_review``), since two agents on one node cannot
+  share a module name.
+- the modules its module tools import, copied from the flow's own folder;
+- ``requirements.txt``, ``.env.example`` and ``README.md`` (`waldiez.export.texts`).
+
+A flow is exported only when it loads for the export path and the native engine
+runs all of it, so an export never makes an agent that refuses to start. The
+folder is build output: the ``.waldiez`` file stays the source.
+"""
+
+import importlib.util
+import keyword
+import shutil
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from waldiez._version import __version__
+from waldiez.engine.native import unsupported, uses_system_model
+from waldiez.flow import Flow, FlowError, load
+from waldiez.flow.model import McpTool, ModuleTool
+from waldiez.needs import env_needs
+
+from .texts import Folder, env_example, flow_text, module_text, readme, requirements
+
+#: What is never copied with a module tool's package.
+_SKIPPED = shutil.ignore_patterns("__pycache__", ".*", "*.pyc")
+
+
+class ExportError(ValueError):
+    """A flow that cannot be exported where, or as, it was asked."""
+
+    @classmethod
+    def bad_module(cls, name: str) -> "ExportError":
+        """A module name that is not a Python identifier of its own."""
+        return cls(f"{name!r} cannot name the agent's module: it is not a Python identifier")
+
+    @classmethod
+    def shadows(cls, name: str) -> "ExportError":
+        """A module name that would hide an importable module (``json``, ``wactorz``…)."""
+        return cls(
+            f"a module named {name!r} would hide the one Python already imports by that name;"
+            " name it with --module"
+        )
+
+    @classmethod
+    def no_tool_module(cls, tid: str, top: str, folder: Path) -> "ExportError":
+        """A module tool whose module is not in the flow's folder."""
+        return cls(f"/tools/{tid}/ref: no module {top!r} in {folder} to copy")
+
+    @classmethod
+    def tool_named_as_agent(cls, tid: str, name: str) -> "ExportError":
+        """A module tool whose module has the agent module's name."""
+        return cls(f"/tools/{tid}/ref: its module {name!r} has the agent module's name")
+
+    @classmethod
+    def not_empty(cls, folder: Path) -> "ExportError":
+        """An export into a folder that already holds something."""
+        return cls(f"{folder} is not empty: export with --force to write over its files")
+
+
+@dataclass(frozen=True)
+class Exported:
+    """A flow exported: where, as which module, what was written, and what to know."""
+
+    folder: Path
+    module: str
+    #: The files written, by their path in the folder.
+    written: list[str]
+    #: What the exporter has to say (the loader's warnings, and what it could not copy).
+    warnings: list[str] = field(default_factory=list[str])
+    #: How the agent is started, from inside the folder.
+    run_command: str = ""
+
+
+def export(
+    source: Path, folder: Path | None = None, *, module: str | None = None, force: bool = False
+) -> Exported:
+    """Export the flow in the file ``source`` to ``folder``; what was written.
+
+    ``folder`` is by default one named for the agent, in the working folder.
+    ``module`` names the agent's module (by default, the agent's name in
+    snake case). Raises `FlowError` for a flow that does not load or that the
+    native engine cannot run yet, and `ExportError` for one that cannot be
+    exported as asked; nothing is written then.
+    """
+    loaded = load(source)
+    flow = loaded.flow
+    cannot = unsupported(flow, other_models=True)
+    if cannot != []:
+        raise FlowError(cannot, "this flow needs what the native engine does not run yet")
+    name = module if module is not None else flow.agent.name.replace("-", "_")
+    _check_module(name)
+    origin = source.resolve().parent
+    copies = _tool_modules(flow, origin, name)
+    made = Folder(
+        flow=flow,
+        text=flow_text(flow),
+        module=name,
+        source=source.name,
+        version=__version__,
+        system_model=uses_system_model(flow),
+        needs=env_needs(flow, folder=origin),
+    )
+    if folder is None:
+        folder = Path(flow.agent.name)
+    if folder.exists() and any(folder.iterdir()) and not force:
+        raise ExportError.not_empty(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    for copied in copies:
+        target = folder / copied.name
+        if copied.is_dir():
+            _ = shutil.copytree(copied, target, ignore=_SKIPPED, dirs_exist_ok=True)
+        else:
+            _ = shutil.copy2(copied, target)
+    files = {
+        f"{name}.py": module_text(made),
+        "requirements.txt": requirements(made),
+        ".env.example": env_example(made),
+    }
+    names = [*files, "README.md"]
+    files["README.md"] = readme(made, names, [c.name for c in copies])
+    for file, text in files.items():
+        _ = (folder / file).write_text(text, "utf-8")
+    warnings = [f"{p.severity}: {p}" for p in loaded.warnings] + _not_copied(flow)
+    written = [*names, *(c.name for c in copies)]
+    return Exported(folder, name, written, warnings, made.run_command)
+
+
+def _check_module(name: str) -> None:
+    if not name.isidentifier() or keyword.iskeyword(name):
+        raise ExportError.bad_module(name)
+    if importlib.util.find_spec(name) is not None:
+        raise ExportError.shadows(name)
+
+
+def _tool_modules(flow: Flow, origin: Path, name: str) -> list[Path]:
+    """The files and packages the flow's module tools import, in the flow's folder."""
+    found: dict[str, Path] = {}
+    for tid, tool in flow.tools.items():
+        if not isinstance(tool, ModuleTool):
+            continue
+        top = tool.ref.split(":", 1)[0].split(".", 1)[0]
+        if top == name:
+            raise ExportError.tool_named_as_agent(tid, name)
+        package, file = origin / top, origin / f"{top}.py"
+        if (package / "__init__.py").is_file():
+            found[top] = package
+        elif file.is_file():
+            found[top] = file
+        else:
+            raise ExportError.no_tool_module(tid, top, origin)
+    return list(found.values())
+
+
+def _not_copied(flow: Flow) -> list[str]:
+    """What an MCP server started by a command may need that the export does not copy."""
+    return [
+        f"warning: /tools/{tid}/command: nothing is copied for it; put what"
+        f" {' '.join(tool.command)!r} needs in the folder"
+        for tid, tool in flow.tools.items()
+        if isinstance(tool, McpTool) and tool.command is not None
+    ]
+
+
+__all__ = ["ExportError", "Exported", "export"]

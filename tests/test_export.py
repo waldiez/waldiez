@@ -1,0 +1,282 @@
+# SPDX-License-Identifier: Apache-2.0
+"""``waldiez export``: a flow written out as an agent folder that wactorz starts and moves."""
+
+import ast
+import importlib
+import json
+import sys
+from pathlib import Path
+from typing import TYPE_CHECKING, cast
+
+import pytest
+from typer.testing import CliRunner
+from wactorz.plugins import plugin_from
+
+import waldiez
+from tests.conftest import obj, put, read
+from tests.test_agent import REVIEW
+from waldiez.agent import FlowAgent
+from waldiez.cli import app
+from waldiez.export import ExportError, export
+from waldiez.export.texts import flow_literal
+from waldiez.flow import FlowError
+from waldiez.flow.model import JsonObject
+
+if TYPE_CHECKING:
+    from pydantic import JsonValue
+
+#: A model of a named provider, so no turn calls the system's.
+HAIKU: JsonObject = {"provider": "anthropic", "model": "claude-haiku-5-5"}
+
+
+def flow_file(tmp_path: Path, raw: JsonObject, name: str = "review.waldiez") -> Path:
+    path = tmp_path / name
+    _ = path.write_text(json.dumps(raw), "utf-8")
+    return path
+
+
+def exported_agent(folder: Path, module: str = "draft_review") -> type[FlowAgent]:
+    """The exported module's ``Agent``, imported as wactorz imports it (its folder on the path)."""
+    sys.path.insert(0, str(folder))
+    try:
+        found = cast("object", getattr(importlib.import_module(module), "Agent"))  # noqa: B009  # a module made at run time
+    finally:
+        _ = sys.path.remove(str(folder))
+        _ = sys.modules.pop(module, None)
+    assert isinstance(found, type)
+    assert issubclass(found, FlowAgent)
+    return found
+
+
+def literal(node: ast.expr) -> object:
+    """The value a literal in the module's source stands for."""
+    return cast("object", ast.literal_eval(node))
+
+
+def test_a_flow_is_exported_as_a_module_that_wactorz_registers(tmp_path: Path) -> None:
+    done = export(REVIEW, tmp_path / "out")
+    assert (done.module, done.written) == (
+        "draft_review",
+        ["draft_review.py", "requirements.txt", ".env.example", "README.md"],
+    )
+    assert done.run_command == (
+        "PYTHONPATH=. WACTORZ_AGENTS=draft_review:Agent wactorz --minimal --llm <provider>"
+    )
+    agent = exported_agent(done.folder)
+    # defined in its own module, under its own name, so wactorz bundles that folder
+    assert (agent.__module__, agent.__qualname__) == ("draft_review", "Agent")
+    plugin = plugin_from(agent)
+    assert plugin.name == "draft-review"
+    assert plugin.requires == {"packages": [f"waldiez=={waldiez.__version__}"]}
+    assert waldiez.load(REVIEW).flow == agent.FLOW
+    assert done.folder.resolve() == agent.FOLDER
+
+
+def test_the_flow_text_reads_back_whatever_it_holds(tmp_path: Path) -> None:
+    raw = read(REVIEW)
+    tricky = 'say """this""", \\n not a newline, a "quote", \\\\ and ünïcode \u2028'
+    put(raw, "participants.writer.prompt", tricky)
+    put(raw, "name", 'A "quoted" \\ name')
+    done = export(flow_file(tmp_path, raw), tmp_path / "out")
+    source = (done.folder / "draft_review.py").read_text("utf-8")
+    tree = ast.parse(source)  # the module is Python, whatever the flow says
+    [flow_value] = [
+        n.value
+        for n in tree.body
+        if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "FLOW"
+    ]
+    text = literal(flow_value)
+    assert isinstance(text, str)
+    held = obj(cast("JsonValue", json.loads(text)))
+    assert held["name"] == 'A "quoted" \\ name'
+    assert obj(held["participants"])["writer"] == obj(raw["participants"])["writer"]
+    assert literal(ast.parse(flow_literal('{"a": "\\"\\""}'), mode="eval").body) == (
+        '\n{"a": "\\"\\""}\n'
+    )
+
+
+def test_requirements_pin_waldiez_and_name_the_providers_extras(tmp_path: Path) -> None:
+    raw = read(REVIEW)
+    put(raw, "models", {"default": HAIKU, "gpt": {"provider": "nim", "model": "m"}})
+    put(raw, "participants.critic.model", "gpt")
+    put(raw, "agent.requires", {"packages": ["httpx>=0.27"]})
+    put(
+        raw,
+        "tools",
+        {"count": {"kind": "module", "ref": "tools:count", "requires": ["httpx>=0.27", "rich"]}},
+    )
+    put(raw, "participants.writer.tools", ["count"])
+    _ = (tmp_path / "tools.py").write_text("def count(t: str) -> int:\n    return 1\n", "utf-8")
+    done = export(flow_file(tmp_path, raw), tmp_path / "out")
+    lines = (done.folder / "requirements.txt").read_text("utf-8").splitlines()
+    assert lines[1:] == [
+        f"waldiez=={waldiez.__version__}",
+        "wactorz[anthropic]",
+        "wactorz[openai]",
+        "httpx>=0.27",
+        "rich",
+    ]  # no system model: nothing said of the provider wactorz runs with
+    assert done.run_command == "PYTHONPATH=. WACTORZ_AGENTS=draft_review:Agent wactorz --minimal"
+
+
+def test_every_extra_named_is_one_wactorz_has() -> None:
+    from importlib.metadata import metadata  # noqa: PLC0415  # read here, for this test alone
+
+    from waldiez.export.texts import PROVIDER_EXTRAS  # noqa: PLC0415
+
+    offered = metadata("wactorz").get_all("Provides-Extra")
+    assert offered is not None
+    assert set(PROVIDER_EXTRAS.values()) <= set(offered)
+
+
+def test_a_flow_with_the_system_model_says_so_where_it_is_needed(tmp_path: Path) -> None:
+    done = export(REVIEW, tmp_path / "out")
+    requirements = (done.folder / "requirements.txt").read_text("utf-8")
+    assert "# and the extra of the provider wactorz runs with" in requirements
+    env = (done.folder / ".env.example").read_text("utf-8")
+    assert "\nLLM_PROVIDER=\nLLM_MODEL=\nLLM_API_KEY=\n" in env
+
+
+def test_the_variables_are_listed_with_what_needs_them(tmp_path: Path) -> None:
+    raw = read(REVIEW)
+    put(raw, "models", {"default": HAIKU})
+    done = export(flow_file(tmp_path, raw), tmp_path / "out")
+    env = (done.folder / ".env.example").read_text("utf-8")
+    assert "LLM_PROVIDER" not in env
+    assert "# /models/default/provider (or ANTHROPIC_AUTH_TOKEN)\nANTHROPIC_API_KEY=\n" in env
+
+
+def test_mcp_tools_bring_waldiezs_mcp_client_and_a_command_is_warned_of(tmp_path: Path) -> None:
+    raw = read(REVIEW)
+    put(raw, "tools", {"local": {"kind": "mcp", "command": ["python", "server.py"]}})
+    put(raw, "participants.writer.tools", ["local"])
+    done = export(flow_file(tmp_path, raw), tmp_path / "out")
+    requirements = (done.folder / "requirements.txt").read_text("utf-8")
+    assert f"waldiez[mcp]=={waldiez.__version__}" in requirements
+    assert done.warnings == [
+        (
+            "warning: /tools/local/command: nothing is copied for it;"
+            " put what 'python server.py' needs in the folder"
+        )
+    ]
+
+
+def test_the_loaders_warnings_are_passed_on(tmp_path: Path) -> None:
+    raw = read(REVIEW)
+    put(raw, "agent.schedule_input", {"text": "never used"})
+    done = export(flow_file(tmp_path, raw), tmp_path / "out")
+    assert done.warnings == ["warning: /agent/schedule_input: ignored: the agent has no schedule"]
+
+
+def test_module_tools_go_with_it_a_file_or_a_package(tmp_path: Path) -> None:
+    raw = read(REVIEW)
+    put(
+        raw,
+        "tools",
+        {
+            "count": {"kind": "module", "ref": "tools:count"},
+            "shout": {"kind": "module", "ref": "helpers.text:shout"},
+        },
+    )
+    put(raw, "participants.writer.tools", ["count", "shout"])
+    _ = (tmp_path / "tools.py").write_text("def count(t: str) -> int:\n    return 1\n", "utf-8")
+    package = tmp_path / "helpers"
+    (package / "__pycache__").mkdir(parents=True)
+    _ = (package / "__init__.py").write_text("", "utf-8")
+    _ = (package / "text.py").write_text("def shout(t: str) -> str:\n    return t\n", "utf-8")
+    _ = (package / "__pycache__" / "text.cpython-311.pyc").write_bytes(b"")
+    done = export(flow_file(tmp_path, raw), tmp_path / "out")
+    assert done.written[-2:] == ["tools.py", "helpers"]
+    assert sorted(p.name for p in (done.folder / "helpers").iterdir()) == ["__init__.py", "text.py"]
+    readme = (done.folder / "README.md").read_text("utf-8")
+    assert "Copied with it, for its module tools: `tools.py`, `helpers`." in readme
+    agent = exported_agent(done.folder)
+    assert done.folder.resolve() == agent.FOLDER
+
+
+def test_a_module_tool_that_is_not_there_or_named_as_the_agent_is_refused(
+    tmp_path: Path,
+) -> None:
+    raw = read(REVIEW)
+    put(raw, "tools", {"count": {"kind": "module", "ref": "tools:count"}})
+    put(raw, "participants.writer.tools", ["count"])
+    path = flow_file(tmp_path, raw)
+    with pytest.raises(ExportError, match="/tools/count/ref: no module 'tools'"):
+        _ = export(path, tmp_path / "out")
+    _ = (tmp_path / "tools.py").write_text("def count(t: str) -> int:\n    return 1\n", "utf-8")
+    with pytest.raises(ExportError, match="its module 'tools' has the agent module's name"):
+        _ = export(path, tmp_path / "out", module="tools")
+    assert not (tmp_path / "out").exists()  # nothing written
+
+
+@pytest.mark.parametrize(
+    ("module", "said"),
+    [
+        ("draft-review", "is not a Python identifier"),
+        ("class", "is not a Python identifier"),
+        ("json", "would hide the one Python already imports"),
+    ],
+)
+def test_a_module_name_that_cannot_be_used_is_refused(
+    tmp_path: Path, module: str, said: str
+) -> None:
+    with pytest.raises(ExportError, match=said):
+        _ = export(REVIEW, tmp_path / "out", module=module)
+
+
+def test_a_flow_that_cannot_run_here_is_not_exported(tmp_path: Path) -> None:
+    raw = read(REVIEW)
+    put(raw, "agent.schedule", {"type": "interval", "seconds": 900})
+    put(raw, "agent.schedule_input", {"id": "d-1", "text": "a draft"})
+    with pytest.raises(FlowError, match="scheduled runs"):
+        _ = export(flow_file(tmp_path, raw), tmp_path / "out")
+    put(raw, "conversations.review.max_turns", 0)
+    with pytest.raises(FlowError):
+        _ = export(flow_file(tmp_path, raw), tmp_path / "out")
+
+
+def test_a_folder_holding_something_is_written_over_only_when_forced(tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    out.mkdir()
+    _ = (out / "notes.txt").write_text("mine", "utf-8")
+    with pytest.raises(ExportError, match="is not empty: export with --force"):
+        _ = export(REVIEW, out)
+    _ = export(REVIEW, out, force=True)
+    assert (out / "notes.txt").read_text("utf-8") == "mine"  # only its own files are written
+    assert (out / "draft_review.py").is_file()
+
+
+def test_the_folder_is_named_for_the_agent_by_default(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    done = export(REVIEW)
+    assert done.folder == Path("draft-review")
+    assert (tmp_path / "draft-review" / "draft_review.py").is_file()
+
+
+def test_waldiez_export_says_what_it_wrote_and_how_to_run_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    result = CliRunner().invoke(app, ["export", str(REVIEW)])
+    assert result.exit_code == 0
+    lines = result.output.splitlines()
+    assert lines[0] == f"{REVIEW}: exported to draft-review/ as draft_review"
+    assert "  requirements.txt" in lines
+    assert lines[-1].startswith("Run it from the folder: PYTHONPATH=. WACTORZ_AGENTS=")
+    raw = read(REVIEW)
+    put(raw, "agent.schedule_input", {"text": "never used"})
+    warned = CliRunner().invoke(
+        app, ["export", "-o", "warned", str(flow_file(tmp_path, raw, "warned.waldiez"))]
+    )
+    assert "  warning: /agent/schedule_input: ignored" in warned.output
+
+
+def test_waldiez_export_refuses_with_why_and_writes_nothing(tmp_path: Path) -> None:
+    result = CliRunner().invoke(
+        app, ["export", "-o", str(tmp_path / "out"), "--module", "json", str(REVIEW)]
+    )
+    assert result.exit_code == 1
+    assert "not exported: a module named 'json' would hide" in result.output
+    assert not (tmp_path / "out").exists()

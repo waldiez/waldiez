@@ -113,8 +113,10 @@ def test_descriptions_fall_back_to_the_flow_name() -> None:
     raw["agent"] = {**obj(raw["agent"]), "requires": {"packages": ["pydantic"], "ram_mb": 64}}
     cls = waldiez.build(raw)
     assert plugin_from(cls).description == "Draft review"
-    assert plugin_from(cls).requires == {"packages": ["pydantic"], "ram_mb": 64}
-    assert built(cls).spec.requires == {"packages": ["pydantic"], "ram_mb": 64}
+    # this waldiez first, so a node it moves to installs it
+    required = {"packages": [f"waldiez=={waldiez.__version__}", "pydantic"], "ram_mb": 64}
+    assert plugin_from(cls).requires == required
+    assert built(cls).spec.requires == required
 
 
 def test_the_flow_agent_wears_the_flows_avatar_on_both_paths() -> None:

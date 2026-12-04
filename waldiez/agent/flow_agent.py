@@ -13,8 +13,8 @@ frame delivered twice is seen as one), and redacted as wactorz redacts its logs
 the flow made it.
 
 - **Export (code):** `waldiez.export.build` binds a flow to a subclass, which an exported
-  folder's ``agent.py`` registers with wactorz. Its module tools are imported
-  from that folder.
+  folder's module (`waldiez.export.export`) registers with wactorz. Its module
+  tools are imported from that folder.
 - **Flow runner (data):** `FlowRunner` is registered with wactorz through the
   ``wactorz.agents`` entry point and does not start by itself. A spawn hands it
   a flow in ``options`` (``{"flow": {...}}``), which it loads with the data-path
@@ -119,6 +119,10 @@ class FlowAgent(FunctionAgent):
     #: How the data path judges a flow. Set by the deployment, never by a
     #: spawn: a spawn config may be written by a model.
     POLICY: ClassVar[DataPathPolicy] = DataPathPolicy()
+    #: What an exported agent requires of the machine it runs on: its flow's
+    #: ``agent.requires`` and this waldiez (`waldiez.export.build` sets it). Empty
+    #: on the flow runner, whose flows' requirements are checked when loaded.
+    REQUIRES: ClassVar[JsonObject] = {}
     #: Where module tools are imported from: an export's folder. None on the
     #: flow runner, which refuses module tools.
     FOLDER: ClassVar[Path | None] = None
@@ -156,7 +160,7 @@ class FlowAgent(FunctionAgent):
             description=bound.description,
             input_schema=bound.input_schema,
             output_schema=bound.output_schema,
-            requires=bound.requires,
+            requires=bound.requires if type(self).FLOW is None else dict(self.REQUIRES),
             concurrency=bound.concurrency,
             avatar=bound.avatar,
         )

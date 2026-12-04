@@ -175,6 +175,16 @@ layers = [
 ]
 
 [[tool.importlinter.contracts]]
+name = "Inside the export: the folder, then what its files say, then the agent class"
+type = "layers"
+containers = ["waldiez.export"]
+layers = [
+    "folder",
+    "texts",
+    "bind",
+]
+
+[[tool.importlinter.contracts]]
 name = "The format and the engine never load wactorz"
 type = "forbidden"
 source_modules = ["waldiez.flow", "waldiez.engine"]

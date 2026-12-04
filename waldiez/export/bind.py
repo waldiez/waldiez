@@ -5,10 +5,12 @@ import os
 from pathlib import Path
 from typing import cast
 
-from .agent import FlowAgent
-from .agent.binding import binding
-from .flow import Flow, load
-from .flow.loader import Source
+from waldiez._version import __version__
+from waldiez.agent import FlowAgent
+from waldiez.agent.binding import binding
+from waldiez.flow import Flow, load
+from waldiez.flow.loader import Source
+from waldiez.flow.model import JsonObject, McpTool
 
 
 def build(
@@ -18,9 +20,11 @@ def build(
 
     ``source`` is a loaded `Flow`, or anything `waldiez.load` reads (loaded for
     export). ``folder`` is where its module tools are imported from; by
-    default, the folder of a ``source`` given as a file path. The class is what
-    an exported folder registers with wactorz, as
-    ``WACTORZ_AGENTS=<package>.agent:Agent`` or ``wactorz.run(Agent)``.
+    default, the folder of a ``source`` given as a file path. An exported
+    folder's module subclasses it as ``Agent``, which wactorz registers as
+    ``WACTORZ_AGENTS=<module>:Agent`` (`waldiez.export.folder`); a script can
+    pass it to ``wactorz.run``. Its requirements name this waldiez (`requirement`),
+    so a node it moves to installs it.
     """
     flow = source if isinstance(source, Flow) else load(source).flow
     if folder is None:
@@ -35,10 +39,23 @@ def build(
         "PUBLISHES": () if bound.publishes is None else (bound.publishes,),
         "INPUT_SCHEMA": bound.input_schema,
         "OUTPUT_SCHEMA": bound.output_schema,
-        "REQUIRES": bound.requires,
+        "REQUIRES": _with_waldiez(bound.requires, requirement(flow)),
         "__doc__": f"The waldiez flow {flow.name!r} as a wactorz agent.",
     }
     return cast("type[FlowAgent]", type(_class_name(bound.name), (FlowAgent,), attributes))
+
+
+def requirement(flow: Flow) -> str:
+    """This waldiez, as an agent running ``flow`` requires it (with MCP tools, its MCP client)."""
+    mcp = any(isinstance(t, McpTool) for t in flow.tools.values())
+    return f"waldiez{'[mcp]' if mcp else ''}=={__version__}"
+
+
+def _with_waldiez(requires: JsonObject, waldiez: str) -> JsonObject:
+    """``requires`` with ``waldiez`` first among its packages."""
+    packages = requires.get("packages", [])
+    listed = packages if isinstance(packages, list) else []
+    return {**requires, "packages": [waldiez, *listed]}
 
 
 def _folder_of(source: Source | Flow) -> Path | None:
@@ -54,4 +71,4 @@ def _class_name(agent_name: str) -> str:
     return "".join(part.capitalize() for part in agent_name.split("-")) + "Flow"
 
 
-__all__ = ["build"]
+__all__ = ["build", "requirement"]
