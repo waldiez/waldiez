@@ -2,17 +2,23 @@
 """``waldiez run``: a flow run once, here, on wactorz's fake provider, at a terminal."""
 
 import asyncio
+import contextlib
+import io
 import json
 import os
 import sys
+from collections.abc import AsyncGenerator
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 import pytest
 from typer.testing import CliRunner
 from wactorz.agents.llm.providers.fake import FakeProvider
+from wactorz.client import RejectedError
 from wactorz.llm_factory import ProviderUnavailableError
 
+import waldiez.cli.run
 import waldiez.local
 from tests.conftest import put, read
 from tests.test_agent import REVIEW
@@ -20,10 +26,14 @@ from waldiez.cli import app
 from waldiez.cli.terminal import NoInputError, TerminalOperator, read_line
 from waldiez.engine.native import Question
 from waldiez.flow import FlowError
+from waldiez.launch import FollowError, Following, Launch, Launched, LaunchError
 from waldiez.local import LocalRunError, prepare, run_local
 
 if TYPE_CHECKING:
     from pydantic import JsonValue
+
+    from waldiez.flow.model import JsonObject
+    from waldiez.launch import PauseHandler
 
 FLOWS = REVIEW.parent
 
@@ -290,3 +300,98 @@ async def test_a_line_is_read_when_it_is_there(monkeypatch: pytest.MonkeyPatch) 
         _ = writer.write("yes\n")
         writer.flush()
         assert await reading == "yes\n"
+
+
+@dataclass
+class There:
+    """What `waldiez run --wactorz` was given, with `launched` and `follow` faked."""
+
+    done: "JsonObject"
+    refuse: Exception | None = None
+    launches: list[Launch] = field(default_factory=list[Launch])
+    followed: list[tuple["JsonObject", Following]] = field(default_factory=list)
+
+    @contextlib.asynccontextmanager
+    async def launched(self, source: Path, how: Launch) -> AsyncGenerator[Launched]:
+        self.launches.append(how)
+        if isinstance(self.refuse, LaunchError):
+            raise self.refuse
+        yield Launched("http://127.0.0.1:1", "draft-review", source)
+
+    async def follow(self, _running: Launched, given: "JsonObject", how: Following) -> "JsonObject":
+        self.followed.append((given, how))
+        if self.refuse is not None:
+            raise self.refuse
+        await how.listener({"event": "turn", "speaker": "writer", "text": "v1", "turn": 1})
+        await how.listener(self.done)
+        return self.done
+
+
+def there(
+    monkeypatch: pytest.MonkeyPatch, done: "JsonObject", refuse: Exception | None = None
+) -> There:
+    faked = There(done, refuse)
+    monkeypatch.setattr(waldiez.cli.run, "launched", faked.launched)
+    monkeypatch.setattr(waldiez.cli.run, "follow", faked.follow)
+    return faked
+
+
+SUCCESS: "JsonObject" = {"event": "done", "outcome": "success", "reason": "approved"}
+
+
+def test_wactorz_runs_it_there_with_the_settings_given(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    faked = there(monkeypatch, SUCCESS)
+    settings = tmp_path / "settings.env"
+    _ = settings.write_text("FROM_FILE=1\nOVERRIDDEN=file\n", "utf-8")
+    monkeypatch.setenv("OVERRIDDEN", "env")
+    args = ["--wactorz", "--env-file", str(settings), "--llm", "ollama", "--model", "qwen"]
+    code, out, _err = run(str(REVIEW), *args, "-i", "hi")
+    assert code == 0
+    assert out == "── writer (None, turn 1)\nv1\ndone: success (approved)\n"
+    [how] = faked.launches
+    assert (how.llm, how.model) == ("ollama", "qwen")
+    assert (how.environ["FROM_FILE"], how.environ["OVERRIDDEN"]) == ("1", "env")
+    [(given, following)] = faked.followed
+    assert given == {"text": "hi"}
+    assert following.at_pause is None
+
+
+def test_wactorz_reads_a_dotenv_here(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    faked = there(monkeypatch, {"event": "done", "outcome": "failure", "reason": "max_turns"})
+    monkeypatch.chdir(tmp_path)
+    _ = (tmp_path / ".env").write_text("HERE=1\nEMPTY\n", "utf-8")
+    code, out, _err = run(str(REVIEW), "--wactorz", "--json", "--step", "-i", "hi")
+    assert code == 1  # it failed
+    assert json.loads(out.splitlines()[-1])["outcome"] == "failure"
+    assert faked.launches[0].environ["HERE"] == "1"
+    assert "EMPTY" not in faked.launches[0].environ
+    following = faked.followed[0][1]
+    assert following.at_pause is not None
+    monkeypatch.setattr(sys, "stdin", io.StringIO("g\n"))
+
+    async def view() -> "JsonValue":
+        return {}
+
+    async def paused(at_pause: "PauseHandler") -> str:
+        return await at_pause({"kind": "start"}, view)
+
+    assert asyncio.run(paused(following.at_pause)) == "go"
+
+
+@pytest.mark.parametrize(
+    ("refuse", "said"),
+    [
+        (LaunchError("no broker"), ": cannot run on wactorz: no broker"),
+        (RejectedError(400, "the input breaks the flow's input_schema"), "input_schema"),
+        (FollowError.lost(), "lost the run's events"),
+    ],
+)
+def test_wactorz_that_cannot_run_it_says_why(
+    monkeypatch: pytest.MonkeyPatch, refuse: Exception, said: str
+) -> None:
+    _ = there(monkeypatch, SUCCESS, refuse)
+    code, _out, err = run(str(REVIEW), "--wactorz", "-i", "hi")
+    assert code == 1
+    assert said in err

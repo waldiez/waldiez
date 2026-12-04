@@ -10,12 +10,14 @@ import json
 import sys
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from typing import Literal
 
 import typer
+from pydantic import JsonValue
 
-from waldiez.engine import DoneEvent, EndEvent, Event, TurnEvent
 from waldiez.engine.debug import Snapshot, Stepper
 from waldiez.engine.native import Question
+from waldiez.flow.model import JsonObject
 
 #: Reads one line the person types, after showing the prompt; "" at the end of input.
 LineReader = Callable[[str], Awaitable[str]]
@@ -94,74 +96,94 @@ class TerminalOperator:
         return None
 
 
-def show(event: Event) -> None:
-    """An event as text: each turn under its speaker, each conversation's end."""
-    if isinstance(event, TurnEvent):
-        indent = "  " * event.depth
-        head = f"{indent}── {event.speaker} ({event.conversation}, turn {event.turn})"
-        typer.echo(head)
-        typer.echo("\n".join(f"{indent}{line}" for line in event.text.splitlines()))
-    elif isinstance(event, EndEvent):
-        indent = "  " * event.depth
-        typer.echo(f"{indent}── {event.conversation} ended: {event.reason} ({event.outcome})")
+def show(event: JsonObject) -> None:
+    """An event, as a flow agent publishes it, as text: turns, ends, and how the run ended."""
+    kind = event.get("event")
+    indent = "  " * _number(event.get("depth"))
+    if kind == "turn":
+        where = f"{event.get('conversation')}, turn {event.get('turn')}"
+        typer.echo(f"{indent}── {event.get('speaker')} ({where})")
+        typer.echo("\n".join(f"{indent}{line}" for line in str(event.get("text")).splitlines()))
+    elif kind == "end":
+        how = f"{event.get('reason')} ({event.get('outcome')})"
+        typer.echo(f"{indent}── {event.get('conversation')} ended: {how}")
+    elif kind == "done":
+        spent = event.get("total_cost_usd")
+        cost = f", ${spent:.4f}" if isinstance(spent, int | float) else ""
+        typer.echo(f"done: {event.get('outcome')} ({event.get('reason')}{cost})")
+        if event.get("output") is not None:
+            typer.echo(json.dumps(event.get("output"), indent=2, ensure_ascii=False))
 
 
-def show_json(event: Event) -> None:
+def show_json(event: JsonObject) -> None:
     """An event as one line of JSON, as a flow agent publishes it."""
-    typer.echo(json.dumps(event.to_json(), ensure_ascii=False))
+    typer.echo(json.dumps(event, ensure_ascii=False))
 
 
-def show_done(done: DoneEvent) -> None:
-    """How the run ended, what it cost, and its output."""
-    spent = "" if done.total_cost_usd is None else f", ${done.total_cost_usd:.4f}"
-    typer.echo(f"done: {done.outcome} ({done.reason}{spent})")
-    if done.output is not None:
-        typer.echo(json.dumps(done.output, indent=2, ensure_ascii=False))
+def _number(value: JsonValue) -> int:
+    return value if isinstance(value, int) else 0
+
+
+#: What a person does at a pause, besides quitting (`StoppedError`).
+Step = Literal["step", "go"]
+
+
+async def at_pause(
+    stop: JsonObject, view: Callable[[], Awaitable[JsonValue]], read: LineReader
+) -> Step:
+    """Where a debug run is paused (``stop``, a stop as its pause says it), and what next.
+
+    Enter or ``s`` steps to the next stop, ``g`` goes to the end (or a
+    breakpoint), ``v`` shows what the run holds (``view``), ``q`` stops it. At the
+    end of the input the run goes on.
+    """
+    speaker = stop.get("speaker")
+    speaker = "no one" if speaker in {None, ""} else speaker
+    at = f"{stop.get('kind')} of {stop.get('conversation')}, turn {stop.get('turn')}"
+    typer.echo(f"paused at the {at} ({speaker}: {stop.get('why')})")
+    while True:
+        line = await read("[s]tep, [g]o, [v]iew, [q]uit? ")
+        typed = line.strip().lower()
+        if typed in {"", "s"} and line != "":
+            return "step"
+        if typed == "g" or line == "":
+            return "go"
+        if typed == "v":
+            typer.echo(json.dumps(await view(), indent=2, ensure_ascii=False))
+        elif typed == "q":
+            raise StoppedError
+        else:
+            typer.echo("  s, g, v or q")
 
 
 @dataclass
 class StepPrompt:
-    """At each pause of a debug run: where it is, and what the person does next.
-
-    Enter or ``s`` steps to the next stop, ``g`` goes to the end (or a
-    breakpoint), ``v`` shows what the run holds, ``q`` stops it.
-    """
+    """Holds an in-process debug run at each pause until the person says what next."""
 
     stepper: Stepper
     read: LineReader = read_line
 
     async def __call__(self, snapshot: Snapshot) -> None:
-        """Hold the run here until the person says what next."""
-        stop = snapshot.stop
-        at = f"{stop.kind} of {stop.conversation}, turn {stop.turn}"
-        typer.echo(
-            f"paused at the {at} ({stop.speaker if stop.speaker != '' else 'no one'}: {stop.why})"
-        )
-        while True:
-            line = await self.read("[s]tep, [g]o, [v]iew, [q]uit? ")
-            typed = line.strip().lower()
-            if typed in {"", "s"} and line != "":
-                self.stepper.step()
-                return
-            if typed == "g" or line == "":  # no more input: the run goes on to its end
-                self.stepper.go()
-                return
-            if typed == "v":
-                typer.echo(json.dumps(snapshot.to_json(), indent=2, ensure_ascii=False))
-            elif typed == "q":
-                raise StoppedError
-            else:
-                typer.echo("  s, g, v or q")
+        """Ask at the pause, then step or let the run go."""
+
+        async def view() -> JsonValue:
+            return snapshot.to_json()
+
+        if await at_pause(snapshot.stop.to_json(), view, self.read) == "step":
+            self.stepper.step()
+        else:
+            self.stepper.go()
 
 
 __all__ = [
     "LineReader",
     "NoInputError",
+    "Step",
     "StepPrompt",
     "StoppedError",
     "TerminalOperator",
+    "at_pause",
     "read_line",
     "show",
-    "show_done",
     "show_json",
 ]

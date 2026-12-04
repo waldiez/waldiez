@@ -1,0 +1,309 @@
+# SPDX-License-Identifier: Apache-2.0
+"""A flow run on a wactorz started for it: started, followed, answered, stepped, stopped.
+
+wactorz itself is a stand-in here (a small server started as the command), and
+its dashboard a fake one: the real thing is run by hand (``waldiez run --wactorz``).
+"""
+
+import asyncio
+import signal
+import sys
+from collections.abc import AsyncIterator, Awaitable, Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import TYPE_CHECKING, cast
+
+import pytest
+from aiohttp import web
+from aiohttp.test_utils import TestServer
+from wactorz.client import NotOfferedError, RejectedError
+
+import waldiez.launch
+from tests.test_agent import REVIEW
+from waldiez.agent import events_topic, question_id
+from waldiez.engine.native import Question
+from waldiez.launch import (
+    FollowError,
+    Following,
+    Launch,
+    Launched,
+    LaunchError,
+    follow,
+    launched,
+    wactorz_command,
+    wactorz_env,
+)
+
+if TYPE_CHECKING:
+    from pydantic import JsonValue
+
+    from waldiez.flow.model import JsonObject
+
+AGENT = "draft-review"
+TOPIC = events_topic(AGENT)
+
+#: Stands in for wactorz: says its settings, then lists ``argv[2]`` as a flow agent.
+STAND_IN = """
+import os, sys
+from aiohttp import web
+print(os.environ["WACTORZ_AGENTS"], os.environ["WACTORZ_EXTENSIONS"], flush=True)
+async def flows(_request):
+    return web.json_response({"flows": [{"agent": "other"}, {"agent": sys.argv[2]}]})
+app = web.Application()
+app.router.add_get("/api/waldiez/flows", flows)
+web.run_app(app, host="127.0.0.1", port=int(sys.argv[1]), print=None)
+"""
+
+
+def stand_in(*code: str, agent: str = AGENT) -> Launch:
+    """A launch of ``code`` (the stand-in by default), given the port and the agent."""
+    script = STAND_IN if code == () else "\n".join(code)
+    return Launch(
+        environ={"PATH": "", "API_KEY": "k", "WACTORZ_EXTENSIONS": "other"},
+        command=lambda port: [sys.executable, "-c", script, str(port), agent],
+        ready_s=10,
+    )
+
+
+def test_wactorz_is_started_minimal_with_the_model_named() -> None:
+    assert wactorz_command(8888, Launch(llm="ollama", model="qwen")) == [
+        sys.executable,
+        *("-m", "wactorz", "--minimal", "--interface", "rest", "--port", "0"),
+        *("--monitor-port", "8888", "--llm", "ollama", "--ollama-model", "qwen"),
+    ]
+    assert wactorz_command(1, Launch(llm="anthropic", model="m"))[-2:] == ["--llm", "anthropic"]
+    assert "--llm" not in wactorz_command(1, Launch())
+    with pytest.raises(LaunchError, match="not 'fake'"):
+        _ = wactorz_command(1, Launch(llm="fake"))
+
+
+def test_wactorz_gets_the_agent_and_no_key(tmp_path: Path) -> None:
+    how = Launch(
+        environ={"API_KEY": "k", "API_KEY_FILE": "f", "PYTHONPATH": "lib", "KEEP": "1"},
+        llm="ollama",
+        model="qwen",
+    )
+    env = wactorz_env(how, tmp_path / "agent", "draft_review", tmp_path)
+    assert env == {
+        "KEEP": "1",
+        "PYTHONPATH": f"{tmp_path / 'agent'}{':'}lib",
+        "WACTORZ_AGENTS": "draft_review:Agent",
+        "WACTORZ_EXTENSIONS": "waldiez",
+        "WACTORZ_STATE_DIR": str(tmp_path),
+        "WACTORZ_MINIMAL": "1",
+        "LLM_PROVIDER": "ollama",
+        "LLM_MODEL": "qwen",
+    }
+    extended = wactorz_env(
+        Launch(environ={"WACTORZ_EXTENSIONS": "a, waldiez"}), tmp_path, "m", tmp_path
+    )
+    assert extended["WACTORZ_EXTENSIONS"] == "a,waldiez"
+
+
+async def test_wactorz_is_started_with_the_flow_exported_and_stopped_after() -> None:
+    async with launched(REVIEW, stand_in()) as running:
+        assert running.agent == AGENT
+        assert running.url.startswith("http://127.0.0.1:")
+        said = running.log.read_text()
+        assert said.startswith("draft_review:Agent other,waldiez")
+    assert not running.log.exists()  # the folder went with it
+
+
+async def test_wactorz_that_exits_says_why_with_its_log() -> None:
+    how = stand_in("print('no broker')", "raise SystemExit(3)")
+    with pytest.raises(LaunchError, match=r"exited \(3\) before the flow's agent ran:\nno broker"):
+        async with launched(REVIEW, how):
+            pass
+
+
+async def test_wactorz_that_never_lists_the_agent_is_given_up_on() -> None:
+    how = stand_in(agent="someone-else")
+    how.ready_s = 0.5
+    with pytest.raises(LaunchError, match=r"not running after 0.5s"):
+        async with launched(REVIEW, how):
+            pass
+
+
+async def test_wactorz_that_will_not_stop_is_killed(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(waldiez.launch, "STOP_S", 0.2)
+    deaf = STAND_IN.replace(
+        "app = web.Application()",
+        f"signal.signal({signal.SIGTERM}, signal.SIG_IGN)\napp = web.Application()",
+    ).replace("print=None)", "print=None, handle_signals=False)")
+    how = stand_in("import signal", deaf)
+    async with launched(REVIEW, how) as running:
+        assert running.agent == AGENT
+
+
+@dataclass
+class Dashboard:
+    """A fake dashboard: the routes a run uses, and the socket's frames as scripted."""
+
+    frames: asyncio.Queue["JsonValue | None"] = field(default_factory=asyncio.Queue)
+    questions: list["JsonValue"] = field(default_factory=list)
+    answers: list["JsonValue"] = field(default_factory=list)
+    actions: list[str] = field(default_factory=list)
+    started: list[tuple[str, "JsonValue"]] = field(default_factory=list)
+    socket: bool = True
+
+    def event(self, run: str, event: "JsonObject", topic: str = TOPIC) -> None:
+        self.frames.put_nowait(
+            {"type": "server_event", "topic": topic, "payload": {"run": run, **event}}
+        )
+
+    def app(self) -> web.Application:
+        app = web.Application()
+        base = "/api/waldiez/flows/{agent}"
+        if self.socket:
+            _ = app.router.add_get("/ws", self.ws)
+        _ = app.router.add_post(f"{base}/runs", self.start)
+        _ = app.router.add_post(f"{base}/debug", self.start)
+        _ = app.router.add_get(f"{base}/debug/{{run}}", self.state)
+        _ = app.router.add_post(f"{base}/debug/{{run}}/{{action}}", self.act)
+        _ = app.router.add_get("/api/questions", self.listed)
+        _ = app.router.add_post("/api/questions/{agent}/{question}/answer", self.answer)
+        return app
+
+    async def ws(self, request: web.Request) -> web.WebSocketResponse:
+        socket = web.WebSocketResponse()
+        _ = await socket.prepare(request)
+        await socket.send_json({"type": "full_snapshot"})
+        while (frame := await self.frames.get()) is not None:
+            await socket.send_json(frame)
+        _ = await socket.close()
+        return socket
+
+    async def start(self, request: web.Request) -> web.Response:
+        body = cast("JsonObject", await request.json())
+        if body.get("input") == {"refuse": True}:
+            return web.json_response(
+                {"error": "the input breaks the flow's input_schema"}, status=400
+            )
+        self.started.append((request.path, body["input"]))
+        return web.json_response({"run": "r1"}, status=202)
+
+    async def state(self, _request: web.Request) -> web.Response:
+        return web.json_response({"run": "r1", "paused": {"stop": {"kind": "start"}}})
+
+    async def act(self, request: web.Request) -> web.Response:
+        self.actions.append(request.match_info["action"])
+        self.event("r1", {"event": "done", "outcome": "success"})
+        return web.json_response({})
+
+    async def listed(self, _request: web.Request) -> web.Response:
+        return web.json_response({"open": self.questions, "answered": []})
+
+    async def answer(self, request: web.Request) -> web.Response:
+        self.answers.append(cast("JsonValue", await request.json()))
+        if len(self.answers) == len(self.questions) - 1:  # all but the other run's
+            self.event("r1", {"event": "done", "outcome": "success"})
+        return web.json_response({"answer": {}})
+
+
+@pytest.fixture
+async def dashboard() -> AsyncIterator[tuple[Dashboard, Launched]]:
+    board = Dashboard()
+    async with TestServer(board.app()) as server:
+        yield board, Launched(str(server.make_url("")).rstrip("/"), AGENT, Path("log"))
+        board.frames.put_nowait(None)
+
+
+@dataclass
+class Person:
+    """Answers each question with the next of ``answers``."""
+
+    answers: list[str]
+    asked: list[Question] = field(default_factory=list)
+
+    async def ask(self, question: Question, /) -> str:
+        self.asked.append(question)
+        return self.answers[len(self.asked) - 1]
+
+
+def heard() -> tuple[list["JsonObject"], Following]:
+    events: list[JsonObject] = []
+
+    async def listen(event: "JsonObject") -> None:
+        events.append(event)
+
+    return events, Following(listen, Person([]), questions_every_s=0.01)
+
+
+async def test_a_run_is_started_and_followed_to_its_end(
+    dashboard: tuple[Dashboard, Launched],
+) -> None:
+    board, running = dashboard
+    events, how = heard()
+    board.frames.put_nowait({"type": "agent"})  # not a relayed message
+    board.event("r1", {"event": "turn"}, topic="elsewhere")
+    board.event("r0", {"event": "turn"})  # another run's
+    board.frames.put_nowait({"type": "server_event", "topic": TOPIC, "payload": "text"})
+    board.event("r1", {"event": "turn", "text": "v1"})
+    board.event("r1", {"event": "done", "outcome": "success"})
+    done = await follow(running, {"text": "hi"}, how)
+    assert done == {"run": "r1", "event": "done", "outcome": "success"}
+    assert [e["event"] for e in events] == ["turn", "done"]
+    assert board.started == [(f"/api/waldiez/flows/{AGENT}/runs", {"text": "hi"})]
+
+
+async def test_the_runs_questions_are_put_to_the_person(
+    dashboard: tuple[Dashboard, Launched],
+) -> None:
+    board, running = dashboard
+    asked = {"agent_id": "a1", "agent": AGENT, "context": "v1"}
+    board.questions = [
+        {**asked, "id": question_id("r1", 2), "text": "Approve?", "options": ["yes", "no"]},
+        {**asked, "id": question_id("r1", 5), "text": "Why?", "options": []},
+        {**asked, "id": question_id("r0", 2), "text": "Not ours", "options": ["x"]},
+    ]
+    events, how = heard()
+    person = Person(["yes", "because"])
+    how.operator = person
+    _ = await follow(running, {}, how)
+    assert [(q.text, q.options, q.context) for q in person.asked] == [
+        ("Approve?", ("yes", "no"), "v1"),
+        ("Why?", (), "v1"),
+    ]
+    assert board.answers == [{"option": "yes"}, {"text": "because"}]
+    assert events[-1]["event"] == "done"
+
+
+async def test_a_stepped_run_is_held_at_each_pause(dashboard: tuple[Dashboard, Launched]) -> None:
+    board, running = dashboard
+    _events, how = heard()
+    seen: list[tuple[JsonObject, JsonValue]] = []
+
+    async def pause(stop: "JsonObject", view: "Callable[[], Awaitable[JsonValue]]") -> str:
+        seen.append((stop, await view()))
+        return "go" if len(seen) > 1 else "step"
+
+    how.at_pause = pause
+    board.event("r1", {"event": "paused", "stop": {"kind": "start"}})
+    board.event("r1", {"event": "paused"})  # a pause that says no stop
+    done = await follow(running, {}, how)
+    assert done["outcome"] == "success"
+    assert [stop for stop, _view in seen] == [{"kind": "start"}, {}]
+    assert seen[0][1] == {"run": "r1", "paused": {"stop": {"kind": "start"}}}
+    assert board.actions == ["step", "go"]
+    assert board.started[0][0].endswith("/debug")
+
+
+async def test_a_run_the_agent_refuses_says_why(dashboard: tuple[Dashboard, Launched]) -> None:
+    _board, running = dashboard
+    with pytest.raises(RejectedError, match="breaks the flow's input_schema"):
+        _ = await follow(running, {"refuse": True}, heard()[1])
+
+
+async def test_losing_the_socket_loses_the_run(dashboard: tuple[Dashboard, Launched]) -> None:
+    board, running = dashboard
+    board.frames.put_nowait(None)  # the socket closes after the snapshot
+    with pytest.raises(FollowError, match="socket closed"):
+        _ = await follow(running, {}, heard()[1])
+
+
+async def test_a_socket_that_never_opens_says_so() -> None:
+    board = Dashboard(socket=False)
+    async with TestServer(board.app()) as server:
+        running = Launched(str(server.make_url("")).rstrip("/"), AGENT, Path("log"))
+        with pytest.raises(NotOfferedError, match="/ws"):
+            _ = await follow(running, {}, heard()[1])
