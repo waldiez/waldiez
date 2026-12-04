@@ -43,6 +43,10 @@ def test_wactorzs_schedules_load(review: JsonObject, schedule: JsonValue) -> Non
         ({"type": "weekly", "at": "09:00", "days": []}, "/agent/schedule/days: [] should be"),
         ({"type": "weekly", "at": "09:00", "days": ["monday"]}, "/agent/schedule/days/0:"),
         ({"type": "interval", "seconds": 0}, "/agent/schedule/seconds: 0 is less than"),
+        (
+            {"type": "interval", "seconds": 31_536_001},
+            "/agent/schedule/seconds: 31536001 is greater than",
+        ),
         ({"type": "interval", "seconds": 60, "tz": "UTC"}, "/agent/schedule: Additional"),
         ({"type": "daily", "at": "17:00", "tz": "Mars/Olympus"}, "/agent/schedule/tz: 'Mars/"),
         ({"type": "once", "at": "Christmas"}, "/agent/schedule/at: 'Christmas' is not an ISO"),

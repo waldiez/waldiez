@@ -270,7 +270,7 @@ export interface Requires {
 /** A day of the week, as wactorz names it. */
 export type Day = "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
 
-/** A run every `seconds`. */
+/** A run every `seconds`, at most a year (31536000). */
 export interface IntervalSchedule {
     readonly type: "interval";
     readonly seconds: number;

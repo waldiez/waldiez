@@ -1126,7 +1126,8 @@
             },
             "seconds": {
               "type": "integer",
-              "minimum": 1
+              "minimum": 1,
+              "maximum": 31536000
             }
           },
           "required": [

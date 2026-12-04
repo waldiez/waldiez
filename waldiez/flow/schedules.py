@@ -38,11 +38,16 @@ class _Part(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(extra="forbid")
 
 
+#: The longest interval: a year. Past what a date holds, wactorz cannot work out a
+#: fire; well before that, a longer one is not a schedule anyone means.
+INTERVAL_MAX_S = 365 * DAY_S
+
+
 class IntervalSchedule(_Part):
-    """A run every ``seconds``, the first that long after the agent starts."""
+    """A run every ``seconds`` (at most a year), the first that long after the agent starts."""
 
     type: Literal["interval"]
-    seconds: int = Field(ge=1)
+    seconds: int = Field(ge=1, le=INTERVAL_MAX_S)
 
 
 class DailySchedule(_Part):
@@ -127,6 +132,7 @@ def schedule_problems(at: str, schedule: Schedule) -> list[Problem]:
 __all__ = [
     "DAYS",
     "DAY_S",
+    "INTERVAL_MAX_S",
     "CronSchedule",
     "DailySchedule",
     "Day",
