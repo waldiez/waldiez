@@ -3,7 +3,7 @@
   "version": "0.8.0a0",
   "id": "chat",
   "name": "Chat",
-  "description": "A person chats with an assistant, starting with no input, until they say bye.",
+  "description": "A person chats with an assistant, starting with no input, until they say bye, quit or exit.",
   "tags": ["example", "chat", "human"],
   "models": {
     "default": { "provider": "system" }
@@ -26,7 +26,7 @@
       "participants": ["you", "assistant"],
       "start": {
         "speaker": "you",
-        "message": "Ask the assistant anything; say bye to end."
+        "message": "Ask the assistant anything; say bye (or quit, or exit) to end."
       },
       "routing": {
         "transitions": [
@@ -36,7 +36,14 @@
               "kind": "all",
               "of": [
                 { "kind": "from", "participant": "you" },
-                { "kind": "text_contains", "text": "bye", "case_sensitive": false }
+                {
+                  "kind": "any",
+                  "of": [
+                    { "kind": "text_contains", "text": "bye" },
+                    { "kind": "text_contains", "text": "quit" },
+                    { "kind": "text_contains", "text": "exit" }
+                  ]
+                }
               ]
             },
             "then": { "kind": "terminate", "reason": "bye" }

@@ -7,7 +7,7 @@ import io
 import json
 import os
 import sys
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Coroutine
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
@@ -98,7 +98,7 @@ def test_input_that_is_not_an_object_is_the_text(given: str) -> None:
 
 
 def test_input_that_breaks_the_schema_runs_nothing() -> None:
-    code, out, err = run(str(REVIEW), "--llm", "fake")
+    code, out, err = run(str(REVIEW), "--llm", "fake", "-i", '{"id": "d1"}')
     assert code == 1
     assert out == ""
     assert (
@@ -395,3 +395,65 @@ def test_wactorz_that_cannot_run_it_says_why(
     code, _out, err = run(str(REVIEW), "--wactorz", "-i", "hi")
     assert code == 1
     assert said in err
+
+
+def test_without_input_the_text_the_flow_needs_is_asked_for() -> None:
+    code, out, _err = run(str(REVIEW), "--llm", "fake", given="hi\n")
+    assert code == 0
+    assert out.startswith("text: hi\n── writer (review, turn 1)\n")
+
+
+def test_each_required_property_is_asked_as_its_type(tmp_path: Path) -> None:
+    raw = read(REVIEW)
+    schema: JsonValue = {
+        "type": "object",
+        "required": ["text", "count", "tags"],
+        "properties": {
+            "id": {"type": "string"},
+            "text": {"type": "string", "description": "the draft"},
+            "count": {"type": "integer"},
+            "tags": {"type": "array"},
+        },
+    }
+    put(raw, "agent.input_schema", schema)
+    path = str(written(tmp_path, raw))
+    code, out, err = run(path, "--llm", "fake", "--json", given="hi\n3\nnot json\n")
+    assert code == 1  # 'not json' is no array: refused before it starts
+    assert out == "text (the draft): hi\ncount: 3\ntags: not json\n"
+    assert "'not json' is not of type 'array'" in err
+    code, _out, _err = run(path, "--llm", "fake", "--json", given="hi\n3\n[1]\n")
+    assert code == 0
+    put(raw, "agent.input_schema", {"type": "object", "required": ["text"]})
+    put(raw, "agent.output", {"text": "{result}"})
+    code, out, _err = run(str(written(tmp_path, raw)), "--llm", "fake", given="hi\n")
+    assert (code, out.splitlines()[0]) == (0, "text: hi")
+
+
+def test_a_flow_that_needs_no_input_asks_for_none(tmp_path: Path) -> None:
+    raw = read(REVIEW)
+    put(raw, "agent.input_schema", {"type": "object", "required": []})
+    put(raw, "conversations.review.start.message", "Improve this draft:")
+    code, out, _err = run(str(written(tmp_path, raw)), "--llm", "fake")
+    assert code == 0
+    assert out.startswith("── writer")
+
+
+def test_ctrl_c_stops_the_run_in_a_line(monkeypatch: pytest.MonkeyPatch) -> None:
+    def interrupted(coro: object) -> object:
+        cast("Coroutine[object, object, object]", coro).close()
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(asyncio, "run", interrupted)
+    code, _out, err = run(str(REVIEW), "--llm", "fake", "-i", "hi")
+    assert (code, err) == (130, f"\n{REVIEW}: stopped\n")
+    _ = there(monkeypatch, SUCCESS)
+    code, _out, err = run(str(REVIEW), "--wactorz", "-i", "hi")
+    assert (code, err) == (130, f"\n{REVIEW}: stopped\n")
+
+
+def test_wactorz_refuses_a_flow_that_does_not_load(tmp_path: Path) -> None:
+    raw = read(REVIEW)
+    put(raw, "conversations.review.max_turns", 0)
+    code, _out, err = run(str(written(tmp_path, raw)), "--wactorz")
+    assert code == 1
+    assert ": cannot run on wactorz: " in err
