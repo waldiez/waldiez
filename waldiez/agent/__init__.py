@@ -1,0 +1,56 @@
+# SPDX-License-Identifier: Apache-2.0
+"""A flow as a wactorz agent: the flow agent, the flow runner, and what they keep.
+
+- `flow_agent`: `FlowAgent` (both ways of deploying a flow) and `FlowRunner`
+  (the data path, a ``wactorz.agents`` entry point).
+- `binding`: what wactorz is told of a flow (the agent's spec, its events
+  topic) and what a spawn may not ask of it; run events redacted for the broker.
+- `runs`: what an agent keeps of its runs, and how it names them and their questions.
+- `debug`: its debug runs going, and the limits on them.
+- `errors`: why an agent refuses to be made, or to run.
+
+Each imports only those listed below it, and the package is used from outside
+by the names here.
+"""
+
+from .binding import EVENTS_PREFIX, Binding, events_topic, redacted, topic_refusals
+from .debug import DebugRun, DebugRuns
+from .errors import (
+    AskSelfError,
+    DebugLimitError,
+    FlowOptionError,
+    HearsItselfError,
+    InvalidInputError,
+    NoModelError,
+    NoWordsError,
+    RecordingError,
+)
+from .flow_agent import FlowAgent, FlowRunner, run_flow
+from .runs import RECORDS_KEY, RUNS_KEY, fingerprint, flow_input, question_id, run_of
+
+__all__ = [
+    "EVENTS_PREFIX",
+    "RECORDS_KEY",
+    "RUNS_KEY",
+    "AskSelfError",
+    "Binding",
+    "DebugLimitError",
+    "DebugRun",
+    "DebugRuns",
+    "FlowAgent",
+    "FlowOptionError",
+    "FlowRunner",
+    "HearsItselfError",
+    "InvalidInputError",
+    "NoModelError",
+    "NoWordsError",
+    "RecordingError",
+    "events_topic",
+    "fingerprint",
+    "flow_input",
+    "question_id",
+    "redacted",
+    "run_flow",
+    "run_of",
+    "topic_refusals",
+]

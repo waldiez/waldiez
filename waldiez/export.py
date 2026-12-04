@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import cast
 
 from .agent import FlowAgent
-from .binding import binding
+from .agent.binding import binding
 from .flow import Flow, load
 from .flow.loader import Source
 

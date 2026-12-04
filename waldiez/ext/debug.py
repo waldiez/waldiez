@@ -26,15 +26,16 @@ from pydantic import JsonValue
 from wactorz.core import contract
 from wactorz.core.actor import Actor
 
-from waldiez.agent import DebugRun, FlowAgent
-from waldiez.agent_errors import (
+from waldiez.agent import (
     DebugLimitError,
+    DebugRun,
+    FlowAgent,
     InvalidInputError,
     NoModelError,
     NoWordsError,
     RecordingError,
+    redacted,
 )
-from waldiez.binding import redacted
 from waldiez.engine.debug import BreakpointError, breakpoint_of
 
 #: Where the routes are, below an agent's name.

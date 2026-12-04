@@ -16,8 +16,7 @@ from wactorz.plugins import plugin_from
 
 import waldiez
 from tests.conftest import HERE, Published, drop, obj, put
-from waldiez.agent import RUNS_KEY, AskSelfError, FlowAgent, fingerprint, question_id
-from waldiez.agent_runs import run_of
+from waldiez.agent import RUNS_KEY, AskSelfError, FlowAgent, fingerprint, question_id, run_of
 from waldiez.flow.model import JsonObject
 
 #: The writer drafts, the editor (a person) approves or asks for a revision.

@@ -157,12 +157,21 @@ type = "layers"
 layers = [
     "waldiez.cli | waldiez.ext",
     "waldiez.export",
-    "waldiez.agent",
-    "waldiez.agent_debug | waldiez.agent_errors | waldiez.agent_runs",
-    "waldiez.binding | waldiez.needs",
+    "waldiez.agent | waldiez.needs",
     "waldiez.tools",
     "waldiez.engine",
     "waldiez.flow",
+]
+
+[[tool.importlinter.contracts]]
+name = "Inside the agent: the flow agent, then its runs and debug runs, its errors, then the binding"
+type = "layers"
+containers = ["waldiez.agent"]
+layers = [
+    "flow_agent",
+    "debug | runs",
+    "errors",
+    "binding",
 ]
 
 [[tool.importlinter.contracts]]

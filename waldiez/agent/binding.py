@@ -16,8 +16,8 @@ from wactorz.core.avatars import Avatar, AvatarError, checked_avatar
 from wactorz.core.topics import OWN_ROOTS, publish_topic_error
 from wactorz.monitoring.log_redaction import REDACTED, redact
 
-from .flow import Flow, Problem
-from .flow.model import JsonObject
+from waldiez.flow import Flow, Problem
+from waldiez.flow.model import JsonObject
 
 #: The topic family a flow agent's events go out on: ``waldiez/<actor>/turns``.
 EVENTS_PREFIX = "waldiez"

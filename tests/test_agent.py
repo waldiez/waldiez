@@ -20,7 +20,7 @@ from wactorz.core.avatars import AvatarError
 from wactorz.plugins import plugin_from
 
 import waldiez
-import waldiez.binding as binding_module
+import waldiez.agent.binding as binding_module
 from tests.conftest import HERE, Published, append, obj, put, read
 from waldiez.agent import (
     FlowAgent,

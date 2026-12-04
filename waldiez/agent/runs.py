@@ -17,10 +17,10 @@ from typing import Protocol, cast
 
 from pydantic import JsonValue
 
-from .engine.journal import Journal
-from .engine.native import Question
-from .flow import Flow
-from .flow.model import JsonObject
+from waldiez.engine.journal import Journal
+from waldiez.engine.native import Question
+from waldiez.flow import Flow
+from waldiez.flow.model import JsonObject
 
 #: The persisted key of a flow agent's unfinished runs: run id to its record.
 RUNS_KEY = "waldiez_runs"

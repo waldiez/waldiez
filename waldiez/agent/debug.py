@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 
 from typing_extensions import override
 
-from .engine.debug import Snapshot, Stepper
+from waldiez.engine.debug import Snapshot, Stepper
 
 
 @dataclass

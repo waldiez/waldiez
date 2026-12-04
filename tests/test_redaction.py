@@ -12,8 +12,7 @@ from wactorz.plugins import plugin_from
 import waldiez
 from tests.conftest import Published, obj, put, read
 from tests.test_agent import REVIEW, Down, built, call
-from waldiez.agent import FlowAgent
-from waldiez.binding import redacted
+from waldiez.agent import FlowAgent, redacted
 from waldiez.engine.native import Message
 
 if TYPE_CHECKING:
