@@ -1,0 +1,149 @@
+# SPDX-License-Identifier: Apache-2.0
+"""A flow run in this process, with no actor system: what ``waldiez run`` runs.
+
+The engine and the native runtime run it as a flow agent runs them, with the
+models built by wactorz's provider factory from the environment wactorz
+reads (``LLM_PROVIDER``, ``LLM_MODEL``, the providers' keys, a ``.env`` in the
+working folder): the system's model, or the one named here (`prepare`), and
+the flow's others each as ``me.llm_for`` builds them. Its tools are made from
+the flow's folder, as an export's are. A person is asked through the operator
+the caller gives (the terminal, from the CLI), and a debugger may hold the run
+at its stops.
+
+`agent` participants are refused: they ask another wactorz actor, and there is
+none here. Such a flow runs exported, or on wactorz (``waldiez run --wactorz``).
+Nothing is kept: a run here is never resumed or recorded.
+"""
+
+import random
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from wactorz.config import CONFIG
+from wactorz.llm_factory import ProviderUnavailableError, agent_provider, create_provider
+
+from waldiez.agent import InvalidInputError
+from waldiez.engine import Engine, FlowOutcome
+from waldiez.engine.debug import Debugger
+from waldiez.engine.events import Listener
+from waldiez.engine.native import (
+    Completer,
+    NativeRuntime,
+    Operator,
+    other_models_used,
+    unsupported,
+    uses_system_model,
+)
+from waldiez.flow import Flow, FlowError, Problem, load
+from waldiez.flow.model import AgentParticipant, JsonObject, Model
+from waldiez.flow.replies import reply_problems
+from waldiez.tools import close_tools, open_tools, resolve
+
+
+class LocalRunError(ValueError):
+    """A flow that cannot run in this process, or not with the model asked for."""
+
+    @classmethod
+    def asks_actors(cls, pids: list[str]) -> "LocalRunError":
+        """A flow with `agent` participants, which ask an actor this process does not have."""
+        return cls(
+            f"{', '.join(pids)}: an agent participant asks another wactorz actor, and none runs"
+            " here; run the flow on wactorz (--wactorz) or export it"
+        )
+
+    @classmethod
+    def no_system_model(cls, provider: str, why: str = "it is none") -> "LocalRunError":
+        """No system model: the provider named builds none, for ``why``."""
+        return cls(
+            f"the flow calls the system's model, and provider {provider!r} gives none: {why}"
+        )
+
+
+@dataclass
+class LocalRun:
+    """A flow ready to run here: loaded, with its models built."""
+
+    flow: Flow
+    #: Where its module tools are imported from and MCP commands start.
+    folder: Path
+    #: The system's model, or None when no run calls it.
+    system: Completer | None
+    #: The flow's other models by id.
+    models: dict[str, Completer] = field(default_factory=dict[str, Completer])
+    #: What the loader had to say.
+    warnings: list[Problem] = field(default_factory=list[Problem])
+
+
+def prepare(source: Path, *, llm: str | None = None, model: str | None = None) -> LocalRun:
+    """The flow in the file ``source``, ready to run here.
+
+    ``llm`` and ``model`` name the system's model (by default wactorz's
+    ``LLM_PROVIDER`` and ``LLM_MODEL``). Raises `FlowError` for a flow that does
+    not load, that the native engine cannot run yet, or whose models cannot be
+    built here, and `LocalRunError` for one that cannot run in this process.
+    """
+    loaded = load(source)
+    flow = loaded.flow
+    cannot = unsupported(flow, other_models=True)
+    if cannot != []:
+        raise FlowError(cannot, "this flow needs what the native engine does not run yet")
+    actors = [pid for pid, p in flow.participants.items() if isinstance(p, AgentParticipant)]
+    if actors != []:
+        raise LocalRunError.asks_actors(actors)
+    run = LocalRun(flow, source.resolve().parent, None, warnings=loaded.warnings)
+    if uses_system_model(flow):
+        provider = CONFIG.llm_provider if llm is None else llm
+        try:
+            system = create_provider(provider, model)  # no model: wactorz's LLM_MODEL
+        except (ValueError, ImportError) as why:  # an unknown name, a missing SDK or key
+            raise LocalRunError.no_system_model(provider, str(why)) from None
+        if system is None:
+            raise LocalRunError.no_system_model(provider)
+        run.system = system
+    problems: list[Problem] = []
+    for mid, used in {mid: used for _at, mid, used in other_models_used(flow)}.items():
+        try:
+            made = agent_provider(used.provider, "" if used.model is None else used.model)
+        except ProviderUnavailableError as why:
+            problems.append(Problem(f"/models/{mid}", str(why)))
+            continue
+        run.models[mid] = made
+    if problems != []:
+        raise FlowError(problems, "this flow's models cannot be made here")
+    return run
+
+
+async def run_local(
+    run: LocalRun,
+    given: JsonObject,
+    *,
+    listener: Listener,
+    operator: Operator | None = None,
+    debugger: Debugger | None = None,
+) -> FlowOutcome:
+    """One run of ``run``'s flow on ``given``, its events told to ``listener``.
+
+    Input that breaks ``agent.input_schema`` raises `InvalidInputError`, before
+    anything starts. The flow's tools are opened for the run and closed after it.
+    """
+    flow = run.flow
+    schema = flow.agent.input_schema
+    if schema is not None:
+        errors = reply_problems(schema, given)  # as the loader checks a scheduled run's input
+        if errors != []:
+            raise InvalidInputError(errors)
+    tools = resolve(flow, folder=run.folder)
+
+    def resolved(mid: str, _model: Model) -> Completer:
+        return run.models[mid]
+
+    runtime = NativeRuntime(flow, run.system, resolve=resolved, tools=tools, operator=operator)
+    engine = Engine(flow, runtime, listener, rng=random.Random(), debugger=debugger)  # noqa: S311  # routing, not secrets
+    await open_tools(flow, tools)
+    try:
+        return await engine.run(given)
+    finally:
+        await close_tools(tools)
+
+
+__all__ = ["LocalRun", "LocalRunError", "prepare", "run_local"]

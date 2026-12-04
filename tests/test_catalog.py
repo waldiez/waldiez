@@ -16,6 +16,7 @@ from aiohttp.test_utils import make_mocked_request
 from typer.testing import CliRunner
 
 import waldiez.cli
+import waldiez.cli.tools
 import waldiez.tools.catalog
 from tests.test_mcp import KB_SCRIPT
 from tests.test_tools import FakeEntryPoint, Registry, add, spread
@@ -240,7 +241,7 @@ def shows(monkeypatch: pytest.MonkeyPatch, found: Catalog) -> None:
     async def made() -> Catalog:
         return found
 
-    monkeypatch.setattr(waldiez.cli, "catalog", made)
+    monkeypatch.setattr(waldiez.cli.tools, "catalog", made)
 
 
 def test_waldiez_tools_prints_the_catalog_as_text_or_json(monkeypatch: pytest.MonkeyPatch) -> None:

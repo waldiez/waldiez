@@ -1,0 +1,104 @@
+# SPDX-License-Identifier: Apache-2.0
+"""``waldiez validate`` and ``waldiez export``: a flow checked, or written out as an agent."""
+
+import json
+from pathlib import Path
+from typing import Annotated
+
+import typer
+
+from waldiez.engine.native import unsupported
+from waldiez.export import ExportError, export
+from waldiez.flow import FlowError, load
+from waldiez.flow.errors import Problem
+from waldiez.flow.loader import DeployPath
+
+from .app import FlowFile, app
+
+DataPath = Annotated[
+    bool,
+    typer.Option(
+        "--data", help="As the flow runner loads it: with its refusals, by the default policy."
+    ),
+]
+ProblemsAsJson = Annotated[bool, typer.Option("--json", help="Print the result as JSON.")]
+
+
+@app.command()
+def validate(flow: FlowFile, data: DataPath = False, as_json: ProblemsAsJson = False) -> None:  # noqa: FBT002  # typer reads an option's default here
+    """Whether a flow loads, and what in it the native engine cannot run yet.
+
+    Every problem is said with where it is. Warnings do not fail it; exits 1
+    on any error.
+    """
+    path: DeployPath = "data" if data else "export"
+    problems = validation(flow, path)
+    ok = all(p.severity != "error" for p in problems)
+    if as_json:
+        said = [
+            {"pointer": p.pointer, "message": p.message, "severity": p.severity} for p in problems
+        ]
+        typer.echo(json.dumps({"ok": ok, "path": path, "problems": said}, indent=2))
+    else:
+        errors = sum(p.severity == "error" for p in problems)
+        head = "valid" if ok else f"{errors} error{'' if errors == 1 else 's'}"
+        typer.echo(f"{flow}: {head} ({path} path)")
+        for problem in problems:
+            typer.echo(f"  {problem.severity}: {problem}")
+    if not ok:
+        raise typer.Exit(1)
+
+
+ExportTo = Annotated[
+    Path | None,
+    typer.Option(
+        "--output", "-o", file_okay=False, help="The folder to write (default: the agent's name)."
+    ),
+]
+ModuleName = Annotated[
+    str | None,
+    typer.Option("--module", help="The agent module's name (default: the agent's, snake case)."),
+]
+Force = Annotated[bool, typer.Option("--force", help="Write over the folder's files.")]
+
+
+@app.command(name="export")
+def export_command(
+    flow: FlowFile,
+    output: ExportTo = None,
+    module: ModuleName = None,
+    force: Force = False,  # noqa: FBT002  # typer reads an option's default here
+) -> None:
+    """Write a flow out as an agent folder for wactorz.
+
+    The folder holds the agent's module (the flow inside it), the modules its
+    module tools import, requirements.txt, .env.example and a README. Exits 1,
+    writing nothing, when the flow cannot be exported.
+    """
+    try:
+        done = export(flow, output, module=module, force=force)
+    except (FlowError, ExportError) as refused:
+        typer.echo(f"{flow}: not exported: {refused}", err=True)
+        raise typer.Exit(1) from None
+    typer.echo(f"{flow}: exported to {done.folder}/ as {done.module}")
+    for name in done.written:
+        typer.echo(f"  {name}")
+    for warning in done.warnings:
+        typer.echo(f"  {warning}")
+    typer.echo(f"Run it from the folder: {done.run_command}")
+
+
+def validation(flow: Path, path: DeployPath) -> list[Problem]:
+    """Everything wrong with (or worth saying about) the flow in ``flow``, loaded for ``path``."""
+    try:
+        loaded = load(flow, path=path)
+    except FlowError as refused:  # never without an error: it is raised for one
+        return refused.problems
+    cannot = [
+        Problem(p.pointer, f"the native engine cannot run this yet: {p.message}")
+        for p in unsupported(loaded.flow, other_models=True)
+    ]
+    return [*cannot, *loaded.warnings]
+
+
+__all__ = ["export_command", "validate", "validation"]

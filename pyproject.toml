@@ -156,7 +156,7 @@ name = "Each layer imports only those below it: format, engine, tools, then the 
 type = "layers"
 layers = [
     "waldiez.cli | waldiez.ext",
-    "waldiez.export",
+    "waldiez.export | waldiez.local",
     "waldiez.agent | waldiez.needs",
     "waldiez.tools",
     "waldiez.engine",
@@ -182,6 +182,17 @@ layers = [
     "folder",
     "texts",
     "bind",
+]
+
+[[tool.importlinter.contracts]]
+name = "Inside the command: the package, its commands, the terminal, then the app"
+type = "layers"
+containers = ["waldiez.cli"]
+layers = [
+    "(__init__)",
+    "flows | run | tools",
+    "terminal",
+    "app",
 ]
 
 [[tool.importlinter.contracts]]
