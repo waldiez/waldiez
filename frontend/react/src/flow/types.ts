@@ -149,9 +149,18 @@ export interface ContextEquals {
     readonly key: string;
     readonly value: JsonValue;
 }
-/** The turn that just ended says this text. */
+/** The turn that just ended says this text, anywhere in it. */
 export interface TextContains {
     readonly kind: "text_contains";
+    readonly text: string;
+    readonly case_sensitive?: boolean;
+}
+/**
+ * The turn that just ended says only this text: the whitespace and punctuation
+ * around both are left out ("Bye!" is "bye"; "I can't find the exit" is not "exit").
+ */
+export interface TextEquals {
+    readonly kind: "text_equals";
     readonly text: string;
     readonly case_sensitive?: boolean;
 }
@@ -166,7 +175,7 @@ export interface Not {
     readonly condition: Condition;
 }
 
-export type Condition = Always | From | ToolCalled | ContextEquals | TextContains | AllAny | Not;
+export type Condition = Always | From | ToolCalled | ContextEquals | TextContains | TextEquals | AllAny | Not;
 
 // ── routing: targets ─────────────────────────────────────────────────────────
 

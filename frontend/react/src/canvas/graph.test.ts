@@ -292,6 +292,7 @@ describe("conditions", () => {
         [{ kind: "tool_called", tool: "search" }, "called search"],
         [{ kind: "context_equals", key: "a.b", value: true }, "a.b = true"],
         [says, "says “ok”"],
+        [{ kind: "text_equals", text: "bye" }, "says just “bye”"],
         [{ kind: "all", of: [says, { kind: "always" }] }, "(says “ok” and always)"],
         [{ kind: "any", of: [says] }, "says “ok”"],
         [{ kind: "not", condition: says }, "not says “ok”"],

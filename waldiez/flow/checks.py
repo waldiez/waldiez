@@ -39,6 +39,7 @@ from .model import (
     Not,
     Participant,
     Target,
+    TextEquals,
     ToConversation,
     ToolCalled,
     ToParticipant,
@@ -46,6 +47,7 @@ from .model import (
 from .replies import reply_problems
 from .schedules import schedule_problems
 from .templates import leaves, placeholders
+from .texts import bare
 
 #: The names a template may start with.
 ROOTS = ("input", "context", "last", "previous", "results", "result")
@@ -172,6 +174,13 @@ class _Checker:
             message = self.context_problem(cid, cond.key.split("."))
             if message is not None:
                 self.error(f"{at}/key", f"context {cond.key!r}: {message}")
+        elif isinstance(cond, TextEquals):
+            if bare(cond.text) == "":
+                self.error(
+                    f"{at}/text",
+                    "only whitespace and punctuation, which text_equals leaves out: it would"
+                    " hold only on a turn that says nothing",
+                )
         elif isinstance(cond, AllAny):
             for i, sub in enumerate(cond.of):
                 self.check_condition(f"{at}/of/{i}", sub, cid, members)

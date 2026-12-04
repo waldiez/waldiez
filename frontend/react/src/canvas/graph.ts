@@ -471,6 +471,8 @@ export function describe(flow: Flow, condition: Condition): string {
             return `${condition.key} = ${JSON.stringify(condition.value)}`;
         case "text_contains":
             return `says “${condition.text}”`;
+        case "text_equals":
+            return `says just “${condition.text}”`;
         case "all":
             return describeGroup(flow, condition.of, " and ");
         case "any":

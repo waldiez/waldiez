@@ -50,6 +50,7 @@ from waldiez.flow.model import (
     Target,
     Terminate,
     TextContains,
+    TextEquals,
     ToConversation,
     ToolCalled,
     ToParticipant,
@@ -64,6 +65,7 @@ from waldiez.flow.templates import (
     render,
     render_object,
 )
+from waldiez.flow.texts import says
 
 from .debug import Debugger, OpenConversation, Snapshot, Stop, StopKind
 from .events import DoneEvent, EndEvent, Event, Listener, SpeakingEvent, TurnEvent
@@ -78,7 +80,7 @@ from .runtime import (
 )
 
 #: The conditions that look at one turn, not at other conditions.
-Leaf = Always | From | ToolCalled | ContextEquals | TextContains
+Leaf = Always | From | ToolCalled | ContextEquals | TextContains | TextEquals
 
 
 @dataclass(frozen=True)
@@ -567,15 +569,9 @@ def _leaf_holds(cond: Leaf, run: _Run) -> bool:
         return path_exists(run.context, parts) and json_equal(
             lookup(run.context, parts), cond.value
         )
-    if isinstance(cond, TextContains):
-        return last is not None and _contains(last.text, cond)
+    if isinstance(cond, TextContains | TextEquals):
+        return last is not None and says(last.text, cond)
     return True  # always
-
-
-def _contains(text: str, cond: TextContains) -> bool:
-    if cond.case_sensitive:
-        return cond.text in text
-    return cond.text.casefold() in text.casefold()
 
 
 def _relative(tgt: Relative, run: _Run) -> str:

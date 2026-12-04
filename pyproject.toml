@@ -127,7 +127,11 @@ convention = "google"
 [tool.ruff.lint.flake8-type-checking]
 # pydantic reads a model's annotations when the class is made, so what they
 # name must be imported at run time.
-runtime-evaluated-base-classes = ["pydantic.BaseModel"]
+runtime-evaluated-base-classes = [
+    "pydantic.BaseModel",
+    "waldiez.flow.model.base.Closed",
+    "waldiez.flow.model.base.Strict",
+]
 
 [tool.ruff.lint.flake8-copyright]
 notice-rgx = "SPDX-License-Identifier: Apache-2.0"
@@ -194,6 +198,18 @@ layers = [
     "flows | run | tools",
     "terminal",
     "app",
+]
+
+[[tool.importlinter.contracts]]
+name = "Inside the format's model: the document, its routing, its parts, then the base"
+type = "layers"
+containers = ["waldiez.flow.model"]
+layers = [
+    "(__init__)",
+    "document",
+    "routing",
+    "parts",
+    "base",
 ]
 
 [[tool.importlinter.contracts]]

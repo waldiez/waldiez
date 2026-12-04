@@ -615,6 +615,25 @@
         {
           "properties": {
             "kind": {
+              "const": "text_equals"
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1
+            },
+            "case_sensitive": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          "required": [
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "kind": {
               "enum": [
                 "all",
                 "any"

@@ -39,9 +39,9 @@
                 {
                   "kind": "any",
                   "of": [
-                    { "kind": "text_contains", "text": "bye" },
-                    { "kind": "text_contains", "text": "quit" },
-                    { "kind": "text_contains", "text": "exit" }
+                    { "kind": "text_equals", "text": "bye" },
+                    { "kind": "text_equals", "text": "quit" },
+                    { "kind": "text_equals", "text": "exit" }
                   ]
                 }
               ]

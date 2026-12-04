@@ -180,6 +180,7 @@ test("conditions, by kind", () => {
         ["tool_called", { kind: true, tool: true } satisfies Keys<F.ToolCalled>],
         ["context_equals", { kind: true, key: true, value: true } satisfies Keys<F.ContextEquals>],
         ["text_contains", { kind: true, text: true, case_sensitive: true } satisfies Keys<F.TextContains>],
+        ["text_equals", { kind: true, text: true, case_sensitive: true } satisfies Keys<F.TextEquals>],
         ["all", { kind: true, of: true } satisfies Keys<F.AllAny>],
         ["any", { kind: true, of: true } satisfies Keys<F.AllAny>],
         ["not", { kind: true, condition: true } satisfies Keys<F.Not>],

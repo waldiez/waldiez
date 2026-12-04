@@ -1,0 +1,232 @@
+{
+  "name": "chat until a stop word",
+  "flow": {
+    "schema": 1,
+    "id": "chat-until-a-stop-word",
+    "name": "chat until a stop word",
+    "models": {
+      "default": {
+        "provider": "system"
+      },
+      "fast": {
+        "provider": "system"
+      }
+    },
+    "participants": {
+      "you": {
+        "kind": "human",
+        "name": "you",
+        "description": "you."
+      },
+      "assistant": {
+        "kind": "llm",
+        "name": "assistant",
+        "prompt": "You are assistant, on: {input.text}. Last, {last.speaker}: {last.text}",
+        "description": "assistant."
+      }
+    },
+    "conversations": {
+      "c": {
+        "participants": [
+          "you",
+          "assistant"
+        ],
+        "start": {
+          "speaker": "you",
+          "message": "Ask anything; say bye, quit or exit to end."
+        },
+        "routing": {
+          "transitions": [
+            {
+              "when": {
+                "kind": "all",
+                "of": [
+                  {
+                    "kind": "from",
+                    "participant": "you"
+                  },
+                  {
+                    "kind": "any",
+                    "of": [
+                      {
+                        "kind": "text_equals",
+                        "text": "bye"
+                      },
+                      {
+                        "kind": "text_equals",
+                        "text": "quit"
+                      },
+                      {
+                        "kind": "text_equals",
+                        "text": "exit"
+                      }
+                    ]
+                  }
+                ]
+              },
+              "then": {
+                "kind": "terminate",
+                "reason": "bye"
+              },
+              "id": "t0"
+            }
+          ],
+          "default": {
+            "kind": "round_robin"
+          }
+        },
+        "max_turns": 10,
+        "result": {
+          "from": "participant",
+          "participant": "assistant"
+        }
+      }
+    },
+    "agent": {
+      "name": "chat-until-a-stop-word",
+      "entry": "c"
+    }
+  },
+  "input": {
+    "text": "help: mail outage?"
+  },
+  "script": {
+    "you": [
+      {
+        "text": "I can't find the exit"
+      },
+      {
+        "text": "  Quit! "
+      }
+    ],
+    "assistant": [
+      {
+        "text": "Top right."
+      }
+    ]
+  },
+  "picks": {},
+  "expect": {
+    "events": [
+      {
+        "event": "speaking",
+        "conversation": "c",
+        "depth": 0,
+        "turn": 1,
+        "speaker": "you"
+      },
+      {
+        "event": "turn",
+        "conversation": "c",
+        "depth": 0,
+        "turn": 1,
+        "speaker": "you",
+        "text": "I can't find the exit"
+      },
+      {
+        "event": "speaking",
+        "conversation": "c",
+        "depth": 0,
+        "turn": 2,
+        "speaker": "assistant"
+      },
+      {
+        "event": "turn",
+        "conversation": "c",
+        "depth": 0,
+        "turn": 2,
+        "speaker": "assistant",
+        "text": "Top right."
+      },
+      {
+        "event": "speaking",
+        "conversation": "c",
+        "depth": 0,
+        "turn": 3,
+        "speaker": "you"
+      },
+      {
+        "event": "turn",
+        "conversation": "c",
+        "depth": 0,
+        "turn": 3,
+        "speaker": "you",
+        "text": "  Quit! "
+      },
+      {
+        "event": "end",
+        "conversation": "c",
+        "depth": 0,
+        "reason": "bye",
+        "outcome": "success",
+        "result": "Top right.",
+        "context": {}
+      },
+      {
+        "event": "done",
+        "outcome": "success",
+        "conversation": "c",
+        "reason": "bye",
+        "output": {
+          "result": "Top right."
+        }
+      }
+    ],
+    "output": {
+      "result": "Top right."
+    },
+    "asked": [
+      {
+        "conversation": "c",
+        "participant": "you",
+        "prompt": null,
+        "history": [
+          [
+            "start",
+            "",
+            "Ask anything; say bye, quit or exit to end."
+          ]
+        ]
+      },
+      {
+        "conversation": "c",
+        "participant": "assistant",
+        "prompt": "You are assistant, on: help: mail outage?. Last, you: I can't find the exit",
+        "history": [
+          [
+            "start",
+            "",
+            "Ask anything; say bye, quit or exit to end."
+          ],
+          [
+            "turn",
+            "you",
+            "I can't find the exit"
+          ]
+        ]
+      },
+      {
+        "conversation": "c",
+        "participant": "you",
+        "prompt": null,
+        "history": [
+          [
+            "start",
+            "",
+            "Ask anything; say bye, quit or exit to end."
+          ],
+          [
+            "turn",
+            "you",
+            "I can't find the exit"
+          ],
+          [
+            "turn",
+            "assistant",
+            "Top right."
+          ]
+        ]
+      }
+    ]
+  }
+}
