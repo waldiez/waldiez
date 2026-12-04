@@ -180,7 +180,7 @@ async def test_a_run_stopped_while_waiting_resumes_and_asks_nobody_twice() -> No
     second = agent_of(approval())
     second.persist(RUNS_KEY, kept)  # what the restarted agent reads back from its state
     assert second.resume_runs() == [run_id]
-    _ = await asyncio.gather(*second.resuming)
+    _ = await asyncio.gather(*second.detached)
     assert len(Operated.book) == 1  # named by its run and step, so not asked again
     assert second.runs() == {}
     assert ("drafts/reviewed", {"id": "d-2", "text": "v1"}) in Published.sent
@@ -210,7 +210,7 @@ async def test_a_question_still_open_on_resume_is_waited_for() -> None:
     await asyncio.sleep(0.02)
     assert second.runs() != {}
     answer(1, "APPROVED")
-    _ = await asyncio.gather(*second.resuming)
+    _ = await asyncio.gather(*second.detached)
     assert len(Operated.book) == 1
     assert second.runs() == {}
     assert [t for t, _ in Published.sent if not t.startswith("waldiez/")] == []  # publishes none
@@ -234,7 +234,7 @@ async def test_a_stop_cancels_resumed_runs_and_keeps_them(
 
     monkeypatch.setattr("wactorz.agents.function_agent.FunctionAgent.on_stop", stopped)
     await second.on_stop()
-    assert second.resuming == ()
+    assert second.detached == ()
     assert list(second.runs()) == list(first.runs())
 
 
@@ -317,7 +317,7 @@ async def test_a_resumed_run_that_fails_is_logged_and_dropped(
     monkeypatch.setattr(second, "wait_for_answer", broken)
     second.persist(RUNS_KEY, first.runs())
     _ = second.resume_runs()
-    _ = await asyncio.gather(*second.resuming)
+    _ = await asyncio.gather(*second.detached)
     assert second.runs() == {}
     assert "failed" in caplog.text
 
@@ -366,7 +366,7 @@ async def test_a_flow_that_calls_no_model_runs_and_resumes_without_one() -> None
     second.persist(RUNS_KEY, first.runs())
     assert second.resume_runs() == list(first.runs())
     answer(2, "APPROVED")
-    assert await asyncio.gather(*second.resuming) == [{"id": "d-9", "text": "v1"}]
+    assert await asyncio.gather(*second.detached) == [{"id": "d-9", "text": "v1"}]
 
 
 async def test_an_agent_starts_by_resuming_its_runs(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -502,5 +502,5 @@ async def test_a_resumed_run_waits_on_wactorzs_own_question_and_asks_it_once() -
     assert (question.id, question.context) == (question_id(run_id, 1), "writer: v1")
     answer = {"id": question.id, "option": "APPROVED", "index": 0, "channel": DASHBOARD}
     _ = await cast("Awaitable[None]", Broker.heard[topic](answer))
-    assert await asyncio.gather(*second.resuming) == [{"id": "d-3", "text": "v1"}]
+    assert await asyncio.gather(*second.detached) == [{"id": "d-3", "text": "v1"}]
     assert Broker.told == ["Publish this?\n\nv1"]  # asked before the restart only

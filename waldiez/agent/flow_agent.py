@@ -191,8 +191,9 @@ class FlowAgent(FunctionAgent):
         self.models: dict[str, Completer] = self._other_models(loaded)
         schema = loaded.agent.input_schema
         self._input: Validator | None = None if schema is None else Draft202012Validator(schema)
-        #: The resumed runs still going, so a stop cancels them (and keeps their records).
-        self._resumed: set[asyncio.Task[JsonValue]] = set()
+        #: The runs going that nothing waits on (resumed, or started by `start_run`), so a
+        #: stop cancels them (and keeps their records).
+        self._detached: set[asyncio.Task[JsonValue]] = set()
         #: Its runs as its state keeps them.
         self.book: RunBook = RunBook(self.recall, self.persist)
         #: The debug runs going, by run id.
@@ -248,8 +249,8 @@ class FlowAgent(FunctionAgent):
 
     @override
     async def on_stop(self) -> None:
-        going = [*self._resumed, *(d.task for d in self.debug_runs.values())]
-        self._resumed = set()
+        going = [*self._detached, *(d.task for d in self.debug_runs.values())]
+        self._detached = set()
         for task in going:
             _ = task.cancel()
         _ = await asyncio.gather(*going, return_exceptions=True)
@@ -269,6 +270,23 @@ class FlowAgent(FunctionAgent):
         failure, never published as output.
         """
         return await self._go(uuid.uuid4().hex, self._fresh(given), self.completer)
+
+    def start_run(self, given: JsonObject) -> str:
+        """Start a run of the flow on ``given``, and answer its id at once.
+
+        For a caller that follows the run by its events (``waldiez run --wactorz``,
+        the runs route): it goes as a topic message's run does, kept to resume and
+        its output published, but nothing waits on it, and it is not one of the
+        ``concurrency`` wactorz holds messages to. Refused as `run` refuses.
+        """
+        run_id = uuid.uuid4().hex
+        self._detach(run_id, self._fresh(given))
+        return run_id
+
+    def _detach(self, run_id: str, record: JsonObject) -> None:
+        task = asyncio.create_task(self._alone(run_id, record, self.completer))
+        self._detached.add(task)
+        task.add_done_callback(self._detached.discard)
 
     def _fresh(self, given: JsonObject) -> JsonObject:
         """A new run's record, once ``given`` and this agent can run it (or the reason not)."""
@@ -467,22 +485,20 @@ class FlowAgent(FunctionAgent):
                 logger.warning("[%s] dropped run %s: it cannot be resumed here", self.name, run_id)
                 self.book.forget(run_id)
                 continue
-            task = asyncio.create_task(self._resume(run_id, record, self.completer))
-            self._resumed.add(task)
-            task.add_done_callback(self._resumed.discard)
+            self._detach(run_id, record)
             resumed.append(run_id)
         return resumed
 
-    async def _resume(
+    async def _alone(
         self, run_id: str, record: JsonObject, completer: Completer | None
     ) -> JsonValue:
-        """A run resumed after a start: its output published, as a topic message's would be."""
+        """A run nothing waits on (resumed, or started): its output published as a message's."""
         try:
             output = await self._go(run_id, record, completer)
         except asyncio.CancelledError:
             raise
         except Exception:
-            logger.exception("[%s] resumed run %s failed", self.name, run_id)
+            logger.exception("[%s] run %s failed", self.name, run_id)
             return None
         publishes = self.flow.agent.publishes
         if publishes is not None:
@@ -515,9 +531,9 @@ class FlowAgent(FunctionAgent):
         return cast("object", await self.ask(actor, payload, timeout=timeout_s))
 
     @property
-    def resuming(self) -> tuple["asyncio.Task[JsonValue]", ...]:
-        """The resumed runs still going."""
-        return tuple(self._resumed)
+    def detached(self) -> tuple["asyncio.Task[JsonValue]", ...]:
+        """The runs going that nothing waits on: resumed, or started by `start_run`."""
+        return tuple(self._detached)
 
     @override
     def _current_task_description(self) -> str:

@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The runs route: an ordinary run started by its id, and followed by its events."""
+
+import asyncio
+from http import HTTPStatus
+from typing import TYPE_CHECKING, cast
+
+from tests.conftest import Published, obj
+from tests.test_ext_debug import BASE, DRAFT, Client, body_of
+from waldiez.agent import FlowAgent
+
+if TYPE_CHECKING:
+    from pydantic import JsonValue
+
+pytest_plugins = ["tests.test_ext_debug"]  # its agent and client fixtures
+
+
+async def until_done(agent: FlowAgent) -> None:
+    async with asyncio.timeout(1):
+        while agent.detached != ():  # noqa: ASYNC110  # nothing else says it ended
+            await asyncio.sleep(0.005)
+
+
+async def test_a_run_is_started_and_answers_its_id_at_once(
+    client: Client, agent: FlowAgent
+) -> None:
+    started = await client.post(f"{BASE}/runs", json={"input": DRAFT})
+    assert started.status == HTTPStatus.ACCEPTED
+    said = await body_of(started)
+    run = str(said["run"])
+    assert said["events"] == agent.events_topic
+    await until_done(agent)
+    events = [obj(p) for t, p in Published.sent if t == agent.events_topic]
+    assert {str(e["run"]) for e in events} == {run}
+    assert events[-1]["event"] == "done"
+    published = [p for t, p in Published.sent if t == "drafts/reviewed"]
+    assert published == [{"id": "d-1", "text": "v2"}]  # as a topic message's output is
+    assert [obj(r)["run"] for r in cast("list[JsonValue]", agent.recorded())] == [run]
+
+
+async def test_a_run_given_no_input_is_given_an_empty_object(
+    client: Client, agent: FlowAgent
+) -> None:
+    refused = await client.post(f"{BASE}/runs", json={})
+    assert refused.status == HTTPStatus.BAD_REQUEST  # the review's input needs a text
+    assert "'text' is a required property" in str((await body_of(refused))["error"])
+    assert agent.detached == ()
+
+
+async def test_a_run_that_cannot_start_says_why(client: Client, agent: FlowAgent) -> None:
+    not_an_object = await client.post(f"{BASE}/runs", json={"input": "text"})
+    assert not_an_object.status == HTTPStatus.BAD_REQUEST
+    assert await not_an_object.text() == "'input' is an object"
+    agent.completer = None
+    no_model = await client.post(f"{BASE}/runs", json={"input": DRAFT})
+    assert no_model.status == HTTPStatus.CONFLICT
+    gone = await client.post("/api/waldiez/flows/nobody/runs", json={"input": DRAFT})
+    assert gone.status == HTTPStatus.NOT_FOUND
+
+
+async def test_a_stop_cancels_a_started_run_and_keeps_it(agent: FlowAgent) -> None:
+    run = agent.start_run(cast("dict[str, JsonValue]", DRAFT))
+    await asyncio.sleep(0)
+    await agent.on_stop()
+    assert agent.detached == ()
+    assert run in agent.book.runs()

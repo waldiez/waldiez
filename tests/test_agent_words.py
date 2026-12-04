@@ -112,7 +112,7 @@ async def test_words_asked_before_a_restart_are_asked_once_and_taken_after() -> 
     second.persist(RUNS_KEY, first.runs())
     second.persist(QUESTIONS_KEY, cast("JsonValue", first.recall(QUESTIONS_KEY)))
     [run_id] = second.resume_runs()
-    await until(lambda: second.questions() != {} and second.resuming != ())
+    await until(lambda: second.questions() != {} and second.detached != ())
     await asyncio.sleep(0.02)  # the resumed run is waiting on the question
     [question] = second.questions().values()
     assert (question.id, question.free_text) == (question_id(run_id, 1), True)
@@ -120,5 +120,5 @@ async def test_words_asked_before_a_restart_are_asked_once_and_taken_after() -> 
         id=question.id, agent_id="flow-2", option="APPROVED", index=-1, channel=DASHBOARD
     )
     assert await second.take_free_text(typed) is None
-    assert await asyncio.gather(*second.resuming) == [{"id": "d-5", "text": "v1"}]
+    assert await asyncio.gather(*second.detached) == [{"id": "d-5", "text": "v1"}]
     assert Broker.told == ["Publish this?\n\nv1"]  # asked before the restart only
