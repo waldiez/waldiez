@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "version": "0.8.0a0",
+  "id": "chat",
+  "name": "Chat",
+  "description": "A person chats with an assistant, starting with no input, until they say bye.",
+  "tags": ["example", "chat", "human"],
+  "models": {
+    "default": { "provider": "system" }
+  },
+  "participants": {
+    "you": {
+      "kind": "human",
+      "name": "you",
+      "description": "The person chatting."
+    },
+    "assistant": {
+      "kind": "llm",
+      "name": "assistant",
+      "prompt": "You are a helpful assistant. Answer briefly.",
+      "model": "default"
+    }
+  },
+  "conversations": {
+    "chat": {
+      "participants": ["you", "assistant"],
+      "start": {
+        "speaker": "you",
+        "message": "Ask the assistant anything; say bye to end."
+      },
+      "routing": {
+        "transitions": [
+          {
+            "id": "bye",
+            "when": {
+              "kind": "all",
+              "of": [
+                { "kind": "from", "participant": "you" },
+                { "kind": "text_contains", "text": "bye", "case_sensitive": false }
+              ]
+            },
+            "then": { "kind": "terminate", "reason": "bye" }
+          }
+        ],
+        "default": { "kind": "round_robin" }
+      },
+      "max_turns": 20,
+      "result": { "from": "participant", "participant": "assistant" }
+    }
+  },
+  "agent": {
+    "name": "chat",
+    "description": "A person's chat with an assistant.",
+    "entry": "chat",
+    "output": { "text": "{result}" }
+  }
+}
