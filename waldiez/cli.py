@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """The ``waldiez`` command.
 
-``waldiez tools`` shows this machine's catalog (`waldiez.tools.catalog`).
+``waldiez tools`` shows this machine's catalog (`waldiez.tools.catalog`), and
+``waldiez validate`` says whether a flow loads, and runs here (`validation`).
 
 Another package adds commands of its own through the entry-point group
 ``waldiez.cli``: each names a function that is given the app
@@ -15,11 +16,16 @@ run their code. One that fails to load is said, and the rest still work.
 
 import asyncio
 import json
+from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, cast
 
 import typer
 from wactorz import installed
 
+from waldiez.engine.native import unsupported
+from waldiez.flow import FlowError, load
+from waldiez.flow.errors import Problem
+from waldiez.flow.loader import DeployPath
 from waldiez.tools.catalog import Catalog, Entry, catalog
 from waldiez.tools.load import ENTRY_POINT_GROUP, EntryPoints
 from waldiez.tools.servers import ENV_VAR as SERVERS_ENV_VAR
@@ -61,6 +67,56 @@ def tools(as_json: AsJson = False) -> None:  # noqa: FBT002  # typer reads an op
         typer.echo(render(found))
     if found.problem is not None:
         raise typer.Exit(1)
+
+
+FlowFile = Annotated[
+    Path, typer.Argument(exists=True, dir_okay=False, readable=True, help="The .waldiez file.")
+]
+DataPath = Annotated[
+    bool,
+    typer.Option(
+        "--data", help="As the flow runner loads it: with its refusals, by the default policy."
+    ),
+]
+ProblemsAsJson = Annotated[bool, typer.Option("--json", help="Print the result as JSON.")]
+
+
+@app.command()
+def validate(flow: FlowFile, data: DataPath = False, as_json: ProblemsAsJson = False) -> None:  # noqa: FBT002  # typer reads an option's default here
+    """Whether a flow loads, and what in it the native engine cannot run yet.
+
+    Every problem is said with where it is. Warnings do not fail it; exits 1
+    on any error.
+    """
+    path: DeployPath = "data" if data else "export"
+    problems = validation(flow, path)
+    ok = all(p.severity != "error" for p in problems)
+    if as_json:
+        said = [
+            {"pointer": p.pointer, "message": p.message, "severity": p.severity} for p in problems
+        ]
+        typer.echo(json.dumps({"ok": ok, "path": path, "problems": said}, indent=2))
+    else:
+        errors = sum(p.severity == "error" for p in problems)
+        head = "valid" if ok else f"{errors} error{'' if errors == 1 else 's'}"
+        typer.echo(f"{flow}: {head} ({path} path)")
+        for problem in problems:
+            typer.echo(f"  {problem.severity}: {problem}")
+    if not ok:
+        raise typer.Exit(1)
+
+
+def validation(flow: Path, path: DeployPath) -> list[Problem]:
+    """Everything wrong with (or worth saying about) the flow in ``flow``, loaded for ``path``."""
+    try:
+        loaded = load(flow, path=path)
+    except FlowError as refused:  # never without an error: it is raised for one
+        return refused.problems
+    cannot = [
+        Problem(p.pointer, f"the native engine cannot run this yet: {p.message}")
+        for p in unsupported(loaded.flow, other_models=True)
+    ]
+    return [*cannot, *loaded.warnings]
 
 
 def render(found: Catalog) -> str:
@@ -124,4 +180,4 @@ def main() -> None:
     app()
 
 
-__all__ = ["PLUGIN_GROUP", "add_plugins", "app", "main", "render"]
+__all__ = ["PLUGIN_GROUP", "add_plugins", "app", "main", "render", "validation"]
