@@ -7,6 +7,14 @@ minimal, with the system model named, the dashboard on a free loopback port and
 waldiez's extension in it. With no API key, which is never passed on, wactorz
 binds the dashboard to loopback only, so only this machine reaches it.
 
+That wactorz is a guest on the broker, which may be a developer's own: it
+writes none of the broker's files (no ``MQTT_BROKER_DIR``), its own topics go
+under a namespace of its own (``WACTORZ_NAMESPACE``, unless one is given), and
+with TLS on it trusts the CA it is given (``MQTT_TLS_CA``) rather than minting
+one in its throwaway state, which the broker's certificate would not be
+signed by. It is ready once it lists the flow's agent and its dashboard has
+reached the broker.
+
 The run is started through the extension's runs route (its debug route, to step
 it) and followed through the dashboard's socket with wactorz's own client
 (`follow`): the socket relays the agent's events topic, which the extension's
@@ -38,6 +46,7 @@ from wactorz.client import (
 from wactorz.client import (
     Question as AskedQuestion,
 )
+from wactorz.core.mqtt_tls import tls_enabled
 
 from waldiez.agent import events_topic, run_of
 from waldiez.engine.native import Operator, Question
@@ -57,6 +66,8 @@ QUESTIONS_EVERY_S = 0.5
 STOP_S = 20.0
 #: The settings that would put a key on the dashboard, which this process could not send.
 KEY_SETTINGS = ("API_KEY", "API_KEY_FILE")
+#: Broker settings a guest never takes: the folder a broker reads its files from.
+BROKER_SETTINGS = ("MQTT_BROKER_DIR",)
 #: How much of wactorz's log a failure to start shows.
 LOG_TAIL_LINES = 20
 
@@ -73,6 +84,23 @@ class LaunchError(RuntimeError):
     def not_ready(cls, after_s: float, log: Path) -> "LaunchError":
         """The agent was not listed in time."""
         return cls(f"the flow's agent was not running after {after_s:g}s:\n{_tail(log)}")
+
+    @classmethod
+    def no_broker(cls, after_s: float, log: Path) -> "LaunchError":
+        """The agent was listed, and the dashboard had not reached the broker in time."""
+        return cls(
+            f"wactorz was not connected to the broker after {after_s:g}s (check MQTT_HOST,"
+            f" MQTT_PORT, the login and MQTT_TLS_CA):\n{_tail(log)}"
+        )
+
+    @classmethod
+    def no_ca(cls) -> "LaunchError":
+        """TLS on, and no CA named to verify the broker with."""
+        return cls(
+            "MQTT_TLS is on, and MQTT_TLS_CA does not name the CA the broker's certificate is"
+            " signed by: a wactorz started for one run would mint a CA of its own, which no"
+            " broker trusts. Set MQTT_TLS_CA (with a shared broker folder, its ca.crt)"
+        )
 
     @classmethod
     def unknown_llm(cls, llm: str) -> "LaunchError":
@@ -123,16 +151,24 @@ def wactorz_command(port: int, how: "Launch") -> list[str]:
 def wactorz_env(how: "Launch", folder: Path, module: str, state: Path) -> dict[str, str]:
     """The environment wactorz gets: ``how.environ``, the agent registered from ``folder``.
 
-    Without a dashboard key, so it binds to loopback and this process reaches it.
+    Without a dashboard key, so it binds to loopback and this process reaches it,
+    and as a guest on the broker: no broker folder, a namespace (``state``'s name
+    unless one is given), and with TLS on the CA given. The agents and extensions
+    given are kept, the flow's agent and waldiez's extension added to them.
+    Raises `LaunchError` for TLS on with no CA.
     """
     environ, llm, model = how.environ, how.llm, how.model
-    env = {k: v for k, v in environ.items() if k not in KEY_SETTINGS}
+    if tls_enabled(environ.get("MQTT_TLS", "")) and environ.get("MQTT_TLS_CA", "").strip() == "":
+        raise LaunchError.no_ca()
+    namespace = environ.get("WACTORZ_NAMESPACE", "").strip()
+    dropped = (*KEY_SETTINGS, *BROKER_SETTINGS)
+    env = {k: v for k, v in environ.items() if k not in dropped}
     paths = [str(folder), *filter(None, [environ.get("PYTHONPATH")])]
-    extensions = [*filter(None, environ.get("WACTORZ_EXTENSIONS", "").split(",")), "waldiez"]
     env |= {
         "PYTHONPATH": os.pathsep.join(paths),
-        "WACTORZ_AGENTS": f"{module}:Agent",
-        "WACTORZ_EXTENSIONS": ",".join(dict.fromkeys(e.strip() for e in extensions)),
+        "WACTORZ_AGENTS": _listed(environ.get("WACTORZ_AGENTS", ""), f"{module}:Agent"),
+        "WACTORZ_EXTENSIONS": _listed(environ.get("WACTORZ_EXTENSIONS", ""), "waldiez"),
+        "WACTORZ_NAMESPACE": namespace if namespace != "" else state.name,
         "WACTORZ_STATE_DIR": str(state),
         "WACTORZ_MINIMAL": "1",
     }
@@ -141,6 +177,12 @@ def wactorz_env(how: "Launch", folder: Path, module: str, state: Path) -> dict[s
     if model is not None:
         env["LLM_MODEL"] = model
     return env
+
+
+def _listed(given: str, added: str) -> str:
+    """A comma-separated setting with ``added`` after what it ``given``, each once."""
+    items = [item.strip() for item in [*given.split(","), added]]
+    return ",".join(dict.fromkeys(filter(None, items)))
 
 
 def free_port() -> int:
@@ -197,22 +239,73 @@ async def launched(source: Path, how: Launch) -> AsyncGenerator[Launched]:
 async def _ready(
     url: str, agent: str, process: asyncio.subprocess.Process, log: Path, ready_s: float
 ) -> None:
-    """Wait until the dashboard lists ``agent`` among its flows."""
-    deadline = time.monotonic() + ready_s
+    """Wait until the dashboard lists ``agent`` among its flows, then for the broker."""
+    waiting = _Waiting(process, log, ready_s, time.monotonic() + ready_s)
     async with Client(url) as client:
-        while True:
-            if process.returncode is not None:
-                raise LaunchError.exited(process.returncode, log)
-            with contextlib.suppress(ClientError):
-                listing = cast("JsonObject", await client.request("GET", "/api/waldiez/flows"))
-                flows = listing.get("flows")
-                if isinstance(flows, list) and any(
-                    isinstance(f, dict) and f.get("agent") == agent for f in flows
+        await _listing(client, agent, waiting)
+        await _broker(client, waiting)
+
+
+@dataclass
+class _Waiting:
+    """What `_ready`'s waits share: the process, its log, and how long they have."""
+
+    process: asyncio.subprocess.Process
+    log: Path
+    ready_s: float
+    #: When the wait ends, on `time.monotonic`.
+    deadline: float
+
+    def check(self) -> None:
+        """Raise `LaunchError` when wactorz has exited."""
+        if self.process.returncode is not None:
+            raise LaunchError.exited(self.process.returncode, self.log)
+
+    def left_s(self) -> float:
+        return max(0.0, self.deadline - time.monotonic())
+
+
+async def _listing(client: Client, agent: str, waiting: _Waiting) -> None:
+    """Wait until the dashboard lists ``agent`` among its flows."""
+    while True:
+        waiting.check()
+        with contextlib.suppress(ClientError):
+            listing = cast("JsonObject", await client.request("GET", "/api/waldiez/flows"))
+            flows = listing.get("flows")
+            if isinstance(flows, list) and any(
+                isinstance(f, dict) and f.get("agent") == agent for f in flows
+            ):
+                return
+        if waiting.left_s() == 0:
+            raise LaunchError.not_ready(waiting.ready_s, waiting.log)
+        await asyncio.sleep(0.25)
+
+
+async def _broker(client: Client, waiting: _Waiting) -> None:
+    """Wait until the socket says the dashboard is connected to the broker.
+
+    It says so when it opens and at each change. A run's events reach the
+    socket only through the broker, so following one without it would wait for
+    ever, saying nothing.
+    """
+    frames = client.events()
+    try:
+        async with asyncio.timeout(waiting.left_s()):
+            while True:  # the client reconnects: its frames end only when it is closed
+                frame = await anext(frames)
+                waiting.check()
+                if (
+                    isinstance(frame, Frame)
+                    and frame.type == "mqtt_status"
+                    and frame.raw.get("connected") is True
                 ):
                     return
-            if time.monotonic() > deadline:
-                raise LaunchError.not_ready(ready_s, log)
-            await asyncio.sleep(0.25)
+    except TimeoutError:
+        pass
+    finally:
+        await frames.aclose()
+    waiting.check()
+    raise LaunchError.no_broker(waiting.ready_s, waiting.log)
 
 
 async def _stop(process: asyncio.subprocess.Process) -> None:

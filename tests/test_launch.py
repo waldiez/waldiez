@@ -42,24 +42,35 @@ if TYPE_CHECKING:
 AGENT = "draft-review"
 TOPIC = events_topic(AGENT)
 
-#: Stands in for wactorz: says its settings, then lists ``argv[2]`` as a flow agent.
+#: Stands in for wactorz: says its settings, then lists ``argv[2]`` as a flow agent,
+#: and its socket says the broker is connected unless ``BROKER`` is ``down``.
 STAND_IN = """
 import os, sys
 from aiohttp import web
 print(os.environ["WACTORZ_AGENTS"], os.environ["WACTORZ_EXTENSIONS"], flush=True)
 async def flows(_request):
     return web.json_response({"flows": [{"agent": "other"}, {"agent": sys.argv[2]}]})
+async def ws(request):
+    socket = web.WebSocketResponse()
+    await socket.prepare(request)
+    await socket.send_json({"type": "full_snapshot"})
+    up = os.environ.get("BROKER") != "down"
+    await socket.send_json({"type": "mqtt_status", "connected": up})
+    async for _ in socket:
+        pass
+    return socket
 app = web.Application()
 app.router.add_get("/api/waldiez/flows", flows)
+app.router.add_get("/ws", ws)
 web.run_app(app, host="127.0.0.1", port=int(sys.argv[1]), print=None)
 """
 
 
-def stand_in(*code: str, agent: str = AGENT) -> Launch:
+def stand_in(*code: str, agent: str = AGENT, broker: str = "up") -> Launch:
     """A launch of ``code`` (the stand-in by default), given the port and the agent."""
     script = STAND_IN if code == () else "\n".join(code)
     return Launch(
-        environ={"PATH": "", "API_KEY": "k", "WACTORZ_EXTENSIONS": "other"},
+        environ={"PATH": "", "API_KEY": "k", "WACTORZ_EXTENSIONS": "other", "BROKER": broker},
         command=lambda port: [sys.executable, "-c", script, str(port), agent],
         ready_s=10,
     )
@@ -79,7 +90,13 @@ def test_wactorz_is_started_minimal_with_the_model_named() -> None:
 
 def test_wactorz_gets_the_agent_and_no_key(tmp_path: Path) -> None:
     how = Launch(
-        environ={"API_KEY": "k", "API_KEY_FILE": "f", "PYTHONPATH": "lib", "KEEP": "1"},
+        environ={
+            "API_KEY": "k",
+            "API_KEY_FILE": "f",
+            "PYTHONPATH": "lib",
+            "KEEP": "1",
+            "MQTT_BROKER_DIR": "/srv/mosquitto",
+        },
         llm="ollama",
         model="qwen",
     )
@@ -89,6 +106,7 @@ def test_wactorz_gets_the_agent_and_no_key(tmp_path: Path) -> None:
         "PYTHONPATH": f"{tmp_path / 'agent'}{':'}lib",
         "WACTORZ_AGENTS": "draft_review:Agent",
         "WACTORZ_EXTENSIONS": "waldiez",
+        "WACTORZ_NAMESPACE": tmp_path.name,
         "WACTORZ_STATE_DIR": str(tmp_path),
         "WACTORZ_MINIMAL": "1",
         "LLM_PROVIDER": "ollama",
@@ -98,6 +116,24 @@ def test_wactorz_gets_the_agent_and_no_key(tmp_path: Path) -> None:
         Launch(environ={"WACTORZ_EXTENSIONS": "a, waldiez"}), tmp_path, "m", tmp_path
     )
     assert extended["WACTORZ_EXTENSIONS"] == "a,waldiez"
+
+
+def test_wactorz_keeps_the_agents_and_namespace_given(tmp_path: Path) -> None:
+    given = {"WACTORZ_AGENTS": "uptime:uptime, ,m:Agent", "WACTORZ_NAMESPACE": " lab "}
+    env = wactorz_env(Launch(environ=given), tmp_path, "m", tmp_path)
+    assert env["WACTORZ_AGENTS"] == "uptime:uptime,m:Agent"
+    assert env["WACTORZ_NAMESPACE"] == "lab"
+
+
+def test_wactorz_on_tls_trusts_the_ca_given_and_none_of_its_own(tmp_path: Path) -> None:
+    on = {"MQTT_TLS": "1", "MQTT_TLS_CA": "/srv/mosquitto/ca.crt"}
+    assert (
+        wactorz_env(Launch(environ=on), tmp_path, "m", tmp_path)["MQTT_TLS_CA"] == on["MQTT_TLS_CA"]
+    )
+    with pytest.raises(LaunchError, match="MQTT_TLS is on, and MQTT_TLS_CA does not name"):
+        _ = wactorz_env(
+            Launch(environ={"MQTT_TLS": "yes", "MQTT_TLS_CA": " "}), tmp_path, "m", tmp_path
+        )
 
 
 async def test_wactorz_is_started_with_the_flow_exported_and_stopped_after() -> None:
@@ -120,6 +156,14 @@ async def test_wactorz_that_never_lists_the_agent_is_given_up_on() -> None:
     how = stand_in(agent="someone-else")
     how.ready_s = 0.5
     with pytest.raises(LaunchError, match=r"not running after 0.5s"):
+        async with launched(REVIEW, how):
+            pass
+
+
+async def test_wactorz_that_never_reaches_the_broker_says_so_with_its_log() -> None:
+    how = stand_in(broker="down")
+    how.ready_s = 1
+    with pytest.raises(LaunchError, match=r"not connected to the broker after 1s.*\n.*Agent"):
         async with launched(REVIEW, how):
             pass
 
