@@ -13,5 +13,6 @@ Work in progress (0.8, branch `revive`).
 ```sh
 make install-dev   # the Python environment and the frontend's packages
 make check         # what CI runs, both sides
+make docs-serve    # the docs site (docs/, the API reference, the schema) on :8001
 make help          # every target
 ```

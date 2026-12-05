@@ -1,4 +1,5 @@
-.PHONY: help install-dev hooks lock fmt lint test build docs check md-lint lint-ci tool-image \
+.PHONY: help install-dev hooks lock fmt lint test build docs docs-check docs-serve check md-lint \
+	lint-ci tool-image \
 	py-fmt py-lint py-lines py-imports py-typecheck py-test py-check \
 	js-install js-fmt js-lint js-test js-build js-check
 
@@ -17,9 +18,11 @@ help:
 	@echo "lint          lint and type-check everything (py-lint, py-typecheck, js-lint)"
 	@echo "test          every test (py-test, js-test)"
 	@echo "build         build the frontend: the library, the page, and the tab into waldiez/ext"
-	@echo "docs          the library's API reference, into frontend/react/docs"
+	@echo "docs          the docs site into site/: the guide (docs/), the API reference, the schema"
+	@echo "docs-check    build the docs site and keep nothing; fails on any problem"
+	@echo "docs-serve    build the docs site and serve it on :8001"
 	@echo "md-lint       lint the Markdown (markdownlint-cli2, from the frontend's packages)"
-	@echo "check         what CI runs: py-check, js-check and md-lint"
+	@echo "check         what CI runs: py-check, js-check, md-lint and docs-check"
 	@echo "lint-ci       the workflows (zizmor) and the committed tree's secrets (gitleaks), with docker"
 	@echo "tool-image    print a CI tool's pinned image, NAME=zizmor|gitleaks (ci/tools/Dockerfile)"
 	@echo ""
@@ -39,7 +42,7 @@ fmt: py-fmt js-fmt
 lint: py-lint py-typecheck js-lint md-lint
 test: py-test js-test
 build: js-build
-check: py-check js-check md-lint
+check: py-check js-check md-lint docs-check
 
 md-lint:
 	frontend/node_modules/.bin/markdownlint-cli2
@@ -63,22 +66,29 @@ lint-ci:
 tool-image:
 	@echo "$(call tool-image,$(NAME))"
 
+# The site's builder is scripts/docs (`python -m scripts.docs --help`).
 docs:
-	$(BUN) run docs
+	$(PY) -m scripts.docs
+
+docs-check:
+	$(PY) -m scripts.docs --check
+
+docs-serve:
+	$(PY) -m scripts.docs --serve
 
 # ── Python ────────────────────────────────────────────────────────────────────
 
 py-fmt:
-	$(PY) -m ruff format waldiez tests
-	$(PY) -m ruff check --fix waldiez tests
+	$(PY) -m ruff format waldiez tests scripts
+	$(PY) -m ruff check --fix waldiez tests scripts
 
 py-lint: py-lines py-imports
-	$(PY) -m ruff format --check waldiez tests
-	$(PY) -m ruff check waldiez tests
+	$(PY) -m ruff format --check waldiez tests scripts
+	$(PY) -m ruff check waldiez tests scripts
 
 # A module past MAX_LINES is doing more than one job; split it.
 py-lines:
-	@find waldiez tests -name '*.py' -exec awk -v max=$(MAX_LINES) \
+	@find waldiez tests scripts -name '*.py' -exec awk -v max=$(MAX_LINES) \
 		'FNR > max { print FILENAME ": more than " max " lines; split it"; bad = 1; nextfile } \
 		END { exit bad }' {} +
 

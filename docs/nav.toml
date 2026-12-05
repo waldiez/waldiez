@@ -1,0 +1,23 @@
+# The sidebar, in order: sections of pages, then links to the rest of the site.
+# A page is a Markdown file in docs/, built into its section's folder ("" is the
+# site's root); its title is its first heading. A link's href is from the root.
+
+[[section]]
+label = "Waldiez"
+folder = ""
+pages = [
+    { label = "Overview", source = "index.md" },
+    { label = "Getting started", source = "getting-started.md" },
+]
+
+[[link]]
+label = "Python API"
+href = "api/python/waldiez.html"
+
+[[link]]
+label = "React API"
+href = "api/react/index.html"
+
+[[link]]
+label = "Flow schema"
+href = "schema/flow/1.json"

@@ -1,0 +1,112 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* The guide's type and top bar, after pdoc's own layout and content styles. */
+
+body {
+    font-family: var(--wz-sans);
+    color: var(--wz-text);
+}
+
+.pdoc code,
+.pdoc pre,
+.pdoc .signature {
+    font-family: var(--wz-mono);
+}
+
+.pdoc code {
+    padding: 0.1em 0.3em;
+    border: 1px solid var(--wz-border);
+    border-radius: 4px;
+    background: var(--wz-bg3);
+}
+
+.pdoc pre {
+    border: 1px solid var(--wz-border);
+    border-radius: 6px;
+}
+
+.pdoc pre > code {
+    border: none;
+}
+
+:focus-visible {
+    outline: 2px solid var(--wz-focus);
+    outline-offset: 2px;
+}
+
+/* The top bar, as the guide pages draw theirs. */
+.wz-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: var(--wz-topbar);
+    padding: 0 1.5rem;
+    border-bottom: 1px solid var(--wz-border);
+    background: var(--wz-bg);
+}
+
+.wz-topbar-logo {
+    font-weight: 650;
+    color: var(--wz-text);
+    text-decoration: none;
+}
+
+.wz-topbar-links {
+    display: flex;
+    gap: 1rem;
+    font-size: 0.875rem;
+}
+
+.wz-topbar-links a {
+    color: var(--wz-muted);
+    text-decoration: none;
+}
+
+.wz-topbar-links a:hover {
+    color: var(--wz-text);
+}
+
+/* pdoc fixes its sidebar to the top of the window: start it below the bar. */
+@media (min-width: 770px) {
+    nav.pdoc {
+        top: var(--wz-topbar);
+        height: calc(100vh - var(--wz-topbar));
+        border-right: 1px solid var(--wz-border);
+        background: var(--wz-bg2);
+    }
+}
+
+@media (max-width: 769px) {
+    #navtoggle {
+        top: calc(var(--wz-topbar) + 1rem);
+    }
+}
+
+/* Code colours, as the guide's. */
+.pdoc-code .c,
+.pdoc-code .c1,
+.pdoc-code .ch,
+.pdoc-code .cm,
+.pdoc-code .cs {
+    color: var(--wz-muted);
+    font-style: italic;
+}
+
+.pdoc-code .k,
+.pdoc-code .kc,
+.pdoc-code .kd,
+.pdoc-code .kn,
+.pdoc-code .kr,
+.pdoc-code .nb {
+    color: var(--wz-link);
+}
+
+.pdoc-code .s,
+.pdoc-code .s1,
+.pdoc-code .s2,
+.pdoc-code .sd,
+.pdoc-code .se {
+    color: var(--wz-focus);
+}

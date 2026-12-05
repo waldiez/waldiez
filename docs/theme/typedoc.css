@@ -1,0 +1,93 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* TypeDoc's colours, the guide's, loaded after its own stylesheet (customCss). */
+
+/* palette: the canvas page's colours (frontend/site/src/site.css), light and dark.
+   The same block opens site.css, pdoc/theme.css and typedoc.css; the docs tests keep
+   the three equal. Links pass WCAG AA on every background; the bright accent is for
+   borders and markers only. */
+:root {
+    --wz-bg: #fbfbfa;
+    --wz-bg2: #f0f0eb;
+    --wz-bg3: #f4f4f0;
+    --wz-border: #e2e3dc;
+    --wz-border-hi: #c9cbc3;
+    --wz-text: #1f2430;
+    --wz-muted: #5b6274;
+    --wz-accent: #ed8a34;
+    --wz-link: #a3500f;
+    --wz-focus: #2563eb;
+    --wz-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --wz-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+    --wz-topbar: 52px;
+    color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --wz-bg: #131412;
+        --wz-bg2: #1c1d1b;
+        --wz-bg3: #222320;
+        --wz-border: #34352f;
+        --wz-border-hi: #44453f;
+        --wz-text: #e8e9e4;
+        --wz-muted: #a3a7b3;
+        --wz-accent: #f3a560;
+        --wz-link: #f3a560;
+        --wz-focus: #60a5fa;
+    }
+}
+/* palette: end */
+
+/* TypeDoc keeps a light and a dark palette and a menu to pick one. Both are the
+   guide's here, which follows the reader's system as the other pages do, so the
+   menu's choice would change nothing and is hidden. */
+:root {
+    --light-color-background: var(--wz-bg);
+    --dark-color-background: var(--wz-bg);
+    --light-color-background-secondary: var(--wz-bg2);
+    --dark-color-background-secondary: var(--wz-bg2);
+    --light-color-background-active: var(--wz-bg3);
+    --dark-color-background-active: var(--wz-bg3);
+    --light-color-accent: var(--wz-border);
+    --dark-color-accent: var(--wz-border);
+    --light-color-active-menu-item: var(--wz-bg3);
+    --dark-color-active-menu-item: var(--wz-bg3);
+    --light-color-text: var(--wz-text);
+    --dark-color-text: var(--wz-text);
+    --light-color-text-aside: var(--wz-muted);
+    --dark-color-text-aside: var(--wz-muted);
+    --light-color-link: var(--wz-link);
+    --dark-color-link: var(--wz-link);
+    --light-color-focus-outline: var(--wz-focus);
+    --dark-color-focus-outline: var(--wz-focus);
+    --light-color-icon-background: var(--wz-bg2);
+    --dark-color-icon-background: var(--wz-bg2);
+    --light-color-contrast-text: var(--wz-text);
+    --dark-color-contrast-text: var(--wz-text);
+    --light-color-scheme: light dark;
+    --dark-color-scheme: light dark;
+}
+
+.tsd-theme-toggle {
+    display: none;
+}
+
+body {
+    font-family: var(--wz-sans);
+}
+
+code,
+pre,
+.tsd-signature {
+    font-family: var(--wz-mono);
+}
+
+pre {
+    border: 1px solid var(--wz-border);
+    border-radius: 6px;
+}
+
+.tsd-page-toolbar {
+    border-bottom: 1px solid var(--wz-border);
+    background: var(--wz-bg);
+}

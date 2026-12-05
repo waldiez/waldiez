@@ -25,8 +25,8 @@ jobs:
       - run: uv sync --locked --extra dev
       - run: make py-lines
       - run: uv run --no-sync lint-imports
-      - run: uv run --no-sync ruff format --check waldiez tests
-      - run: uv run --no-sync ruff check waldiez tests
+      - run: uv run --no-sync ruff format --check waldiez tests scripts
+      - run: uv run --no-sync ruff check waldiez tests scripts
       - run: uv run --no-sync basedpyright
       - run: uv run --no-sync pyrefly check
       - run: uv run --no-sync pytest -q
@@ -46,9 +46,26 @@ jobs:
       # Lint and types, the tests at 100% coverage, and the builds: the library, the page and the tab.
       - run: bun run check
         working-directory: frontend
-      - run: bun run docs
-        working-directory: frontend
       - run: make md-lint
+
+  docs:
+    # The docs site built and thrown away: a page missing or a link to nowhere, a
+    # docstring pdoc cannot read and a type TypeDoc cannot link all fail it.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: "3.13"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: frontend/package.json
+      - run: uv sync --locked --extra dev
+      - run: bun install --frozen-lockfile
+        working-directory: frontend
+      - run: make docs-check
 
   lint-ci:
     # The workflows (zizmor, online: each pinned sha belongs to its action, no

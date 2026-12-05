@@ -44,8 +44,14 @@ dependencies = [
 [project.optional-dependencies]
 # MCP tools (`"kind": "mcp"`): the client that connects to MCP servers.
 mcp = ["mcp>=2.3,<3"]
+# The docs site (`python -m scripts.docs`): the guide from Markdown, the Python API with pdoc.
+docs = ["markdown>=3.10", "pygments>=2.21", "pdoc>=16.0"]
 dev = [
     "mcp>=2.3,<3",
+    "markdown>=3.10",
+    "pygments>=2.21",
+    "pdoc>=16.0",
+    "types-markdown>=3.10",
     "pytest>=8.0.0",
     "pytest-asyncio>=0.24.0",
     "pytest-cov>=7.0.0",
@@ -79,7 +85,7 @@ Documentation = "https://docs.waldiez.io"
 path = "waldiez/_version.py"
 
 [tool.hatch.build.targets.sdist]
-include = ["waldiez", "tests", "LICENSE", "NOTICE.md", "README.md"]
+include = ["waldiez", "tests", "scripts", "docs", "LICENSE", "NOTICE.md", "README.md"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["waldiez"]
@@ -96,7 +102,7 @@ filterwarnings = ["error"]
 
 [tool.coverage.run]
 branch = true
-source = ["waldiez"]
+source = ["waldiez", "scripts"]
 
 [tool.coverage.report]
 fail_under = 100
@@ -139,7 +145,7 @@ notice-rgx = "SPDX-License-Identifier: Apache-2.0"
 [tool.basedpyright]
 typeCheckingMode = "all"
 pythonVersion = "3.11"
-include = ["waldiez", "tests"]
+include = ["waldiez", "tests", "scripts"]
 # Ruff owns string style, and its ISC003 asks for implicit concatenation over `+`.
 reportImplicitStringConcatenation = false
 
@@ -221,7 +227,7 @@ forbidden_modules = ["wactorz"]
 [tool.pyrefly]
 # Beside basedpyright: pyrefly is fast (the editor's checker) and adds
 # implicit-bool; basedpyright's `all` mode is the stricter on Any.
-project-includes = ["waldiez", "tests"]
+project-includes = ["waldiez", "tests", "scripts"]
 python-version = "3.11.0"
 python-interpreter-path = ".venv/bin/python"
 preset = "all"

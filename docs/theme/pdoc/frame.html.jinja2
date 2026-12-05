@@ -1,0 +1,19 @@
+{#
+    pdoc's frame with the guide's top bar.
+
+    "@docs/" stands for the site's root. pdoc's pages sit at different depths and
+    pdoc makes no link relative to the page it lands on, so the builder
+    (scripts/docs/api.py) replaces it with the right "../" in each file.
+#}
+{% extends "default/frame.html.jinja2" %}
+{% block body %}
+{# Divs, not header and nav: pdoc's layout pads every <header> and fixes every <nav> in place. #}
+<div class="wz-topbar" role="banner">
+    <a href="@docs/index.html" class="wz-topbar-logo">Waldiez</a>
+    <div class="wz-topbar-links">
+        <a href="@docs/api/react/index.html">React API</a>
+        <a href="https://github.com/waldiez/waldiez">GitHub</a>
+    </div>
+</div>
+{{ super() }}
+{% endblock %}

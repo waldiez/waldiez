@@ -1,0 +1,20 @@
+# Waldiez
+
+Waldiez describes a multi-agent flow in one file, a `.waldiez` document, and runs it
+on [wactorz](https://docs.waldiez.io/wactorz/) as an agent of its own: it takes its
+input from a topic or a task, has its participants talk until the flow says it is
+done, and publishes the result.
+
+> This is the documentation of Waldiez 0.8, a rewrite in progress. Waldiez 0.7, which
+> runs flows on AG2, is documented at [docs.waldiez.io/canvas/0.7](https://docs.waldiez.io/canvas/0.7/).
+
+## What is here
+
+- **[Getting started](getting-started.md)**: check a flow, run it in your terminal, and
+  run it on wactorz.
+- **[Python API](api/python/waldiez.html)**: the `waldiez` package, from the flow
+  format to the wactorz agent.
+- **[React API](api/react/index.html)**: `@waldiez/react`, the canvas that shows a
+  flow and its runs.
+- **[Flow schema](schema/flow/1.json)**: the JSON Schema a `.waldiez` file is checked
+  against (schema 1).

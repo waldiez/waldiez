@@ -1,0 +1,301 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* The guide pages' look: docs/theme/page.html. */
+
+/* palette: the canvas page's colours (frontend/site/src/site.css), light and dark.
+   The same block opens site.css, pdoc/theme.css and typedoc.css; the docs tests keep
+   the three equal. Links pass WCAG AA on every background; the bright accent is for
+   borders and markers only. */
+:root {
+    --wz-bg: #fbfbfa;
+    --wz-bg2: #f0f0eb;
+    --wz-bg3: #f4f4f0;
+    --wz-border: #e2e3dc;
+    --wz-border-hi: #c9cbc3;
+    --wz-text: #1f2430;
+    --wz-muted: #5b6274;
+    --wz-accent: #ed8a34;
+    --wz-link: #a3500f;
+    --wz-focus: #2563eb;
+    --wz-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --wz-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+    --wz-topbar: 52px;
+    color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --wz-bg: #131412;
+        --wz-bg2: #1c1d1b;
+        --wz-bg3: #222320;
+        --wz-border: #34352f;
+        --wz-border-hi: #44453f;
+        --wz-text: #e8e9e4;
+        --wz-muted: #a3a7b3;
+        --wz-accent: #f3a560;
+        --wz-link: #f3a560;
+        --wz-focus: #60a5fa;
+    }
+}
+/* palette: end */
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+html {
+    scroll-behavior: smooth;
+}
+
+body {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    background: var(--wz-bg);
+    color: var(--wz-text);
+    font-family: var(--wz-sans);
+    font-size: 1rem;
+    line-height: 1.65;
+}
+
+a {
+    color: var(--wz-link);
+}
+
+:focus-visible {
+    outline: 2px solid var(--wz-focus);
+    outline-offset: 2px;
+}
+
+/* The top bar. */
+.topbar {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: var(--wz-topbar);
+    padding: 0 1.5rem;
+    border-bottom: 1px solid var(--wz-border);
+    background: var(--wz-bg);
+}
+
+.topbar-logo {
+    font-weight: 650;
+    color: var(--wz-text);
+    text-decoration: none;
+}
+
+.topbar-version {
+    margin-left: 0.35rem;
+    font-weight: 400;
+    font-size: 0.8rem;
+    color: var(--wz-muted);
+}
+
+.topbar-links {
+    display: flex;
+    gap: 1rem;
+    font-size: 0.875rem;
+}
+
+.topbar-links a {
+    color: var(--wz-muted);
+    text-decoration: none;
+}
+
+.topbar-links a:hover {
+    color: var(--wz-text);
+}
+
+/* The sidebar and the page. */
+.layout {
+    display: flex;
+    flex: 1;
+}
+
+.sidebar {
+    position: sticky;
+    top: var(--wz-topbar);
+    flex-shrink: 0;
+    width: 230px;
+    height: calc(100vh - var(--wz-topbar));
+    overflow-y: auto;
+    padding: 1.25rem 0;
+    border-right: 1px solid var(--wz-border);
+    background: var(--wz-bg2);
+    font-size: 0.9rem;
+}
+
+.sidebar-label {
+    margin: 0;
+    padding: 0.25rem 1.25rem 0.35rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--wz-muted);
+}
+
+.sidebar ul {
+    margin: 0 0 1.25rem;
+    padding: 0;
+    list-style: none;
+}
+
+.sidebar a {
+    display: block;
+    padding: 0.3rem 1.25rem;
+    border-left: 3px solid transparent;
+    color: var(--wz-text);
+    text-decoration: none;
+}
+
+.sidebar a:hover {
+    border-left-color: var(--wz-border-hi);
+}
+
+.sidebar a[aria-current="page"] {
+    border-left-color: var(--wz-accent);
+    color: var(--wz-link);
+    font-weight: 600;
+}
+
+.content {
+    flex: 1;
+    min-width: 0;
+    max-width: 52rem;
+    padding: 2.5rem 3rem 4rem;
+}
+
+.content h1 {
+    margin: 0 0 1rem;
+    font-size: 2rem;
+    line-height: 1.2;
+}
+
+.content h2 {
+    margin: 2.25rem 0 0.75rem;
+    padding-bottom: 0.35rem;
+    border-bottom: 1px solid var(--wz-border);
+    font-size: 1.35rem;
+}
+
+.content h3 {
+    margin: 1.75rem 0 0.5rem;
+    font-size: 1.1rem;
+}
+
+.content blockquote {
+    margin: 1rem 0;
+    padding: 0.6rem 1rem;
+    border-left: 3px solid var(--wz-accent);
+    background: var(--wz-bg2);
+}
+
+.content blockquote p {
+    margin: 0;
+}
+
+.content code {
+    padding: 0.1em 0.35em;
+    border: 1px solid var(--wz-border);
+    border-radius: 4px;
+    background: var(--wz-bg3);
+    font-family: var(--wz-mono);
+    font-size: 0.875em;
+}
+
+.content pre {
+    overflow-x: auto;
+    margin: 1rem 0 1.5rem;
+    padding: 1rem 1.25rem;
+    border: 1px solid var(--wz-border);
+    border-radius: 6px;
+    background: var(--wz-bg3);
+    line-height: 1.5;
+}
+
+.content pre code {
+    padding: 0;
+    border: none;
+    background: none;
+}
+
+.content table {
+    width: 100%;
+    margin: 1rem 0 1.5rem;
+    border-collapse: collapse;
+    font-size: 0.925rem;
+}
+
+.content th,
+.content td {
+    padding: 0.45rem 0.8rem;
+    border: 1px solid var(--wz-border);
+    text-align: left;
+}
+
+.content th {
+    background: var(--wz-bg2);
+}
+
+footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 1rem 1.5rem;
+    border-top: 1px solid var(--wz-border);
+    font-size: 0.85rem;
+    color: var(--wz-muted);
+}
+
+/* Code colours (pygments' classes), readable on both backgrounds. */
+.highlight .c,
+.highlight .c1,
+.highlight .ch,
+.highlight .cm,
+.highlight .cs {
+    color: var(--wz-muted);
+    font-style: italic;
+}
+
+.highlight .k,
+.highlight .kc,
+.highlight .kd,
+.highlight .kn,
+.highlight .kr,
+.highlight .nb,
+.highlight .nt {
+    color: var(--wz-link);
+}
+
+.highlight .s,
+.highlight .s1,
+.highlight .s2,
+.highlight .sd,
+.highlight .se {
+    color: var(--wz-focus);
+}
+
+@media (max-width: 768px) {
+    .layout {
+        flex-direction: column;
+    }
+
+    .sidebar {
+        position: static;
+        width: auto;
+        height: auto;
+        border-right: none;
+        border-bottom: 1px solid var(--wz-border);
+    }
+
+    .content {
+        padding: 1.5rem 1.25rem 3rem;
+    }
+}

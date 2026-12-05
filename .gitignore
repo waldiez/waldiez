@@ -28,5 +28,8 @@ htmlcov/
 .vscode/
 .DS_Store
 
+# The docs site, built by `make docs` (scripts/docs); docs.yaml publishes it.
+/site/
+
 # Built from frontend/panel (`make build`); shipped in the wheel as an artifact.
 waldiez/ext/panel.js
