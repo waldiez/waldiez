@@ -49,3 +49,17 @@ jobs:
       - run: bun run docs
         working-directory: frontend
       - run: make md-lint
+
+  lint-ci:
+    # The workflows (zizmor, online: each pinned sha belongs to its action, no
+    # pinned release has an advisory) and the committed tree's secrets
+    # (gitleaks, as the commit hook reads them: .gitleaks.toml), through the
+    # tool images pinned in ci/tools/Dockerfile.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: make lint-ci

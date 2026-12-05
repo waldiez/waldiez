@@ -1,0 +1,23 @@
+# What gitleaks looks for here: its own rules, and one it lacks. Read by the
+# commit hook and by `make lint-ci`, so a commit and CI agree on what a secret is.
+[extend]
+useDefault = true
+
+# gitleaks' own rule for a GitHub App installation token wants 36 letters and
+# digits after `ghs_`, the classic format. A token in the JWT format has a dot
+# after its header, which may come sooner, so it is looked for by its three parts.
+[[rules]]
+id = "github-app-token-jwt"
+description = "GitHub App installation token in the JWT format"
+regex = '''ghs_[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}'''
+keywords = ["ghs_"]
+
+# A value written out on purpose because it is not a secret (an example, a
+# fixture cut short) goes in an allowlist here, by value rather than by file and
+# line, so the entry holds when the file is edited and nothing else in that file
+# is excused with it:
+#
+# [[allowlists]]
+# description = "Example values in the documentation, and fixtures in tests"
+# regexTarget = "match"
+# regexes = ['''the value''']

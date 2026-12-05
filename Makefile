@@ -1,4 +1,4 @@
-.PHONY: help install-dev hooks lock fmt lint test build docs check md-lint \
+.PHONY: help install-dev hooks lock fmt lint test build docs check md-lint lint-ci tool-image \
 	py-fmt py-lint py-lines py-imports py-typecheck py-test py-check \
 	js-install js-fmt js-lint js-test js-build js-check
 
@@ -20,6 +20,8 @@ help:
 	@echo "docs          the library's API reference, into frontend/react/docs"
 	@echo "md-lint       lint the Markdown (markdownlint-cli2, from the frontend's packages)"
 	@echo "check         what CI runs: py-check, js-check and md-lint"
+	@echo "lint-ci       the workflows (zizmor) and the committed tree's secrets (gitleaks), with docker"
+	@echo "tool-image    print a CI tool's pinned image, NAME=zizmor|gitleaks (ci/tools/Dockerfile)"
 	@echo ""
 	@echo "py-*          the Python side alone: fmt, lint, typecheck, test, check"
 	@echo "js-*          the frontend alone: install, fmt, lint, test, build, check"
@@ -41,6 +43,25 @@ check: py-check js-check md-lint
 
 md-lint:
 	frontend/node_modules/.bin/markdownlint-cli2
+
+# ── CI's own lint ─────────────────────────────────────────────────────────────
+
+# The pinned image of a CI tool, read from its FROM line in ci/tools/Dockerfile.
+tool-image = $(shell sed -n 's/^FROM \(.*\) AS $(1)$$/\1/p' ci/tools/Dockerfile)
+
+# Online when GH_TOKEN is set, as in CI: zizmor then also checks that each pinned
+# sha belongs to its action and that no pinned release has an advisory. gitleaks
+# scans the committed tree, handed over as an archive: a local .env or state
+# folder is never read, and the history is left to the commit hook, which scans
+# each commit as it is made; this catches one made without the hook.
+lint-ci:
+	docker run --rm -v "$(CURDIR):/src:ro" -w /src $(if $(GH_TOKEN),-e GH_TOKEN,) \
+		$(call tool-image,zizmor) $(if $(GH_TOKEN),,--offline) .
+	git archive HEAD | docker run --rm -i --entrypoint sh $(call tool-image,gitleaks) -c \
+		'mkdir /tmp/src && tar -x -C /tmp/src && cd /tmp/src && gitleaks dir . --no-banner --redact'
+
+tool-image:
+	@echo "$(call tool-image,$(NAME))"
 
 docs:
 	$(BUN) run docs
