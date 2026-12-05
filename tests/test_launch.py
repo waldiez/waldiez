@@ -6,6 +6,7 @@ its dashboard a fake one: the real thing is run by hand (``waldiez run --wactorz
 """
 
 import asyncio
+import re
 import signal
 import sys
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -102,6 +103,9 @@ def test_wactorz_gets_the_agent_and_no_key(tmp_path: Path) -> None:
     )
     env = wactorz_env(how, tmp_path / "agent", "draft_review", tmp_path)
     assert env == {
+        "API_KEY": "",
+        "API_KEY_FILE": "",
+        "MQTT_BROKER_DIR": "",
         "KEEP": "1",
         "PYTHONPATH": f"{tmp_path / 'agent'}{':'}lib",
         "WACTORZ_AGENTS": "draft_review:Agent",
@@ -148,6 +152,14 @@ async def test_wactorz_is_started_with_the_flow_exported_and_stopped_after() -> 
 async def test_wactorz_that_exits_says_why_with_its_log() -> None:
     how = stand_in("print('no broker')", "raise SystemExit(3)")
     with pytest.raises(LaunchError, match=r"exited \(3\) before the flow's agent ran:\nno broker"):
+        async with launched(REVIEW, how):
+            pass
+
+
+async def test_wactorz_starts_in_the_folder_its_settings_came_from(tmp_path: Path) -> None:
+    how = stand_in("import os", "print('in', os.getcwd())", "raise SystemExit(1)")
+    how.cwd = tmp_path
+    with pytest.raises(LaunchError, match=f"in {re.escape(str(tmp_path))}$"):
         async with launched(REVIEW, how):
             pass
 

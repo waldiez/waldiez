@@ -109,7 +109,7 @@ def run(  # noqa: PLR0913, PLR0917  # each is one of the command's options, as t
         except FlowError as refused:
             typer.echo(f"{flow}: cannot run on wactorz: {refused}", err=True)
             raise typer.Exit(1) from None
-        how = Launch(_environ(env_file), llm, model)
+        how = Launch(_environ(env_file), llm, model, cwd=_settings_folder(env_file))
         _there(flow, _input(given, schema), how, as_json=as_json, step=step)
         return
     try:
@@ -130,6 +130,11 @@ def run(  # noqa: PLR0913, PLR0917  # each is one of the command's options, as t
         _interrupted(flow)
     if outcome is None or outcome.failure is not None:
         raise typer.Exit(1)
+
+
+def _settings_folder(env_file: Path | None) -> Path | None:
+    """Where wactorz starts: the settings file's folder (None for ./.env: here)."""
+    return None if env_file is None else env_file.resolve().parent
 
 
 def _environ(env_file: Path | None) -> dict[str, str]:

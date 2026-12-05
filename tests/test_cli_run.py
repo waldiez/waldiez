@@ -351,7 +351,7 @@ def test_wactorz_runs_it_there_with_the_settings_given(
     assert code == 0
     assert out == "── writer (None, turn 1)\nv1\ndone: success (approved)\n"
     [how] = faked.launches
-    assert (how.llm, how.model) == ("ollama", "qwen")
+    assert (how.llm, how.model, how.cwd) == ("ollama", "qwen", tmp_path)
     assert (how.environ["FROM_FILE"], how.environ["OVERRIDDEN"]) == ("1", "env")
     [(given, following)] = faked.followed
     assert given == {"text": "hi"}
@@ -366,6 +366,7 @@ def test_wactorz_reads_a_dotenv_here(monkeypatch: pytest.MonkeyPatch, tmp_path: 
     assert code == 1  # it failed
     assert json.loads(out.splitlines()[-1])["outcome"] == "failure"
     assert faked.launches[0].environ["HERE"] == "1"
+    assert faked.launches[0].cwd is None  # here
     assert "EMPTY" not in faked.launches[0].environ
     following = faked.followed[0][1]
     assert following.at_pause is not None

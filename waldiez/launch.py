@@ -15,6 +15,12 @@ one in its throwaway state, which the broker's certificate would not be
 signed by. It is ready once it lists the flow's agent and its dashboard has
 reached the broker.
 
+It starts in the folder its settings came from (`Launch.cwd`), so that a
+relative path in them means what it does to a wactorz started there. The
+settings a guest never takes are set empty rather than left out: wactorz loads
+a ``.env`` of its own (`find_dotenv`, from where it is installed), which fills
+in what is unset but never overrides what is set.
+
 The run is started through the extension's runs route (its debug route, to step
 it) and followed through the dashboard's socket with wactorz's own client
 (`follow`): the socket relays the agent's events topic, which the extension's
@@ -161,8 +167,7 @@ def wactorz_env(how: "Launch", folder: Path, module: str, state: Path) -> dict[s
     if tls_enabled(environ.get("MQTT_TLS", "")) and environ.get("MQTT_TLS_CA", "").strip() == "":
         raise LaunchError.no_ca()
     namespace = environ.get("WACTORZ_NAMESPACE", "").strip()
-    dropped = (*KEY_SETTINGS, *BROKER_SETTINGS)
-    env = {k: v for k, v in environ.items() if k not in dropped}
+    env = {**environ, **dict.fromkeys((*KEY_SETTINGS, *BROKER_SETTINGS), "")}
     paths = [str(folder), *filter(None, [environ.get("PYTHONPATH")])]
     env |= {
         "PYTHONPATH": os.pathsep.join(paths),
@@ -199,6 +204,9 @@ class Launch:
     environ: Mapping[str, str] = field(default_factory=lambda: dict(os.environ))
     llm: str | None = None
     model: str | None = None
+    #: The folder wactorz starts in, where a relative path in its settings is
+    #: read from: the settings file's. None: this process's.
+    cwd: Path | None = None
     #: Replaces `wactorz_command` (tests start a stand-in).
     command: Callable[[int], list[str]] | None = None
     ready_s: float = READY_S
@@ -223,7 +231,7 @@ async def launched(source: Path, how: Launch) -> AsyncGenerator[Launched]:
             process = await asyncio.create_subprocess_exec(
                 *command,
                 env=env,
-                cwd=state,
+                cwd=how.cwd,
                 stdin=asyncio.subprocess.DEVNULL,
                 stdout=out,
                 stderr=asyncio.subprocess.STDOUT,
