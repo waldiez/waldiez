@@ -801,3 +801,38 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+.waldiez .wz-rule {
+  margin: 0 0 10px;
+  padding: 8px 10px 2px;
+  border: 1px solid var(--wz-line);
+  border-radius: 8px;
+}
+
+.waldiez .wz-rule legend {
+  padding: 0 4px;
+  font-weight: 600;
+}
+
+.waldiez .wz-rule .wz-rule {
+  background: var(--wz-bg);
+}
+
+.waldiez .wz-rule-item {
+  margin-bottom: 8px;
+}
+
+.waldiez .wz-transition {
+  margin: 0 0 12px;
+  padding: 10px 10px 8px;
+  border: 1px solid var(--wz-line);
+  border-left: 3px solid var(--wz-frame);
+  border-radius: 8px;
+}
+
+.waldiez .wz-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}

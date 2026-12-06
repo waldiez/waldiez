@@ -211,3 +211,69 @@ export function ChoiceField({
         </div>
     );
 }
+
+export interface SelectProps {
+    readonly label: string;
+    readonly value: string | undefined;
+    /** The values to choose from, each with the words it is shown as. */
+    readonly options: readonly (readonly [string, string])[];
+    readonly onChange: (value: string) => void;
+    /** The words for no value, when there may be none (chosen, it is told as ""). */
+    readonly unset?: string;
+}
+
+/** A choice that is not one path's value: a kind, which replaces the whole condition or target. */
+export function Select({ label, value, options, onChange, unset }: SelectProps): ReactElement {
+    const id = useId();
+    const known = value === undefined || options.some(([option]) => option === value);
+    return (
+        <div className="wz-field">
+            <label htmlFor={id}>{label}</label>
+            <select
+                id={id}
+                value={value ?? ""}
+                onChange={event => {
+                    onChange(event.target.value);
+                }}
+            >
+                {unset === undefined ? (
+                    // With no value, nothing is chosen yet: not the first option, as a bare select would show.
+                    <option value="" disabled hidden={value !== undefined}>
+                        choose…
+                    </option>
+                ) : (
+                    <option value="">{unset}</option>
+                )}
+                {known ? null : <option value={value}>{value} (not defined)</option>}
+                {options.map(([option, words]) => (
+                    <option key={option} value={option}>
+                        {words}
+                    </option>
+                ))}
+            </select>
+        </div>
+    );
+}
+
+export interface CheckProps {
+    readonly label: string;
+    readonly checked: boolean;
+    readonly onChange: (checked: boolean) => void;
+}
+
+export function Check({ label, checked, onChange }: CheckProps): ReactElement {
+    const id = useId();
+    return (
+        <div className="wz-check">
+            <input
+                id={id}
+                type="checkbox"
+                checked={checked}
+                onChange={event => {
+                    onChange(event.target.checked);
+                }}
+            />
+            <label htmlFor={id}>{label}</label>
+        </div>
+    );
+}

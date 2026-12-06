@@ -21,6 +21,7 @@ import { deleteConversation, deleteParticipant, join, leave, type Changed } from
 import { getIn, isObject, type Path } from "./doc";
 import { ChoiceField, NumberField, TextField, type Put } from "./fields";
 import { Members } from "./Members";
+import { RoutingFields } from "./Routing";
 import type { Selection } from "./selection";
 
 export interface InspectorProps {
@@ -317,6 +318,7 @@ function ConversationFields({
                 min={0}
                 hint="Empty: none."
             />
+            <RoutingFields doc={doc} id={id} put={put} settle={settle} />
             <Members
                 label="Participants"
                 ids={ids}
