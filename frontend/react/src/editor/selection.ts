@@ -2,18 +2,20 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 /** What the editor has selected: the part of the flow the inspector shows. */
-import type { GraphNode } from "../canvas";
-import type { Id } from "../flow";
-import { pathOf } from "./doc";
+import type { GraphEdge, GraphNode } from "../canvas";
+import type { Id, JsonObject, JsonValue } from "../flow";
+import { getIn, isObject, pathOf } from "./doc";
 
 /**
  * A participant (in the frame it was picked in, when it was picked on the
- * canvas), a conversation, the flow itself (its name and its agent), or a
+ * canvas), a conversation, one of its transitions (by its place in the list:
+ * its id may be mid-edit), the flow itself (its name and its agent), or a
  * model or tool of its library.
  */
 export type Selection =
     | { readonly kind: "participant"; readonly id: Id; readonly conversation?: Id }
     | { readonly kind: "conversation"; readonly id: Id }
+    | { readonly kind: "transition"; readonly conversation: Id; readonly index: number }
     | { readonly kind: "model"; readonly id: Id }
     | { readonly kind: "tool"; readonly id: Id }
     | { readonly kind: "flow" };
@@ -44,7 +46,16 @@ const SECTIONS: Readonly<Record<string, "participant" | "conversation" | "model"
 
 /** What a problem at ``pointer`` points at: the part it is in, else the flow. */
 export function selectionOfPointer(pointer: string): Selection {
-    const [section, id] = pathOf(pointer);
+    const [section, id, routing, transitions, index] = pathOf(pointer);
+    if (
+        section === "conversations" &&
+        typeof id === "string" &&
+        routing === "routing" &&
+        transitions === "transitions" &&
+        typeof index === "number"
+    ) {
+        return { kind: "transition", conversation: id, index };
+    }
     const kind =
         typeof section === "string" && Object.hasOwn(SECTIONS, section) ? SECTIONS[section] : undefined;
     return kind === undefined || typeof id !== "string" ? FLOW : { kind, id };
@@ -60,4 +71,54 @@ export function isSelected(node: GraphNode, selection: Selection): boolean {
         );
     }
     return selection.kind === "conversation" && node.type === "frame" && node.conversation === selection.id;
+}
+
+function transitionsOf(doc: JsonObject, conversation: Id): readonly JsonValue[] {
+    const list = getIn(doc, ["conversations", conversation, "routing", "transitions"]);
+    return Array.isArray(list) ? (list as readonly JsonValue[]) : [];
+}
+
+function idOf(transition: JsonValue | undefined): JsonValue | undefined {
+    return isObject(transition) ? transition["id"] : undefined;
+}
+
+/**
+ * What picking ``edge`` selects: the transition it draws; the participant
+ * whose handoff it is; else the conversation it is in (its start, its
+ * default), or the flow (the sequence).
+ */
+export function selectionOfEdge(edge: GraphEdge, doc: JsonObject): Selection {
+    const { conversation, transition, participant } = edge;
+    if (conversation === undefined) {
+        return FLOW;
+    }
+    if (participant !== undefined) {
+        return { kind: "participant", id: participant, conversation };
+    }
+    const index = transitionsOf(doc, conversation).findIndex(
+        t => transition !== undefined && idOf(t) === transition,
+    );
+    return index === -1
+        ? { kind: "conversation", id: conversation }
+        : { kind: "transition", conversation, index };
+}
+
+/** The transition ``selection`` selects, by its conversation and id, if it selects one that has an id. */
+export function pickedTransition(
+    selection: Selection,
+    doc: JsonObject,
+): { readonly conversation: Id; readonly id: Id } | undefined {
+    if (selection.kind !== "transition") {
+        return undefined;
+    }
+    const id = idOf(transitionsOf(doc, selection.conversation)[selection.index]);
+    return typeof id === "string" ? { conversation: selection.conversation, id } : undefined;
+}
+
+/** Whether ``edge`` draws the transition ``picked``. */
+export function isEdgeSelected(
+    edge: GraphEdge,
+    picked: { readonly conversation: Id; readonly id: Id } | undefined,
+): boolean {
+    return picked !== undefined && edge.conversation === picked.conversation && edge.transition === picked.id;
 }

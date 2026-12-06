@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { example, put, type Json } from "../../../testing/flows";
-import { expressionsFor } from "./expressions";
+import { expressionsFor, expressionsIn } from "./expressions";
 import { parseFlow } from "./parse";
 import type { Flow } from "./types";
 
@@ -83,4 +83,19 @@ test("a participant in no conversation, or not in the flow, is offered nothing: 
     const f = flow("review.waldiez", ["participants.idle", { kind: "human", name: "idle" }]);
     expect(texts(f, "idle")).toEqual([]);
     expect(texts(f, "nobody")).toEqual([]);
+});
+
+describe("a conversation's own texts", () => {
+    test("its start message has no last turn to name; a target's text after one does", () => {
+        const review = flow("review.waldiez");
+        const before = expressionsIn(review, "review", false).map(e => e.text);
+        const after = expressionsIn(review, "review", true).map(e => e.text);
+        expect(before).not.toContain("{last.text}");
+        expect(before).toContain("{input.text}");
+        expect(after).toContain("{last.text}");
+    });
+
+    test("a conversation that is not there is offered nothing", () => {
+        expect(expressionsIn(flow("review.waldiez"), "nowhere", true)).toEqual([]);
+    });
 });

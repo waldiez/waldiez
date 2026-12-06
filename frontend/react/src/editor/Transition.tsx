@@ -1,0 +1,107 @@
+/**
+ * SPDX-License-Identifier: Apache-2.0
+ */
+/**
+ * One transition of a conversation, on its own: its id and priority, when it
+ * holds and where it goes. Opened from its row in the conversation, from its
+ * edge on the canvas, or from a problem in it.
+ */
+import type { ReactElement } from "react";
+
+import type { Flow, Id, JsonObject } from "../flow";
+import type { Changed } from "./changes";
+import { ConditionEditor } from "./Condition";
+import { setIn, type Path } from "./doc";
+import { NumberField, TextField, type Put } from "./fields";
+import { fieldOf } from "./routing";
+import { scopeOf, transitionsAt } from "./Routing";
+import type { Selection } from "./selection";
+import { TargetEditor } from "./Target";
+
+export interface TransitionProps {
+    readonly doc: JsonObject;
+    readonly flow: Flow | undefined;
+    readonly conversation: Id;
+    readonly index: number;
+    readonly put: Put;
+    readonly settle: () => void;
+    readonly select: (selection: Selection) => void;
+    readonly change: (change: (doc: JsonObject) => Changed) => void;
+}
+
+export function TransitionFields(props: TransitionProps): ReactElement {
+    const { doc, flow, conversation, index, put, settle, select, change } = props;
+    const value = transitionsAt(doc, conversation)[index];
+    const path: Path = ["conversations", conversation, "routing", "transitions", index];
+    const id = fieldOf(value, "id");
+    const priority = fieldOf(value, "priority");
+    const set = fieldOf(value, "set");
+    const common = { put, settle, scope: scopeOf(doc, conversation, flow) };
+    return (
+        <section aria-label={`Transition ${typeof id === "string" ? id : ""}`}>
+            <h3 className="wz-inspector-head">
+                Transition <code>{typeof id === "string" ? id : ""}</code>
+            </h3>
+            <p className="wz-inspector-where">
+                in{" "}
+                <button
+                    type="button"
+                    className="wz-link"
+                    onClick={() => {
+                        select({ kind: "conversation", id: conversation });
+                    }}
+                >
+                    {conversation}
+                </button>
+            </p>
+            <div className="wz-row">
+                <TextField
+                    label="Id"
+                    path={[...path, "id"]}
+                    value={typeof id === "string" ? id : undefined}
+                    put={put}
+                    settle={settle}
+                    required
+                />
+                <NumberField
+                    label="Priority"
+                    path={[...path, "priority"]}
+                    value={typeof priority === "number" ? priority : undefined}
+                    min={-1000}
+                    empty="0"
+                    put={put}
+                    settle={settle}
+                />
+            </div>
+            <p className="wz-field-hint wz-field-note">
+                Higher is tried first. A handoff the speaker chose comes before every transition.
+            </p>
+            <ConditionEditor
+                {...common}
+                value={fieldOf(value, "when")}
+                path={[...path, "when"]}
+                label="When"
+            />
+            <TargetEditor {...common} value={fieldOf(value, "then")} path={[...path, "then"]} label="Then" />
+            {set === undefined ? null : (
+                <p className="wz-field-hint">
+                    Sets: <code>{JSON.stringify(set)}</code> (edited in the file for now).
+                </p>
+            )}
+            <div className="wz-field wz-delete">
+                <button
+                    type="button"
+                    title="Undo brings it back."
+                    onClick={() => {
+                        change(d => ({
+                            doc: setIn(d, path, undefined),
+                            selection: { kind: "conversation", id: conversation },
+                        }));
+                    }}
+                >
+                    Delete transition
+                </button>
+            </div>
+        </section>
+    );
+}

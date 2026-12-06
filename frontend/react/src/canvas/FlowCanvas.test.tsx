@@ -3,7 +3,7 @@
  */
 import { defined, example } from "../../../testing/flows";
 import { parseFlow, type Flow } from "../flow";
-import { canvasEdges, canvasNodes } from "./FlowCanvas";
+import { canvasEdges, canvasNodes, edgePicker } from "./FlowCanvas";
 import { flowGraph, type Graph } from "./graph";
 import { liveOf } from "./live";
 
@@ -108,4 +108,17 @@ test("each node says the size it is drawn at, so an edit does not make its edges
     for (const node of canvasNodes(review, liveOf(review, undefined))) {
         expect(node.measured).toEqual({ width: node.width, height: node.height });
     }
+});
+
+test("a picked edge is drawn as picked", () => {
+    const [picked, other] = canvasEdges(graph, edge => edge.id === "a");
+    expect(picked?.className).toBe("wz-edge wz-edge-transition wz-picked");
+    expect(other?.className).toBe("wz-edge wz-edge-handoff");
+});
+
+test("a clicked edge is told of as the graph's edge it draws", () => {
+    const told: string[] = [];
+    edgePicker(graph, edge => told.push(edge.id))(undefined, { id: "b", source: "x", target: "y" });
+    edgePicker(graph, undefined)(undefined, { id: "b", source: "x", target: "y" });
+    expect(told).toEqual(["b"]);
 });

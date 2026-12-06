@@ -110,6 +110,12 @@ export interface GraphEdge {
     readonly failure?: boolean;
     /** The transition's priority, when it has one other than 0. */
     readonly priority?: number;
+    /** The conversation whose routing (or start, or handoffs) the edge draws; none for the sequence. */
+    readonly conversation?: Id;
+    /** The id of the transition the edge draws, when it draws one (not the default target). */
+    readonly transition?: Id;
+    /** The participant whose handoff the edge draws. */
+    readonly participant?: Id;
 }
 
 export interface Graph {
@@ -198,6 +204,7 @@ function frame(flow: Flow, cid: Id, conversation: Conversation): Graph {
             source: startId(cid),
             target: first,
             label: "start",
+            conversation: cid,
         });
     }
     for (const transition of conversation.routing?.transitions ?? []) {
@@ -209,6 +216,7 @@ function frame(flow: Flow, cid: Id, conversation: Conversation): Graph {
             sources: from.length > 0 ? from : [routerId(cid)],
             label: rest === undefined ? undefined : describe(flow, rest),
             priority: transition.priority ?? 0,
+            transition: transition.id,
         };
         route(drawing, leg, transition.then);
     }
@@ -249,6 +257,8 @@ interface Leg {
     readonly sources: readonly string[];
     readonly label: string | undefined;
     readonly priority: number;
+    /** The transition it draws, when it is one (or the way back from one). */
+    readonly transition?: Id;
 }
 
 /** A participant's node id in the frame, or undefined when it is not in it. */
@@ -287,7 +297,14 @@ function drawHandoffs(drawing: Drawing, pid: Id, to: readonly Id[]): void {
         const target = at(drawing, other);
         if (target !== undefined) {
             const source = participantId(cid, pid);
-            drawing.edges.push({ id: `handoff:${cid}:${pid}:${other}`, kind: "handoff", source, target });
+            drawing.edges.push({
+                id: `handoff:${cid}:${pid}:${other}`,
+                kind: "handoff",
+                source,
+                target,
+                conversation: cid,
+                participant: pid,
+            });
         }
     }
 }
@@ -330,10 +347,19 @@ function connect(
     const extra = {
         ...(leg.label === undefined ? {} : { label: leg.label }),
         ...(leg.priority === 0 ? {} : { priority: leg.priority }),
+        ...ownerOf(drawing, leg),
     };
     for (const source of leg.sources) {
         drawing.edges.push({ id: `${leg.key}:${source}`, kind: leg.kind, source, target, ...extra, ...more });
     }
+}
+
+/** What an edge of ``leg`` draws: the routing of this conversation, and which transition of it. */
+function ownerOf(drawing: Drawing, leg: Leg): Pick<GraphEdge, "conversation" | "transition"> {
+    return {
+        conversation: drawing.cid,
+        ...(leg.transition === undefined ? {} : { transition: leg.transition }),
+    };
 }
 
 /** A choice: its node, the edges to it, and one to each candidate in the frame. */
@@ -356,6 +382,7 @@ function routeChoice(drawing: Drawing, leg: Leg, target: Extract<Target, { kind:
                 kind: "candidate",
                 source: choice.id,
                 target: dest,
+                ...ownerOf(drawing, leg),
             });
         }
     }
@@ -375,6 +402,7 @@ function routeCall(drawing: Drawing, leg: Leg, target: Extract<Target, { kind: "
             sources: [called],
             label: "back",
             priority: 0,
+            ...(leg.transition === undefined ? {} : { transition: leg.transition }),
         };
         route(drawing, back, target.return_to);
     }

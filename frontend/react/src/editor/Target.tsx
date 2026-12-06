@@ -1,12 +1,16 @@
 /**
  * SPDX-License-Identifier: Apache-2.0
  */
-/** Where a transition (or the fallback after them) goes: its kind, then what that kind needs. */
+/**
+ * Where a transition (or the fallback after them) goes, edited as a row: its
+ * kind, and on the same line who or which; what runs on (a message, a prompt,
+ * the candidates of a choice) beneath it.
+ */
 import type { ReactElement } from "react";
 
 import type { JsonValue } from "../flow";
-import { isObject, type Path } from "./doc";
 import type { RuleProps } from "./Condition";
+import { isObject, type Path } from "./doc";
 import { Check, Select, TextField } from "./fields";
 import { fieldOf, kindOf, TARGET_KINDS, targetOf } from "./routing";
 
@@ -19,21 +23,25 @@ export interface TargetProps extends RuleProps {
 export function TargetEditor(props: TargetProps): ReactElement {
     const { value, path, put, settle, scope, label, unset } = props;
     const kind = kindOf(value);
-    const Fields = kind === undefined ? undefined : TARGET_FIELDS[kind];
+    const Inline = kind === undefined ? undefined : INLINE[kind];
+    const Below = kind === undefined ? undefined : BELOW[kind];
     return (
         <fieldset className="wz-rule">
             <legend>{label}</legend>
-            <Select
-                label="Kind"
-                value={kind}
-                options={TARGET_KINDS}
-                {...(unset === undefined ? {} : { unset })}
-                onChange={chosen => {
-                    put(path, chosen === "" ? undefined : targetOf(chosen, scope));
-                    settle();
-                }}
-            />
-            {Fields === undefined ? null : <Fields {...props} />}
+            <div className="wz-rule-row">
+                <Select
+                    label="Kind"
+                    value={kind}
+                    options={TARGET_KINDS}
+                    {...(unset === undefined ? {} : { unset })}
+                    onChange={chosen => {
+                        put(path, chosen === "" ? undefined : targetOf(chosen, scope));
+                        settle();
+                    }}
+                />
+                {Inline === undefined ? null : <Inline {...props} />}
+            </div>
+            {Below === undefined ? null : <Below {...props} />}
         </fieldset>
     );
 }
@@ -45,18 +53,26 @@ function text(props: RuleProps, key: string): string | undefined {
     return typeof value === "string" ? value : undefined;
 }
 
-function ParticipantFields(props: RuleProps): ReactElement {
+function pick(props: RuleProps, key: string, label: string, ids: readonly string[]): ReactElement {
     return (
         <Select
-            label="Participant"
-            value={text(props, "participant")}
-            options={props.scope.members.map(id => [id, id] as const)}
+            label={label}
+            value={text(props, key)}
+            options={ids.map(id => [id, id] as const)}
             onChange={id => {
-                props.put(at(props, "participant"), id);
+                props.put(at(props, key), id);
                 props.settle();
             }}
         />
     );
+}
+
+function ParticipantFields(props: RuleProps): ReactElement {
+    return pick(props, "participant", "Participant", props.scope.members);
+}
+
+function CallFields(props: RuleProps): ReactElement {
+    return pick(props, "conversation", "Conversation", props.scope.conversations);
 }
 
 function TerminateFields(props: RuleProps): ReactElement {
@@ -69,13 +85,14 @@ function TerminateFields(props: RuleProps): ReactElement {
                 value={text(props, "reason")}
                 put={put}
                 settle={settle}
+                placeholder="reason"
             />
             <Select
                 label="Outcome"
                 value={text(props, "outcome") ?? "success"}
                 options={[
                     ["success", "success"],
-                    ["failure", "failure: stops the sequence"],
+                    ["failure", "failure"],
                 ]}
                 onChange={outcome => {
                     put(at(props, "outcome"), outcome === "success" ? undefined : outcome);
@@ -110,9 +127,9 @@ function ChooseFields(props: RuleProps): ReactElement {
     const list = fieldOf(value, "among");
     const among = Array.isArray(list) ? (list as readonly JsonValue[]) : [];
     return (
-        <>
-            <div className="wz-field">
-                <span className="wz-field-label">Among</span>
+        <div className="wz-rule-nest">
+            <div className="wz-rule-row" role="group" aria-label="Among">
+                <span className="wz-rule-word">among</span>
                 {scope.members.map(id => (
                     <Check
                         key={id}
@@ -125,46 +142,41 @@ function ChooseFields(props: RuleProps): ReactElement {
                     />
                 ))}
             </div>
-            <Select
-                label="Chosen by"
-                value={byOf(fieldOf(value, "by"))}
-                options={[
-                    ["random", "chance"],
-                    ...scope.models.map(id => [`model:${id}`, `the model ${id}`] as const),
-                    ...scope.members.map(id => [`participant:${id}`, `the participant ${id}`] as const),
-                ]}
-                onChange={chosen => {
-                    put(at(props, "by"), byValue(chosen));
-                    settle();
-                }}
-            />
+            <div className="wz-rule-row">
+                <span className="wz-rule-word">by</span>
+                <Select
+                    label="Chosen by"
+                    value={byOf(fieldOf(value, "by"))}
+                    options={[
+                        ["random", "chance"],
+                        ...scope.models.map(id => [`model:${id}`, `the model ${id}`] as const),
+                        ...scope.members.map(id => [`participant:${id}`, id] as const),
+                    ]}
+                    onChange={chosen => {
+                        put(at(props, "by"), byValue(chosen));
+                        settle();
+                    }}
+                />
+            </div>
             <TextField
-                label="Prompt"
+                label="Asked"
                 path={at(props, "prompt")}
                 value={text(props, "prompt")}
                 put={put}
                 settle={settle}
                 lines={2}
-                hint="What the chooser is asked. Empty: the default question."
+                offers={scope.offers}
+                placeholder="the built-in question: who speaks next?"
             />
-        </>
+        </div>
     );
 }
 
-function ConversationFields(props: RuleProps): ReactElement {
+function CallBelow(props: RuleProps): ReactElement {
     const { value, put, settle, scope } = props;
     const back = fieldOf(value, "return_to");
     return (
-        <>
-            <Select
-                label="Conversation"
-                value={text(props, "conversation")}
-                options={scope.conversations.map(id => [id, id] as const)}
-                onChange={id => {
-                    put(at(props, "conversation"), id);
-                    settle();
-                }}
-            />
+        <div className="wz-rule-nest">
             <TextField
                 label="Message"
                 path={at(props, "message")}
@@ -172,28 +184,35 @@ function ConversationFields(props: RuleProps): ReactElement {
                 put={put}
                 settle={settle}
                 lines={2}
-                hint="What it starts with. Empty: its own start message."
+                offers={scope.offers}
+                placeholder="its own start message"
             />
             <TextField
-                label="Writes"
+                label="Result kept as"
                 path={at(props, "writes")}
                 value={text(props, "writes")}
                 put={put}
                 settle={settle}
-                hint="The context key its result is kept under. Empty: none."
+                placeholder="not kept in the context"
             />
             {back === undefined ? null : (
                 <p className="wz-field-hint">
                     Returns to: <code>{JSON.stringify(back)}</code> (edited in the file for now).
                 </p>
             )}
-        </>
+        </div>
     );
 }
 
-const TARGET_FIELDS: Readonly<Record<string, (props: RuleProps) => ReactElement>> = {
+type Fields = (props: RuleProps) => ReactElement;
+
+const INLINE: Readonly<Record<string, Fields>> = {
     participant: ParticipantFields,
     terminate: TerminateFields,
+    conversation: CallFields,
+};
+
+const BELOW: Readonly<Record<string, Fields>> = {
     choose: ChooseFields,
-    conversation: ConversationFields,
+    conversation: CallBelow,
 };

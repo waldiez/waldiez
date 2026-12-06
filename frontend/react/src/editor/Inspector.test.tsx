@@ -81,32 +81,56 @@ test("an optional field left empty is removed; a required one keeps the empty te
     ]);
 });
 
-test("an llm's model is chosen from the flow's, or left to the default", async () => {
-    const shown = show(doc("review.waldiez", ["participants.writer.model", "gone"]), {
-        kind: "participant",
-        id: "writer",
-    });
+test("an llm's model: the default is one choice, kept unset; a model not defined is shown as such", async () => {
+    const shown = show(
+        doc(
+            "review.waldiez",
+            ["participants.writer.model", "gone"],
+            ["models.big", { provider: "anthropic", model: "claude-opus-5-5" }],
+            ["models.odd", { provider: "openai" }],
+            ["models.anon", { model: "m" }],
+        ),
+        { kind: "participant", id: "writer" },
+    );
     const model = field("Model") as unknown as HTMLSelectElement;
     expect([...model.options].map(o => o.text)).toEqual([
-        "not set: uses default",
+        "default · system (what wactorz runs on)",
         "gone (not defined)",
-        "default",
+        "big · anthropic claude-opus-5-5",
+        "odd",
+        "anon · ? m",
     ]);
-    await userEvent.selectOptions(model, "default");
+    await userEvent.selectOptions(model, "big");
     await userEvent.selectOptions(model, "");
     expect(shown.puts).toEqual([
-        [["participants", "writer", "model"], "default"],
+        [["participants", "writer", "model"], "big"],
         [["participants", "writer", "model"], undefined],
     ]);
 });
 
-test("without models, an llm falls back to the system's", () => {
+test("a model named default shows as the default choice", () => {
+    show(doc("review.waldiez", ["participants.writer.model", "default"]), {
+        kind: "participant",
+        id: "writer",
+    });
+    expect((field("Model") as unknown as HTMLSelectElement).value).toBe("");
+});
+
+test("a default model that is not the system's is said as what it is", () => {
+    show(doc("review.waldiez", ["models.default", { provider: "ollama", model: "llama" }]), {
+        kind: "participant",
+        id: "writer",
+    });
+    expect(screen.getByRole("option", { name: "default · ollama llama" })).toBeDefined();
+});
+
+test("without a default model, an llm falls back to the system's", () => {
     show(doc("review.waldiez", ["models", 3], ["participants.writer.model", null]), {
         kind: "participant",
         id: "writer",
     });
     expect((field("Model") as unknown as HTMLSelectElement).value).toBe("");
-    expect(screen.getByRole("option", { name: "not set: the system's model" })).toBeDefined();
+    expect(screen.getByRole("option", { name: "system (what wactorz runs on)" })).toBeDefined();
 });
 
 test("a prompt in parts is left to the file", () => {
@@ -142,9 +166,26 @@ test("a participant names the conversations it is in, a conversation its partici
 test("a conversation's fields", async () => {
     const shown = show(doc("review.waldiez"), { kind: "conversation", id: "review" });
     expect(field("Most turns").value).toBe("6");
-    expect(screen.getByText("Empty: shown as review.")).toBeDefined();
+    expect(field("Name").getAttribute("placeholder")).toBe("review");
+    expect(field("Time limit (s)").getAttribute("placeholder")).toBe("none");
     await userEvent.click(screen.getByRole("button", { name: "critic" }));
-    expect(shown.picks).toEqual([{ kind: "participant", id: "critic", conversation: "review" }]);
+    await userEvent.click(screen.getByRole("button", { name: "Transition approved" }));
+    expect(shown.picks).toEqual([
+        { kind: "participant", id: "critic", conversation: "review" },
+        { kind: "transition", conversation: "review", index: 0 },
+    ]);
+});
+
+test("a transition is shown on its own", () => {
+    show(doc("review.waldiez"), { kind: "transition", conversation: "review", index: 0 });
+    expect(screen.getByRole("heading").textContent).toBe("Transition approved");
+});
+
+test("a transition gone is said to be", () => {
+    show(doc("review.waldiez"), { kind: "transition", conversation: "review", index: 4 });
+    expect(screen.getByText(/There is no transition/).textContent).toBe(
+        "There is no transition review #5 in the flow now.",
+    );
 });
 
 test("a conversation whose participants are not a list names none", () => {
@@ -266,8 +307,7 @@ test("with everyone in it already, there is nothing to add", () => {
 
 test("a participant is duplicated into the frame it was picked in, or into none", async () => {
     const picked = show(doc("review.waldiez"), { kind: "participant", id: "writer", conversation: "review" });
-    expect(screen.getByText(/settings, in review\./)).toBeDefined();
-    await userEvent.click(screen.getByRole("button", { name: "Duplicate participant" }));
+    await userEvent.click(screen.getByRole("button", { name: "Duplicate into review" }));
     expect(picked.changes[0]?.selection).toEqual({
         kind: "participant",
         id: "writer-2",
@@ -277,7 +317,6 @@ test("a participant is duplicated into the frame it was picked in, or into none"
 
 test("picked from the library, a duplicate joins no conversation", async () => {
     const shown = show(doc("review.waldiez"), { kind: "participant", id: "writer" });
-    expect(screen.getByText(/in no conversation yet\./)).toBeDefined();
-    await userEvent.click(screen.getByRole("button", { name: "Duplicate participant" }));
+    await userEvent.click(screen.getByRole("button", { name: "Duplicate" }));
     expect(shown.changes[0]?.selection).toEqual({ kind: "participant", id: "writer-2" });
 });

@@ -94,6 +94,14 @@ export class Reach {
         return this.participantProblems(pid, { kind: "human", name: pid, prompt: text });
     }
 
+    /**
+     * What would be said of ``text`` written in conversation ``cid``'s own
+     * routing: before any turn (its start message), or after one (a target's).
+     */
+    conversationTextProblems(cid: Id, text: string, turnTaken: boolean): Problem[] {
+        return this.textProblems("", text, { conversation: cid, last: turnTaken });
+    }
+
     /** Each context key something in ``conv`` writes, with the fields known for what it writes. */
     contextKeys(conv: Conversation): [string, Fields][] {
         return this.writesIn(conv);

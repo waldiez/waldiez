@@ -6,11 +6,14 @@
  * offer: each one the loader's checks let through there, with what it stands
  * for, and the warning they would give, if any (a `{last.*}` in the prompt of
  * the participant who opens a conversation is empty on its first turn). One in
- * no conversation is offered none: its prompt is never read.
+ * no conversation is offered none: its prompt is never read. A text of a
+ * conversation's own (its start message, a target's message or prompt) is
+ * offered what is in reach there: no `{last.*}` before the first turn.
  */
 import { resultFields, type Fields } from "./fields";
 import { Reach } from "./names";
 import { sequence } from "./rules";
+import type { Problem } from "./problems";
 import type { Flow, Id } from "./types";
 
 export interface Expression {
@@ -25,18 +28,37 @@ export interface Expression {
 /** The expressions participant ``pid``'s prompt can use, in the order an editor lists them. */
 export function expressionsFor(flow: Flow, pid: Id): Expression[] {
     const reach = new Reach(flow);
-    if (reach.conversationsOf(pid).length === 0) {
+    const speaksIn = reach.conversationsOf(pid);
+    if (speaksIn.length === 0) {
         // Its prompt is read in none, so nothing is in reach of it.
         return [];
     }
+    return offerable(flow, reach, speaksIn, text => reach.promptProblems(pid, text));
+}
+
+/** The expressions a text in conversation ``cid``'s routing can use: before its first turn, or after one. */
+export function expressionsIn(flow: Flow, cid: Id, turnTaken: boolean): Expression[] {
+    if (!Object.hasOwn(flow.conversations, cid)) {
+        return [];
+    }
+    const reach = new Reach(flow);
+    return offerable(flow, reach, [cid], text => reach.conversationTextProblems(cid, text, turnTaken));
+}
+
+function offerable(
+    flow: Flow,
+    reach: Reach,
+    speaksIn: readonly Id[],
+    judge: (text: string) => Problem[],
+): Expression[] {
     const offered: Expression[] = [];
     const seen = new Set<string>();
-    for (const [text, says] of candidates(flow, reach, pid)) {
+    for (const [text, says] of candidates(flow, reach, speaksIn)) {
         if (seen.has(text)) {
             continue;
         }
         seen.add(text);
-        const problems = reach.promptProblems(pid, text);
+        const problems = judge(text);
         const warning = problems.find(p => p.severity === "warning");
         if (!problems.some(p => p.severity === "error")) {
             offered.push({ text, says, ...(warning === undefined ? {} : { warning: warning.message }) });
@@ -47,10 +69,10 @@ export function expressionsFor(flow: Flow, pid: Id): Expression[] {
 
 type Candidate = readonly [string, string];
 
-function* candidates(flow: Flow, reach: Reach, pid: Id): Generator<Candidate> {
+function* candidates(flow: Flow, reach: Reach, speaksIn: readonly Id[]): Generator<Candidate> {
     yield ["{last.text}", "what the last turn said"];
     yield ["{last.speaker}", "who took the last turn"];
-    yield* contextCandidates(flow, reach, pid);
+    yield* contextCandidates(flow, reach, speaksIn);
     yield* inputCandidates(flow);
     const order = sequence(flow.agent);
     for (const cid of order) {
@@ -63,10 +85,9 @@ function* candidates(flow: Flow, reach: Reach, pid: Id): Generator<Candidate> {
     }
 }
 
-function* contextCandidates(flow: Flow, reach: Reach, pid: Id): Generator<Candidate> {
-    const speaksIn = new Set(reach.conversationsOf(pid));
+function* contextCandidates(flow: Flow, reach: Reach, speaksIn: readonly Id[]): Generator<Candidate> {
     for (const [cid, conv] of Object.entries(flow.conversations)) {
-        for (const [key, fields] of speaksIn.has(cid) ? reach.contextKeys(conv) : []) {
+        for (const [key, fields] of speaksIn.includes(cid) ? reach.contextKeys(conv) : []) {
             yield [`{context.${key}}`, `the context's ${key}`];
             yield* fieldCandidates(`{context.${key}`, fields, `of the context's ${key}`);
         }

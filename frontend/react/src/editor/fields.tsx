@@ -34,6 +34,8 @@ export interface TextFieldProps extends FieldProps {
     readonly lines?: number;
     /** The template expressions it can use, each a button that puts it in at the caret. */
     readonly offers?: readonly Expression[];
+    /** What an empty field means, shown in it. */
+    readonly placeholder?: string;
 }
 
 export function TextField({
@@ -46,6 +48,7 @@ export function TextField({
     required = false,
     lines,
     offers = NO_OFFERS,
+    placeholder,
 }: TextFieldProps): ReactElement {
     const id = useId();
     const boxRef = useRef<HTMLTextAreaElement>(null);
@@ -73,6 +76,7 @@ export function TextField({
                     id={id}
                     type="text"
                     value={text}
+                    {...(placeholder === undefined ? {} : { placeholder })}
                     onChange={event => {
                         change(event.target.value);
                     }}
@@ -84,6 +88,7 @@ export function TextField({
                     ref={boxRef}
                     value={text}
                     rows={lines}
+                    {...(placeholder === undefined ? {} : { placeholder })}
                     onChange={event => {
                         change(event.target.value);
                     }}
@@ -140,11 +145,20 @@ function Offers({
 export interface NumberFieldProps extends FieldProps {
     readonly value: number | undefined;
     readonly min: number;
-    /** What an empty field means. */
-    readonly hint: string;
+    /** What an empty field means, shown in it. */
+    readonly empty: string;
 }
 
-export function NumberField({ label, path, put, settle, hint, value, min }: NumberFieldProps): ReactElement {
+export function NumberField({
+    label,
+    path,
+    put,
+    settle,
+    hint,
+    value,
+    min,
+    empty,
+}: NumberFieldProps): ReactElement {
     const id = useId();
     return (
         <div className="wz-field">
@@ -154,60 +168,14 @@ export function NumberField({ label, path, put, settle, hint, value, min }: Numb
                 type="number"
                 value={value ?? ""}
                 min={min}
+                placeholder={empty}
                 onChange={event => {
                     const text = event.target.value;
                     put(path, text === "" ? undefined : Number(text));
                 }}
                 onBlur={settle}
             />
-            <p className="wz-field-hint">{hint}</p>
-        </div>
-    );
-}
-
-export interface ChoiceFieldProps extends FieldProps {
-    readonly hint: string;
-    readonly value: string | undefined;
-    /** The values to choose from, each with the words it is shown as. */
-    readonly choices: readonly (readonly [string, string])[];
-    /** The words for no value at all. */
-    readonly unset: string;
-}
-
-export function ChoiceField({
-    label,
-    path,
-    put,
-    settle,
-    hint,
-    value,
-    choices,
-    unset,
-}: ChoiceFieldProps): ReactElement {
-    const id = useId();
-    // A value the choices do not hold (a model since removed) is still shown, as what it is.
-    const known = value === undefined || choices.some(([choice]) => choice === value);
-    return (
-        <div className="wz-field">
-            <label htmlFor={id}>{label}</label>
-            <select
-                id={id}
-                value={value ?? ""}
-                onChange={event => {
-                    const chosen = event.target.value;
-                    put(path, chosen === "" ? undefined : chosen);
-                    settle();
-                }}
-            >
-                <option value="">{unset}</option>
-                {known ? null : <option value={value}>{value} (not defined)</option>}
-                {choices.map(([choice, words]) => (
-                    <option key={choice} value={choice}>
-                        {words}
-                    </option>
-                ))}
-            </select>
-            <p className="wz-field-hint">{hint}</p>
+            {hint === undefined ? null : <p className="wz-field-hint">{hint}</p>}
         </div>
     );
 }

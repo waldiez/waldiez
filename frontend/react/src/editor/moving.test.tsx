@@ -16,20 +16,34 @@ import { Editor } from "./Editor";
 
 vi.mock(import("../canvas"), async original => {
     const canvas = await original();
-    function Dropping({ flow, onMove }: FlowCanvasProps): ReactElement {
-        const triage = canvas.flowGraph(flow).nodes.find(n => n.id === "participant:desk:triage");
+    function Dropping({ flow, onMove, onPickEdge, isEdgePicked }: FlowCanvasProps): ReactElement {
+        const graph = canvas.flowGraph(flow);
+        const triage = graph.nodes.find(n => n.id === "participant:desk:triage");
         const placed = flow.ui?.conversations?.["desk"]?.nodes?.["triage"];
+        const outage = graph.edges.find(e => e.transition === "outage-check");
         return (
-            <button
-                type="button"
-                onClick={() => {
-                    if (triage !== undefined) {
-                        onMove?.(triage, { x: 300, y: 90 });
-                    }
-                }}
-            >
-                {placed === undefined ? "laid out" : `at ${String(placed.x)},${String(placed.y)}`}
-            </button>
+            <>
+                <button
+                    type="button"
+                    onClick={() => {
+                        if (outage !== undefined) {
+                            onPickEdge?.(outage);
+                        }
+                    }}
+                >
+                    {outage !== undefined && isEdgePicked?.(outage) === true ? "edge picked" : "edge"}
+                </button>
+                <button
+                    type="button"
+                    onClick={() => {
+                        if (triage !== undefined) {
+                            onMove?.(triage, { x: 300, y: 90 });
+                        }
+                    }}
+                >
+                    {placed === undefined ? "laid out" : `at ${String(placed.x)},${String(placed.y)}`}
+                </button>
+            </>
         );
     }
     return { ...canvas, FlowCanvas: Dropping };
@@ -49,4 +63,11 @@ test("a dropped node is kept in the flow; undo and reset forget it", () => {
     fireEvent.click(button("Reset layout"));
     expect(button("laid out")).toBeDefined();
     expect(button("Reset layout").disabled).toBe(true);
+});
+
+test("an edge picked on the canvas opens its transition, and is drawn as picked", () => {
+    render(<Editor doc={example("support.waldiez") as JsonObject} />);
+    fireEvent.click(button("edge"));
+    expect(screen.getByRole("heading", { name: "Transition outage-check" })).toBeDefined();
+    expect(button("edge picked")).toBeDefined();
 });

@@ -12,13 +12,22 @@
 import { ReactFlowProvider } from "@xyflow/react";
 import { useCallback, useReducer, type KeyboardEvent, type ReactElement } from "react";
 
-import { FlowCanvas, ProblemList, Styles, type ColorScheme, type GraphNode } from "../canvas";
+import { FlowCanvas, ProblemList, Styles, type ColorScheme, type GraphEdge, type GraphNode } from "../canvas";
 import type { JsonObject, JsonValue, Problem } from "../flow";
 import type { Changed } from "./changes";
 import type { Path } from "./doc";
 import { Inspector } from "./Inspector";
 import { Library } from "./Library";
-import { FLOW, isSelected, selectionOfNode, selectionOfPointer, type Selection } from "./selection";
+import {
+    FLOW,
+    isEdgeSelected,
+    isSelected,
+    pickedTransition,
+    selectionOfEdge,
+    selectionOfNode,
+    selectionOfPointer,
+    type Selection,
+} from "./selection";
 import { canRedo, canUndo, editorReducer, hasPlaces, opened } from "./store";
 
 export interface EditorProps {
@@ -53,6 +62,26 @@ export function Editor({ doc, colorMode = "system" }: EditorProps): ReactElement
         dispatch({ type: "place", node, at });
     }, []);
     const isPicked = useCallback((node: GraphNode) => isSelected(node, selection), [selection]);
+    const current = state.doc;
+    const onPickEdge = useCallback(
+        (edge: GraphEdge) => {
+            select(selectionOfEdge(edge, current));
+        },
+        [select, current],
+    );
+    const picked = pickedTransition(selection, current);
+    const pickedConversation = picked?.conversation;
+    const pickedId = picked?.id;
+    const isEdgePicked = useCallback(
+        (edge: GraphEdge) =>
+            isEdgeSelected(
+                edge,
+                pickedConversation === undefined || pickedId === undefined
+                    ? undefined
+                    : { conversation: pickedConversation, id: pickedId },
+            ),
+        [pickedConversation, pickedId],
+    );
     const onProblem = useCallback(
         (problem: Problem) => {
             select(selectionOfPointer(problem.pointer));
@@ -124,6 +153,8 @@ export function Editor({ doc, colorMode = "system" }: EditorProps): ReactElement
                                 colorMode={colorMode}
                                 isPicked={isPicked}
                                 onPick={onPick}
+                                isEdgePicked={isEdgePicked}
+                                onPickEdge={onPickEdge}
                                 onMove={onMove}
                             />
                         </ReactFlowProvider>

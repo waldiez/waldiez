@@ -669,7 +669,7 @@
 /* A box for text that runs on grows with it, where the browser can. */
 .waldiez .wz-field textarea {
   field-sizing: content;
-  min-height: 3lh;
+  min-height: 2lh;
   max-height: 24lh;
 }
 
@@ -803,10 +803,11 @@
 }
 
 .waldiez .wz-rule {
-  margin: 0 0 10px;
-  padding: 8px 10px 2px;
+  margin: 0 0 12px;
+  padding: 6px 8px 8px;
   border: 1px solid var(--wz-line);
   border-radius: 8px;
+  min-width: 0;
 }
 
 .waldiez .wz-rule legend {
@@ -814,25 +815,196 @@
   font-weight: 600;
 }
 
-.waldiez .wz-rule .wz-rule {
-  background: var(--wz-bg);
+/* A rule reads as a sentence: its kind, then what it needs, on one line where they fit. */
+.waldiez .wz-rule-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.waldiez .wz-rule-row > .wz-field {
+  flex: 1 1 7em;
+  min-width: 0;
+  margin: 0;
+}
+
+/* The kind (the row's first word) is as wide as it reads; what follows takes the rest. */
+.waldiez .wz-rule-row > .wz-field:first-child {
+  flex: none;
+}
+
+.waldiez .wz-rule-row > .wz-field:first-child select {
+  field-sizing: content;
+}
+
+.waldiez .wz-rule-row > .wz-check {
+  margin: 0;
+}
+
+/* Their labels are for whoever reads by them; the row says what each is. */
+.waldiez .wz-rule-row > .wz-field > label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.waldiez .wz-rule-word {
+  color: var(--wz-dim);
+}
+
+.waldiez .wz-rule-nest {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 6px 0 0 10px;
+  padding-left: 8px;
+  border-left: 2px solid var(--wz-line);
+}
+
+.waldiez .wz-rule-nest > .wz-field {
+  margin: 0;
 }
 
 .waldiez .wz-rule-item {
-  margin-bottom: 8px;
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
 }
 
-.waldiez .wz-transition {
-  margin: 0 0 12px;
-  padding: 10px 10px 8px;
-  border: 1px solid var(--wz-line);
-  border-left: 3px solid var(--wz-frame);
-  border-radius: 8px;
+.waldiez .wz-rule-item > .wz-rule-row {
+  flex: 1;
+}
+
+.waldiez .wz-rule-item:has(> .wz-rule-nest) {
+  flex-wrap: wrap;
+}
+
+.waldiez .wz-rule-remove {
+  border: none;
+  background: none;
+  color: var(--wz-dim);
+  cursor: pointer;
+  padding: 4px 6px;
+  font-size: 15px;
+  line-height: 1;
+}
+
+.waldiez .wz-rule-remove:hover {
+  color: var(--wz-fail);
+}
+
+.waldiez .wz-rule-add {
+  align-self: flex-start;
+  margin-top: 6px;
+  border: 1px dashed var(--wz-line);
+  border-radius: 6px;
+  background: none;
+  color: var(--wz-dim);
+  cursor: pointer;
+  padding: 2px 8px;
+  font: inherit;
+}
+
+.waldiez .wz-rule-add:hover {
+  color: var(--wz-text);
+  border-color: var(--wz-dim);
 }
 
 .waldiez .wz-check {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   margin-bottom: 8px;
+  white-space: nowrap;
+}
+
+/* Two short fields side by side. */
+.waldiez .wz-row {
+  display: flex;
+  gap: 8px;
+}
+
+.waldiez .wz-row > .wz-field {
+  flex: 1;
+  min-width: 0;
+}
+
+.waldiez .wz-field-note {
+  margin: -6px 0 12px;
+}
+
+.waldiez .wz-transitions {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.waldiez .wz-transition-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 5px 8px;
+  border: 1px solid var(--wz-line);
+  border-left: 3px solid var(--wz-frame);
+  border-radius: 6px;
+  background: var(--wz-bg);
+  color: var(--wz-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.waldiez .wz-transition-row:hover {
+  border-color: var(--wz-dim);
+  border-left-color: var(--wz-frame);
+}
+
+.waldiez .wz-transition-id {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.waldiez .wz-transition-says {
+  color: var(--wz-dim);
+  font-size: 12px;
+}
+
+.waldiez .wz-inspector-where {
+  margin: -8px 0 12px;
+  color: var(--wz-dim);
+}
+
+.waldiez .wz-link {
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--wz-focus);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.waldiez .wz-actions {
+  display: flex;
+  gap: 8px;
+  margin: 4px 0 12px;
+}
+
+.waldiez .wz-pickable .wz-edge {
+  cursor: pointer;
+}
+
+.waldiez .wz-edge.wz-picked .react-flow__edge-path {
+  stroke: var(--wz-focus);
+  stroke-width: 2.5;
 }

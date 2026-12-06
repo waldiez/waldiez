@@ -43,6 +43,10 @@ export interface FlowCanvasProps {
     readonly isPicked?: (node: GraphNode) => boolean;
     /** Makes nodes pickable: told of the node picked, or of none when the canvas around them is. */
     readonly onPick?: (node: GraphNode | undefined) => void;
+    /** Whether an edge is drawn as picked. */
+    readonly isEdgePicked?: (edge: GraphEdge) => boolean;
+    /** Makes edges pickable (clicked): told of the edge picked. */
+    readonly onPickEdge?: (edge: GraphEdge) => void;
     /** Makes nodes draggable: told of the node dropped, and where (in its frame, for one inside a frame). */
     readonly onMove?: (node: GraphNode, at: { readonly x: number; readonly y: number }) => void;
 }
@@ -55,6 +59,8 @@ export function FlowCanvas({
     colorMode = "system",
     isPicked = NOTHING_PICKED,
     onPick,
+    isEdgePicked = NOTHING_PICKED,
+    onPickEdge,
     onMove,
 }: FlowCanvasProps): ReactElement {
     const graph = useMemo(() => flowGraph(flow), [flow]);
@@ -72,7 +78,8 @@ export function FlowCanvas({
             })),
         [placed, isPicked, dragging.moving],
     );
-    const edges = useMemo(() => canvasEdges(graph), [graph]);
+    const edges = useMemo(() => canvasEdges(graph, isEdgePicked), [graph, isEdgePicked]);
+    const pickEdge = useMemo(() => edgePicker(graph, onPickEdge), [graph, onPickEdge]);
     // Picking comes as a selection change, from a click or from Enter on a focused node.
     const onNodesChange = useCallback(
         (changes: NodeChangeset<CanvasNode>) => {
@@ -106,6 +113,7 @@ export function FlowCanvas({
             selectionKeyCode={null}
             onNodesChange={onNodesChange}
             {...(onPick === undefined ? {} : { onPaneClick: pickNothing })}
+            {...(onPickEdge === undefined ? {} : { onEdgeClick: pickEdge })}
             deleteKeyCode={null}
             fitView
             minZoom={0.2}
@@ -116,6 +124,17 @@ export function FlowCanvas({
             <Controls showInteractive={false} />
         </ReactFlow>
     );
+}
+
+/** What the canvas calls when an edge is clicked: told of the graph's edge it draws. */
+export function edgePicker(
+    graph: Graph,
+    onPickEdge: ((edge: GraphEdge) => void) | undefined,
+): (event: unknown, edge: Edge) => void {
+    const byId = new Map(graph.edges.map(edge => [edge.id, edge]));
+    return (_event, edge) => {
+        onPickEdge?.(known(byId, edge.id));
+    };
 }
 
 export interface Dragging {
@@ -225,7 +244,7 @@ export function canvasNodes(graph: Graph, live: Live, placements?: Placements): 
 }
 
 /** The graph's edges, as the canvas draws them. */
-export function canvasEdges(graph: Graph): Edge[] {
+export function canvasEdges(graph: Graph, isPicked: (edge: GraphEdge) => boolean = NOTHING_PICKED): Edge[] {
     const names = new Map(graph.nodes.map(node => [node.id, nameOf(node)]));
     const frames = new Set(graph.nodes.filter(node => node.type === "frame").map(node => node.id));
     const cards = new Map(
@@ -240,7 +259,12 @@ export function canvasEdges(graph: Graph): Edge[] {
             source: edge.source,
             target: edge.target,
             type: edge.kind === "handoff" || edge.kind === "candidate" ? "default" : "smoothstep",
-            className: `wz-edge wz-edge-${edge.kind}${edge.failure === true ? " wz-edge-failure" : ""}`,
+            className: [
+                "wz-edge",
+                `wz-edge-${edge.kind}`,
+                ...(edge.failure === true ? ["wz-edge-failure"] : []),
+                ...(isPicked(edge) ? ["wz-picked"] : []),
+            ].join(" "),
             markerEnd: { type: MarkerType.ArrowClosed },
             ariaLabel: `${KIND_WORDS[edge.kind]} from ${from} to ${to}${label === undefined ? "" : `: ${label}`}`,
             ...(label === undefined ? {} : { label }),

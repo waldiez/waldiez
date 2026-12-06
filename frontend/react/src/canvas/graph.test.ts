@@ -55,6 +55,7 @@ describe("the review example", () => {
             source: "start:review",
             target: participantId("review", "writer"),
             label: "start",
+            conversation: "review",
         });
         expect(edge(graph.edges, "transition:review:approved:participant:review:critic")).toEqual({
             id: "transition:review:approved:participant:review:critic",
@@ -63,8 +64,22 @@ describe("the review example", () => {
             target: "end:review",
             label: "says “APPROVED”",
             priority: 10,
+            conversation: "review",
+            transition: "approved",
         });
     });
+});
+
+test("each edge of a frame says what it draws: a transition, the default, a handoff", () => {
+    const support = flowGraph(load("support.waldiez"));
+    const owners = new Set(
+        support.edges.map(
+            e => `${e.kind}|${e.conversation ?? ""}|${e.transition ?? ""}|${e.participant ?? ""}`,
+        ),
+    );
+    expect(owners).toContain("handoff|desk||triage");
+    expect(owners).toContain("candidate|desk||");
+    expect(owners).toContain("transition|desk|outage-check|");
 });
 
 describe("the support example", () => {
@@ -302,4 +317,19 @@ describe("conditions", () => {
     ])("%j reads as %s", (condition, words) => {
         expect(describeCondition(flow, condition)).toBe(words);
     });
+});
+
+test("the way back from a call the default makes draws no transition", () => {
+    const doc = example("support.waldiez");
+    put(doc, "conversations.desk.routing.default", {
+        kind: "conversation",
+        conversation: "status-check",
+        return_to: { kind: "participant", participant: "triage" },
+    });
+    const parsed = parseFlow(doc);
+    if (!parsed.ok) {
+        throw new Error(JSON.stringify(parsed.problems));
+    }
+    const back = flowGraph(parsed.flow).edges.filter(e => e.kind === "return");
+    expect(back.map(e => [e.conversation, e.transition])).toEqual([["desk", undefined]]);
 });

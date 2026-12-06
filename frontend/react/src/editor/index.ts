@@ -15,15 +15,7 @@ export {
 } from "./changes";
 export { getIn, pathOf, setIn, type Path } from "./doc";
 export { Editor, historyKey, type EditorProps } from "./Editor";
-export {
-    ChoiceField,
-    NumberField,
-    TextField,
-    type ChoiceFieldProps,
-    type NumberFieldProps,
-    type Put,
-    type TextFieldProps,
-} from "./fields";
+export { NumberField, TextField, type NumberFieldProps, type Put, type TextFieldProps } from "./fields";
 export { Inspector, type InspectorProps } from "./Inspector";
 export { Library, type LibraryProps } from "./Library";
 export { Members, type MembersProps } from "./Members";

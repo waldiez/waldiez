@@ -2,23 +2,30 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 /**
- * A conversation's routing, edited: who starts and with what, its transitions
- * (tried highest priority first), and what happens when none holds.
+ * A conversation's routing, as its inspector shows it: who starts and with
+ * what; its transitions, a row each in the order they are tried, each opened
+ * on its own to edit (as picking its edge on the canvas does); and what
+ * happens when none holds.
  */
 import type { ReactElement } from "react";
 
-import type { Id, JsonObject, JsonValue } from "../flow";
-import { ConditionEditor } from "./Condition";
-import { getIn, isObject, type Path } from "./doc";
-import { NumberField, Select, TextField, type Put } from "./fields";
-import { fieldOf, newTransition, type Scope } from "./routing";
+import { expressionsIn, type Flow, type Id, type JsonObject, type JsonValue } from "../flow";
+import type { Changed } from "./changes";
+import { getIn, isObject, setIn, type Path } from "./doc";
+import { Select, TextField, type Put } from "./fields";
+import { fieldOf, newTransition, sayCondition, sayTarget, triedOrder, type Scope } from "./routing";
+import type { Selection } from "./selection";
 import { TargetEditor } from "./Target";
 
 export interface RoutingProps {
     readonly doc: JsonObject;
+    /** The last document that was a flow: what the offered template expressions are read from. */
+    readonly flow: Flow | undefined;
     readonly id: Id;
     readonly put: Put;
     readonly settle: () => void;
+    readonly select: (selection: Selection) => void;
+    readonly change: (change: (doc: JsonObject) => Changed) => void;
 }
 
 function idsAt(doc: JsonObject, path: Path): Id[] {
@@ -29,142 +36,129 @@ function idsAt(doc: JsonObject, path: Path): Id[] {
     return isObject(value) ? Object.keys(value) : [];
 }
 
-/** What this conversation's routing can name. */
-export function scopeOf(doc: JsonObject, id: Id): Scope {
+/** What conversation ``id``'s routing can name, and the expressions its texts can use after a turn. */
+export function scopeOf(doc: JsonObject, id: Id, flow?: Flow): Scope {
     return {
         members: idsAt(doc, ["conversations", id, "participants"]),
         tools: idsAt(doc, ["tools"]),
         models: idsAt(doc, ["models"]),
         conversations: idsAt(doc, ["conversations"]).filter(cid => cid !== id),
+        offers: flow === undefined ? [] : expressionsIn(flow, id, true),
     };
 }
 
-export function RoutingFields({ doc, id, put, settle }: RoutingProps): ReactElement {
-    const scope = scopeOf(doc, id);
+/** The transitions of conversation ``id``, as the document has them. */
+export function transitionsAt(doc: JsonObject, id: Id): readonly JsonValue[] {
+    const list = getIn(doc, ["conversations", id, "routing", "transitions"]);
+    return Array.isArray(list) ? (list as readonly JsonValue[]) : [];
+}
+
+export function RoutingFields({ doc, flow, id, put, settle, select, change }: RoutingProps): ReactElement {
+    const scope = scopeOf(doc, id, flow);
     const conv: Path = ["conversations", id];
     const speaker = getIn(doc, [...conv, "start", "speaker"]);
     const message = getIn(doc, [...conv, "start", "message"]);
+    const transitions = transitionsAt(doc, id);
     const routing: Path = [...conv, "routing"];
-    const list = getIn(doc, [...routing, "transitions"]);
-    const transitions = Array.isArray(list) ? (list as readonly JsonValue[]) : [];
-    const common = { put, settle, scope };
     return (
         <>
-            <h4 className="wz-inspector-sub">Start</h4>
-            <Select
-                label="Who speaks first"
-                value={typeof speaker === "string" ? speaker : undefined}
-                options={scope.members.map(m => [m, m] as const)}
-                onChange={pid => {
-                    put([...conv, "start", "speaker"], pid);
-                    settle();
-                }}
-            />
-            <TextField
-                label="To the message"
-                path={[...conv, "start", "message"]}
-                value={typeof message === "string" ? message : undefined}
-                put={put}
-                settle={settle}
-                lines={2}
-                required
-            />
-            <h4 className="wz-inspector-sub">After each turn</h4>
-            <p className="wz-field-hint">
-                The transitions are tried highest priority first; the first that holds decides.
-            </p>
-            {transitions.map((transition, i) => (
-                <TransitionCard
-                    // A transition's id may be mid-edit; its place is what it is while it is.
-                    // eslint-disable-next-line @eslint-react/no-array-index-key
-                    key={i}
-                    {...common}
-                    value={transition}
-                    path={[...routing, "transitions", i]}
+            <div className="wz-field">
+                <div className="wz-rule-row">
+                    <span className="wz-field-label">Start:</span>
+                    <Select
+                        label="Who speaks first"
+                        value={typeof speaker === "string" ? speaker : undefined}
+                        options={scope.members.map(m => [m, m] as const)}
+                        onChange={pid => {
+                            put([...conv, "start", "speaker"], pid);
+                            settle();
+                        }}
+                    />
+                    <span className="wz-rule-word">is told</span>
+                </div>
+                <TextField
+                    label="Start message"
+                    path={[...conv, "start", "message"]}
+                    value={typeof message === "string" ? message : undefined}
+                    put={put}
+                    settle={settle}
+                    lines={2}
+                    offers={flow === undefined ? [] : expressionsIn(flow, id, false)}
+                    required
                 />
-            ))}
-            <button
-                type="button"
-                className="wz-library-add"
-                onClick={() => {
-                    const ids = transitions
-                        .map(t => fieldOf(t, "id"))
-                        .filter((t): t is string => typeof t === "string");
-                    put([...routing, "transitions"], [...transitions, newTransition(ids)]);
-                    settle();
-                }}
-            >
-                + Transition
-            </button>
+            </div>
+            <div className="wz-field">
+                <span className="wz-field-label">After each turn, the first that holds</span>
+                {transitions.length === 0 ? <p className="wz-field-hint">No transitions yet.</p> : null}
+                <ol className="wz-transitions">
+                    {triedOrder(transitions).map(i => (
+                        <TransitionRow
+                            key={i}
+                            value={transitions[i]}
+                            open={() => {
+                                select({ kind: "transition", conversation: id, index: i });
+                            }}
+                        />
+                    ))}
+                </ol>
+                <button
+                    type="button"
+                    className="wz-rule-add"
+                    onClick={() => {
+                        const ids = transitions
+                            .map(t => fieldOf(t, "id"))
+                            .filter((t): t is string => typeof t === "string");
+                        change(d => ({
+                            doc: setIn(d, [...routing, "transitions"], [...transitions, newTransition(ids)]),
+                            selection: { kind: "transition", conversation: id, index: transitions.length },
+                        }));
+                    }}
+                >
+                    + transition
+                </button>
+            </div>
             <TargetEditor
-                {...common}
                 value={getIn(doc, [...routing, "default"])}
                 path={[...routing, "default"]}
+                put={put}
+                settle={settle}
+                scope={scope}
                 label="Otherwise"
-                unset="not set: the conversation ends (no route)"
+                unset="the conversation ends (no route)"
             />
         </>
     );
 }
 
-function TransitionCard({
+/** A transition in a line: its id and priority, when it holds, and where it goes. Opens it. */
+function TransitionRow({
     value,
-    path,
-    put,
-    settle,
-    scope,
+    open,
 }: {
-    readonly value: JsonValue;
-    readonly path: Path;
-    readonly put: Put;
-    readonly settle: () => void;
-    readonly scope: Scope;
+    readonly value: JsonValue | undefined;
+    readonly open: () => void;
 }): ReactElement {
     const id = fieldOf(value, "id");
     const priority = fieldOf(value, "priority");
-    const set = fieldOf(value, "set");
-    const common = { put, settle, scope };
+    const name = typeof id === "string" && id !== "" ? id : "(no id)";
     return (
-        <section className="wz-transition" aria-label={`Transition ${typeof id === "string" ? id : ""}`}>
-            <TextField
-                label="Transition id"
-                path={[...path, "id"]}
-                value={typeof id === "string" ? id : undefined}
-                put={put}
-                settle={settle}
-                required
-            />
-            <NumberField
-                label="Priority"
-                path={[...path, "priority"]}
-                value={typeof priority === "number" ? priority : undefined}
-                min={-1000}
-                hint="Higher is tried first. Empty: 0."
-                put={put}
-                settle={settle}
-            />
-            <ConditionEditor
-                {...common}
-                value={fieldOf(value, "when")}
-                path={[...path, "when"]}
-                label="When"
-            />
-            <TargetEditor {...common} value={fieldOf(value, "then")} path={[...path, "then"]} label="Then" />
-            {set === undefined ? null : (
-                <p className="wz-field-hint">
-                    Sets: <code>{JSON.stringify(set)}</code> (edited in the file for now).
-                </p>
-            )}
+        <li>
             <button
                 type="button"
-                className="wz-place wz-remove"
-                onClick={() => {
-                    put(path, undefined);
-                    settle();
-                }}
+                className="wz-transition-row"
+                aria-label={`Transition ${name}`}
+                onClick={open}
             >
-                Delete transition
+                <span className="wz-transition-id">
+                    {name}
+                    {typeof priority === "number" && priority !== 0 ? (
+                        <span className="wz-chip">p{priority}</span>
+                    ) : null}
+                </span>
+                <span className="wz-transition-says">
+                    {sayCondition(fieldOf(value, "when"))} → {sayTarget(fieldOf(value, "then"))}
+                </span>
             </button>
-        </section>
+        </li>
     );
 }

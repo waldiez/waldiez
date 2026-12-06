@@ -1,7 +1,12 @@
 /**
  * SPDX-License-Identifier: Apache-2.0
  */
-/** A transition's condition, edited: its kind, then what that kind needs, `all`, `any` and `not` holding others. */
+/**
+ * A transition's condition, edited as a row: its kind, then on the same line
+ * what that kind needs. `all` and `any` hold a list of rows beneath it, `not`
+ * holds one. The labels are there for whoever reads by them, not shown: the
+ * row reads as a sentence ("the turn says DONE").
+ */
 import type { ReactElement } from "react";
 
 import type { JsonValue } from "../flow";
@@ -25,24 +30,38 @@ export interface RuleProps {
     readonly scope: Scope;
 }
 
+/** A condition under its label ("When"). */
 export function ConditionEditor(props: RuleProps & { readonly label: string }): ReactElement {
-    const { value, path, put, settle, scope, label } = props;
-    const kind = kindOf(value) ?? "always";
-    const Fields = CONDITION_FIELDS[kind];
+    const { label, ...rule } = props;
     return (
         <fieldset className="wz-rule">
             <legend>{label}</legend>
-            <Select
-                label="Kind"
-                value={kind}
-                options={CONDITION_KINDS}
-                onChange={chosen => {
-                    put(path, conditionOf(chosen, value, scope));
-                    settle();
-                }}
-            />
-            {Fields === undefined ? null : <Fields {...props} />}
+            <ConditionRow {...rule} />
         </fieldset>
+    );
+}
+
+function ConditionRow(props: RuleProps): ReactElement {
+    const { value, path, put, settle, scope } = props;
+    const kind = kindOf(value) ?? "always";
+    const Inline = INLINE[kind];
+    const Below = BELOW[kind];
+    return (
+        <>
+            <div className="wz-rule-row">
+                <Select
+                    label="Kind"
+                    value={kind}
+                    options={CONDITION_KINDS}
+                    onChange={chosen => {
+                        put(path, conditionOf(chosen, value, scope));
+                        settle();
+                    }}
+                />
+                {Inline === undefined ? null : <Inline {...props} />}
+            </div>
+            {Below === undefined ? null : <Below {...props} />}
+        </>
     );
 }
 
@@ -60,6 +79,7 @@ function TextFields(props: RuleProps): ReactElement {
                 value={typeof text === "string" ? text : undefined}
                 put={put}
                 settle={settle}
+                placeholder="text"
                 required
             />
             <Check
@@ -108,7 +128,7 @@ function ContextFields(props: RuleProps): ReactElement {
                 value={typeof key === "string" ? key : undefined}
                 put={put}
                 settle={settle}
-                hint="A dotted path into the conversation's context."
+                placeholder="key.path"
                 required
             />
             <TextField
@@ -120,7 +140,7 @@ function ContextFields(props: RuleProps): ReactElement {
                     put(path, valueOfText(text as string));
                 }}
                 settle={settle}
-                hint="JSON (a number, true, a quoted string…), or else plain text."
+                placeholder="value"
                 required
             />
         </>
@@ -133,34 +153,31 @@ function ListFields(props: RuleProps): ReactElement {
     const items = Array.isArray(list) ? (list as readonly JsonValue[]) : [];
     const path = at(props, "of");
     return (
-        <>
+        <div className="wz-rule-nest">
             {items.map((item, i) => (
                 // A condition has no id of its own: its place in the list is what it is.
                 // eslint-disable-next-line @eslint-react/no-array-index-key
-                <div key={i} className="wz-rule-item">
-                    <ConditionEditor
-                        {...props}
-                        value={item}
-                        path={[...path, i]}
-                        label={`Condition ${String(i + 1)}`}
-                    />
+                <div key={i} className="wz-rule-item" role="group" aria-label={`Condition ${String(i + 1)}`}>
+                    <ConditionRow {...props} value={item} path={[...path, i]} />
                     {items.length > 1 ? (
                         <button
                             type="button"
-                            className="wz-place wz-remove"
+                            className="wz-rule-remove"
+                            aria-label={`Remove condition ${String(i + 1)}`}
+                            title="Remove this condition"
                             onClick={() => {
                                 put([...path, i], undefined);
                                 settle();
                             }}
                         >
-                            Remove condition {i + 1}
+                            ×
                         </button>
                     ) : null}
                 </div>
             ))}
             <button
                 type="button"
-                className="wz-library-add"
+                className="wz-rule-add"
                 onClick={() => {
                     put(path, [...items, { kind: "text_contains", text: "DONE" }]);
                     settle();
@@ -168,27 +185,35 @@ function ListFields(props: RuleProps): ReactElement {
             >
                 + condition
             </button>
-        </>
+        </div>
     );
 }
 
 function NotFields(props: RuleProps): ReactElement {
     return (
-        <ConditionEditor
-            {...props}
-            value={fieldOf(props.value, "condition")}
-            path={at(props, "condition")}
-            label="Not this"
-        />
+        <div className="wz-rule-nest" role="group" aria-label="Not this">
+            <ConditionRow
+                {...props}
+                value={fieldOf(props.value, "condition")}
+                path={at(props, "condition")}
+            />
+        </div>
     );
 }
 
-const CONDITION_FIELDS: Readonly<Record<string, (props: RuleProps) => ReactElement>> = {
+type Fields = (props: RuleProps) => ReactElement;
+
+/** What each kind needs, on its row. */
+const INLINE: Readonly<Record<string, Fields>> = {
     text_contains: TextFields,
     text_equals: TextFields,
     from: FromFields,
     tool_called: ToolFields,
     context_equals: ContextFields,
+};
+
+/** The conditions a kind holds, beneath its row. */
+const BELOW: Readonly<Record<string, Fields>> = {
     all: ListFields,
     any: ListFields,
     not: NotFields,

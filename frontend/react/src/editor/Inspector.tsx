@@ -2,8 +2,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 /**
- * What is selected, its fields to edit: a participant, a conversation, the
- * flow and its agent, or (to read, for now) a model or tool. It reads the
+ * What is selected, its fields to edit: a participant, a conversation, one of
+ * its transitions, the flow and its agent, or (to read, for now) a model or tool. It reads the
  * document as it is, which may be wrong while it is edited, so every value is
  * read for what it is and a field shows empty when it is something else.
  */
@@ -26,10 +26,11 @@ import {
     type Changed,
 } from "./changes";
 import { getIn, isObject, type Path } from "./doc";
-import { ChoiceField, NumberField, TextField, type Put } from "./fields";
+import { NumberField, Select, TextField, type Put } from "./fields";
 import { Members } from "./Members";
-import { RoutingFields } from "./Routing";
+import { RoutingFields, transitionsAt } from "./Routing";
 import type { Selection } from "./selection";
+import { TransitionFields } from "./Transition";
 
 export interface InspectorProps {
     readonly doc: JsonObject;
@@ -67,6 +68,12 @@ function Shown(props: InspectorProps): ReactElement {
                 <ConversationFields {...props} id={selection.id} />
             ) : (
                 <Missing what="conversation" id={selection.id} />
+            );
+        case "transition":
+            return isObject(transitionsAt(doc, selection.conversation)[selection.index]) ? (
+                <TransitionFields {...props} conversation={selection.conversation} index={selection.index} />
+            ) : (
+                <Missing what="transition" id={`${selection.conversation} #${String(selection.index + 1)}`} />
             );
         case "model":
         case "tool":
@@ -126,7 +133,8 @@ function FlowFields({ doc, put, settle }: InspectorProps): ReactElement {
                 path={["agent", "max_run_turns"]}
                 value={number(doc, ["agent", "max_run_turns"])}
                 min={1}
-                hint="Every turn of every conversation counts. Empty: no cap."
+                empty="no cap"
+                hint="Every turn of every conversation counts."
             />
         </>
     );
@@ -193,20 +201,17 @@ function ParticipantFields({
                     change(d => ({ doc: leave(d, id, cid), selection }));
                 }}
             />
-            <div className="wz-field">
+            <div className="wz-actions">
                 <button
                     type="button"
                     className="wz-library-add"
+                    title="A copy with the same prompt, description and settings, selected to edit."
                     onClick={() => {
                         change(d => duplicateParticipant(d, id, pickedIn));
                     }}
                 >
-                    Duplicate participant
+                    {pickedIn === undefined ? "Duplicate" : `Duplicate into ${pickedIn}`}
                 </button>
-                <p className="wz-field-hint">
-                    A copy with the same prompt, description and settings
-                    {pickedIn === undefined ? ", in no conversation yet" : `, in ${pickedIn}`}.
-                </p>
             </div>
             <Delete
                 what="participant"
@@ -231,11 +236,8 @@ function LlmFields({ doc, offers, id, put, settle }: KindProps): ReactElement {
     const at = (field: string): Path => ["participants", id, field];
     const common = { put, settle };
     const prompt = getIn(doc, at("prompt"));
-    const models = keysOf(doc, ["models"]).map(
-        mid => [mid, text(doc, ["models", mid, "name"]) ?? mid] as const,
-    );
-    // Left unset, a participant uses the model with id `default` (`Flow.model_for`), else the system's.
-    const named = models.some(([mid]) => mid === "default");
+    const model = text(doc, at("model"));
+    const named = keysOf(doc, ["models"]).includes("default");
     return (
         <>
             {Array.isArray(prompt) ? (
@@ -253,21 +255,31 @@ function LlmFields({ doc, offers, id, put, settle }: KindProps): ReactElement {
                     required
                 />
             )}
-            <ChoiceField
-                {...common}
+            <Select
                 label="Model"
-                path={at("model")}
-                value={text(doc, at("model"))}
-                choices={models}
-                unset={named ? "not set: uses default" : "not set: the system's model"}
-                hint={
-                    named
-                        ? "Not set and default run the same model. Not set follows the model with id default, and falls back to the system's if it is removed; choosing default names it, which is an error if it is removed."
-                        : "Not set: the model the wactorz it runs on is configured with."
-                }
+                // Unset runs the model with id `default` (`Flow.model_for`), as naming it does: one choice, kept unset.
+                value={model === "default" ? undefined : model}
+                options={keysOf(doc, ["models"])
+                    .filter(mid => mid !== "default")
+                    .map(mid => [mid, modelWords(doc, mid)] as const)}
+                unset={named ? modelWords(doc, "default") : "system (what wactorz runs on)"}
+                onChange={chosen => {
+                    put(at("model"), chosen === "" ? undefined : chosen);
+                    settle();
+                }}
             />
         </>
     );
+}
+
+/** A model as the choice names it: its id, and what it is. */
+function modelWords(doc: JsonObject, mid: Id): string {
+    const provider = text(doc, ["models", mid, "provider"]);
+    if (provider === "system") {
+        return `${mid} · system (what wactorz runs on)`;
+    }
+    const name = text(doc, ["models", mid, "model"]);
+    return name === undefined ? mid : `${mid} · ${provider ?? "?"} ${name}`;
 }
 
 function HumanFields({ doc, offers, id, put, settle }: KindProps): ReactElement {
@@ -289,7 +301,7 @@ function HumanFields({ doc, offers, id, put, settle }: KindProps): ReactElement 
                 path={at("timeout_s")}
                 value={number(doc, at("timeout_s"))}
                 min={0}
-                hint="Empty: as long as it takes."
+                empty="as long as it takes"
             />
         </>
     );
@@ -297,6 +309,7 @@ function HumanFields({ doc, offers, id, put, settle }: KindProps): ReactElement 
 
 function ConversationFields({
     doc,
+    flow,
     put,
     settle,
     select,
@@ -320,7 +333,7 @@ function ConversationFields({
                 label="Name"
                 path={at("name")}
                 value={text(doc, at("name"))}
-                hint={`Empty: shown as ${id}.`}
+                placeholder={id}
             />
             <TextField
                 {...common}
@@ -329,25 +342,8 @@ function ConversationFields({
                 value={text(doc, at("description"))}
                 lines={2}
             />
-            <NumberField
-                {...common}
-                label="Most turns"
-                path={at("max_turns")}
-                value={number(doc, at("max_turns"))}
-                min={1}
-                hint="Empty: the default."
-            />
-            <NumberField
-                {...common}
-                label="Time limit (seconds)"
-                path={at("timeout_s")}
-                value={number(doc, at("timeout_s"))}
-                min={0}
-                hint="Empty: none."
-            />
-            <RoutingFields doc={doc} id={id} put={put} settle={settle} />
             <Members
-                label="Participants"
+                label="Participants, in turn order"
                 ids={ids}
                 others={keysOf(doc, ["participants"]).filter(pid => !ids.includes(pid))}
                 adding="Add a participant"
@@ -361,6 +357,33 @@ function ConversationFields({
                     change(d => ({ doc: leave(d, pid, id), selection }));
                 }}
             />
+            <RoutingFields
+                doc={doc}
+                flow={flow}
+                id={id}
+                put={put}
+                settle={settle}
+                select={select}
+                change={change}
+            />
+            <div className="wz-row">
+                <NumberField
+                    {...common}
+                    label="Most turns"
+                    path={at("max_turns")}
+                    value={number(doc, at("max_turns"))}
+                    min={1}
+                    empty="default"
+                />
+                <NumberField
+                    {...common}
+                    label="Time limit (s)"
+                    path={at("timeout_s")}
+                    value={number(doc, at("timeout_s"))}
+                    min={0}
+                    empty="none"
+                />
+            </div>
             <Delete
                 what="conversation"
                 drop={() => {
@@ -378,10 +401,13 @@ function ConversationFields({
 function Delete({ what, drop }: { readonly what: string; readonly drop: () => void }): ReactElement {
     return (
         <div className="wz-field wz-delete">
-            <button type="button" onClick={drop}>
+            <button
+                type="button"
+                title="What else names it is then listed under problems. Undo brings it back."
+                onClick={drop}
+            >
                 Delete {what}
             </button>
-            <p className="wz-field-hint">What else names it is listed under problems. Undo brings it back.</p>
         </div>
     );
 }

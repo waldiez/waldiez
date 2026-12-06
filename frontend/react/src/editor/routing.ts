@@ -8,7 +8,7 @@
  * condition that was there), so a slip of the select loses little, and undo
  * brings back the rest.
  */
-import type { Id, JsonObject, JsonValue } from "../flow";
+import type { Expression, Id, JsonObject, JsonValue } from "../flow";
 import { isObject } from "./doc";
 
 /** What a conversation's routing can name: its participants, and the flow's tools, models and other conversations. */
@@ -18,28 +18,32 @@ export interface Scope {
     readonly models: readonly Id[];
     /** The other conversations, which a `conversation` target can run. */
     readonly conversations: readonly Id[];
+    /** The template expressions a target's text (a message, a prompt) can use, after a turn. */
+    readonly offers: readonly Expression[];
 }
 
+/** The kinds of condition, each with the word its row starts with. */
 export const CONDITION_KINDS: readonly (readonly [string, string])[] = [
-    ["text_contains", "the turn says"],
-    ["text_equals", "the turn says only"],
-    ["from", "the turn was by"],
-    ["tool_called", "the turn called the tool"],
-    ["context_equals", "a context value is"],
+    ["text_contains", "says"],
+    ["text_equals", "says only"],
+    ["from", "by"],
+    ["tool_called", "tool called"],
+    ["context_equals", "context"],
     ["always", "always"],
     ["all", "all of"],
     ["any", "any of"],
     ["not", "not"],
 ];
 
+/** The kinds of target, each with the word its row starts with. */
 export const TARGET_KINDS: readonly (readonly [string, string])[] = [
-    ["participant", "this participant speaks"],
-    ["round_robin", "the next in turn speaks"],
-    ["stay", "the same speaker again"],
-    ["initiator", "the first speaker again"],
-    ["choose", "someone chooses who speaks"],
-    ["terminate", "the conversation ends"],
-    ["conversation", "another conversation runs"],
+    ["participant", "speaker"],
+    ["round_robin", "next in turn"],
+    ["stay", "same speaker"],
+    ["initiator", "first speaker"],
+    ["choose", "a choice"],
+    ["terminate", "end"],
+    ["conversation", "conversation"],
 ];
 
 /** The kind of a condition or target as the document has it, if it says one. */
@@ -131,4 +135,69 @@ export function textOfValue(value: JsonValue | undefined): string {
         return value;
     }
     return JSON.stringify(value);
+}
+
+// ── in a few words: a transition's row in its conversation ────────────────────
+
+const quote = (value: JsonValue | undefined): string => (typeof value === "string" ? value : "?");
+
+type Saying = (value: JsonValue | undefined) => string;
+
+function sayList(joiner: string): Saying {
+    return value => {
+        const list = fieldOf(value, "of");
+        const parts = Array.isArray(list) ? (list as readonly JsonValue[]).map(sayCondition) : [];
+        const joined = parts.join(joiner);
+        return parts.length > 1 ? `(${joined})` : joined;
+    };
+}
+
+const CONDITION_WORDS: Readonly<Record<string, Saying>> = {
+    always: () => "always",
+    from: v => `after ${quote(fieldOf(v, "participant"))}`,
+    tool_called: v => `called ${quote(fieldOf(v, "tool"))}`,
+    context_equals: v => `${quote(fieldOf(v, "key"))} = ${JSON.stringify(fieldOf(v, "value") ?? null)}`,
+    text_contains: v => `says “${quote(fieldOf(v, "text"))}”`,
+    text_equals: v => `says just “${quote(fieldOf(v, "text"))}”`,
+    all: sayList(" and "),
+    any: sayList(" or "),
+    not: v => `not ${sayCondition(fieldOf(v, "condition"))}`,
+};
+
+/** A condition in a few words, read as the document has it (it may be mid-edit). */
+export function sayCondition(value: JsonValue | undefined): string {
+    const words = CONDITION_WORDS[kindOf(value) ?? ""];
+    return words === undefined ? "?" : words(value);
+}
+
+const TARGET_WORDS: Readonly<Record<string, Saying>> = {
+    participant: v => `${quote(fieldOf(v, "participant"))} speaks`,
+    round_robin: () => "next in turn",
+    stay: () => "same speaker",
+    initiator: () => "first speaker",
+    choose: () => "a choice of speaker",
+    terminate: v => {
+        const reason = fieldOf(v, "reason");
+        const how = fieldOf(v, "outcome") === "failure" ? "fails" : "ends";
+        return typeof reason === "string" && reason !== "" ? `${how}: ${reason}` : how;
+    },
+    conversation: v => `runs ${quote(fieldOf(v, "conversation"))}`,
+};
+
+/** A target in a few words, read as the document has it. */
+export function sayTarget(value: JsonValue | undefined): string {
+    const words = TARGET_WORDS[kindOf(value) ?? ""];
+    return words === undefined ? "?" : words(value);
+}
+
+/** The places of ``transitions`` in the order they are tried: highest priority first, else as listed. */
+export function triedOrder(transitions: readonly JsonValue[]): number[] {
+    const priority = (t: JsonValue): number => {
+        const p = fieldOf(t, "priority");
+        return typeof p === "number" ? p : 0;
+    };
+    return transitions
+        .map((t, i) => [i, priority(t)] as const)
+        .sort((x, y) => y[1] - x[1])
+        .map(([i]) => i);
 }
