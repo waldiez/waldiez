@@ -1,8 +1,16 @@
 /**
  * SPDX-License-Identifier: Apache-2.0
  */
-import { canvasEdges } from "./FlowCanvas";
-import type { Graph } from "./graph";
+import { defined, example } from "../../../testing/flows";
+import { parseFlow, type Flow } from "../flow";
+import { canvasEdges, canvasNodes } from "./FlowCanvas";
+import { flowGraph, type Graph } from "./graph";
+import { liveOf } from "./live";
+
+function parsed(doc: unknown): Flow | undefined {
+    const result = parseFlow(doc);
+    return result.ok ? result.flow : undefined;
+}
 
 const graph: Graph = {
     nodes: [{ type: "start", id: "start:c", frame: "frame:c" }],
@@ -93,4 +101,11 @@ test("an edge back along a row goes over it, and one that skips a card goes unde
     expect(self).toMatchObject({ sourceHandle: "out-top", targetHandle: "in-top" });
     expect(away).not.toHaveProperty("targetHandle");
     expect(skip).toMatchObject({ sourceHandle: "out-bottom", targetHandle: "in-bottom" });
+});
+
+test("each node says the size it is drawn at, so an edit does not make its edges blink", () => {
+    const review = flowGraph(defined(parsed(example("review.waldiez")), "a flow"));
+    for (const node of canvasNodes(review, liveOf(review, undefined))) {
+        expect(node.measured).toEqual({ width: node.width, height: node.height });
+    }
 });

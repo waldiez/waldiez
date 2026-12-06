@@ -133,6 +133,10 @@ export function canvasNodes(graph: Graph, live: Live): CanvasNode[] {
             position: { x, y },
             width,
             height,
+            // A node is drawn at the size the layout gives it. Saying so keeps where its handles
+            // are when a new node object comes for it (each edit makes one): without it the
+            // library measures it again and draws its edges a frame later, so they blink.
+            measured: { width, height },
             ariaLabel: spoken(node, live),
             ...(parent === undefined ? {} : { parentId: parent, extent: "parent" as const }),
         };
