@@ -88,7 +88,7 @@ test("an llm's model is chosen from the flow's, or left to the default", async (
     });
     const model = field("Model") as unknown as HTMLSelectElement;
     expect([...model.options].map(o => o.text)).toEqual([
-        "none: the flow's default model",
+        "not set: uses default",
         "gone (not defined)",
         "default",
     ]);
@@ -106,7 +106,7 @@ test("without models, an llm falls back to the system's", () => {
         id: "writer",
     });
     expect((field("Model") as unknown as HTMLSelectElement).value).toBe("");
-    expect(screen.getByRole("option", { name: "none: the system's model" })).toBeDefined();
+    expect(screen.getByRole("option", { name: "not set: the system's model" })).toBeDefined();
 });
 
 test("a prompt in parts is left to the file", () => {

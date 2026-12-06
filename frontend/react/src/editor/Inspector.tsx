@@ -206,9 +206,8 @@ function LlmFields({ doc, offers, id, put, settle }: KindProps): ReactElement {
     const models = keysOf(doc, ["models"]).map(
         mid => [mid, text(doc, ["models", mid, "name"]) ?? mid] as const,
     );
-    const fallback = models.some(([mid]) => mid === "default")
-        ? "the flow's default model"
-        : "the system's model";
+    // Left unset, a participant uses the model with id `default` (`Flow.model_for`), else the system's.
+    const named = models.some(([mid]) => mid === "default");
     return (
         <>
             {Array.isArray(prompt) ? (
@@ -232,7 +231,12 @@ function LlmFields({ doc, offers, id, put, settle }: KindProps): ReactElement {
                 path={at("model")}
                 value={text(doc, at("model"))}
                 choices={models}
-                unset={`none: ${fallback}`}
+                unset={named ? "not set: uses default" : "not set: the system's model"}
+                hint={
+                    named
+                        ? "Not set and default run the same model. Not set follows the model with id default, and falls back to the system's if it is removed; choosing default names it, which is an error if it is removed."
+                        : "Not set: the model the wactorz it runs on is configured with."
+                }
             />
         </>
     );

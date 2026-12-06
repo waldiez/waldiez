@@ -23,6 +23,7 @@ import type {
     Flow,
     Id,
     JsonObject,
+    LlmParticipant,
     Not,
     Participant,
     Target,
@@ -89,18 +90,7 @@ class Checker {
     private checkParticipant(pid: Id, part: Participant): void {
         const at = `/participants/${pid}`;
         if (part.kind === "llm") {
-            this.need(`${at}/model`, part.model, this.flow.models, "model");
-            (part.tools ?? []).forEach((tool, i) => {
-                this.need(`${at}/tools/${String(i)}`, tool, this.flow.tools, "tool");
-            });
-            if (part.response_schema !== undefined && part.handoffs !== undefined) {
-                // A turn that hands off or finishes need not reply, so it may have no object.
-                this.error(
-                    `${at}/handoffs`,
-                    "a participant with a response_schema does not hand off or finish;" +
-                        " route on its reply with transitions (context_equals) instead",
-                );
-            }
+            this.checkLlm(at, part);
         } else if (part.kind === "function") {
             this.checkFunction(at, part.tool);
         }
@@ -113,6 +103,25 @@ class Checker {
                     this.need(here, to, this.flow.participants, "participant");
                 }
             });
+        }
+    }
+
+    private checkLlm(at: string, part: LlmParticipant): void {
+        const prompt = typeof part.prompt === "string" ? part.prompt : part.prompt.join("");
+        if (prompt.trim() === "") {
+            this.warn(`${at}/prompt`, "an empty prompt: the model is told nothing of its part");
+        }
+        this.need(`${at}/model`, part.model, this.flow.models, "model");
+        (part.tools ?? []).forEach((tool, i) => {
+            this.need(`${at}/tools/${String(i)}`, tool, this.flow.tools, "tool");
+        });
+        if (part.response_schema !== undefined && part.handoffs !== undefined) {
+            // A turn that hands off or finishes need not reply, so it may have no object.
+            this.error(
+                `${at}/handoffs`,
+                "a participant with a response_schema does not hand off or finish;" +
+                    " route on its reply with transitions (context_equals) instead",
+            );
         }
     }
 

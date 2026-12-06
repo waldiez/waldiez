@@ -114,6 +114,9 @@ class _Checker:
         at = f"/participants/{pid}"
         models, tools = self.flow.models, self.flow.tools
         if isinstance(part, LlmParticipant):
+            prompt = part.prompt if isinstance(part.prompt, str) else "".join(part.prompt)
+            if prompt.strip() == "":
+                self.warn(f"{at}/prompt", "an empty prompt: the model is told nothing of its part")
             self.need(f"{at}/model", part.model, models, "model")
             for i, tool in enumerate(part.tools):
                 self.need(f"{at}/tools/{i}", tool, tools, "tool")

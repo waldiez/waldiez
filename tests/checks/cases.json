@@ -1656,5 +1656,47 @@
       }
     ],
     "problems": []
+  },
+  {
+    "name": "an llm with an empty prompt is warned of",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "participants.writer.prompt",
+        "value": ""
+      }
+    ],
+    "problems": [
+      "warning /participants/writer/prompt: an empty prompt: the model is told nothing of its part"
+    ]
+  },
+  {
+    "name": "a prompt of nothing but spaces is empty",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "participants.critic.prompt",
+        "value": "  \n\t"
+      }
+    ],
+    "problems": [
+      "warning /participants/critic/prompt: an empty prompt: the model is told nothing of its part"
+    ]
+  },
+  {
+    "name": "a prompt in parts, every part blank, is empty",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "participants.writer.prompt",
+        "value": [
+          "",
+          " "
+        ]
+      }
+    ],
+    "problems": [
+      "warning /participants/writer/prompt: an empty prompt: the model is told nothing of its part"
+    ]
   }
 ]

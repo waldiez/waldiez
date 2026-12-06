@@ -25,18 +25,22 @@ function said(doc: JsonObject): string[] {
     return checkFlow(parsed.flow).map(p => `${p.pointer}: ${p.message}`);
 }
 
+/** What the checks say of a new llm until its prompt is written. */
+const EMPTY = (pid: string): string =>
+    `/participants/${pid}/prompt: an empty prompt: the model is told nothing of its part`;
+
 test("a new id is the first free one of its kind", () => {
     const doc = { participants: { "llm-1": {}, "llm-3": {} } };
     expect(freeId(doc, ["participants"], "llm")).toBe("llm-2");
     expect(freeId(doc, ["nothing"], "human")).toBe("human-1");
 });
 
-test("a new participant is a flow's at once, in the conversation given, and selected", () => {
+test("a new participant is a flow's at once, its empty prompt warned of, in the conversation given, and selected", () => {
     const { doc, selection } = addParticipant(review(), "llm", "review");
     expect(getIn(doc, ["participants", "llm-1"])).toEqual({ kind: "llm", name: "llm-1", prompt: "" });
     expect(getIn(doc, ["conversations", "review", "participants"])).toEqual(["writer", "critic", "llm-1"]);
     expect(selection).toEqual({ kind: "participant", id: "llm-1", conversation: "review" });
-    expect(said(doc)).toEqual([]);
+    expect(said(doc)).toEqual([EMPTY("llm-1")]);
 });
 
 test("a new person, in no conversation, is said to be unused", () => {
@@ -54,7 +58,7 @@ test("a new conversation holds a new llm who starts it, and runs last", () => {
     });
     expect(getIn(doc, ["agent", "then"])).toEqual(["conversation-1"]);
     expect(selection).toEqual({ kind: "conversation", id: "conversation-1" });
-    expect(said(doc)).toEqual([]);
+    expect(said(doc)).toEqual([EMPTY("llm-1")]);
     const second = addConversation(doc).doc;
     expect(getIn(second, ["agent", "then"])).toEqual(["conversation-1", "conversation-2"]);
 });

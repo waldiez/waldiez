@@ -165,7 +165,8 @@ export function NumberField({ label, path, put, settle, hint, value, min }: Numb
     );
 }
 
-export interface ChoiceFieldProps extends Omit<FieldProps, "hint"> {
+export interface ChoiceFieldProps extends FieldProps {
+    readonly hint: string;
     readonly value: string | undefined;
     /** The values to choose from, each with the words it is shown as. */
     readonly choices: readonly (readonly [string, string])[];
@@ -178,6 +179,7 @@ export function ChoiceField({
     path,
     put,
     settle,
+    hint,
     value,
     choices,
     unset,
@@ -205,6 +207,7 @@ export function ChoiceField({
                     </option>
                 ))}
             </select>
+            <p className="wz-field-hint">{hint}</p>
         </div>
     );
 }
