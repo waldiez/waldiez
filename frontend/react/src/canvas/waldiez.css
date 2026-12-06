@@ -508,7 +508,7 @@
 
 .waldiez .wz-problem {
   display: grid;
-  grid-template-columns: 4.5em minmax(8em, max-content) 1fr;
+  grid-template-columns: 6.5em minmax(8em, max-content) 1fr;
   gap: 4px 10px;
   padding: 3px 0;
   align-items: baseline;
@@ -524,6 +524,27 @@
 
 .waldiez .wz-problem-warning .wz-problem-severity {
   color: var(--wz-warn);
+}
+
+.waldiez .wz-problem-refusal .wz-problem-severity {
+  color: var(--wz-agent);
+}
+
+.waldiez .wz-problems-note {
+  margin: 8px 0 4px;
+  color: var(--wz-dim);
+}
+
+.waldiez .wz-runs {
+  font-weight: 400;
+}
+
+.waldiez .wz-runs-both {
+  color: var(--wz-ok);
+}
+
+.waldiez .wz-runs-export {
+  color: var(--wz-agent);
 }
 
 .waldiez .wz-problem-at {

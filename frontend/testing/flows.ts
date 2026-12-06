@@ -102,7 +102,11 @@ export function drop(doc: Json, path: string): void {
     delete parent[path.slice(dot + 1)];
 }
 
-/** One of the check cases the Python loader and the editor both run (`tests/checks/cases.json`). */
+/**
+ * One of the cases the Python loader and the editor both run: the checks'
+ * (`tests/checks/cases.json`) or the flow runner's refusals (`refusals.json`,
+ * each judged by its `policy`, Python's field names, else the default).
+ */
 export interface CheckCase {
     readonly name: string;
     readonly flow: string;
@@ -113,11 +117,12 @@ export interface CheckCase {
         readonly value?: Json;
     }[];
     readonly problems: readonly string[];
+    readonly policy?: Json;
 }
 
 /** The check cases, each with its flow edited as the case says. */
-export function checkCases(): [CheckCase, Json][] {
-    const cases = read(repo("tests", "checks", "cases.json")) as unknown as CheckCase[];
+export function checkCases(file = "cases.json"): [CheckCase, Json][] {
+    const cases = read(repo("tests", "checks", file)) as unknown as CheckCase[];
     return cases.map(each => {
         const doc = example(each.flow);
         for (const edit of each.edits) {

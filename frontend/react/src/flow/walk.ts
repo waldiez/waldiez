@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 /** Walks of a flow's parts that the checks share (as `Conversation.targets` in Python). */
-import type { Conversation, Id, Target, ToConversation, Transition } from "./types";
+import type { Conversation, Flow, Id, JsonObject, Target, ToConversation, Transition } from "./types";
 
 /** A conversation's transitions, none when it names none. */
 export function transitionsOf(conv: Conversation): readonly Transition[] {
@@ -49,4 +49,18 @@ export function coordinatorsOf(conv: Conversation): Set<Id> {
         }
     }
     return found;
+}
+
+/** Every JSON Schema the flow carries, by pointer (`Flow.schemas` in Python). */
+export function schemasOf(flow: Flow): [string, JsonObject][] {
+    const found: [string, JsonObject | undefined][] = [
+        ["/agent/input_schema", flow.agent.input_schema],
+        ["/agent/output_schema", flow.agent.output_schema],
+    ];
+    for (const [pid, part] of Object.entries(flow.participants)) {
+        if (part.kind === "llm") {
+            found.push([`/participants/${pid}/response_schema`, part.response_schema]);
+        }
+    }
+    return found.filter((entry): entry is [string, JsonObject] => entry[1] !== undefined);
 }

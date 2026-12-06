@@ -22,13 +22,12 @@ import type {
     Conversation,
     Flow,
     Id,
-    JsonObject,
     LlmParticipant,
     Not,
     Participant,
     Target,
 } from "./types";
-import { callsOf, transitionsOf } from "./walk";
+import { callsOf, schemasOf, transitionsOf } from "./walk";
 
 /** The conditions that look at one turn, not at other conditions. */
 type Leaf = Exclude<Condition, AllAny | Not>;
@@ -351,18 +350,4 @@ function* cycles(
         }
     }
     done.add(cid);
-}
-
-/** Every JSON Schema the flow carries, by pointer (`Flow.schemas` in Python). */
-function schemasOf(flow: Flow): [string, JsonObject][] {
-    const found: [string, JsonObject | undefined][] = [
-        ["/agent/input_schema", flow.agent.input_schema],
-        ["/agent/output_schema", flow.agent.output_schema],
-    ];
-    for (const [pid, part] of Object.entries(flow.participants)) {
-        if (part.kind === "llm") {
-            found.push([`/participants/${pid}/response_schema`, part.response_schema]);
-        }
-    }
-    return found.filter((entry): entry is [string, JsonObject] => entry[1] !== undefined);
 }

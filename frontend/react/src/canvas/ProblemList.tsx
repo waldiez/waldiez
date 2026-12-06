@@ -4,8 +4,9 @@
 /**
  * What is wrong with a flow, or worth saying about it: errors first, then
  * warnings, each with the JSON pointer of where it is, as the Python loader
- * reports them. Given `onPick`, each place is a button: an editor shows what
- * is there.
+ * reports them. Given the flow runner's refusals, it says too what keeps the
+ * flow to an export, or that it runs either way. Given `onPick`, each place is
+ * a button: an editor shows what is there.
  */
 import type { ReactElement } from "react";
 
@@ -13,6 +14,13 @@ import type { Problem } from "../flow";
 
 export interface ProblemListProps {
     readonly problems: readonly Problem[];
+    /**
+     * What the flow runner refuses that an export runs, when it was judged:
+     * listed as "export only", and with none, said to run either way.
+     */
+    readonly refusals?: readonly Problem[];
+    /** Who judged the refusals, in a few words ("a flow runner's default settings"). */
+    readonly judgedBy?: string;
     /** Makes each problem's place a button, told of the problem picked. */
     readonly onPick?: (problem: Problem) => void;
 }
@@ -32,8 +40,8 @@ function counted(n: number, what: string): string {
     return n === 1 ? `1 ${what}` : `${String(n)} ${what}s`;
 }
 
-export function ProblemList({ problems, onPick }: ProblemListProps): ReactElement | null {
-    if (problems.length === 0) {
+export function ProblemList({ problems, refusals, judgedBy, onPick }: ProblemListProps): ReactElement | null {
+    if (problems.length === 0 && refusals === undefined) {
         return null;
     }
     const ordered = [
@@ -42,7 +50,10 @@ export function ProblemList({ problems, onPick }: ProblemListProps): ReactElemen
     ];
     return (
         <section className="wz-problems" aria-label="Problems">
-            <h3 className="wz-problems-head">{problemCount(problems)}</h3>
+            <h3 className="wz-problems-head">
+                {problemCount(problems)}
+                <Runs refusals={refusals} />
+            </h3>
             <ul>
                 {ordered.map((problem, i) => (
                     // A flow can say the same thing twice at one place, so the place in the list keys it too.
@@ -56,7 +67,41 @@ export function ProblemList({ problems, onPick }: ProblemListProps): ReactElemen
                     </li>
                 ))}
             </ul>
+            {refusals === undefined || refusals.length === 0 ? null : (
+                <>
+                    <p className="wz-problems-note">
+                        The flow runner refuses these; an export runs them
+                        {judgedBy === undefined ? "" : ` (judged by ${judgedBy})`}.
+                    </p>
+                    <ul aria-label="Export only">
+                        {refusals.map((refusal, i) => (
+                            <li
+                                key={`${String(i)}\n${refusal.pointer}`}
+                                className="wz-problem wz-problem-refusal"
+                            >
+                                <span className="wz-problem-severity">export only</span>
+                                <Place problem={refusal} onPick={onPick} />
+                                <span className="wz-problem-message">{refusal.message}</span>
+                            </li>
+                        ))}
+                    </ul>
+                </>
+            )}
         </section>
+    );
+}
+
+/** Where the flow runs, after the count: either way, or as an export only. */
+function Runs({ refusals }: { readonly refusals: readonly Problem[] | undefined }): ReactElement | null {
+    if (refusals === undefined) {
+        return null;
+    }
+    return (
+        <span className={refusals.length === 0 ? "wz-runs wz-runs-both" : "wz-runs wz-runs-export"}>
+            {refusals.length === 0
+                ? " · runs on the flow runner and as an export"
+                : ` · export only: ${counted(refusals.length, "refusal")} by the flow runner`}
+        </span>
     );
 }
 

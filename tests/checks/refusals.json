@@ -1,0 +1,398 @@
+[
+  {
+    "name": "review.waldiez is refused nothing",
+    "flow": "review.waldiez",
+    "edits": [],
+    "problems": []
+  },
+  {
+    "name": "support.waldiez, by the defaults: module tools, an actor, a model",
+    "flow": "support.waldiez",
+    "edits": [],
+    "problems": [
+      "/tools/lookup_order: a module tool is code: export only, refused by the flow runner",
+      "/tools/issue_refund: a module tool is code: export only, refused by the flow runner",
+      "/participants/status/actor: 'uptime' is not in this flow runner's allowlist (the deployment sets which actors a flow may ask)",
+      "/models/fast: anthropic model 'claude-haiku-5-5' is not in this flow runner's model allowlist (the deployment sets which models other than the system's a flow may call)"
+    ]
+  },
+  {
+    "name": "support.waldiez where any actor and model is allowed: its module tools only",
+    "flow": "support.waldiez",
+    "edits": [],
+    "policy": {
+      "actor_allowlist": null,
+      "model_allowlist": null
+    },
+    "problems": [
+      "/tools/lookup_order: a module tool is code: export only, refused by the flow runner",
+      "/tools/issue_refund: a module tool is code: export only, refused by the flow runner"
+    ]
+  },
+  {
+    "name": "an MCP server started by command, and one by url",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "tools",
+        "value": {
+          "started": {
+            "kind": "mcp",
+            "command": [
+              "kb-server"
+            ]
+          },
+          "remote": {
+            "kind": "mcp",
+            "url": "https://kb.example/mcp"
+          },
+          "named": {
+            "kind": "mcp",
+            "server": "kb"
+          }
+        }
+      }
+    ],
+    "problems": [
+      "/tools/started/command: an MCP server started by command is a program: export only; name a server the deployment lists instead",
+      "/tools/remote/url: an MCP server by url is export only: the flow runner reaches only servers the deployment names; name one instead"
+    ]
+  },
+  {
+    "name": "wactorz's own actors are refused even where any actor is allowed",
+    "flow": "support.waldiez",
+    "edits": [
+      {
+        "put": "participants.status.actor",
+        "value": "monitor"
+      }
+    ],
+    "policy": {
+      "actor_allowlist": null,
+      "model_allowlist": null
+    },
+    "problems": [
+      "/tools/lookup_order: a module tool is code: export only, refused by the flow runner",
+      "/tools/issue_refund: a module tool is code: export only, refused by the flow runner",
+      "/participants/status/actor: 'monitor' is one of wactorz's own actors"
+    ]
+  },
+  {
+    "name": "an actor the allowlist names is not refused",
+    "flow": "support.waldiez",
+    "edits": [],
+    "policy": {
+      "actor_allowlist": [
+        "uptime"
+      ],
+      "model_allowlist": null
+    },
+    "problems": [
+      "/tools/lookup_order: a module tool is code: export only, refused by the flow runner",
+      "/tools/issue_refund: a module tool is code: export only, refused by the flow runner"
+    ]
+  },
+  {
+    "name": "a model by provider or by provider:model, once however often it is called",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "models.big",
+        "value": {
+          "provider": "anthropic",
+          "model": "claude-x"
+        }
+      },
+      {
+        "put": "models.small",
+        "value": {
+          "provider": "openai",
+          "model": "gpt-y"
+        }
+      },
+      {
+        "put": "participants.writer.model",
+        "value": "big"
+      },
+      {
+        "put": "participants.critic.model",
+        "value": "big"
+      },
+      {
+        "put": "conversations.review.routing.default",
+        "value": {
+          "kind": "choose",
+          "among": [
+            "writer",
+            "critic"
+          ],
+          "by": {
+            "model": "small"
+          }
+        }
+      }
+    ],
+    "policy": {
+      "model_allowlist": [
+        "anthropic:claude-x"
+      ]
+    },
+    "problems": [
+      "/models/small: openai model 'gpt-y' is not in this flow runner's model allowlist (the deployment sets which models other than the system's a flow may call)"
+    ]
+  },
+  {
+    "name": "a summary's model is called too",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "models.big",
+        "value": {
+          "provider": "anthropic",
+          "model": "claude-x"
+        }
+      },
+      {
+        "put": "conversations.review.result",
+        "value": {
+          "from": "summary",
+          "summary": {
+            "model": "big"
+          }
+        }
+      }
+    ],
+    "problems": [
+      "/models/big: anthropic model 'claude-x' is not in this flow runner's model allowlist (the deployment sets which models other than the system's a flow may call)"
+    ]
+  },
+  {
+    "name": "a provider allowed whole allows its every model",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "models.big",
+        "value": {
+          "provider": "anthropic",
+          "model": "claude-x"
+        }
+      },
+      {
+        "put": "participants.writer.model",
+        "value": "big"
+      }
+    ],
+    "policy": {
+      "model_allowlist": [
+        "anthropic"
+      ]
+    },
+    "problems": []
+  },
+  {
+    "name": "a regex in a schema, wherever a schema may be; not in data or names",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "agent.input_schema",
+        "value": {
+          "type": "object",
+          "properties": {
+            "pattern": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z]+$"
+            },
+            "a/b": {
+              "$defs": {
+                "x": {
+                  "pattern": "y"
+                }
+              }
+            }
+          },
+          "patternProperties": {
+            "^x-": {
+              "type": "string"
+            }
+          },
+          "examples": [
+            {
+              "pattern": "not a schema"
+            }
+          ],
+          "allOf": [
+            {
+              "pattern": "z"
+            }
+          ]
+        }
+      }
+    ],
+    "problems": [
+      "/agent/input_schema/properties/id/pattern: a regex can take time without bound to match: export only, refused by the flow runner",
+      "/agent/input_schema/properties/a~1b/$defs/x/pattern: a regex can take time without bound to match: export only, refused by the flow runner",
+      "/agent/input_schema/patternProperties: a regex can take time without bound to match: export only, refused by the flow runner",
+      "/agent/input_schema/allOf/0/pattern: a regex can take time without bound to match: export only, refused by the flow runner"
+    ]
+  },
+  {
+    "name": "caps: a conversation's turns, a run's turns, the runs at once",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "conversations.review.max_turns",
+        "value": 30
+      },
+      {
+        "put": "agent.concurrency",
+        "value": 5
+      }
+    ],
+    "problems": [
+      "/conversations/review/max_turns: 30 turns, more than the 25 this flow runner allows",
+      "/agent/concurrency: 5 runs at once, more than the 4 this flow runner allows"
+    ]
+  },
+  {
+    "name": "a run's own cap is judged in place of its conversations'",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "agent.max_run_turns",
+        "value": 300
+      }
+    ],
+    "problems": [
+      "/agent/max_run_turns: 300 turns a run, more than the 250 this flow runner allows"
+    ]
+  },
+  {
+    "name": "a run that can take more turns than allowed, its sub-conversations counted",
+    "flow": "support.waldiez",
+    "edits": [],
+    "policy": {
+      "actor_allowlist": null,
+      "model_allowlist": null,
+      "max_run_turns": 50,
+      "max_depth": 0
+    },
+    "problems": [
+      "/tools/lookup_order: a module tool is code: export only, refused by the flow runner",
+      "/tools/issue_refund: a module tool is code: export only, refused by the flow runner",
+      "/agent/entry: sub-conversations nest 1 deep below 'desk', more than the 0 this flow runner allows",
+      "/agent: a run can take 60 turns with its sub-conversations, more than the 50 this flow runner allows"
+    ]
+  },
+  {
+    "name": "a cron schedule is export only",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "agent.schedule",
+        "value": {
+          "type": "cron",
+          "expr": "0 9 * * *"
+        }
+      }
+    ],
+    "problems": [
+      "/agent/schedule: a cron schedule is export only: its rate is not known without reading it; use interval, daily, weekly or once"
+    ]
+  },
+  {
+    "name": "a schedule more often than the floor",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "agent.schedule",
+        "value": {
+          "type": "interval",
+          "seconds": 60
+        }
+      }
+    ],
+    "problems": [
+      "/agent/schedule: a run every 60s, more often than the every 300s this flow runner allows"
+    ]
+  },
+  {
+    "name": "a weekly schedule's shortest gap, and seconds as Python writes them",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "agent.schedule",
+        "value": {
+          "type": "weekly",
+          "at": "09:00",
+          "days": [
+            "fri",
+            "mon",
+            "tue"
+          ]
+        }
+      }
+    ],
+    "policy": {
+      "min_schedule_s": 100000.4
+    },
+    "problems": [
+      "/agent/schedule: a run every 86400s, more often than the every 100000s this flow runner allows"
+    ]
+  },
+  {
+    "name": "a long interval in Python's short form",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "agent.schedule",
+        "value": {
+          "type": "interval",
+          "seconds": 31536000
+        }
+      }
+    ],
+    "policy": {
+      "min_schedule_s": 40000000
+    },
+    "problems": [
+      "/agent/schedule: a run every 3.1536e+07s, more often than the every 4e+07s this flow runner allows"
+    ]
+  },
+  {
+    "name": "once runs once: there is no gap to judge",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "agent.schedule",
+        "value": {
+          "type": "once",
+          "at": "2026-12-24T18:00"
+        }
+      }
+    ],
+    "policy": {
+      "min_schedule_s": 1000000000000.0
+    },
+    "problems": []
+  },
+  {
+    "name": "no floor at all",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "agent.schedule",
+        "value": {
+          "type": "interval",
+          "seconds": 1
+        }
+      }
+    ],
+    "policy": {
+      "min_schedule_s": null
+    },
+    "problems": []
+  }
+]

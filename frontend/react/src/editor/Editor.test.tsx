@@ -5,7 +5,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { defined, example, put, type Json } from "../../../testing/flows";
-import type { JsonObject } from "../flow";
+import { DEFAULT_POLICY, type JsonObject } from "../flow";
 import { Editor, historyKey } from "./Editor";
 
 function review(...edits: [string, Json][]): JsonObject {
@@ -19,6 +19,8 @@ function review(...edits: [string, Json][]): JsonObject {
 const inspector = (): HTMLElement => screen.getByRole("complementary", { name: "Inspector" });
 const heading = (): string | null => within(inspector()).getByRole("heading", { level: 3 }).textContent;
 const node = (name: string | RegExp): HTMLElement => screen.getByRole("group", { name });
+const problemsHead = (): string | null =>
+    within(screen.getByRole("region", { name: "Problems" })).getByRole("heading").textContent;
 const button = (name: string): HTMLButtonElement => screen.getByRole("button", { name });
 
 test("a flow opens with its own fields in the inspector, and nothing to undo", () => {
@@ -27,7 +29,7 @@ test("a flow opens with its own fields in the inspector, and nothing to undo", (
     expect(heading()).toBe("Flow");
     expect(button("Undo").disabled).toBe(true);
     expect(button("Redo").disabled).toBe(true);
-    expect(screen.queryByRole("region", { name: "Problems" })).toBeNull();
+    expect(problemsHead()).toBe("no problems · runs on the flow runner and as an export");
 });
 
 test("picking a card shows the participant, and an edit there is drawn, checked and undone", async () => {
@@ -43,7 +45,7 @@ test("picking a card shows the participant, and an edit there is drawn, checked 
     await user.type(name, "Scribe");
     await user.tab();
     expect(node("Scribe, llm")).toBeDefined();
-    expect(screen.queryByRole("region", { name: "Problems" })).toBeNull();
+    expect(problemsHead()).toBe("no problems · runs on the flow runner and as an export");
     await user.click(button("Undo"));
     expect(node("writer, llm")).toBeDefined();
     await user.click(button("Redo"));
@@ -143,4 +145,30 @@ test("a conversation added from the library is drawn and shown; deleting it and 
     expect(screen.queryByRole("group", { name: "Conversation conversation-1" })).toBeNull();
     await user.click(button("Undo"));
     expect(node("Conversation conversation-1")).toBeDefined();
+});
+
+test("what the flow runner refuses is listed as export only, judged by its defaults or the host's policy", () => {
+    const { unmount } = render(<Editor doc={example("support.waldiez") as JsonObject} />);
+    expect(problemsHead()).toBe("no problems · export only: 4 refusals by the flow runner");
+    expect(screen.getByText(/judged by a flow runner's default settings/)).toBeDefined();
+    const exportOnly = screen.getByRole("list", { name: "Export only" });
+    fireEvent.click(within(exportOnly).getByRole("button", { name: "/participants/status/actor" }));
+    expect(heading()).toBe("Participant statusagent");
+    unmount();
+    render(
+        <Editor
+            doc={example("support.waldiez") as JsonObject}
+            policy={{ ...DEFAULT_POLICY, actor_allowlist: null, model_allowlist: null }}
+        />,
+    );
+    expect(problemsHead()).toBe("no problems · export only: 2 refusals by the flow runner");
+    expect(screen.getByText(/judged by this deployment's settings/)).toBeDefined();
+});
+
+test("a file with errors is not judged: the flow drawn then is an older one", async () => {
+    const user = userEvent.setup();
+    render(<Editor doc={review()} />);
+    fireEvent.click(node("writer, llm"));
+    await user.clear(within(inspector()).getByLabelText("Name"));
+    expect(problemsHead()).toBe("1 error");
 });

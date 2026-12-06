@@ -10,10 +10,17 @@
  * where they are the field's own. Typing in one field is one step.
  */
 import { ReactFlowProvider } from "@xyflow/react";
-import { useCallback, useReducer, type KeyboardEvent, type ReactElement } from "react";
+import { useCallback, useMemo, useReducer, type KeyboardEvent, type ReactElement } from "react";
 
 import { FlowCanvas, ProblemList, Styles, type ColorScheme, type GraphEdge, type GraphNode } from "../canvas";
-import type { JsonObject, JsonValue, Problem } from "../flow";
+import {
+    DEFAULT_POLICY,
+    refusals,
+    type DataPathPolicy,
+    type JsonObject,
+    type JsonValue,
+    type Problem,
+} from "../flow";
 import type { Changed } from "./changes";
 import type { Path } from "./doc";
 import { Inspector } from "./Inspector";
@@ -35,11 +42,22 @@ export interface EditorProps {
     readonly doc: JsonObject;
     /** Light, dark, or the reader's system setting (the default). */
     readonly colorMode?: ColorScheme;
+    /**
+     * How the flow runner the flow is for is set (its deployment's `WALDIEZ_*`
+     * settings), when the host knows; else a flow runner's defaults judge it.
+     */
+    readonly policy?: DataPathPolicy;
 }
 
-export function Editor({ doc, colorMode = "system" }: EditorProps): ReactElement {
+export function Editor({ doc, colorMode = "system", policy }: EditorProps): ReactElement {
     const [state, dispatch] = useReducer(editorReducer, doc, opened);
     const { selection, flow } = state;
+    // Judged only of a flow that loads: the one drawn while the file has errors is an older one.
+    const loads = flow !== undefined && !state.problems.some(p => p.severity === "error");
+    const refused = useMemo(
+        () => (loads ? refusals(flow, policy ?? DEFAULT_POLICY) : undefined),
+        [loads, flow, policy],
+    );
     const put = useCallback((path: Path, value: JsonValue | undefined) => {
         dispatch({ type: "edit", path, value });
     }, []);
@@ -170,7 +188,14 @@ export function Editor({ doc, colorMode = "system" }: EditorProps): ReactElement
                     select={select}
                 />
             </div>
-            <ProblemList problems={state.problems} onPick={onProblem} />
+            <ProblemList
+                problems={state.problems}
+                {...(refused === undefined ? {} : { refusals: refused })}
+                judgedBy={
+                    policy === undefined ? "a flow runner's default settings" : "this deployment's settings"
+                }
+                onPick={onProblem}
+            />
         </div>
     );
 }
