@@ -21,6 +21,7 @@ import {
     type Point,
     type Problem,
 } from "../flow";
+import type { Changed } from "./changes";
 import { getIn, isObject, setIn, type Path } from "./doc";
 import { FLOW, type Selection } from "./selection";
 
@@ -58,7 +59,9 @@ export type EditorAction =
     /** Keep where ``node`` was dropped on the canvas (`ui.conversations`): one step to undo. */
     | { readonly type: "place"; readonly node: GraphNode; readonly at: Point }
     /** Forget every place kept, so the canvas lays the flow out itself again: one step. */
-    | { readonly type: "unplace" };
+    | { readonly type: "unplace" }
+    /** A change larger than one field (`changes.ts`), from the document as it is: one step, and its selection. */
+    | { readonly type: "change"; readonly change: (doc: JsonObject) => Changed };
 
 /** The state of a document just opened. */
 export function opened(doc: JsonObject, selection: Selection = FLOW): EditorState {
@@ -83,6 +86,10 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
             return { ...edited(state, ...placing(state.doc, action.node, action.at)), typing: undefined };
         case "unplace":
             return { ...edited(state, ["ui", "conversations"], undefined), typing: undefined };
+        case "change": {
+            const { doc, selection } = action.change(state.doc);
+            return { ...replaced(state, doc), selection, typing: undefined };
+        }
     }
 }
 
@@ -108,11 +115,15 @@ export function hasPlaces(state: EditorState): boolean {
 }
 
 function edited(state: EditorState, path: Path, value: JsonValue | undefined): EditorState {
-    const doc = setIn(state.doc, path, value);
     const at = JSON.stringify(path);
     // A run of edits at one path replaces its own step, rather than adding one a key.
-    const past = state.typing === at ? state.past : [...state.past, state.doc].slice(-HISTORY);
-    return { ...state, doc, past, future: [], typing: at, ...judged(doc, state.flow) };
+    return { ...replaced(state, setIn(state.doc, path, value), state.typing === at), typing: at };
+}
+
+/** ``doc`` in place of the document, the one before it a step to undo (unless it joins the step before). */
+function replaced(state: EditorState, doc: JsonObject, joins = false): EditorState {
+    const past = joins ? state.past : [...state.past, state.doc].slice(-HISTORY);
+    return { ...state, doc, past, future: [], ...judged(doc, state.flow) };
 }
 
 function undone(state: EditorState): EditorState {

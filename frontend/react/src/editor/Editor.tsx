@@ -14,8 +14,10 @@ import { useCallback, useReducer, type KeyboardEvent, type ReactElement } from "
 
 import { FlowCanvas, ProblemList, Styles, type ColorScheme, type GraphNode } from "../canvas";
 import type { JsonObject, JsonValue, Problem } from "../flow";
+import type { Changed } from "./changes";
 import type { Path } from "./doc";
 import { Inspector } from "./Inspector";
+import { Library } from "./Library";
 import { FLOW, isSelected, selectionOfNode, selectionOfPointer, type Selection } from "./selection";
 import { canRedo, canUndo, editorReducer, hasPlaces, opened } from "./store";
 
@@ -44,6 +46,9 @@ export function Editor({ doc, colorMode = "system" }: EditorProps): ReactElement
         },
         [select],
     );
+    const change = useCallback((made: (doc: JsonObject) => Changed) => {
+        dispatch({ type: "change", change: made });
+    }, []);
     const onMove = useCallback((node: GraphNode, at: { readonly x: number; readonly y: number }) => {
         dispatch({ type: "place", node, at });
     }, []);
@@ -108,6 +113,7 @@ export function Editor({ doc, colorMode = "system" }: EditorProps): ReactElement
                 </div>
             </header>
             <div className="wz-body">
+                <Library doc={state.doc} selection={selection} select={select} change={change} />
                 <div className="wz-stage">
                     {flow === undefined ? (
                         <p className="wz-stage-empty">Nothing to draw until the document is a flow.</p>
@@ -127,6 +133,7 @@ export function Editor({ doc, colorMode = "system" }: EditorProps): ReactElement
                     doc={state.doc}
                     flow={flow}
                     selection={selection}
+                    change={change}
                     put={put}
                     settle={settle}
                     select={select}

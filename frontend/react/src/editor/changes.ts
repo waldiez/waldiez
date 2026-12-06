@@ -1,0 +1,120 @@
+/**
+ * SPDX-License-Identifier: Apache-2.0
+ */
+/**
+ * Changes to a flow larger than one field: adding a participant or a
+ * conversation, putting a participant in a conversation or taking it out, and
+ * deleting either (decisions.md, deleting in the editor: what is deleted goes
+ * with its own memberships and its places on the canvas; every other reference
+ * to it stays, for the problems panel to point at). Each is pure, from one
+ * document to the next, and one step to undo.
+ */
+import type { Id, JsonObject, JsonValue } from "../flow";
+import { getIn, isObject, setIn, type Path } from "./doc";
+import type { Selection } from "./selection";
+
+/** What a change made: the document, and what to select in it. */
+export interface Changed {
+    readonly doc: JsonObject;
+    readonly selection: Selection;
+}
+
+/** The kinds of participant the editor can add; a function or agent participant needs a tool or actor first. */
+export type NewKind = "llm" | "human";
+
+/** The first of ``base``-1, ``base``-2… that is not a key of the object at ``path``. */
+export function freeId(doc: JsonObject, path: Path, base: string): Id {
+    const taken = keysAt(doc, path);
+    let n = 1;
+    while (taken.includes(`${base}-${String(n)}`)) {
+        n += 1;
+    }
+    return `${base}-${String(n)}`;
+}
+
+function keysAt(doc: JsonObject, path: Path): readonly string[] {
+    const value = getIn(doc, path);
+    return isObject(value) ? Object.keys(value) : [];
+}
+
+function listAt(doc: JsonObject, path: Path): readonly JsonValue[] {
+    const value = getIn(doc, path);
+    return Array.isArray(value) ? (value as readonly JsonValue[]) : [];
+}
+
+/** A new participant of ``kind``, named for its id: an llm with an empty prompt to fill. */
+function fresh(kind: NewKind, id: Id): JsonObject {
+    return kind === "llm" ? { kind, name: id, prompt: "" } : { kind, name: id };
+}
+
+/** A new participant, in ``conversation`` when one is given; it is selected. */
+export function addParticipant(doc: JsonObject, kind: NewKind, conversation?: Id): Changed {
+    const id = freeId(doc, ["participants"], kind);
+    const added = setIn(doc, ["participants", id], fresh(kind, id));
+    return {
+        doc: conversation === undefined ? added : join(added, id, conversation),
+        selection: { kind: "participant", id, ...(conversation === undefined ? {} : { conversation }) },
+    };
+}
+
+/**
+ * A new conversation (decisions.md, a new conversation): one new llm, who
+ * starts it, given the result of the conversation before; run last, at the end
+ * of `agent.then`. It is selected.
+ */
+export function addConversation(doc: JsonObject): Changed {
+    const cid = freeId(doc, ["conversations"], "conversation");
+    const pid = freeId(doc, ["participants"], "llm");
+    const conversation = { participants: [pid], start: { speaker: pid, message: "{previous.result}" } };
+    let next = setIn(doc, ["participants", pid], fresh("llm", pid));
+    next = setIn(next, ["conversations", cid], conversation);
+    next = setIn(next, ["agent", "then"], [...listAt(next, ["agent", "then"]), cid]);
+    return { doc: next, selection: { kind: "conversation", id: cid } };
+}
+
+/** ``pid`` in ``cid``, last of its participants (as it was, when it is in it already). */
+export function join(doc: JsonObject, pid: Id, cid: Id): JsonObject {
+    const members = listAt(doc, ["conversations", cid, "participants"]);
+    return members.includes(pid)
+        ? doc
+        : setIn(doc, ["conversations", cid, "participants"], [...members, pid]);
+}
+
+/** ``pid`` out of ``cid``, and its place in that frame forgotten. */
+export function leave(doc: JsonObject, pid: Id, cid: Id): JsonObject {
+    const members = listAt(doc, ["conversations", cid, "participants"]).filter(m => m !== pid);
+    const out = setIn(doc, ["conversations", cid, "participants"], members);
+    return forget(out, ["ui", "conversations", cid, "nodes", pid]);
+}
+
+/** ``pid`` deleted, out of every conversation, its look and places forgotten. */
+export function deleteParticipant(doc: JsonObject, pid: Id): Changed {
+    let next = setIn(doc, ["participants", pid], undefined);
+    for (const cid of keysAt(next, ["conversations"])) {
+        if (listAt(next, ["conversations", cid, "participants"]).includes(pid)) {
+            next = leave(next, pid, cid);
+        }
+    }
+    next = forget(next, ["ui", "participants", pid]);
+    return { doc: next, selection: { kind: "flow" } };
+}
+
+/** ``cid`` deleted, out of `agent.then`, its frame's places forgotten. */
+export function deleteConversation(doc: JsonObject, cid: Id): Changed {
+    let next = setIn(doc, ["conversations", cid], undefined);
+    const then = listAt(next, ["agent", "then"]);
+    if (then.includes(cid)) {
+        next = setIn(
+            next,
+            ["agent", "then"],
+            then.filter(c => c !== cid),
+        );
+    }
+    next = forget(next, ["ui", "conversations", cid]);
+    return { doc: next, selection: { kind: "flow" } };
+}
+
+/** ``doc`` without what is at ``path``, when something is: nothing is made on the way to it. */
+function forget(doc: JsonObject, path: Path): JsonObject {
+    return getIn(doc, path) === undefined ? doc : setIn(doc, path, undefined);
+}

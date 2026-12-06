@@ -152,3 +152,14 @@ test("a frame's place replaces what was there when that was not an object", () =
     );
     expect(frame.doc["ui"]).toMatchObject({ conversations: { review: { x: 1, y: 2 } } });
 });
+
+test("a change is one step, and selects what it made", () => {
+    const state = after(opened(review()), {
+        type: "change",
+        change: doc => ({ doc: { ...doc, name: "Changed" }, selection: { kind: "model", id: "default" } }),
+    });
+    expect(state.flow?.name).toBe("Changed");
+    expect(state.selection).toEqual({ kind: "model", id: "default" });
+    expect(state.past).toHaveLength(1);
+    expect(after(state, { type: "undo" }).flow?.name).toBe("Draft review");
+});

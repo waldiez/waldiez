@@ -1,0 +1,81 @@
+/**
+ * SPDX-License-Identifier: Apache-2.0
+ */
+/**
+ * Who is in what: a participant's conversations, or a conversation's
+ * participants. Each is a button to select it, with one to take it out, and a
+ * list of the others to add.
+ */
+import { useId, type ReactElement } from "react";
+
+export interface MembersProps {
+    readonly label: string;
+    /** Those in it, in order. */
+    readonly ids: readonly string[];
+    /** Those that could be added. */
+    readonly others: readonly string[];
+    /** What adding is called, as the list of others is labelled ("Add to conversation"). */
+    readonly adding: string;
+    readonly pick: (id: string) => void;
+    readonly add: (id: string) => void;
+    readonly remove: (id: string) => void;
+}
+
+export function Members({ label, ids, others, adding, pick, add, remove }: MembersProps): ReactElement {
+    const id = useId();
+    return (
+        <div className="wz-field">
+            <span className="wz-field-label">{label}</span>
+            {ids.length === 0 ? <p className="wz-field-hint">None yet.</p> : null}
+            <ul className="wz-places">
+                {ids.map(member => (
+                    <li key={member} className="wz-member">
+                        <button
+                            type="button"
+                            className="wz-place"
+                            onClick={() => {
+                                pick(member);
+                            }}
+                        >
+                            {member}
+                        </button>
+                        <button
+                            type="button"
+                            className="wz-place wz-remove"
+                            aria-label={`Take ${member} out`}
+                            title={`Take ${member} out`}
+                            onClick={() => {
+                                remove(member);
+                            }}
+                        >
+                            ×
+                        </button>
+                    </li>
+                ))}
+            </ul>
+            {others.length === 0 ? null : (
+                <>
+                    <label htmlFor={id} className="wz-visually-hidden">
+                        {adding}
+                    </label>
+                    <select
+                        id={id}
+                        value=""
+                        onChange={event => {
+                            add(event.target.value);
+                        }}
+                    >
+                        <option value="" disabled>
+                            {adding}…
+                        </option>
+                        {others.map(other => (
+                            <option key={other} value={other}>
+                                {other}
+                            </option>
+                        ))}
+                    </select>
+                </>
+            )}
+        </div>
+    );
+}

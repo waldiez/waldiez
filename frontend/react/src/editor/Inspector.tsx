@@ -17,8 +17,10 @@ import {
     type JsonObject,
     type JsonValue,
 } from "../flow";
+import { deleteConversation, deleteParticipant, join, leave, type Changed } from "./changes";
 import { getIn, isObject, type Path } from "./doc";
 import { ChoiceField, NumberField, TextField, type Put } from "./fields";
+import { Members } from "./Members";
 import type { Selection } from "./selection";
 
 export interface InspectorProps {
@@ -29,6 +31,8 @@ export interface InspectorProps {
     readonly put: Put;
     readonly settle: () => void;
     readonly select: (selection: Selection) => void;
+    /** Makes a change larger than one field, one step to undo. */
+    readonly change: (change: (doc: JsonObject) => Changed) => void;
 }
 
 export function Inspector(props: InspectorProps): ReactElement {
@@ -126,6 +130,8 @@ function ParticipantFields({
     put,
     settle,
     select,
+    change,
+    selection,
     id,
 }: InspectorProps & { readonly id: Id }): ReactElement {
     const at = (field: string): Path => ["participants", id, field];
@@ -159,11 +165,25 @@ function ParticipantFields({
                 value={text(doc, at("writes"))}
                 hint="The context key its turns write. Empty: none."
             />
-            <Places
+            <Members
                 label="Takes part in"
                 ids={conversations}
+                others={keysOf(doc, ["conversations"]).filter(cid => !conversations.includes(cid))}
+                adding="Add to conversation"
                 pick={cid => {
                     select({ kind: "conversation", id: cid });
+                }}
+                add={cid => {
+                    change(d => ({ doc: join(d, id, cid), selection }));
+                }}
+                remove={cid => {
+                    change(d => ({ doc: leave(d, id, cid), selection }));
+                }}
+            />
+            <Delete
+                what="participant"
+                drop={() => {
+                    change(d => deleteParticipant(d, id));
                 }}
             />
         </>
@@ -248,6 +268,8 @@ function ConversationFields({
     put,
     settle,
     select,
+    change,
+    selection,
     id,
 }: InspectorProps & { readonly id: Id }): ReactElement {
     const at = (field: string): Path => ["conversations", id, field];
@@ -291,47 +313,42 @@ function ConversationFields({
                 min={0}
                 hint="Empty: none."
             />
-            <Places
+            <Members
                 label="Participants"
                 ids={ids}
+                others={keysOf(doc, ["participants"]).filter(pid => !ids.includes(pid))}
+                adding="Add a participant"
                 pick={pid => {
                     select({ kind: "participant", id: pid, conversation: id });
+                }}
+                add={pid => {
+                    change(d => ({ doc: join(d, pid, id), selection }));
+                }}
+                remove={pid => {
+                    change(d => ({ doc: leave(d, pid, id), selection }));
+                }}
+            />
+            <Delete
+                what="conversation"
+                drop={() => {
+                    change(d => deleteConversation(d, id));
                 }}
             />
         </>
     );
 }
 
-function Places({
-    label,
-    ids,
-    pick,
-}: {
-    readonly label: string;
-    readonly ids: readonly string[];
-    readonly pick: (id: string) => void;
-}): ReactElement | null {
-    if (ids.length === 0) {
-        return null;
-    }
+/**
+ * Deleting what is shown: with it go its own memberships and places; what
+ * else names it is left for the problems panel (decisions.md). Undo brings it back.
+ */
+function Delete({ what, drop }: { readonly what: string; readonly drop: () => void }): ReactElement {
     return (
-        <div className="wz-field">
-            <span className="wz-field-label">{label}</span>
-            <ul className="wz-places">
-                {ids.map(id => (
-                    <li key={id}>
-                        <button
-                            type="button"
-                            className="wz-place"
-                            onClick={() => {
-                                pick(id);
-                            }}
-                        >
-                            {id}
-                        </button>
-                    </li>
-                ))}
-            </ul>
+        <div className="wz-field wz-delete">
+            <button type="button" onClick={drop}>
+                Delete {what}
+            </button>
+            <p className="wz-field-hint">What else names it is listed under problems. Undo brings it back.</p>
         </div>
     );
 }

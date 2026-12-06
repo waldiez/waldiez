@@ -6,6 +6,7 @@ import userEvent from "@testing-library/user-event";
 
 import { example, put, type Json } from "../../../testing/flows";
 import { parseFlow, type Flow, type JsonObject, type JsonValue } from "../flow";
+import type { Changed } from "./changes";
 import type { Path } from "./doc";
 import { Inspector } from "./Inspector";
 import type { Selection } from "./selection";
@@ -27,10 +28,12 @@ function drawn(source: JsonObject): Flow | undefined {
 interface Shown {
     readonly puts: [Path, JsonValue | undefined][];
     readonly picks: Selection[];
+    /** What each change made of the document shown. */
+    readonly changes: Changed[];
 }
 
 function show(flow: JsonObject, selection: Selection): Shown {
-    const shown: Shown = { puts: [], picks: [] };
+    const shown: Shown = { puts: [], picks: [], changes: [] };
     render(
         <Inspector
             doc={flow}
@@ -42,6 +45,9 @@ function show(flow: JsonObject, selection: Selection): Shown {
             settle={() => undefined}
             select={next => {
                 shown.picks.push(next);
+            }}
+            change={made => {
+                shown.changes.push(made(flow));
             }}
         />,
     );
@@ -146,7 +152,7 @@ test("a conversation whose participants are not a list names none", () => {
         kind: "conversation",
         id: "review",
     });
-    expect(screen.queryByText("Participants")).toBeNull();
+    expect(screen.getByText("None yet.")).toBeDefined();
 });
 
 test("a value that is not what the field holds shows empty", () => {
@@ -215,7 +221,45 @@ test("with no flow to read, nothing is offered", () => {
             put={() => undefined}
             settle={() => undefined}
             select={() => undefined}
+            change={() => undefined}
         />,
     );
     expect(screen.queryByRole("group", { name: "Can use" })).toBeNull();
+});
+
+test("a participant is put in a conversation, taken out of one, or deleted", async () => {
+    const flow = doc("support.waldiez");
+    const shown = show(flow, { kind: "participant", id: "checker" });
+    await userEvent.selectOptions(field("Add to conversation"), "desk");
+    await userEvent.click(screen.getByRole("button", { name: "Take status-check out" }));
+    await userEvent.click(screen.getByRole("button", { name: "Delete participant" }));
+    const [joined, left, deleted] = shown.changes;
+    expect((joined?.doc["conversations"] as JsonObject)["desk"]).toMatchObject({
+        participants: ["triage", "billing", "tech", "supervisor", "checker"],
+    });
+    expect(joined?.selection).toEqual({ kind: "participant", id: "checker" });
+    expect((left?.doc["conversations"] as JsonObject)["status-check"]).toMatchObject({
+        participants: ["status"],
+    });
+    expect(deleted?.selection).toEqual({ kind: "flow" });
+});
+
+test("a conversation takes participants in and out, or is deleted", async () => {
+    const shown = show(doc("support.waldiez"), { kind: "conversation", id: "status-check" });
+    await userEvent.selectOptions(field("Add a participant"), "triage");
+    await userEvent.click(screen.getByRole("button", { name: "Take checker out" }));
+    await userEvent.click(screen.getByRole("button", { name: "Delete conversation" }));
+    const [joined, left, deleted] = shown.changes;
+    expect((joined?.doc["conversations"] as JsonObject)["status-check"]).toMatchObject({
+        participants: ["checker", "status", "triage"],
+    });
+    expect((left?.doc["conversations"] as JsonObject)["status-check"]).toMatchObject({
+        participants: ["status"],
+    });
+    expect((deleted?.doc["conversations"] as JsonObject)["status-check"]).toBeUndefined();
+});
+
+test("with everyone in it already, there is nothing to add", () => {
+    show(doc("review.waldiez"), { kind: "conversation", id: "review" });
+    expect(screen.queryByLabelText("Add a participant")).toBeNull();
 });

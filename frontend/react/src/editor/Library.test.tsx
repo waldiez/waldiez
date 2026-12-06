@@ -1,0 +1,92 @@
+/**
+ * SPDX-License-Identifier: Apache-2.0
+ */
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+import { defined, example } from "../../../testing/flows";
+import type { JsonObject } from "../flow";
+import type { Changed } from "./changes";
+import { getIn } from "./doc";
+import { Library } from "./Library";
+import type { Selection } from "./selection";
+
+interface Shown {
+    readonly picks: Selection[];
+    readonly changes: Changed[];
+}
+
+function show(doc: JsonObject, selection: Selection): Shown {
+    const shown: Shown = { picks: [], changes: [] };
+    render(
+        <Library
+            doc={doc}
+            selection={selection}
+            select={next => {
+                shown.picks.push(next);
+            }}
+            change={made => {
+                shown.changes.push(made(doc));
+            }}
+        />,
+    );
+    return shown;
+}
+
+const library = (): HTMLElement => screen.getByRole("navigation", { name: "Library" });
+const support = (): JsonObject => example("support.waldiez") as JsonObject;
+
+test("each part of the flow is listed by its name, its id beside it when they differ", () => {
+    show(support(), { kind: "flow" });
+    const triage = within(library()).getByRole("button", { name: /^triage/ });
+    expect(triage.textContent).toBe("triage");
+    const status = within(library()).getByRole("button", { name: /service status/ });
+    expect(status.textContent).toBe("service statusstatus");
+    expect(within(library()).getByRole("button", { name: "Desk desk" })).toBeDefined();
+    expect(within(library()).getByRole("button", { name: /^fast/ })).toBeDefined();
+});
+
+test("picking one selects it, and the one selected is marked", async () => {
+    const shown = show(support(), { kind: "model", id: "fast" });
+    expect(within(library()).getByRole("button", { name: /^fast/ }).getAttribute("aria-current")).toBe(
+        "true",
+    );
+    await userEvent.click(within(library()).getByRole("button", { name: /^triage/ }));
+    expect(shown.picks).toEqual([{ kind: "participant", id: "triage" }]);
+});
+
+test("a participant is added to the conversation selected, or the one its participant was picked in", async () => {
+    const inDesk = show(support(), { kind: "conversation", id: "desk" });
+    expect(screen.getByText("Added to desk.")).toBeDefined();
+    await userEvent.click(screen.getByRole("button", { name: "+ llm" }));
+    expect(inDesk.changes[0]?.selection).toEqual({ kind: "participant", id: "llm-1", conversation: "desk" });
+});
+
+test("picked in a frame, a participant's frame is where the next goes; else nowhere yet", async () => {
+    const picked = show(support(), { kind: "participant", id: "triage", conversation: "desk" });
+    await userEvent.click(defined(screen.getAllByRole("button", { name: "+ human" })[0], "a button"));
+    expect(picked.changes[0]?.selection).toEqual({
+        kind: "participant",
+        id: "human-1",
+        conversation: "desk",
+    });
+});
+
+test("with nothing that holds participants selected, one is added to no conversation", async () => {
+    const shown = show(support(), { kind: "participant", id: "triage" });
+    expect(screen.getByText("Added to no conversation yet.")).toBeDefined();
+    await userEvent.click(screen.getByRole("button", { name: "+ human" }));
+    expect(shown.changes[0]?.selection).toEqual({ kind: "participant", id: "human-1" });
+});
+
+test("a conversation is added, and run last", async () => {
+    const shown = show(support(), { kind: "flow" });
+    await userEvent.click(screen.getByRole("button", { name: "+ Conversation" }));
+    expect(getIn(shown.changes[0]?.doc, ["agent", "then"])).toEqual(["conversation-1"]);
+});
+
+test("sections that are missing, or not objects, list nothing; entries that are not objects show their id", () => {
+    show({ participants: { odd: 3 }, models: 5 }, { kind: "flow" });
+    expect(within(library()).getByRole("button", { name: "odd" })).toBeDefined();
+    expect(within(library()).getAllByRole("listitem")).toHaveLength(1);
+});

@@ -131,3 +131,16 @@ test("a document that is not a flow has nothing drawn, and says why", () => {
     expect(screen.getByRole("heading", { name: "Untitled flow" })).toBeDefined();
     expect(screen.getByRole("region", { name: "Problems" })).toBeDefined();
 });
+
+test("a conversation added from the library is drawn and shown; deleting it and undoing bring it back", async () => {
+    const user = userEvent.setup();
+    render(<Editor doc={review()} />);
+    await user.click(button("+ Conversation"));
+    expect(heading()).toBe("Conversation conversation-1");
+    expect(node("Conversation conversation-1")).toBeDefined();
+    await user.click(button("Delete conversation"));
+    expect(heading()).toBe("Flow");
+    expect(screen.queryByRole("group", { name: "Conversation conversation-1" })).toBeNull();
+    await user.click(button("Undo"));
+    expect(node("Conversation conversation-1")).toBeDefined();
+});
