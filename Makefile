@@ -1,9 +1,35 @@
 .PHONY: help install-dev hooks lock fmt lint test build docs docs-check docs-serve check md-lint \
 	lint-ci tool-image \
 	py-fmt py-lint py-lines py-imports py-typecheck py-test py-check \
-	js-install js-fmt js-lint js-test js-build js-check
+	js-install js-fmt js-lint js-test js-build js-check dev js-dev
 
-PY ?= .venv/bin/python
+# ── Windows ───────────────────────────────────────────────────────────────────
+# The recipes are POSIX shell (find, awk, sed, &&). GNU make picks a POSIX shell
+# on Windows only when sh.exe is on PATH, as inside Git Bash; from PowerShell or
+# cmd it falls back to cmd.exe and the recipes break. So, as in wactorz, point
+# SHELL at Git for Windows' bash when it is where the installer puts it (the `*`
+# stands for the space in "Program Files": $(wildcard) splits on spaces). Not
+# found there, make is left to find sh.exe on PATH, as it does in Git Bash.
+ifeq ($(OS),Windows_NT)
+  ifneq ($(wildcard C:/Program*Files/Git/bin/bash.exe),)
+    GIT_ROOT := C:/Program Files/Git
+  else ifneq ($(wildcard C:/Program*Files*(x86)/Git/bin/bash.exe),)
+    GIT_ROOT := C:/Program Files (x86)/Git
+  endif
+  ifneq ($(GIT_ROOT),)
+    SHELL := $(GIT_ROOT)/bin/bash.exe
+    .SHELLFLAGS := -c
+    # A recipe line with no shell syntax is run without SHELL, against the
+    # Windows PATH: put Git's tools (find, awk, sed) there too.
+    export PATH := $(GIT_ROOT)/usr/bin;$(GIT_ROOT)/bin;$(PATH)
+  endif
+  # A Windows venv keeps its programs in Scripts/, not bin/.
+  VENV_BIN ?= .venv/Scripts
+else
+  VENV_BIN ?= .venv/bin
+endif
+
+PY ?= $(VENV_BIN)/python
 # The frontend is a bun workspace in frontend/ (the library, the page, the dashboard tab).
 BUN ?= bun --cwd=frontend
 # The most lines a module may have, tests too; ESLint's `max-lines` holds the frontend to it.
@@ -11,6 +37,7 @@ MAX_LINES ?= 600
 
 help:
 	@echo "install-dev   .venv from uv.lock with the dev extras, and the frontend's packages"
+	@echo "dev           the page (frontend/site) with Vite's dev server, from here: open a flow and edit it"
 	@echo "hooks         install the git commit hook (prek)"
 	@echo "lock          update uv.lock after changing Python dependencies"
 	@echo ""
@@ -27,13 +54,13 @@ help:
 	@echo "tool-image    print a CI tool's pinned image, NAME=zizmor|gitleaks (ci/tools/Dockerfile)"
 	@echo ""
 	@echo "py-*          the Python side alone: fmt, lint, typecheck, test, check"
-	@echo "js-*          the frontend alone: install, fmt, lint, test, build, check"
+	@echo "js-*          the frontend alone: install, dev, fmt, lint, test, build, check"
 
 install-dev: js-install
 	uv sync --locked --extra dev
 
 hooks:
-	.venv/bin/prek install
+	$(VENV_BIN)/prek install
 
 lock:
 	uv lock
@@ -57,6 +84,10 @@ tool-image = $(shell sed -n 's/^FROM \(.*\) AS $(1)$$/\1/p' ci/tools/Dockerfile)
 # scans the committed tree, handed over as an archive: a local .env or state
 # folder is never read, and the history is left to the commit hook, which scans
 # each commit as it is made; this catches one made without the hook.
+# The docker calls name paths inside the containers (`-w /src`); Git Bash on Windows
+# would rewrite them into Windows paths first. This keeps them as written.
+lint-ci: export MSYS_NO_PATHCONV := 1
+lint-ci: export MSYS2_ARG_CONV_EXCL := *
 lint-ci:
 	docker run --rm -v "$(CURDIR):/src:ro" -w /src $(if $(GH_TOKEN),-e GH_TOKEN,) \
 		$(call tool-image,zizmor) $(if $(GH_TOKEN),,--offline) .
@@ -94,11 +125,11 @@ py-lines:
 
 # The layers in pyproject.toml's [tool.importlinter]: none imports a layer above it.
 py-imports:
-	.venv/bin/lint-imports
+	$(VENV_BIN)/lint-imports
 
 py-typecheck:
 	$(PY) -m basedpyright
-	.venv/bin/pyrefly check
+	$(VENV_BIN)/pyrefly check
 
 py-test:
 	$(PY) -m pytest -q
@@ -110,6 +141,12 @@ py-check: py-lint py-typecheck py-test
 
 js-install:
 	$(BUN) install --frozen-lockfile
+
+dev: js-dev
+
+# The page's dev server, without leaving the repository's root: Ctrl+C stops it.
+js-dev:
+	bun --cwd=frontend/site run dev
 
 js-fmt:
 	$(BUN) run fmt
