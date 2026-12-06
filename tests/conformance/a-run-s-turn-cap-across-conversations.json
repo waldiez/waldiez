@@ -1,0 +1,318 @@
+{
+  "name": "a run's turn cap, across conversations",
+  "flow": {
+    "schema": 1,
+    "id": "a-run-s-turn-cap-across-conversations",
+    "name": "a run's turn cap, across conversations",
+    "models": {
+      "default": {
+        "provider": "system"
+      },
+      "fast": {
+        "provider": "system"
+      }
+    },
+    "participants": {
+      "a": {
+        "kind": "llm",
+        "name": "a",
+        "prompt": "You are a, on: {input.text}.",
+        "description": "a."
+      },
+      "b": {
+        "kind": "llm",
+        "name": "b",
+        "prompt": "You are b, on: {input.text}.",
+        "description": "b."
+      }
+    },
+    "conversations": {
+      "c": {
+        "participants": [
+          "a",
+          "b"
+        ],
+        "start": {
+          "speaker": "a",
+          "message": "{input.text}"
+        },
+        "routing": {
+          "default": {
+            "kind": "round_robin"
+          }
+        },
+        "max_turns": 2
+      },
+      "outer": {
+        "participants": [
+          "a"
+        ],
+        "start": {
+          "speaker": "a",
+          "message": "{previous.result}"
+        },
+        "routing": {
+          "default": {
+            "kind": "conversation",
+            "conversation": "inner"
+          }
+        },
+        "max_turns": 5
+      },
+      "inner": {
+        "participants": [
+          "b"
+        ],
+        "start": {
+          "speaker": "b",
+          "message": "{input.text}"
+        },
+        "routing": {},
+        "max_turns": 1
+      }
+    },
+    "agent": {
+      "name": "a-run-s-turn-cap-across-conversations",
+      "entry": "c",
+      "then": [
+        "outer"
+      ],
+      "max_run_turns": 5
+    }
+  },
+  "input": {
+    "text": "help: mail outage?"
+  },
+  "script": {
+    "a": [
+      {
+        "text": "a says"
+      },
+      {
+        "text": "a says"
+      },
+      {
+        "text": "a says"
+      }
+    ],
+    "b": [
+      {
+        "text": "b says"
+      },
+      {
+        "text": "b says"
+      }
+    ]
+  },
+  "picks": {},
+  "expect": {
+    "events": [
+      {
+        "event": "speaking",
+        "conversation": "c",
+        "depth": 0,
+        "turn": 1,
+        "speaker": "a"
+      },
+      {
+        "event": "turn",
+        "conversation": "c",
+        "depth": 0,
+        "turn": 1,
+        "speaker": "a",
+        "text": "a says"
+      },
+      {
+        "event": "speaking",
+        "conversation": "c",
+        "depth": 0,
+        "turn": 2,
+        "speaker": "b"
+      },
+      {
+        "event": "turn",
+        "conversation": "c",
+        "depth": 0,
+        "turn": 2,
+        "speaker": "b",
+        "text": "b says"
+      },
+      {
+        "event": "end",
+        "conversation": "c",
+        "depth": 0,
+        "reason": "max_turns",
+        "outcome": "success",
+        "result": "b says",
+        "context": {}
+      },
+      {
+        "event": "speaking",
+        "conversation": "outer",
+        "depth": 0,
+        "turn": 1,
+        "speaker": "a"
+      },
+      {
+        "event": "turn",
+        "conversation": "outer",
+        "depth": 0,
+        "turn": 1,
+        "speaker": "a",
+        "text": "a says"
+      },
+      {
+        "event": "speaking",
+        "conversation": "inner",
+        "depth": 1,
+        "turn": 1,
+        "speaker": "b"
+      },
+      {
+        "event": "turn",
+        "conversation": "inner",
+        "depth": 1,
+        "turn": 1,
+        "speaker": "b",
+        "text": "b says"
+      },
+      {
+        "event": "end",
+        "conversation": "inner",
+        "depth": 1,
+        "reason": "no_route",
+        "outcome": "success",
+        "result": "b says",
+        "context": {}
+      },
+      {
+        "event": "speaking",
+        "conversation": "outer",
+        "depth": 0,
+        "turn": 2,
+        "speaker": "a"
+      },
+      {
+        "event": "turn",
+        "conversation": "outer",
+        "depth": 0,
+        "turn": 2,
+        "speaker": "a",
+        "text": "a says"
+      },
+      {
+        "event": "end",
+        "conversation": "inner",
+        "depth": 1,
+        "reason": "max_run_turns",
+        "outcome": "failure",
+        "result": "",
+        "context": {}
+      },
+      {
+        "event": "end",
+        "conversation": "outer",
+        "depth": 0,
+        "reason": "inner: max_run_turns",
+        "outcome": "failure",
+        "result": "a says",
+        "context": {}
+      },
+      {
+        "event": "done",
+        "outcome": "failure",
+        "conversation": "outer",
+        "reason": "inner: max_run_turns",
+        "output": {
+          "error": {
+            "conversation": "outer",
+            "reason": "inner: max_run_turns"
+          }
+        }
+      }
+    ],
+    "output": {
+      "error": {
+        "conversation": "outer",
+        "reason": "inner: max_run_turns"
+      }
+    },
+    "asked": [
+      {
+        "conversation": "c",
+        "participant": "a",
+        "prompt": "You are a, on: help: mail outage?.",
+        "history": [
+          [
+            "start",
+            "",
+            "help: mail outage?"
+          ]
+        ]
+      },
+      {
+        "conversation": "c",
+        "participant": "b",
+        "prompt": "You are b, on: help: mail outage?.",
+        "history": [
+          [
+            "start",
+            "",
+            "help: mail outage?"
+          ],
+          [
+            "turn",
+            "a",
+            "a says"
+          ]
+        ]
+      },
+      {
+        "conversation": "outer",
+        "participant": "a",
+        "prompt": "You are a, on: help: mail outage?.",
+        "history": [
+          [
+            "start",
+            "",
+            "b says"
+          ]
+        ]
+      },
+      {
+        "conversation": "inner",
+        "participant": "b",
+        "prompt": "You are b, on: help: mail outage?.",
+        "history": [
+          [
+            "start",
+            "",
+            "help: mail outage?"
+          ]
+        ]
+      },
+      {
+        "conversation": "outer",
+        "participant": "a",
+        "prompt": "You are a, on: help: mail outage?.",
+        "history": [
+          [
+            "start",
+            "",
+            "b says"
+          ],
+          [
+            "turn",
+            "a",
+            "a says"
+          ],
+          [
+            "result",
+            "inner",
+            "b says"
+          ]
+        ]
+      }
+    ]
+  }
+}

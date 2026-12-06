@@ -81,8 +81,9 @@ class DataPathPolicy:
     max_turns: int = 25
     #: How deep sub-conversations may nest below a conversation of the sequence.
     max_depth: int = 3
-    #: The most turns a run may take, counting every sub-conversation each turn
-    #: may start, at every conversation's turn cap (`worst_turns`).
+    #: The most turns a run may take: a flow's own ``agent.max_run_turns``, or with
+    #: none, every sub-conversation each turn may start, at every conversation's
+    #: turn cap (`worst_turns`).
     max_run_turns: int = 250
     #: The most runs the flow agent may take at once (``agent.concurrency``).
     max_concurrency: int = 4

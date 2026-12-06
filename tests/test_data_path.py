@@ -223,6 +223,16 @@ def test_the_deployment_caps_what_a_data_path_run_uses_up() -> None:
     ]
 
 
+def test_a_flows_own_run_cap_is_judged_in_place_of_its_worst_case() -> None:
+    capped = chain(3)
+    put(capped, "agent.max_run_turns", 20)
+    assert data_problems(capped, DataPathPolicy(max_run_turns=20)) == []
+    put(capped, "agent.max_run_turns", 21)
+    assert data_problems(capped, DataPathPolicy(max_run_turns=20)) == [
+        "/agent/max_run_turns: 21 turns a run, more than the 20 this flow runner allows",
+    ]
+
+
 def test_each_conversation_of_the_sequence_is_judged_where_it_is_named() -> None:
     flow = chain(4)
     put(flow, "agent.entry", "c4")

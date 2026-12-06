@@ -331,6 +331,7 @@ export interface Agent {
     readonly input_schema?: JsonObject;
     readonly output_schema?: JsonObject;
     readonly concurrency?: number;
+    readonly max_run_turns?: number;
     readonly requires?: Requires;
     readonly entry: Id;
     readonly then?: readonly Id[];

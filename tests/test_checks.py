@@ -286,7 +286,7 @@ WHERE = {
         ("prompt", "{context.mood}", "nothing in this conversation writes this key"),
         ("output", "{context.mood}", "context is only in reach inside a conversation"),
         ("output", "{last.text}", "no turn has been taken here yet"),
-        ("output", "{result.text}", "use {result}"),
+        ("output", "{result.text}", "the flow's result (of 'review') has no field 'text'"),
     ],
 )
 def test_template_names(review: JsonObject, where: str, text: str, message: str) -> None:
@@ -474,7 +474,8 @@ def test_a_response_schema_without_properties_allows_any_path(review: JsonObject
 
 
 def test_a_key_written_without_known_fields_allows_any_path(review: JsonObject) -> None:
-    put(review, "participants.critic.writes", "verdict")  # text: no fields known
+    put(review, "participants.critic.writes", "verdict")
+    put(review, "participants.critic.response_schema", {"type": "object"})  # no properties
     add_transition(
         review,
         when={"kind": "context_equals", "key": "verdict.anything", "value": 1},

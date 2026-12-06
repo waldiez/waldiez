@@ -109,6 +109,30 @@ def nesting(flow: Flow) -> dict[str, int]:
     return found
 
 
+def _run_turn_refusals(flow: Flow, policy: DataPathPolicy) -> Iterator[Problem]:
+    """A run that can take more turns than the policy allows.
+
+    A flow's own ``max_run_turns`` is held at run time, so it is judged in place
+    of the most turns its conversations could take.
+    """
+    cap = flow.agent.max_run_turns
+    if cap is not None:
+        if cap > policy.max_run_turns:
+            yield Problem(
+                "/agent/max_run_turns",
+                f"{cap} turns a run, more than the {policy.max_run_turns} this flow runner allows",
+            )
+        return
+    worst = worst_turns(flow)
+    total = sum(worst[cid] for cid in flow.agent.sequence)
+    if total > policy.max_run_turns:
+        yield Problem(
+            "/agent",
+            f"a run can take {total} turns with its sub-conversations,"
+            f" more than the {policy.max_run_turns} this flow runner allows",
+        )
+
+
 def _cap_refusals(flow: Flow, policy: DataPathPolicy) -> Iterator[Problem]:
     for cid, conv in flow.conversations.items():
         if conv.turn_cap > policy.max_turns:
@@ -125,14 +149,7 @@ def _cap_refusals(flow: Flow, policy: DataPathPolicy) -> Iterator[Problem]:
                 f"sub-conversations nest {depths[cid]} deep below {cid!r},"
                 f" more than the {policy.max_depth} this flow runner allows",
             )
-    worst = worst_turns(flow)
-    total = sum(worst[cid] for cid in sequence)
-    if total > policy.max_run_turns:
-        yield Problem(
-            "/agent",
-            f"a run can take {total} turns with its sub-conversations,"
-            f" more than the {policy.max_run_turns} this flow runner allows",
-        )
+    yield from _run_turn_refusals(flow, policy)
     if flow.agent.concurrency > policy.max_concurrency:
         yield Problem(
             "/agent/concurrency",

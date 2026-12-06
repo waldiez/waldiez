@@ -264,6 +264,7 @@ test("the agent", () => {
         input_schema: true,
         output_schema: true,
         concurrency: true,
+        max_run_turns: true,
         requires: true,
         entry: true,
         then: true,

@@ -367,6 +367,7 @@ async def test_tool_called_case_sensitive_text_and_context_paths() -> None:
     flow = flow_of({"x": conv(["a"], routing, max_turns=3)})
     put(flow, "tools", {"ping": {"kind": "registered", "name": "ping"}})
     put(flow, "participants.a.writes", "v")
+    put(flow, "conversations.x.context", {"v": {"ok": 1}})  # then a writes text over it
     script = {"a": [R("done"), R("DONE"), R("-")]}
     _, events = await run(flow, Scripted(script))
     assert ends(events) == [("x", "exact", "success")]

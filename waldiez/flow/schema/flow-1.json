@@ -1024,6 +1024,10 @@
           "minimum": 1,
           "default": 1
         },
+        "max_run_turns": {
+          "type": "integer",
+          "minimum": 1
+        },
         "requires": {
           "type": "object",
           "additionalProperties": false,

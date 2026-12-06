@@ -137,6 +137,8 @@ class Agent(Strict):
     input_schema: JsonSchema | None = None
     output_schema: JsonSchema | None = None
     concurrency: int = Field(default=1, ge=1)
+    #: The most turns one run takes, in all its conversations; None: no cap of its own.
+    max_run_turns: int | None = Field(default=None, ge=1)
     requires: Requires | None = None
     entry: str
     then: list[str] = Field(default_factory=list)

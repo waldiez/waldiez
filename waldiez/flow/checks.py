@@ -21,6 +21,7 @@ from pydantic import JsonValue
 
 from .data_path import regexes
 from .errors import Problem
+from .fields import Fields, field_problem, result_fields, turn_fields
 from .model import (
     AllAny,
     ByModel,
@@ -54,7 +55,7 @@ ROOTS = ("input", "context", "last", "previous", "results", "result")
 
 #: For each context key a conversation can hold, the field names known for each
 #: of its writers; None for a writer whose value may have any fields.
-Writers = dict[str, list[frozenset[str] | None]]
+Writers = dict[str, list[Fields]]
 
 
 @dataclass(frozen=True)
@@ -294,7 +295,7 @@ class _Checker:
             "last": _last_problem,
             "previous": self.previous_problem,
             "results": self.results_problem,
-            "result": _result_problem,
+            "result": self.result_problem,
         }
 
     def input_problem(self, rest: list[str], _scope: Scope) -> str | None:
@@ -310,14 +311,21 @@ class _Checker:
         return self.context_problem(scope.conversation, rest) if rest != [] else None
 
     def previous_problem(self, rest: list[str], scope: Scope) -> str | None:
-        if rest != ["result"]:
+        if rest[:1] != ["result"]:
             return "use {previous.result}"
-        if scope.conversation is not None and 0 in self.positions.get(scope.conversation, set()):
+        sequence = self.flow.agent.sequence
+        here = scope.conversation
+        runs_at = {len(sequence)} if here is None else self.positions.get(here, set())
+        if 0 in runs_at:
             return "the entry conversation has no previous result"
+        for before in sorted({sequence[i - 1] for i in runs_at}):
+            problem = field_problem(f"the result of {before!r}", rest[1:], self.result_of(before))
+            if problem is not None:
+                return problem
         return None
 
     def results_problem(self, rest: list[str], scope: Scope) -> str | None:
-        if len(rest) != 1:
+        if rest == []:
             return "use {results.<conversation>}"
         sequence = self.flow.agent.sequence
         if rest[0] not in sequence:
@@ -326,7 +334,17 @@ class _Checker:
         runs_at = set[int]() if here is None else self.positions.get(here, set())
         if runs_at != set() and sequence.index(rest[0]) >= min(runs_at):
             return f"{rest[0]!r} has not run yet when {here!r} runs"
-        return None
+        return field_problem(f"the result of {rest[0]!r}", rest[1:], self.result_of(rest[0]))
+
+    def result_problem(self, rest: list[str], scope: Scope) -> str | None:
+        if not scope.result:
+            return "{result} is the flow's result, only in agent.output"
+        last = self.flow.agent.sequence[-1]
+        return field_problem(f"the flow's result (of {last!r})", rest, self.result_of(last))
+
+    def result_of(self, cid: str) -> Fields:
+        """The fields of ``cid``'s result; None for a conversation that is not there."""
+        return result_fields(self.flow, cid) if cid in self.flow.conversations else None
 
     @cached_property
     def positions(self) -> dict[str, set[int]]:
@@ -420,13 +438,13 @@ class _Checker:
         for pid in conv.participants:
             part = self.flow.participants.get(pid)
             if part is not None and part.writes is not None:
-                writers.setdefault(part.writes, []).append(_fields(part))
+                writers.setdefault(part.writes, []).append(turn_fields(part))
         for tr in conv.routing.transitions:
             for key in {} if tr.set is None else tr.set:
                 writers.setdefault(key, []).append(None)
         for tgt in _targets(conv):
             if isinstance(tgt, ToConversation) and tgt.writes is not None:
-                writers.setdefault(tgt.writes, []).append(None)
+                writers.setdefault(tgt.writes, []).append(self.result_of(tgt.conversation))
         return writers
 
     # ── what is never used ────────────────────────────────────────────────────
@@ -460,21 +478,6 @@ def _last_problem(rest: list[str], scope: Scope) -> str | None:
     if not scope.last:
         return "no turn has been taken here yet"
     return None if rest in (["text"], ["speaker"]) else "use {last.text} or {last.speaker}"
-
-
-def _result_problem(rest: list[str], scope: Scope) -> str | None:
-    if not scope.result:
-        return "{result} is the flow's result, only in agent.output"
-    return "use {result}" if rest != [] else None
-
-
-def _fields(part: Participant) -> frozenset[str] | None:
-    """The fields a participant's written value is known to have; None when unknown."""
-    if isinstance(part, LlmParticipant) and part.response_schema is not None:
-        props = part.response_schema.get("properties")
-        if isinstance(props, dict):
-            return frozenset(props)
-    return None
 
 
 def _cycles(

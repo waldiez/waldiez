@@ -1,0 +1,243 @@
+{
+  "name": "a structured result, read by the next conversation",
+  "flow": {
+    "schema": 1,
+    "id": "a-structured-result-read-by-the-next-conversation",
+    "name": "a structured result, read by the next conversation",
+    "models": {
+      "default": {
+        "provider": "system"
+      },
+      "fast": {
+        "provider": "system"
+      }
+    },
+    "participants": {
+      "writer": {
+        "kind": "llm",
+        "name": "writer",
+        "prompt": "You are writer, on: {input.text}.",
+        "description": "writer."
+      },
+      "critic": {
+        "kind": "llm",
+        "name": "critic",
+        "prompt": "You are critic, on: {input.text}. Last, {last.speaker}: {last.text}",
+        "description": "critic.",
+        "response_schema": {
+          "type": "object",
+          "properties": {
+            "verdict": {
+              "enum": [
+                "approved",
+                "revise"
+              ]
+            },
+            "problems": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "verdict"
+          ]
+        }
+      },
+      "editor": {
+        "kind": "llm",
+        "name": "editor",
+        "prompt": "You are editor. The verdict: {previous.result.verdict}.",
+        "description": "editor."
+      }
+    },
+    "conversations": {
+      "review": {
+        "participants": [
+          "writer",
+          "critic"
+        ],
+        "start": {
+          "speaker": "writer",
+          "message": "{input.text}"
+        },
+        "routing": {
+          "default": {
+            "kind": "round_robin"
+          }
+        },
+        "max_turns": 2,
+        "result": {
+          "from": "participant",
+          "participant": "critic"
+        }
+      },
+      "edit": {
+        "participants": [
+          "editor"
+        ],
+        "start": {
+          "speaker": "editor",
+          "message": "Fix: {results.review.problems}"
+        },
+        "routing": {},
+        "max_turns": 1
+      }
+    },
+    "agent": {
+      "name": "a-structured-result-read-by-the-next-conversation",
+      "entry": "review",
+      "then": [
+        "edit"
+      ]
+    }
+  },
+  "input": {
+    "text": "help: mail outage?"
+  },
+  "script": {
+    "writer": [
+      {
+        "text": "draft"
+      }
+    ],
+    "critic": [
+      {
+        "text": "{\"verdict\": \"revise\", \"problems\": \"too long\"}",
+        "value": {
+          "verdict": "revise",
+          "problems": "too long"
+        }
+      }
+    ],
+    "editor": [
+      {
+        "text": "shorter draft"
+      }
+    ]
+  },
+  "picks": {},
+  "expect": {
+    "events": [
+      {
+        "event": "speaking",
+        "conversation": "review",
+        "depth": 0,
+        "turn": 1,
+        "speaker": "writer"
+      },
+      {
+        "event": "turn",
+        "conversation": "review",
+        "depth": 0,
+        "turn": 1,
+        "speaker": "writer",
+        "text": "draft"
+      },
+      {
+        "event": "speaking",
+        "conversation": "review",
+        "depth": 0,
+        "turn": 2,
+        "speaker": "critic"
+      },
+      {
+        "event": "turn",
+        "conversation": "review",
+        "depth": 0,
+        "turn": 2,
+        "speaker": "critic",
+        "text": "{\"verdict\": \"revise\", \"problems\": \"too long\"}"
+      },
+      {
+        "event": "end",
+        "conversation": "review",
+        "depth": 0,
+        "reason": "max_turns",
+        "outcome": "success",
+        "result": {
+          "verdict": "revise",
+          "problems": "too long"
+        },
+        "context": {}
+      },
+      {
+        "event": "speaking",
+        "conversation": "edit",
+        "depth": 0,
+        "turn": 1,
+        "speaker": "editor"
+      },
+      {
+        "event": "turn",
+        "conversation": "edit",
+        "depth": 0,
+        "turn": 1,
+        "speaker": "editor",
+        "text": "shorter draft"
+      },
+      {
+        "event": "end",
+        "conversation": "edit",
+        "depth": 0,
+        "reason": "no_route",
+        "outcome": "success",
+        "result": "shorter draft",
+        "context": {}
+      },
+      {
+        "event": "done",
+        "outcome": "success",
+        "conversation": "edit",
+        "reason": "no_route",
+        "output": {
+          "result": "shorter draft"
+        }
+      }
+    ],
+    "output": {
+      "result": "shorter draft"
+    },
+    "asked": [
+      {
+        "conversation": "review",
+        "participant": "writer",
+        "prompt": "You are writer, on: help: mail outage?.",
+        "history": [
+          [
+            "start",
+            "",
+            "help: mail outage?"
+          ]
+        ]
+      },
+      {
+        "conversation": "review",
+        "participant": "critic",
+        "prompt": "You are critic, on: help: mail outage?. Last, writer: draft",
+        "history": [
+          [
+            "start",
+            "",
+            "help: mail outage?"
+          ],
+          [
+            "turn",
+            "writer",
+            "draft"
+          ]
+        ]
+      },
+      {
+        "conversation": "edit",
+        "participant": "editor",
+        "prompt": "You are editor. The verdict: revise.",
+        "history": [
+          [
+            "start",
+            "",
+            "Fix: too long"
+          ]
+        ]
+      }
+    ]
+  }
+}
