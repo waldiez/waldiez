@@ -1,0 +1,339 @@
+/**
+ * SPDX-License-Identifier: Apache-2.0
+ */
+/**
+ * What is selected, its fields to edit: a participant, a conversation, the
+ * flow and its agent, or (to read, for now) a model or tool. It reads the
+ * document as it is, which may be wrong while it is edited, so every value is
+ * read for what it is and a field shows empty when it is something else.
+ */
+import type { ReactElement } from "react";
+
+import type { Id, JsonObject, JsonValue } from "../flow";
+import { getIn, isObject, type Path } from "./doc";
+import { ChoiceField, NumberField, TextField, type Put } from "./fields";
+import type { Selection } from "./selection";
+
+export interface InspectorProps {
+    readonly doc: JsonObject;
+    readonly selection: Selection;
+    readonly put: Put;
+    readonly settle: () => void;
+    readonly select: (selection: Selection) => void;
+}
+
+export function Inspector(props: InspectorProps): ReactElement {
+    return (
+        <aside className="wz-inspector" aria-label="Inspector">
+            <Shown {...props} />
+        </aside>
+    );
+}
+
+function Shown(props: InspectorProps): ReactElement {
+    const { doc, selection } = props;
+    switch (selection.kind) {
+        case "flow":
+            return <FlowFields {...props} />;
+        case "participant":
+            return isObject(getIn(doc, ["participants", selection.id])) ? (
+                <ParticipantFields {...props} id={selection.id} />
+            ) : (
+                <Missing what="participant" id={selection.id} />
+            );
+        case "conversation":
+            return isObject(getIn(doc, ["conversations", selection.id])) ? (
+                <ConversationFields {...props} id={selection.id} />
+            ) : (
+                <Missing what="conversation" id={selection.id} />
+            );
+        case "model":
+        case "tool":
+            return <LibraryEntry doc={doc} section={`${selection.kind}s`} id={selection.id} />;
+    }
+}
+
+/** A string at ``path``, or undefined when what is there is not one. */
+function text(doc: JsonObject, path: Path): string | undefined {
+    const value = getIn(doc, path);
+    return typeof value === "string" ? value : undefined;
+}
+
+function number(doc: JsonObject, path: Path): number | undefined {
+    const value = getIn(doc, path);
+    return typeof value === "number" ? value : undefined;
+}
+
+function keysOf(doc: JsonObject, path: Path): readonly string[] {
+    const value = getIn(doc, path);
+    return isObject(value) ? Object.keys(value) : [];
+}
+
+function Missing({ what, id }: { readonly what: string; readonly id: Id }): ReactElement {
+    return (
+        <p className="wz-inspector-empty">
+            There is no {what} <code>{id}</code> in the flow now.
+        </p>
+    );
+}
+
+function FlowFields({ doc, put, settle }: InspectorProps): ReactElement {
+    const common = { put, settle };
+    return (
+        <>
+            <h3 className="wz-inspector-head">Flow</h3>
+            <TextField {...common} label="Name" path={["name"]} value={text(doc, ["name"])} required />
+            <TextField
+                {...common}
+                label="Description"
+                path={["description"]}
+                value={text(doc, ["description"])}
+                multiline
+            />
+            <h4 className="wz-inspector-sub">Its agent</h4>
+            <TextField
+                {...common}
+                label="Agent name"
+                path={["agent", "name"]}
+                value={text(doc, ["agent", "name"])}
+                hint="The wactorz actor the flow runs as."
+                required
+            />
+            <NumberField
+                {...common}
+                label="Most turns in a run"
+                path={["agent", "max_run_turns"]}
+                value={number(doc, ["agent", "max_run_turns"])}
+                min={1}
+                hint="Every turn of every conversation counts. Empty: no cap."
+            />
+        </>
+    );
+}
+
+function ParticipantFields({
+    doc,
+    put,
+    settle,
+    select,
+    id,
+}: InspectorProps & { readonly id: Id }): ReactElement {
+    const at = (field: string): Path => ["participants", id, field];
+    const kind = text(doc, at("kind"));
+    const common = { put, settle };
+    const conversations = keysOf(doc, ["conversations"]).filter(cid => {
+        const members = getIn(doc, ["conversations", cid, "participants"]);
+        return Array.isArray(members) && (members as readonly JsonValue[]).includes(id);
+    });
+    return (
+        <>
+            <h3 className="wz-inspector-head">
+                Participant <code>{id}</code>
+                {kind === undefined ? null : <span className="wz-chip">{kind}</span>}
+            </h3>
+            <TextField {...common} label="Name" path={at("name")} value={text(doc, at("name"))} required />
+            <TextField
+                {...common}
+                label="Description"
+                path={at("description")}
+                value={text(doc, at("description"))}
+            />
+            {kind === "llm" ? <LlmFields doc={doc} id={id} {...common} /> : null}
+            {kind === "human" ? <HumanFields doc={doc} id={id} {...common} /> : null}
+            <TextField
+                {...common}
+                label="Writes"
+                path={at("writes")}
+                value={text(doc, at("writes"))}
+                hint="The context key its turns write. Empty: none."
+            />
+            <Places
+                label="Takes part in"
+                ids={conversations}
+                pick={cid => {
+                    select({ kind: "conversation", id: cid });
+                }}
+            />
+        </>
+    );
+}
+
+interface KindProps {
+    readonly doc: JsonObject;
+    readonly id: Id;
+    readonly put: Put;
+    readonly settle: () => void;
+}
+
+function LlmFields({ doc, id, put, settle }: KindProps): ReactElement {
+    const at = (field: string): Path => ["participants", id, field];
+    const common = { put, settle };
+    const prompt = getIn(doc, at("prompt"));
+    const models = keysOf(doc, ["models"]).map(
+        mid => [mid, text(doc, ["models", mid, "name"]) ?? mid] as const,
+    );
+    const fallback = models.some(([mid]) => mid === "default")
+        ? "the flow's default model"
+        : "the system's model";
+    return (
+        <>
+            {Array.isArray(prompt) ? (
+                <p className="wz-field-hint">
+                    Its prompt is a list of parts; edit those in the file for now.
+                </p>
+            ) : (
+                <TextField
+                    {...common}
+                    label="Prompt"
+                    path={at("prompt")}
+                    value={text(doc, at("prompt"))}
+                    multiline
+                    required
+                />
+            )}
+            <ChoiceField
+                {...common}
+                label="Model"
+                path={at("model")}
+                value={text(doc, at("model"))}
+                choices={models}
+                unset={`none: ${fallback}`}
+            />
+        </>
+    );
+}
+
+function HumanFields({ doc, id, put, settle }: KindProps): ReactElement {
+    const at = (field: string): Path => ["participants", id, field];
+    const common = { put, settle };
+    return (
+        <>
+            <TextField {...common} label="Asks" path={at("prompt")} value={text(doc, at("prompt"))} />
+            <NumberField
+                {...common}
+                label="Waits (seconds)"
+                path={at("timeout_s")}
+                value={number(doc, at("timeout_s"))}
+                min={0}
+                hint="Empty: as long as it takes."
+            />
+        </>
+    );
+}
+
+function ConversationFields({
+    doc,
+    put,
+    settle,
+    select,
+    id,
+}: InspectorProps & { readonly id: Id }): ReactElement {
+    const at = (field: string): Path => ["conversations", id, field];
+    const common = { put, settle };
+    const members = getIn(doc, at("participants"));
+    const ids = Array.isArray(members)
+        ? (members as readonly JsonValue[]).filter(m => typeof m === "string")
+        : [];
+    return (
+        <>
+            <h3 className="wz-inspector-head">
+                Conversation <code>{id}</code>
+            </h3>
+            <TextField
+                {...common}
+                label="Name"
+                path={at("name")}
+                value={text(doc, at("name"))}
+                hint={`Empty: shown as ${id}.`}
+            />
+            <TextField
+                {...common}
+                label="Description"
+                path={at("description")}
+                value={text(doc, at("description"))}
+            />
+            <NumberField
+                {...common}
+                label="Most turns"
+                path={at("max_turns")}
+                value={number(doc, at("max_turns"))}
+                min={1}
+                hint="Empty: the default."
+            />
+            <NumberField
+                {...common}
+                label="Time limit (seconds)"
+                path={at("timeout_s")}
+                value={number(doc, at("timeout_s"))}
+                min={0}
+                hint="Empty: none."
+            />
+            <Places
+                label="Participants"
+                ids={ids}
+                pick={pid => {
+                    select({ kind: "participant", id: pid, conversation: id });
+                }}
+            />
+        </>
+    );
+}
+
+function Places({
+    label,
+    ids,
+    pick,
+}: {
+    readonly label: string;
+    readonly ids: readonly string[];
+    readonly pick: (id: string) => void;
+}): ReactElement | null {
+    if (ids.length === 0) {
+        return null;
+    }
+    return (
+        <div className="wz-field">
+            <span className="wz-field-label">{label}</span>
+            <ul className="wz-places">
+                {ids.map(id => (
+                    <li key={id}>
+                        <button
+                            type="button"
+                            className="wz-place"
+                            onClick={() => {
+                                pick(id);
+                            }}
+                        >
+                            {id}
+                        </button>
+                    </li>
+                ))}
+            </ul>
+        </div>
+    );
+}
+
+function LibraryEntry({
+    doc,
+    section,
+    id,
+}: {
+    readonly doc: JsonObject;
+    readonly section: string;
+    readonly id: Id;
+}): ReactElement {
+    const entry = getIn(doc, [section, id]);
+    const what = section.slice(0, -1);
+    if (entry === undefined) {
+        return <Missing what={what} id={id} />;
+    }
+    return (
+        <>
+            <h3 className="wz-inspector-head">
+                {what === "model" ? "Model" : "Tool"} <code>{id}</code>
+            </h3>
+            <p className="wz-field-hint">Edited in the file for now.</p>
+            <pre className="wz-json">{JSON.stringify(entry, null, 2)}</pre>
+        </>
+    );
+}

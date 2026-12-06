@@ -2,11 +2,12 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 /**
- * The page: open a flow (a file, a drop, an address, an example) and see it
- * drawn. A file that is not a flow says what is wrong with it, where.
+ * The page: open a flow (a file, a drop, an address, an example), see it
+ * drawn, and edit it. A file that is not a flow says what is wrong with it,
+ * where.
  */
-import { FlowView, own } from "@waldiez/react";
-import { useEffect, useId, useState, type ReactElement } from "react";
+import { Editor, own } from "@waldiez/react";
+import { useCallback, useEffect, useId, useState, type ReactElement } from "react";
 
 import { askedFor, EXAMPLES, openAddress, openFile, openText, type Opened } from "./open";
 
@@ -18,7 +19,14 @@ export interface AppProps {
 }
 
 export function App({ search, fetchText }: AppProps): ReactElement {
-    const [opened, setOpened] = useState<Opened | undefined>(undefined);
+    // What was opened last, and how many openings there have been: each starts the editor afresh,
+    // even of the same file again.
+    const [shown, setShown] = useState<{ readonly opened?: Opened; readonly openings: number }>({
+        openings: 0,
+    });
+    const setOpened = useCallback((opened: Opened) => {
+        setShown(before => ({ opened, openings: before.openings + 1 }));
+    }, []);
     const [dragging, setDragging] = useState(false);
     // The example on show, if the flow on show is one.
     const [example, setExample] = useState("");
@@ -30,7 +38,7 @@ export function App({ search, fetchText }: AppProps): ReactElement {
         if (address !== undefined) {
             void openAddress(address, fetchText).then(setOpened);
         }
-    }, [search, fetchText]);
+    }, [search, fetchText, setOpened]);
 
     // A file dropped anywhere on the page opens, beside the picker that is the way in for everyone.
     useEffect(() => {
@@ -58,7 +66,7 @@ export function App({ search, fetchText }: AppProps): ReactElement {
             window.removeEventListener("dragleave", left);
             window.removeEventListener("drop", dropped);
         };
-    }, []);
+    }, [setOpened]);
 
     return (
         <main className="wz-site" data-dragging={dragging}>
@@ -103,7 +111,7 @@ export function App({ search, fetchText }: AppProps): ReactElement {
                     ))}
                 </select>
             </header>
-            <Shown opened={opened} />
+            <Shown key={shown.openings} opened={shown.opened} />
         </main>
     );
 }
@@ -119,7 +127,7 @@ function Shown({ opened }: { readonly opened: Opened | undefined }): ReactElemen
     if (opened.ok) {
         return (
             <div className="wz-site-stage">
-                <FlowView flow={opened.flow} problems={opened.problems} />
+                <Editor doc={opened.doc} />
             </div>
         );
     }

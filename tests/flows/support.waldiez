@@ -110,14 +110,6 @@
     "output": { "id": "{input.id}", "reply": "{result}" }
   },
   "ui": {
-    "nodes": {
-      "triage": { "x": 80, "y": 200 },
-      "billing": { "x": 360, "y": 80 },
-      "tech": { "x": 360, "y": 320 },
-      "supervisor": { "x": 640, "y": 80, "icon": "person" },
-      "checker": { "x": 640, "y": 320 },
-      "status": { "x": 900, "y": 320 }
-    },
-    "edges": { "outage-check": { "style": "dashed" } }
+    "participants": { "supervisor": { "color": "#9f5bbf" } }
   }
 }

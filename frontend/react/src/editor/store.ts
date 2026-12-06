@@ -1,0 +1,125 @@
+/**
+ * SPDX-License-Identifier: Apache-2.0
+ */
+/**
+ * The editor's state: the flow document, what was before and after it for
+ * undo and redo, and what is selected. A pure reducer, so every change is one
+ * step a test can make.
+ *
+ * The document is plain JSON and may be wrong while it is edited (a name
+ * cleared before it is typed again). What is wrong is said beside it
+ * (`problems`); the canvas draws the last document that was a flow, so it
+ * does not vanish while a field is half typed.
+ */
+import { checkFlow, parseFlow, type Flow, type JsonObject, type JsonValue, type Problem } from "../flow";
+import { setIn, type Path } from "./doc";
+import { FLOW, type Selection } from "./selection";
+
+/** How many steps undo goes back, at most. */
+export const HISTORY = 200;
+
+export interface EditorState {
+    readonly doc: JsonObject;
+    /** The documents before this one, oldest first, for undo. */
+    readonly past: readonly JsonObject[];
+    /** The documents undone, the next one to redo last. */
+    readonly future: readonly JsonObject[];
+    readonly selection: Selection;
+    /** The last document that was a flow, which the canvas draws. */
+    readonly flow: Flow | undefined;
+    /** What is wrong with the document now, or worth saying. */
+    readonly problems: readonly Problem[];
+    /**
+     * The path of the last edit, while edits there go on: typing in one field
+     * is one step to undo, not one per key.
+     */
+    readonly typing: string | undefined;
+}
+
+export type EditorAction =
+    /** Put ``value`` at ``path`` (undefined removes it). */
+    | { readonly type: "edit"; readonly path: Path; readonly value: JsonValue | undefined }
+    /** Open another document: its history starts again. */
+    | { readonly type: "open"; readonly doc: JsonObject }
+    | { readonly type: "undo" }
+    | { readonly type: "redo" }
+    | { readonly type: "select"; readonly selection: Selection }
+    /** The end of a run of edits at one path (a field left), so the next edit is a step of its own. */
+    | { readonly type: "settle" };
+
+/** The state of a document just opened. */
+export function opened(doc: JsonObject, selection: Selection = FLOW): EditorState {
+    return { doc, past: [], future: [], selection, typing: undefined, ...judged(doc, undefined) };
+}
+
+export function editorReducer(state: EditorState, action: EditorAction): EditorState {
+    switch (action.type) {
+        case "edit":
+            return edited(state, action.path, action.value);
+        case "open":
+            return opened(action.doc);
+        case "undo":
+            return undone(state);
+        case "redo":
+            return redone(state);
+        case "select":
+            return { ...state, selection: action.selection, typing: undefined };
+        case "settle":
+            return { ...state, typing: undefined };
+    }
+}
+
+function edited(state: EditorState, path: Path, value: JsonValue | undefined): EditorState {
+    const doc = setIn(state.doc, path, value);
+    const at = JSON.stringify(path);
+    // A run of edits at one path replaces its own step, rather than adding one a key.
+    const past = state.typing === at ? state.past : [...state.past, state.doc].slice(-HISTORY);
+    return { ...state, doc, past, future: [], typing: at, ...judged(doc, state.flow) };
+}
+
+function undone(state: EditorState): EditorState {
+    const before = state.past.at(-1);
+    if (before === undefined) {
+        return state;
+    }
+    return {
+        ...state,
+        doc: before,
+        past: state.past.slice(0, -1),
+        future: [...state.future, state.doc],
+        typing: undefined,
+        ...judged(before, state.flow),
+    };
+}
+
+function redone(state: EditorState): EditorState {
+    const after = state.future.at(-1);
+    if (after === undefined) {
+        return state;
+    }
+    return {
+        ...state,
+        doc: after,
+        past: [...state.past, state.doc],
+        future: state.future.slice(0, -1),
+        typing: undefined,
+        ...judged(after, state.flow),
+    };
+}
+
+/** What is said about ``doc``, and the flow to draw: it, when it is one, else the last that was. */
+function judged(doc: JsonObject, drawn: Flow | undefined): Pick<EditorState, "flow" | "problems"> {
+    const parsed = parseFlow(doc);
+    return parsed.ok
+        ? { flow: parsed.flow, problems: checkFlow(parsed.flow) }
+        : { flow: drawn, problems: parsed.problems };
+}
+
+/** Whether there is a step to undo, or to redo. */
+export function canUndo(state: EditorState): boolean {
+    return state.past.length > 0;
+}
+
+export function canRedo(state: EditorState): boolean {
+    return state.future.length > 0;
+}

@@ -293,18 +293,16 @@ test("schedules, by type", () => {
 
 test("editor data", () => {
     const ui = def("ui");
-    const placement = {
-        x: true,
-        y: true,
-        color: true,
-        icon: true,
-        collapsed: true,
-        avatar: true,
-    } satisfies Keys<F.Placement>;
-    expect(sorted({ viewport: true, nodes: true, edges: true } satisfies Keys<F.Ui>)).toEqual(names(ui));
+    expect(sorted({ viewport: true, conversations: true, participants: true } satisfies Keys<F.Ui>)).toEqual(
+        names(ui),
+    );
     expect(sorted({ x: true, y: true, zoom: true } satisfies Keys<F.Viewport>)).toEqual(
         names(at(ui, "viewport")),
     );
-    const nodes = at(ui, "nodes").additionalProperties as Node;
-    expect(sorted(placement)).toEqual(names(nodes));
+    const frame = at(ui, "conversations").additionalProperties as Node;
+    expect(sorted({ x: true, y: true, nodes: true } satisfies Keys<F.FramePlacement>)).toEqual(names(frame));
+    const point = at(frame, "nodes").additionalProperties as Node;
+    expect(sorted({ x: true, y: true } satisfies Keys<F.Point>)).toEqual(names(point));
+    const look = at(ui, "participants").additionalProperties as Node;
+    expect(sorted({ avatar: true, color: true } satisfies Keys<F.ParticipantLook>)).toEqual(names(look));
 });

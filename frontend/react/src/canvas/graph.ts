@@ -258,7 +258,7 @@ function at(drawing: Drawing, pid: Id): string | undefined {
 
 function drawParticipant(drawing: Drawing, pid: Id, data: Participant, index: number): void {
     const { flow, cid } = drawing;
-    const avatar = own(flow.ui?.nodes, pid)?.avatar;
+    const avatar = own(flow.ui?.participants, pid)?.avatar;
     const handoffs = handoffsOf(data);
     drawing.nodes.push({
         type: "participant",

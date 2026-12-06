@@ -2,8 +2,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 /**
- * A flow drawn on a canvas, with one of its runs laid over it. Read-only: the
- * canvas can be panned and zoomed, and nothing on it moves or joins by hand.
+ * A flow drawn on a canvas, with one of its runs laid over it. The canvas can
+ * be panned and zoomed, and nothing on it moves or joins by hand. Given
+ * `onPick`, a node can be picked (clicked, or focused and Enter pressed): an
+ * editor shows what it stands for.
  */
 import {
     Background,
@@ -14,8 +16,9 @@ import {
     useReactFlow,
     useViewportStore,
     type Edge,
+    type NodeChangeset,
 } from "@xyflow/react";
-import { useEffect, useMemo, type ReactElement } from "react";
+import { useCallback, useEffect, useMemo, type ReactElement } from "react";
 
 import type { Flow } from "../flow";
 import type { Run } from "../run";
@@ -33,16 +36,46 @@ export interface FlowCanvasProps {
     readonly run?: Run | undefined;
     /** Light, dark, or the reader's system setting (the default). */
     readonly colorMode?: ColorScheme;
+    /** Whether a node is drawn as picked. */
+    readonly isPicked?: (node: GraphNode) => boolean;
+    /** Makes nodes pickable: told of the node picked, or of none when the canvas around them is. */
+    readonly onPick?: (node: GraphNode | undefined) => void;
 }
 
-export function FlowCanvas({ flow, run, colorMode = "system" }: FlowCanvasProps): ReactElement {
+const NOTHING_PICKED = (): boolean => false;
+
+export function FlowCanvas({
+    flow,
+    run,
+    colorMode = "system",
+    isPicked = NOTHING_PICKED,
+    onPick,
+}: FlowCanvasProps): ReactElement {
     const graph = useMemo(() => flowGraph(flow), [flow]);
     const live = useMemo(() => liveOf(graph, run), [graph, run]);
-    const nodes = useMemo(() => canvasNodes(graph, live), [graph, live]);
+    const placed = useMemo(() => canvasNodes(graph, live), [graph, live]);
+    const nodes = useMemo(
+        () => placed.map(node => ({ ...node, selected: isPicked(node.data.node) })),
+        [placed, isPicked],
+    );
     const edges = useMemo(() => canvasEdges(graph), [graph]);
+    const byId = useMemo(() => new Map(graph.nodes.map(node => [node.id, node])), [graph]);
+    // Picking comes as a selection change, from a click or from Enter on a focused node.
+    const onNodesChange = useCallback(
+        (changes: NodeChangeset<CanvasNode>) => {
+            const picked = changes.getByType("select").find(change => change.selected);
+            if (picked !== undefined) {
+                onPick?.(byId.get(picked.id));
+            }
+        },
+        [byId, onPick],
+    );
+    const pickNothing = useCallback(() => {
+        onPick?.(undefined);
+    }, [onPick]);
     return (
         <ReactFlow
-            className="wz-canvas"
+            className={onPick === undefined ? "wz-canvas" : "wz-canvas wz-pickable"}
             nodes={nodes}
             edges={edges}
             nodeTypes={NODE_TYPES}
@@ -50,7 +83,12 @@ export function FlowCanvas({ flow, run, colorMode = "system" }: FlowCanvasProps)
             nodesDraggable={false}
             nodesConnectable={false}
             edgesReconnectable={false}
-            elementsSelectable={false}
+            elementsSelectable={onPick !== undefined}
+            edgesFocusable={false}
+            multiSelectionKeyCode={null}
+            selectionKeyCode={null}
+            onNodesChange={onNodesChange}
+            {...(onPick === undefined ? {} : { onPaneClick: pickNothing })}
             deleteKeyCode={null}
             fitView
             minZoom={0.2}

@@ -10,7 +10,6 @@
  * on pages whose content policy allows no stylesheet from elsewhere.
  */
 import { ReactFlowProvider } from "@xyflow/react";
-import canvasStyles from "@xyflow/react/dist/style.css?inline";
 import { useState, type ReactElement } from "react";
 
 import type { Flow, Problem } from "../flow";
@@ -19,10 +18,7 @@ import { FlowCanvas, type ColorScheme } from "./FlowCanvas";
 import { ProblemList } from "./ProblemList";
 import { RunPicker } from "./RunPicker";
 import { RunTimeline } from "./RunTimeline";
-import ownStyles from "./waldiez.css?inline";
-
-/** Everything the view needs drawn, once per page. */
-const STYLES = `${canvasStyles}\n${ownStyles}`;
+import { Styles } from "./Styles";
 
 /** A flow with nothing said about it. */
 const NO_PROBLEMS: readonly Problem[] = [];
@@ -49,9 +45,7 @@ export function FlowView({
     const run = followed === undefined ? undefined : runs.byId.get(followed);
     return (
         <div className="waldiez" data-color-mode={colorMode}>
-            <style href="waldiez-react" precedence="default">
-                {STYLES}
-            </style>
+            <Styles />
             <header className="wz-bar">
                 <h2 className="wz-title">{flow.name}</h2>
                 {flow.description === undefined ? null : <p className="wz-description">{flow.description}</p>}

@@ -10,7 +10,7 @@
  * and choices in a row beneath. A node inside a frame is placed relative to
  * the frame, as the canvas library draws a frame's children.
  *
- * The positions a file keeps under `ui.nodes` are the editor's to define and
+ * The positions a file keeps under `ui.conversations` are the editor's to define and
  * are not read yet.
  */
 import type { FramedNode, FrameNode, Graph, GraphNode } from "./graph";

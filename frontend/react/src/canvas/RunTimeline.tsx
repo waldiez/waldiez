@@ -67,7 +67,7 @@ export function RunTimeline({ flow, run }: RunTimelineProps): ReactElement {
 function TurnItem({ flow, turn }: { readonly flow: Flow; readonly turn: Turn }): ReactElement {
     const participant = own(flow.participants, turn.speaker);
     const name = speakerName(flow, turn);
-    const avatar = own(flow.ui?.nodes, turn.speaker)?.avatar;
+    const avatar = own(flow.ui?.participants, turn.speaker)?.avatar;
     const character = {
         name,
         kind: participant?.kind ?? "llm",

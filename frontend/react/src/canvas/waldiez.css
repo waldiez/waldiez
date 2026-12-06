@@ -530,3 +530,138 @@
   color: var(--wz-dim);
   overflow-wrap: anywhere;
 }
+
+.waldiez .wz-problem-pick {
+  all: unset;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.waldiez .wz-problem-pick:hover .wz-problem-at {
+  color: var(--wz-text);
+  text-decoration: underline;
+}
+
+/* What an editor has picked: a ring in the focus colour, around a card or a frame. */
+.waldiez .react-flow__node.selected > .wz-card,
+.waldiez .react-flow__node.selected > .wz-frame {
+  box-shadow:
+    0 0 0 2px var(--wz-surface),
+    0 0 0 4px var(--wz-focus);
+}
+
+.waldiez .wz-canvas.wz-pickable .react-flow__node-participant,
+.waldiez .wz-canvas.wz-pickable .react-flow__node-frame {
+  cursor: pointer;
+}
+
+/* ── the editor ─────────────────────────────────────────────────────────── */
+
+.waldiez .wz-tools {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.waldiez .wz-tools button,
+.waldiez .wz-place {
+  font: inherit;
+  font-size: 13px;
+  color: var(--wz-text);
+  background: var(--wz-surface);
+  border: 1px solid var(--wz-line);
+  border-radius: 6px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+
+.waldiez .wz-tools button:disabled {
+  color: var(--wz-dim);
+  cursor: default;
+  opacity: 0.6;
+}
+
+.waldiez .wz-stage-empty {
+  margin: 24px;
+  color: var(--wz-dim);
+}
+
+.waldiez .wz-inspector {
+  width: 320px;
+  flex: none;
+  overflow: auto;
+  border-left: 1px solid var(--wz-line);
+  background: var(--wz-surface);
+  padding: 12px 16px 20px;
+  font-size: 13px;
+}
+
+.waldiez .wz-inspector-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  font-size: 15px;
+}
+
+.waldiez .wz-inspector-sub {
+  margin: 18px 0 8px;
+  font-size: 13px;
+  color: var(--wz-dim);
+}
+
+.waldiez .wz-inspector-empty {
+  color: var(--wz-dim);
+}
+
+.waldiez .wz-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+
+.waldiez .wz-field label,
+.waldiez .wz-field-label {
+  font-weight: 600;
+}
+
+.waldiez .wz-field input,
+.waldiez .wz-field textarea,
+.waldiez .wz-field select {
+  font: inherit;
+  color: var(--wz-text);
+  background: var(--wz-bg);
+  border: 1px solid var(--wz-line);
+  border-radius: 6px;
+  padding: 5px 8px;
+}
+
+.waldiez .wz-field textarea {
+  resize: vertical;
+}
+
+.waldiez .wz-field-hint {
+  margin: 0;
+  color: var(--wz-dim);
+  font-size: 12px;
+}
+
+.waldiez .wz-places {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.waldiez .wz-json {
+  margin: 0;
+  padding: 8px;
+  overflow: auto;
+  background: var(--wz-bg);
+  border: 1px solid var(--wz-line);
+  border-radius: 6px;
+  font-size: 12px;
+}

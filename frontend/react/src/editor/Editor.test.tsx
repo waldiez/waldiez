@@ -1,0 +1,133 @@
+/**
+ * SPDX-License-Identifier: Apache-2.0
+ */
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+import { defined, example, put, type Json } from "../../../testing/flows";
+import type { JsonObject } from "../flow";
+import { Editor, historyKey } from "./Editor";
+
+function review(...edits: [string, Json][]): JsonObject {
+    const doc = example("review.waldiez");
+    for (const [path, value] of edits) {
+        put(doc, path, value);
+    }
+    return doc as JsonObject;
+}
+
+const inspector = (): HTMLElement => screen.getByRole("complementary", { name: "Inspector" });
+const heading = (): string | null => within(inspector()).getByRole("heading", { level: 3 }).textContent;
+const node = (name: string | RegExp): HTMLElement => screen.getByRole("group", { name });
+const button = (name: string): HTMLButtonElement => screen.getByRole("button", { name });
+
+test("a flow opens with its own fields in the inspector, and nothing to undo", () => {
+    render(<Editor doc={review()} />);
+    expect(screen.getByRole("heading", { name: "Draft review" })).toBeDefined();
+    expect(heading()).toBe("Flow");
+    expect(button("Undo").disabled).toBe(true);
+    expect(button("Redo").disabled).toBe(true);
+    expect(screen.queryByRole("region", { name: "Problems" })).toBeNull();
+});
+
+test("picking a card shows the participant, and an edit there is drawn, checked and undone", async () => {
+    const user = userEvent.setup();
+    render(<Editor doc={review()} colorMode="dark" />);
+    fireEvent.click(node("writer, llm"));
+    expect(heading()).toBe("Participant writerllm");
+    const name = within(inspector()).getByLabelText("Name");
+    await user.clear(name);
+    expect(
+        within(screen.getByRole("region", { name: "Problems" })).getByText("/participants/writer/name"),
+    ).toBeDefined();
+    await user.type(name, "Scribe");
+    await user.tab();
+    expect(node("Scribe, llm")).toBeDefined();
+    expect(screen.queryByRole("region", { name: "Problems" })).toBeNull();
+    await user.click(button("Undo"));
+    expect(node("writer, llm")).toBeDefined();
+    await user.click(button("Redo"));
+    expect(node("Scribe, llm")).toBeDefined();
+});
+
+test("picking a frame shows its conversation; picking the canvas around it, the flow", () => {
+    const { container } = render(<Editor doc={review()} />);
+    fireEvent.click(node("Conversation review"));
+    expect(heading()).toBe("Conversation review");
+    const pane = container.querySelector(".react-flow__pane");
+    if (pane === null) {
+        throw new Error("no pane");
+    }
+    fireEvent.click(pane);
+    expect(heading()).toBe("Flow");
+});
+
+test("a problem's place selects what it is about", async () => {
+    const user = userEvent.setup();
+    render(<Editor doc={review(["participants.critic.model", "missing"])} />);
+    await user.click(button("/participants/critic/model"));
+    expect(heading()).toBe("Participant criticllm");
+});
+
+test("the keys undo and redo, but not in a text field", async () => {
+    const user = userEvent.setup();
+    render(<Editor doc={review()} />);
+    await user.type(within(inspector()).getByLabelText("Name"), "!");
+    await user.keyboard("{Control>}z{/Control}");
+    expect(screen.getByRole("heading", { name: "Draft review!" })).toBeDefined();
+    fireEvent.keyDown(button("Download"), { key: "z", ctrlKey: true });
+    expect(screen.getByRole("heading", { name: "Draft review" })).toBeDefined();
+    fireEvent.keyDown(button("Download"), { key: "y", ctrlKey: true });
+    expect(screen.getByRole("heading", { name: "Draft review!" })).toBeDefined();
+});
+
+test.each([
+    [{ key: "z", ctrlKey: true }, "BUTTON", "undo"],
+    [{ key: "Z", metaKey: true, shiftKey: true }, "DIV", "redo"],
+    [{ key: "y", ctrlKey: true }, "DIV", "redo"],
+    [{ key: "x", ctrlKey: true }, "DIV", undefined],
+    [{ key: "z" }, "DIV", undefined],
+    [{ key: "z", ctrlKey: true }, "INPUT", undefined],
+    [{ key: "z", ctrlKey: true }, "TEXTAREA", undefined],
+    [{ key: "z", ctrlKey: true }, "SELECT", undefined],
+] as const)("%j in a %s asks for %s", (keys, tagName, step) => {
+    const event = {
+        ctrlKey: false,
+        metaKey: false,
+        shiftKey: false,
+        ...keys,
+        target: { tagName } as unknown as EventTarget,
+    };
+    expect(historyKey(event)).toBe(step);
+});
+
+test("the document downloads as a file named for the flow", async () => {
+    const user = userEvent.setup();
+    const made: Blob[] = [];
+    const names: string[] = [];
+    URL.createObjectURL = (blob: Blob): string => {
+        made.push(blob);
+        return "blob:flow";
+    };
+    URL.revokeObjectURL = (): void => undefined;
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+        this: HTMLAnchorElement,
+    ) {
+        names.push(this.download);
+    });
+    const { unmount } = render(<Editor doc={review()} />);
+    await user.click(button("Download"));
+    unmount();
+    render(<Editor doc={review(["id", ""])} />);
+    await user.click(button("Download"));
+    click.mockRestore();
+    expect(names).toEqual(["review.waldiez", "flow.waldiez"]);
+    expect(JSON.parse(await defined(made[0], "a download").text())).toEqual(review());
+});
+
+test("a document that is not a flow has nothing drawn, and says why", () => {
+    render(<Editor doc={{ schema: 1 }} />);
+    expect(screen.getByText("Nothing to draw until the document is a flow.")).toBeDefined();
+    expect(screen.getByRole("heading", { name: "Untitled flow" })).toBeDefined();
+    expect(screen.getByRole("region", { name: "Problems" })).toBeDefined();
+});

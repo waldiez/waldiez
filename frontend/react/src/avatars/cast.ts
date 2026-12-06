@@ -10,7 +10,7 @@
  * the canvas, and its name decides the rest, so two participants of one kind
  * still look different and one looks the same on every page.
  *
- * A flow's own avatar (`ui.nodes.<id>.avatar`, `agent.avatar`) comes from a
+ * A flow's own avatar (`ui.participants.<id>.avatar`, `agent.avatar`) comes from a
  * file, so it is read as untrusted: a part it names is used only when it is one
  * this folder draws, and anything else falls back to what the character had.
  */

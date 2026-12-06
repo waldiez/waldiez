@@ -306,7 +306,10 @@ test("a run that has taken no turn has nobody speaking", () => {
 });
 
 test("a conversation the run has not reached shows no turns, and an avatar of a flow's own is drawn", () => {
-    const support = flowOf("support.waldiez", ["ui.nodes.tech.avatar", { prop: "gear", top: "hardhat" }]);
+    const support = flowOf("support.waldiez", [
+        "ui.participants",
+        { tech: { avatar: { prop: "gear", top: "hardhat" } } },
+    ]);
     const runs = runsOf([
         {
             event: "turn",

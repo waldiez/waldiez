@@ -63,10 +63,8 @@
   },
   "ui": {
     "viewport": { "x": 0, "y": 0, "zoom": 1 },
-    "nodes": {
-      "writer": { "x": 120, "y": 160 },
-      "critic": { "x": 420, "y": 160 },
-      "review": { "x": 270, "y": 40 }
+    "conversations": {
+      "review": { "x": 40, "y": 40, "nodes": { "writer": { "x": 140, "y": 80 }, "critic": { "x": 400, "y": 80 } } }
     }
   }
 }

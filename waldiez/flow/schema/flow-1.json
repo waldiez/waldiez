@@ -1071,10 +1071,15 @@
     },
     "ui": {
       "type": "object",
-      "description": "Editor-only. build() ignores it.",
+      "description": "Editor-only. build() ignores it. A placement that is missing, or names what is not there, falls back to the automatic layout.",
+      "patternProperties": {
+        "^x-": true
+      },
+      "additionalProperties": false,
       "properties": {
         "viewport": {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "x": {
               "type": "number"
@@ -1083,15 +1088,17 @@
               "type": "number"
             },
             "zoom": {
-              "type": "number"
+              "type": "number",
+              "exclusiveMinimum": 0
             }
           }
         },
-        "nodes": {
+        "conversations": {
           "type": "object",
-          "description": "entity id -> placement",
+          "description": "conversation id -> where its frame is, and where each node inside it is, relative to the frame",
           "additionalProperties": {
             "type": "object",
+            "additionalProperties": false,
             "properties": {
               "x": {
                 "type": "number"
@@ -1099,27 +1106,44 @@
               "y": {
                 "type": "number"
               },
-              "color": {
-                "type": "string"
-              },
-              "icon": {
-                "type": "string"
-              },
-              "collapsed": {
-                "type": "boolean"
-              },
-              "avatar": {
-                "$ref": "#/$defs/avatar",
-                "description": "A participant's character in the editor and the live view (participants are not actors)."
+              "nodes": {
+                "type": "object",
+                "description": "a participant id, or @start, @end, @router, @choose:<where> -> its position in the frame",
+                "additionalProperties": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "x",
+                    "y"
+                  ],
+                  "properties": {
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    }
+                  }
+                }
               }
             }
           }
         },
-        "edges": {
+        "participants": {
           "type": "object",
-          "description": "transition id -> styling",
+          "description": "participant id -> how it looks, in every frame it is drawn in",
           "additionalProperties": {
-            "type": "object"
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "avatar": {
+                "$ref": "#/$defs/avatar",
+                "description": "A participant's character in the editor and the live view (participants are not actors)."
+              },
+              "color": {
+                "type": "string"
+              }
+            }
           }
         }
       }

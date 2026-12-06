@@ -6,7 +6,7 @@
  * from the examples the page ships. Whatever it comes from, it is read as a
  * file would be, and either is a flow or says what is wrong with it.
  */
-import { checkFlow, parseFlowText, type Flow, type Problem } from "@waldiez/react";
+import { checkFlow, parseFlowText, type Flow, type JsonObject, type Problem } from "@waldiez/react";
 
 import incident from "../../../tests/flows/incident.waldiez?raw";
 import review from "../../../tests/flows/review.waldiez?raw";
@@ -17,6 +17,8 @@ export type Opened =
     | {
           readonly ok: true;
           readonly flow: Flow;
+          /** The flow as the file has it, to edit. */
+          readonly doc: JsonObject;
           readonly source: string;
           /** What the loader's checks say about it, which a drawing can show beside it. */
           readonly problems: readonly Problem[];
@@ -34,7 +36,14 @@ export const EXAMPLES: Readonly<Record<string, string>> = {
 export function openText(text: string, source: string): Opened {
     const parsed = parseFlowText(text);
     return parsed.ok
-        ? { ok: true, flow: parsed.flow, source, problems: checkFlow(parsed.flow) }
+        ? {
+              ok: true,
+              flow: parsed.flow,
+              // A flow is a JSON object: read again as one, the editor's to change.
+              doc: JSON.parse(text) as JsonObject,
+              source,
+              problems: checkFlow(parsed.flow),
+          }
         : { ok: false, source, problems: parsed.problems };
 }
 

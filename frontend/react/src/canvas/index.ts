@@ -6,6 +6,7 @@ export { FlowView, type FlowViewProps } from "./FlowView";
 export { ProblemList, problemCount, type ProblemListProps } from "./ProblemList";
 export { RunPicker, type RunPickerProps } from "./RunPicker";
 export { RunTimeline, type RunTimelineProps } from "./RunTimeline";
+export { Styles } from "./Styles";
 export {
     flowGraph,
     type ChooseNode,

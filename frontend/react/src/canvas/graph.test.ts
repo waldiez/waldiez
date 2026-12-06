@@ -100,7 +100,10 @@ describe("the support example", () => {
     });
 
     test("the flow's avatar for a participant is drawn", () => {
-        const placed = load("support.waldiez", ["ui.nodes.billing.avatar", { prop: "envelope" }]);
+        const placed = load("support.waldiez", [
+            "ui.participants",
+            { billing: { avatar: { prop: "envelope" } } },
+        ]);
         const billing = flowGraph(placed).nodes.find(n => n.id === participantId("desk", "billing"));
         expect(billing?.type === "participant" && billing.avatar).toEqual({ prop: "envelope" });
     });

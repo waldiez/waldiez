@@ -348,23 +348,37 @@ export interface Viewport {
     readonly zoom?: number;
 }
 
-/** Where one entity is drawn, and how. */
-export interface Placement {
-    readonly x?: number;
-    readonly y?: number;
-    readonly color?: string;
-    readonly icon?: string;
-    readonly collapsed?: boolean;
-    readonly avatar?: Avatar;
+/** A position on the canvas: a frame's own, or a node's inside its frame. */
+export interface Point {
+    readonly x: number;
+    readonly y: number;
 }
 
-/** Editor-only data. `build()` ignores it. */
+/**
+ * Where a conversation's frame is, and each node inside it, relative to the
+ * frame: a participant by its id, the others as `@start`, `@end`, `@router`
+ * and `@choose:<where>` (no id has an `@`).
+ */
+export interface FramePlacement {
+    readonly x?: number;
+    readonly y?: number;
+    readonly nodes?: Readonly<Record<string, Point>>;
+}
+
+/** How a participant looks, in every frame it is drawn in. */
+export interface ParticipantLook {
+    readonly avatar?: Avatar;
+    readonly color?: string;
+}
+
+/**
+ * Editor-only data. `build()` ignores it. A placement that is missing, or
+ * names what is not there, falls back to the automatic layout.
+ */
 export interface Ui {
     readonly viewport?: Viewport;
-    /** Entity id to its placement. */
-    readonly nodes?: Readonly<Record<Id, Placement>>;
-    /** Transition id to its styling. */
-    readonly edges?: Readonly<Record<Id, JsonObject>>;
+    readonly conversations?: Readonly<Record<Id, FramePlacement>>;
+    readonly participants?: Readonly<Record<Id, ParticipantLook>>;
 }
 
 // ── the file ─────────────────────────────────────────────────────────────────
