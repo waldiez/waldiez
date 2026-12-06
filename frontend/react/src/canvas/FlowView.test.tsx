@@ -360,3 +360,10 @@ test("a deep sub-conversation's turn is indented no further than the cap", () =>
         .closest("li");
     expect(item?.style.marginInlineStart).toBe(`${String(MAX_INDENT * 16)}px`);
 });
+
+test("what is wrong with a flow is listed under it", () => {
+    const problems = [{ pointer: "/agent", message: "something", severity: "error" } as const];
+    render(<FlowView flow={REVIEW} problems={problems} />);
+    const list = screen.getByRole("region", { name: "Problems" });
+    expect(within(list).getByText("something")).toBeDefined();
+});

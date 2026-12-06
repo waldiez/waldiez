@@ -13,9 +13,10 @@ import { ReactFlowProvider } from "@xyflow/react";
 import canvasStyles from "@xyflow/react/dist/style.css?inline";
 import { useState, type ReactElement } from "react";
 
-import type { Flow } from "../flow";
+import type { Flow, Problem } from "../flow";
 import { NO_RUNS, type Runs } from "../run";
 import { FlowCanvas, type ColorScheme } from "./FlowCanvas";
+import { ProblemList } from "./ProblemList";
 import { RunPicker } from "./RunPicker";
 import { RunTimeline } from "./RunTimeline";
 import ownStyles from "./waldiez.css?inline";
@@ -23,15 +24,25 @@ import ownStyles from "./waldiez.css?inline";
 /** Everything the view needs drawn, once per page. */
 const STYLES = `${canvasStyles}\n${ownStyles}`;
 
+/** A flow with nothing said about it. */
+const NO_PROBLEMS: readonly Problem[] = [];
+
 export interface FlowViewProps {
     readonly flow: Flow;
     /** Its runs, as `follow` builds them from the flow agent's events. */
     readonly runs?: Runs;
     /** Light, dark, or the reader's system setting (the default). */
     readonly colorMode?: ColorScheme;
+    /** What is wrong with the flow, or worth saying (`checkFlow`), listed under the canvas. */
+    readonly problems?: readonly Problem[];
 }
 
-export function FlowView({ flow, runs = NO_RUNS, colorMode = "system" }: FlowViewProps): ReactElement {
+export function FlowView({
+    flow,
+    runs = NO_RUNS,
+    colorMode = "system",
+    problems = NO_PROBLEMS,
+}: FlowViewProps): ReactElement {
     // The run the reader picked; while none is, the view follows the newest.
     const [picked, setPicked] = useState<string | undefined>(undefined);
     const followed = picked !== undefined && runs.byId.has(picked) ? picked : runs.order.at(-1);
@@ -56,6 +67,7 @@ export function FlowView({ flow, runs = NO_RUNS, colorMode = "system" }: FlowVie
                 </div>
                 {run === undefined ? null : <RunTimeline flow={flow} run={run} />}
             </div>
+            <ProblemList problems={problems} />
         </div>
     );
 }

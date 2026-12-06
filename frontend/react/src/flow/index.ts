@@ -1,6 +1,8 @@
 /**
  * SPDX-License-Identifier: Apache-2.0
  */
-export * from "./rules";
+export * from "./checks";
 export * from "./parse";
+export * from "./problems";
+export * from "./rules";
 export type * from "./types";

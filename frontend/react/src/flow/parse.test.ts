@@ -2,7 +2,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { example, exampleNames, exampleText, put, type Json } from "../../../testing/flows";
-import { parseFlow, parseFlowText, type Parsed, type Problem } from "./parse";
+import { parseFlow, parseFlowText, type Parsed } from "./parse";
+import type { Problem } from "./problems";
 
 /** The review example with ``edits`` (dotted path, value) applied. */
 function review(...edits: [string, Json][]): Json {
@@ -13,8 +14,13 @@ function review(...edits: [string, Json][]): Json {
     return flow;
 }
 
-function problems(parsed: Parsed): readonly Problem[] {
-    return parsed.ok ? [] : parsed.problems;
+/** What ``parsed`` says is wrong: always errors, so each as where and what. */
+function problems(parsed: Parsed): readonly Omit<Problem, "severity">[] {
+    if (parsed.ok) {
+        return [];
+    }
+    expect(parsed.problems.every(p => p.severity === "error")).toBe(true);
+    return parsed.problems.map(({ pointer, message }) => ({ pointer, message }));
 }
 
 test.each(exampleNames())("%s is a flow", name => {

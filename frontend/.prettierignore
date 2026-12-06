@@ -4,3 +4,5 @@ coverage
 docs
 bun.lock
 .eslintcache
+# Written by scripts/metaschema.py, which a Python test keeps in step.
+react/src/flow/json-schema-2020-12.json

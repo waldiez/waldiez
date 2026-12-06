@@ -143,3 +143,16 @@ test("nothing an accessibility check finds", async () => {
     const results = await axe.run(container, { rules: { "color-contrast": { enabled: false } } });
     expect(results.violations.map(v => v.id)).toEqual([]);
 });
+
+test("a flow the loader would refuse is drawn, with what is wrong listed under it", async () => {
+    const user = userEvent.setup();
+    render(<App search="" />);
+    const broken = JSON.parse(exampleText("review.waldiez")) as {
+        participants: { writer: { model: string } };
+    };
+    broken.participants.writer.model = "missing";
+    await user.upload(screen.getByLabelText("Open a file…"), file(JSON.stringify(broken), "broken.waldiez"));
+    expect(await screen.findByRole("heading", { name: "Draft review" })).toBeDefined();
+    const list = screen.getByRole("region", { name: "Problems" });
+    expect(list.textContent).toContain("no model 'missing'");
+});

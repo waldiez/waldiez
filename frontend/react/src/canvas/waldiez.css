@@ -22,6 +22,7 @@
   --wz-frame: #ed8a34;
   --wz-ok: #2f6b2b;
   --wz-fail: #c0392b;
+  --wz-warn: #9a6700;
   --wz-handoff: #9f5bbf;
 
   color-scheme: light;
@@ -55,6 +56,7 @@
   --wz-focus: #7aa2ff;
   --wz-ok: #8fd486;
   --wz-fail: #ff8a7a;
+  --wz-warn: #e3b341;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -68,6 +70,7 @@
     --wz-focus: #7aa2ff;
     --wz-ok: #8fd486;
     --wz-fail: #ff8a7a;
+    --wz-warn: #e3b341;
   }
 }
 
@@ -477,4 +480,53 @@
   .waldiez .wz-card {
     transition: none;
   }
+}
+
+/* ── problems ─────────────────────────────────────────────────────────────── */
+
+.waldiez .wz-problems {
+  border-top: 1px solid var(--wz-line);
+  background: var(--wz-surface);
+  max-height: 30%;
+  overflow: auto;
+  padding: 8px 16px 12px;
+  font-size: 13px;
+}
+
+.waldiez .wz-problems-head {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--wz-dim);
+}
+
+.waldiez .wz-problems ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.waldiez .wz-problem {
+  display: grid;
+  grid-template-columns: 4.5em minmax(8em, max-content) 1fr;
+  gap: 4px 10px;
+  padding: 3px 0;
+  align-items: baseline;
+}
+
+.waldiez .wz-problem-severity {
+  font-weight: 600;
+}
+
+.waldiez .wz-problem-error .wz-problem-severity {
+  color: var(--wz-fail);
+}
+
+.waldiez .wz-problem-warning .wz-problem-severity {
+  color: var(--wz-warn);
+}
+
+.waldiez .wz-problem-at {
+  color: var(--wz-dim);
+  overflow-wrap: anywhere;
 }

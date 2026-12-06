@@ -15,16 +15,11 @@
 import { Validator, type OutputUnit, type Schema } from "@cfworker/json-schema";
 
 import schema from "../../../../waldiez/flow/schema/flow-1.json";
+import type { Problem } from "./problems";
 import type { Flow } from "./types";
 
 /** The schema numbers this library reads. */
 export const SUPPORTED_SCHEMAS: readonly number[] = [1];
-
-/** One thing wrong with a file, and where: a JSON pointer into it ("" is the whole file). */
-export interface Problem {
-    readonly pointer: string;
-    readonly message: string;
-}
 
 /** A file read as a flow, or why it is not one. */
 export type Parsed =
@@ -144,10 +139,10 @@ function explain(units: readonly OutputUnit[]): OutputUnit[] {
 const KIND_KEYWORDS: ReadonlySet<string> = new Set(["const", "enum"]);
 
 function refused(pointer: string, message: string): Parsed {
-    return { ok: false, problems: [{ pointer, message }] };
+    return { ok: false, problems: [{ pointer, message, severity: "error" }] };
 }
 
 function problem(unit: OutputUnit): Problem {
     const message = unit.keyword === "false" ? "is not allowed here" : unit.error;
-    return { pointer: unit.instanceLocation.replace(/^#/, ""), message };
+    return { pointer: unit.instanceLocation.replace(/^#/, ""), message, severity: "error" };
 }

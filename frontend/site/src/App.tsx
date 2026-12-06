@@ -119,7 +119,7 @@ function Shown({ opened }: { readonly opened: Opened | undefined }): ReactElemen
     if (opened.ok) {
         return (
             <div className="wz-site-stage">
-                <FlowView flow={opened.flow} />
+                <FlowView flow={opened.flow} problems={opened.problems} />
             </div>
         );
     }

@@ -16,6 +16,11 @@ export function sequence(agent: Agent): readonly Id[] {
     return [agent.entry, ...(agent.then ?? [])];
 }
 
+/** The conversation a run ends with: the last of `then`, else `entry`. */
+export function lastOf(agent: Agent): Id {
+    return agent.then?.at(-1) ?? agent.entry;
+}
+
 /** The turns ``conversation`` stops at. */
 export function maxTurns(conversation: Conversation): number {
     return conversation.max_turns ?? DEFAULT_MAX_TURNS;
@@ -28,6 +33,18 @@ export function maxTurns(conversation: Conversation): number {
  */
 export function own<T>(record: Readonly<Record<string, T>> | undefined, key: string): T | undefined {
     return record !== undefined && Object.hasOwn(record, key) ? record[key] : undefined;
+}
+
+/**
+ * The value under ``key`` in a map built to hold it. Missing, it is a bug in
+ * how the map was built, and said as one.
+ */
+export function known<K, V>(map: ReadonlyMap<K, V>, key: K): V {
+    const value = map.get(key);
+    if (value === undefined) {
+        throw new Error(`${String(key)} is not among ${[...map.keys()].map(String).join(", ")}`);
+    }
+    return value;
 }
 
 /**

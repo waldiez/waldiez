@@ -1,0 +1,1660 @@
+[
+  {
+    "name": "review.waldiez has no problems",
+    "flow": "review.waldiez",
+    "edits": [],
+    "problems": []
+  },
+  {
+    "name": "support.waldiez has no problems",
+    "flow": "support.waldiez",
+    "edits": [],
+    "problems": []
+  },
+  {
+    "name": "incident.waldiez has no problems",
+    "flow": "incident.waldiez",
+    "edits": [],
+    "problems": []
+  },
+  {
+    "name": "chat.waldiez has no problems",
+    "flow": "chat.waldiez",
+    "edits": [],
+    "problems": []
+  },
+  {
+    "name": "unknown ids are named where they are",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "participants.writer.model",
+        "value": "missing"
+      },
+      {
+        "put": "participants.writer.tools",
+        "value": [
+          "nope"
+        ]
+      },
+      {
+        "append": "conversations.review.participants",
+        "value": "ghost"
+      },
+      {
+        "put": "agent.then",
+        "value": [
+          "later"
+        ]
+      }
+    ],
+    "problems": [
+      "error /participants/writer/model: no model 'missing'",
+      "error /participants/writer/tools/0: no tool 'nope'",
+      "error /conversations/review/participants/2: no participant 'ghost'",
+      "error /agent/then/0: no conversation 'later'"
+    ]
+  },
+  {
+    "name": "a function participant names a tool",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "participants.step",
+        "value": {
+          "kind": "function",
+          "name": "step",
+          "tool": "nothing"
+        }
+      },
+      {
+        "append": "conversations.review.participants",
+        "value": "step"
+      }
+    ],
+    "problems": [
+      "error /participants/step/tool: no tool 'nothing'"
+    ]
+  },
+  {
+    "name": "a function participant calls one tool of an MCP server",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "tools",
+        "value": {
+          "all": {
+            "kind": "mcp",
+            "server": "kb"
+          },
+          "one": {
+            "kind": "mcp",
+            "server": "kb",
+            "include": [
+              "a"
+            ]
+          }
+        }
+      },
+      {
+        "put": "participants.all",
+        "value": {
+          "kind": "function",
+          "name": "all",
+          "tool": "all"
+        }
+      },
+      {
+        "put": "participants.one",
+        "value": {
+          "kind": "function",
+          "name": "one",
+          "tool": "one"
+        }
+      },
+      {
+        "append": "conversations.review.participants",
+        "value": "all"
+      },
+      {
+        "append": "conversations.review.participants",
+        "value": "one"
+      }
+    ],
+    "problems": [
+      "error /participants/all/tool: 'all' is an MCP server: a function participant calls one tool, so its include names exactly one"
+    ]
+  },
+  {
+    "name": "a structured participant does not hand off",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "participants.critic.response_schema",
+        "value": {
+          "type": "object",
+          "properties": {
+            "verdict": {
+              "enum": [
+                "approved",
+                "revise"
+              ]
+            },
+            "problems": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "verdict"
+          ]
+        }
+      },
+      {
+        "put": "participants.critic.handoffs",
+        "value": {
+          "finish": true
+        }
+      }
+    ],
+    "problems": [
+      "error /participants/critic/handoffs: a participant with a response_schema does not hand off or finish; route on its reply with transitions (context_equals) instead"
+    ]
+  },
+  {
+    "name": "handoffs go to someone else who is there",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "participants.writer.handoffs",
+        "value": {
+          "to": [
+            "writer",
+            "ghost",
+            "critic"
+          ]
+        }
+      }
+    ],
+    "problems": [
+      "error /participants/writer/handoffs/to/0: a participant cannot hand off to itself",
+      "error /participants/writer/handoffs/to/1: no participant 'ghost'"
+    ]
+  },
+  {
+    "name": "the start speaker is a participant of the conversation",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "conversations.review.start.speaker",
+        "value": "ghost"
+      }
+    ],
+    "problems": [
+      "error /conversations/review/start/speaker: 'ghost' is not a participant of this conversation"
+    ]
+  },
+  {
+    "name": "a transition id is used once",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "append": "conversations.review.routing.transitions",
+        "value": {
+          "id": "approved",
+          "when": {
+            "kind": "always"
+          },
+          "then": {
+            "kind": "terminate"
+          }
+        }
+      }
+    ],
+    "problems": [
+      "error /conversations/review/routing/transitions/1/id: transition id 'approved' is used twice"
+    ]
+  },
+  {
+    "name": "conditions name members, tools and known context",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "append": "conversations.review.routing.transitions",
+        "value": {
+          "id": "t1",
+          "when": {
+            "kind": "all",
+            "of": [
+              {
+                "kind": "from",
+                "participant": "ghost"
+              },
+              {
+                "kind": "not",
+                "condition": {
+                  "kind": "tool_called",
+                  "tool": "nope"
+                }
+              }
+            ]
+          },
+          "then": {
+            "kind": "terminate"
+          }
+        }
+      },
+      {
+        "append": "conversations.review.routing.transitions",
+        "value": {
+          "id": "t2",
+          "when": {
+            "kind": "context_equals",
+            "key": "mood",
+            "value": 1
+          },
+          "then": {
+            "kind": "terminate"
+          }
+        }
+      },
+      {
+        "append": "conversations.review.routing.transitions",
+        "value": {
+          "id": "t3",
+          "when": {
+            "kind": "text_equals",
+            "text": " ?! "
+          },
+          "then": {
+            "kind": "terminate"
+          }
+        }
+      }
+    ],
+    "problems": [
+      "error /conversations/review/routing/transitions/1/when/of/0/participant: 'ghost' is not a participant of this conversation",
+      "error /conversations/review/routing/transitions/1/when/of/1/condition/tool: no tool 'nope'",
+      "error /conversations/review/routing/transitions/2/when/key: context 'mood': nothing in this conversation writes this key (its initial context, a participant's writes, a transition's set, or a conversation target's writes)",
+      "error /conversations/review/routing/transitions/3/when/text: only whitespace and punctuation, which text_equals leaves out: it would hold only on a turn that says nothing"
+    ]
+  },
+  {
+    "name": "targets name members, models, participants and conversations",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "append": "conversations.review.routing.transitions",
+        "value": {
+          "id": "t1",
+          "when": {
+            "kind": "always"
+          },
+          "then": {
+            "kind": "participant",
+            "participant": "ghost"
+          }
+        }
+      },
+      {
+        "append": "conversations.review.routing.transitions",
+        "value": {
+          "id": "t2",
+          "when": {
+            "kind": "always"
+          },
+          "then": {
+            "kind": "choose",
+            "among": [
+              "writer",
+              "ghost"
+            ],
+            "by": {
+              "model": "nope"
+            }
+          }
+        }
+      },
+      {
+        "append": "conversations.review.routing.transitions",
+        "value": {
+          "id": "t3",
+          "when": {
+            "kind": "always"
+          },
+          "then": {
+            "kind": "choose",
+            "among": [
+              "writer"
+            ],
+            "by": {
+              "participant": "nobody"
+            }
+          }
+        }
+      },
+      {
+        "append": "conversations.review.routing.transitions",
+        "value": {
+          "id": "t4",
+          "when": {
+            "kind": "always"
+          },
+          "then": {
+            "kind": "conversation",
+            "conversation": "nowhere",
+            "return_to": {
+              "kind": "participant",
+              "participant": "ghost"
+            }
+          }
+        }
+      }
+    ],
+    "problems": [
+      "error /conversations/review/routing/transitions/1/then/participant: 'ghost' is not a participant of this conversation",
+      "error /conversations/review/routing/transitions/2/then/among/1: 'ghost' is not a participant of this conversation",
+      "error /conversations/review/routing/transitions/2/then/by/model: no model 'nope'",
+      "error /conversations/review/routing/transitions/3/then/by/participant: no participant 'nobody'",
+      "error /conversations/review/routing/transitions/4/then/conversation: no conversation 'nowhere'",
+      "error /conversations/review/routing/transitions/4/then/return_to/participant: 'ghost' is not a participant of this conversation"
+    ]
+  },
+  {
+    "name": "a result names a member and a model",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "conversations.review.result",
+        "value": {
+          "from": "participant",
+          "participant": "ghost"
+        }
+      }
+    ],
+    "problems": [
+      "error /conversations/review/result/participant: 'ghost' is not a participant of this conversation"
+    ]
+  },
+  {
+    "name": "a summary names a model",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "conversations.review.result",
+        "value": {
+          "from": "summary",
+          "summary": {
+            "model": "nope"
+          }
+        }
+      }
+    ],
+    "problems": [
+      "error /conversations/review/result/summary/model: no model 'nope'"
+    ]
+  },
+  {
+    "name": "sub-conversations do not call each other in a cycle",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "conversations.inner",
+        "value": {
+          "participants": [
+            "critic"
+          ],
+          "start": {
+            "speaker": "critic",
+            "message": "hi"
+          }
+        }
+      },
+      {
+        "put": "conversations.inner.routing",
+        "value": {
+          "default": {
+            "kind": "conversation",
+            "conversation": "review"
+          }
+        }
+      },
+      {
+        "put": "conversations.review.routing.default",
+        "value": {
+          "kind": "conversation",
+          "conversation": "inner"
+        }
+      }
+    ],
+    "problems": [
+      "error /conversations/inner/routing: sub-conversations call each other in a cycle: review → inner → review"
+    ]
+  },
+  {
+    "name": "each conversation runs once in the sequence",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "agent.then",
+        "value": [
+          "review"
+        ]
+      }
+    ],
+    "problems": [
+      "error /agent/then/0: 'review' is already in the sequence; each conversation runs once"
+    ]
+  },
+  {
+    "name": "the system model ignores a model name",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "models.default.model",
+        "value": "gpt"
+      }
+    ],
+    "problems": [
+      "warning /models/default/model: ignored: the system provider runs whatever model wactorz is configured with"
+    ]
+  },
+  {
+    "name": "schedule input without a schedule is ignored",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "agent.schedule_input",
+        "value": {
+          "text": "go"
+        }
+      }
+    ],
+    "problems": [
+      "warning /agent/schedule_input: ignored: the agent has no schedule"
+    ]
+  },
+  {
+    "name": "a schedule's time zone and moment are real",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "agent.schedule",
+        "value": {
+          "type": "once",
+          "at": "christmas",
+          "tz": "Mars/Olympus"
+        }
+      }
+    ],
+    "problems": [
+      "error /agent/schedule/tz: 'Mars/Olympus' is not a time zone (IANA, Europe/Athens)",
+      "error /agent/schedule/at: 'christmas' is not an ISO 8601 moment (2026-12-24T18:00)",
+      "error /agent/schedule: a scheduled run's input breaks input_schema: …"
+    ]
+  },
+  {
+    "name": "odd text is quoted as Python quotes it",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "agent.schedule",
+        "value": {
+          "type": "once",
+          "at": "it's \\ \"late\"",
+          "tz": "it's"
+        }
+      }
+    ],
+    "problems": [
+      "error /agent/schedule/tz: \"it's\" is not a time zone (IANA, Europe/Athens)",
+      "error /agent/schedule/at: 'it\\'s \\\\ \"late\"' is not an ISO 8601 moment (2026-12-24T18:00)",
+      "error /agent/schedule: a scheduled run's input breaks input_schema: …"
+    ]
+  },
+  {
+    "name": "a scheduled run's input keeps to input_schema",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "agent.schedule",
+        "value": {
+          "type": "interval",
+          "seconds": 600
+        }
+      },
+      {
+        "put": "agent.schedule_input",
+        "value": {
+          "text": 3
+        }
+      }
+    ],
+    "problems": [
+      "error /agent/schedule_input: a scheduled run's input breaks input_schema: …"
+    ]
+  },
+  {
+    "name": "a scheduled run with no input keeps to input_schema",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "agent.schedule",
+        "value": {
+          "type": "daily",
+          "at": "09:00",
+          "tz": "Europe/Athens"
+        }
+      }
+    ],
+    "problems": [
+      "error /agent/schedule: a scheduled run's input breaks input_schema: …"
+    ]
+  },
+  {
+    "name": "embedded schemas are JSON Schemas",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "participants.critic.response_schema",
+        "value": {
+          "type": "object",
+          "properties": {
+            "verdict": {
+              "type": "strin"
+            }
+          }
+        }
+      }
+    ],
+    "problems": [
+      "error /participants/critic/response_schema: not a valid JSON Schema: …"
+    ]
+  },
+  {
+    "name": "a template names known roots",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "conversations.review.start.message",
+        "value": "{nope}"
+      }
+    ],
+    "problems": [
+      "error /conversations/review/start/message: {nope}: unknown name; templates know input, context, last, previous, results, result"
+    ]
+  },
+  {
+    "name": "input names a property of input_schema",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "conversations.review.start.message",
+        "value": "{input.nope} {input.text}"
+      }
+    ],
+    "problems": [
+      "error /conversations/review/start/message: {input.nope}: agent.input_schema has no property 'nope'"
+    ]
+  },
+  {
+    "name": "without an input_schema, input has any property",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "drop": "agent.input_schema"
+      },
+      {
+        "put": "conversations.review.start.message",
+        "value": "{input.anything}"
+      }
+    ],
+    "problems": []
+  },
+  {
+    "name": "context is in reach only inside a conversation",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "agent.output",
+        "value": {
+          "a": "{context.mood}",
+          "b": "{last.text}"
+        }
+      }
+    ],
+    "problems": [
+      "error /agent/output/a: {context.mood}: context is only in reach inside a conversation",
+      "error /agent/output/b: {last.text}: no turn has been taken here yet"
+    ]
+  },
+  {
+    "name": "a context key is one something writes",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "participants.writer.prompt",
+        "value": "{context.mood}"
+      }
+    ],
+    "problems": [
+      "error /participants/writer/prompt: {context.mood}: nothing in this conversation writes this key (its initial context, a participant's writes, a transition's set, or a conversation target's writes) (in conversation 'review')"
+    ]
+  },
+  {
+    "name": "no turn has been taken when a conversation starts",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "conversations.review.start.message",
+        "value": "{last.text}"
+      }
+    ],
+    "problems": [
+      "error /conversations/review/start/message: {last.text}: no turn has been taken here yet"
+    ]
+  },
+  {
+    "name": "last has a text and a speaker",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "participants.critic.prompt",
+        "value": "{last.body}"
+      }
+    ],
+    "problems": [
+      "error /participants/critic/prompt: {last.body}: use {last.text} or {last.speaker} (in conversation 'review')"
+    ]
+  },
+  {
+    "name": "the entry has no previous result",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "conversations.review.start.message",
+        "value": "{previous.result}"
+      }
+    ],
+    "problems": [
+      "error /conversations/review/start/message: {previous.result}: the entry conversation has no previous result"
+    ]
+  },
+  {
+    "name": "previous has only a result",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "conversations.after",
+        "value": {
+          "participants": [
+            "writer"
+          ],
+          "start": {
+            "speaker": "writer",
+            "message": "-"
+          }
+        }
+      },
+      {
+        "put": "agent.then",
+        "value": [
+          "after"
+        ]
+      },
+      {
+        "put": "conversations.after.start.message",
+        "value": "{previous.x}"
+      }
+    ],
+    "problems": [
+      "error /conversations/after/start/message: {previous.x}: use {previous.result}"
+    ]
+  },
+  {
+    "name": "results name conversations that ran before",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "conversations.after",
+        "value": {
+          "participants": [
+            "writer"
+          ],
+          "start": {
+            "speaker": "writer",
+            "message": "-"
+          }
+        }
+      },
+      {
+        "put": "agent.then",
+        "value": [
+          "after"
+        ]
+      },
+      {
+        "put": "conversations.review.start.message",
+        "value": "{results.after} {results.elsewhere} {results}"
+      }
+    ],
+    "problems": [
+      "error /conversations/review/start/message: {results.after}: 'after' has not run yet when 'review' runs",
+      "error /conversations/review/start/message: {results.elsewhere}: 'elsewhere' is not a conversation in agent.entry / agent.then",
+      "error /conversations/review/start/message: {results}: use {results.<conversation>}"
+    ]
+  },
+  {
+    "name": "the flow's result is in agent.output only",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "conversations.review.start.message",
+        "value": "{result}"
+      },
+      {
+        "put": "agent.output",
+        "value": {
+          "t": "{result.text}"
+        }
+      }
+    ],
+    "problems": [
+      "error /conversations/review/start/message: {result}: {result} is the flow's result, only in agent.output",
+      "error /agent/output/t: {result.text}: the flow's result (of 'review') has no field 'text'"
+    ]
+  },
+  {
+    "name": "the opener's prompt cannot read the last turn on its first",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "participants.writer.prompt",
+        "value": "Go on from {last.text}"
+      }
+    ],
+    "problems": [
+      "warning /participants/writer/prompt: {last.text}: empty on writer's first turn, which opens conversation 'review'"
+    ]
+  },
+  {
+    "name": "a structured result's fields",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "participants.critic.response_schema",
+        "value": {
+          "type": "object",
+          "properties": {
+            "verdict": {
+              "enum": [
+                "approved",
+                "revise"
+              ]
+            },
+            "problems": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "verdict"
+          ]
+        }
+      },
+      {
+        "put": "conversations.review.result",
+        "value": {
+          "from": "participant",
+          "participant": "critic"
+        }
+      },
+      {
+        "put": "conversations.after",
+        "value": {
+          "participants": [
+            "writer"
+          ],
+          "start": {
+            "speaker": "writer",
+            "message": "-"
+          }
+        }
+      },
+      {
+        "put": "agent.then",
+        "value": [
+          "after"
+        ]
+      },
+      {
+        "put": "conversations.after.start.message",
+        "value": "{results.review.verdict} {previous.result.problems} {results.review.nope} {previous.result.nope}"
+      },
+      {
+        "put": "agent.output",
+        "value": {
+          "v": "{result.verdict}",
+          "n": "{result.nope}"
+        }
+      }
+    ],
+    "problems": [
+      "error /conversations/after/start/message: {results.review.nope}: the result of 'review' has no field 'nope'",
+      "error /conversations/after/start/message: {previous.result.nope}: the result of 'review' has no field 'nope'",
+      "error /agent/output/v: {result.verdict}: the flow's result (of 'after') has no field 'verdict'",
+      "error /agent/output/n: {result.nope}: the flow's result (of 'after') has no field 'nope'"
+    ]
+  },
+  {
+    "name": "a last result has the fields every speaker gives",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "participants.critic.response_schema",
+        "value": {
+          "type": "object",
+          "properties": {
+            "verdict": {
+              "enum": [
+                "approved",
+                "revise"
+              ]
+            },
+            "problems": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "verdict"
+          ]
+        }
+      },
+      {
+        "put": "conversations.review.result",
+        "value": {
+          "from": "participant",
+          "participant": "critic"
+        }
+      },
+      {
+        "put": "conversations.review.result",
+        "value": {
+          "from": "last"
+        }
+      },
+      {
+        "put": "conversations.after",
+        "value": {
+          "participants": [
+            "writer"
+          ],
+          "start": {
+            "speaker": "writer",
+            "message": "-"
+          }
+        }
+      },
+      {
+        "put": "agent.then",
+        "value": [
+          "after"
+        ]
+      },
+      {
+        "put": "conversations.after.start.message",
+        "value": "{results.review.verdict}"
+      }
+    ],
+    "problems": [
+      "error /conversations/after/start/message: {results.review.verdict}: the result of 'review' has no field 'verdict'"
+    ]
+  },
+  {
+    "name": "a summary is text",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "participants.critic.response_schema",
+        "value": {
+          "type": "object",
+          "properties": {
+            "verdict": {
+              "enum": [
+                "approved",
+                "revise"
+              ]
+            },
+            "problems": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "verdict"
+          ]
+        }
+      },
+      {
+        "put": "conversations.review.result",
+        "value": {
+          "from": "participant",
+          "participant": "critic"
+        }
+      },
+      {
+        "put": "conversations.review.result",
+        "value": {
+          "from": "summary",
+          "summary": {}
+        }
+      },
+      {
+        "put": "conversations.after",
+        "value": {
+          "participants": [
+            "writer"
+          ],
+          "start": {
+            "speaker": "writer",
+            "message": "-"
+          }
+        }
+      },
+      {
+        "put": "agent.then",
+        "value": [
+          "after"
+        ]
+      },
+      {
+        "put": "conversations.after.start.message",
+        "value": "{results.review.verdict}"
+      }
+    ],
+    "problems": [
+      "error /conversations/after/start/message: {results.review.verdict}: the result of 'review' has no field 'verdict'"
+    ]
+  },
+  {
+    "name": "a function's or schema-less object's fields are unknown",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "tools",
+        "value": {
+          "step": {
+            "kind": "registered",
+            "name": "step"
+          }
+        }
+      },
+      {
+        "put": "participants.step",
+        "value": {
+          "kind": "function",
+          "name": "step",
+          "tool": "step",
+          "writes": "s"
+        }
+      },
+      {
+        "put": "participants.critic.response_schema",
+        "value": {
+          "type": "object"
+        }
+      },
+      {
+        "put": "participants.critic.writes",
+        "value": "c"
+      },
+      {
+        "append": "conversations.review.participants",
+        "value": "step"
+      },
+      {
+        "put": "participants.writer.prompt",
+        "value": "{context.s.any} {context.c.any}"
+      }
+    ],
+    "problems": []
+  },
+  {
+    "name": "a text writer's key has no fields",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "participants.critic.writes",
+        "value": "verdict"
+      },
+      {
+        "append": "conversations.review.routing.transitions",
+        "value": {
+          "id": "t1",
+          "when": {
+            "kind": "context_equals",
+            "key": "verdict.anything",
+            "value": 1
+          },
+          "then": {
+            "kind": "terminate"
+          }
+        }
+      }
+    ],
+    "problems": [
+      "error /conversations/review/routing/transitions/1/when/key: context 'verdict.anything': nothing that writes 'verdict' has a field 'anything'"
+    ]
+  },
+  {
+    "name": "context fields come from every writer",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "conversations.review.context",
+        "value": {
+          "ticket": {
+            "id": 1
+          }
+        }
+      },
+      {
+        "put": "participants.critic.response_schema",
+        "value": {
+          "type": "object",
+          "properties": {
+            "verdict": {
+              "enum": [
+                "approved",
+                "revise"
+              ]
+            },
+            "problems": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "verdict"
+          ]
+        }
+      },
+      {
+        "put": "participants.critic.writes",
+        "value": "ticket"
+      },
+      {
+        "put": "participants.writer.prompt",
+        "value": "{context.ticket.id} {context.ticket.verdict} {context.ticket.nope}"
+      }
+    ],
+    "problems": [
+      "error /participants/writer/prompt: {context.ticket.nope}: nothing that writes 'ticket' has a field 'nope' (in conversation 'review')"
+    ]
+  },
+  {
+    "name": "a sub-conversation's result keeps its fields in the caller's context",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "participants.critic.response_schema",
+        "value": {
+          "type": "object",
+          "properties": {
+            "verdict": {
+              "enum": [
+                "approved",
+                "revise"
+              ]
+            },
+            "problems": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "verdict"
+          ]
+        }
+      },
+      {
+        "put": "conversations.review.result",
+        "value": {
+          "from": "participant",
+          "participant": "critic"
+        }
+      },
+      {
+        "put": "conversations.inner",
+        "value": {
+          "participants": [
+            "critic"
+          ],
+          "start": {
+            "speaker": "critic",
+            "message": "hi"
+          }
+        }
+      },
+      {
+        "put": "conversations.inner.result",
+        "value": {
+          "from": "participant",
+          "participant": "critic"
+        }
+      },
+      {
+        "put": "conversations.review.routing.default",
+        "value": {
+          "kind": "conversation",
+          "conversation": "inner",
+          "writes": "v"
+        }
+      },
+      {
+        "put": "participants.writer.prompt",
+        "value": "{context.v.problems} {context.v.nope}"
+      }
+    ],
+    "problems": [
+      "error /participants/writer/prompt: {context.v.nope}: nothing that writes 'v' has a field 'nope' (in conversation 'review')"
+    ]
+  },
+  {
+    "name": "a set writes any value",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "append": "conversations.review.routing.transitions",
+        "value": {
+          "id": "t1",
+          "when": {
+            "kind": "always"
+          },
+          "then": {
+            "kind": "terminate"
+          },
+          "set": {
+            "x": "{last.text}",
+            "deep": {
+              "y": [
+                "{nope}"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "put": "participants.writer.prompt",
+        "value": "{context.x.anything}"
+      }
+    ],
+    "problems": [
+      "error /conversations/review/routing/transitions/1/set/deep/y/0: {nope}: unknown name; templates know input, context, last, previous, results, result"
+    ]
+  },
+  {
+    "name": "a sub-conversation runs where its callers do",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "conversations.inner",
+        "value": {
+          "participants": [
+            "critic"
+          ],
+          "start": {
+            "speaker": "critic",
+            "message": "hi"
+          }
+        }
+      },
+      {
+        "put": "conversations.after",
+        "value": {
+          "participants": [
+            "writer"
+          ],
+          "start": {
+            "speaker": "writer",
+            "message": "-"
+          }
+        }
+      },
+      {
+        "put": "agent.then",
+        "value": [
+          "after"
+        ]
+      },
+      {
+        "put": "conversations.after.routing",
+        "value": {
+          "default": {
+            "kind": "conversation",
+            "conversation": "inner",
+            "message": "{previous.result}"
+          }
+        }
+      },
+      {
+        "put": "conversations.inner.start.message",
+        "value": "{results.review} {results.after}"
+      }
+    ],
+    "problems": [
+      "error /conversations/inner/start/message: {results.after}: 'after' has not run yet when 'inner' runs"
+    ]
+  },
+  {
+    "name": "templates in targets, summaries and function args",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "tools",
+        "value": {
+          "step": {
+            "kind": "registered",
+            "name": "step"
+          }
+        }
+      },
+      {
+        "put": "participants.step",
+        "value": {
+          "kind": "function",
+          "name": "step",
+          "tool": "step",
+          "args": {
+            "q": [
+              "{nope}"
+            ]
+          }
+        }
+      },
+      {
+        "append": "conversations.review.participants",
+        "value": "step"
+      },
+      {
+        "put": "conversations.review.result",
+        "value": {
+          "from": "summary",
+          "summary": {
+            "prompt": "{nope}"
+          }
+        }
+      },
+      {
+        "append": "conversations.review.routing.transitions",
+        "value": {
+          "id": "t1",
+          "when": {
+            "kind": "always"
+          },
+          "then": {
+            "kind": "choose",
+            "among": [
+              "writer"
+            ],
+            "by": {
+              "random": true
+            },
+            "prompt": "{nope}"
+          }
+        }
+      },
+      {
+        "put": "conversations.inner",
+        "value": {
+          "participants": [
+            "critic"
+          ],
+          "start": {
+            "speaker": "critic",
+            "message": "hi"
+          }
+        }
+      },
+      {
+        "append": "conversations.review.routing.transitions",
+        "value": {
+          "id": "t2",
+          "when": {
+            "kind": "always"
+          },
+          "then": {
+            "kind": "conversation",
+            "conversation": "inner",
+            "message": "{nope}",
+            "return_to": {
+              "kind": "conversation",
+              "conversation": "inner",
+              "message": "{nope}"
+            }
+          }
+        }
+      }
+    ],
+    "problems": [
+      "error /conversations/review/routing/transitions/1/then/prompt: {nope}: unknown name; templates know input, context, last, previous, results, result",
+      "error /conversations/review/routing/transitions/2/then/message: {nope}: unknown name; templates know input, context, last, previous, results, result",
+      "error /conversations/review/routing/transitions/2/then/return_to/message: {nope}: unknown name; templates know input, context, last, previous, results, result",
+      "error /conversations/review/result/summary/prompt: {nope}: unknown name; templates know input, context, last, previous, results, result",
+      "error /participants/step/args/q/0: {nope}: unknown name; templates know input, context, last, previous, results, result (in conversation 'review')"
+    ]
+  },
+  {
+    "name": "a human's prompt and a prompt in parts",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "participants.you",
+        "value": {
+          "kind": "human",
+          "name": "you",
+          "prompt": "{nope}"
+        }
+      },
+      {
+        "append": "conversations.review.participants",
+        "value": "you"
+      },
+      {
+        "put": "participants.critic.prompt",
+        "value": [
+          "fine",
+          "{nope}"
+        ]
+      }
+    ],
+    "problems": [
+      "error /participants/critic/prompt/1: {nope}: unknown name; templates know input, context, last, previous, results, result (in conversation 'review')",
+      "error /participants/you/prompt: {nope}: unknown name; templates know input, context, last, previous, results, result (in conversation 'review')"
+    ]
+  },
+  {
+    "name": "a coordinator's prompt is checked where it chooses",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "participants.lead",
+        "value": {
+          "kind": "llm",
+          "name": "lead",
+          "prompt": "{context.mood}"
+        }
+      },
+      {
+        "append": "conversations.review.routing.transitions",
+        "value": {
+          "id": "t1",
+          "when": {
+            "kind": "always"
+          },
+          "then": {
+            "kind": "choose",
+            "among": [
+              "writer"
+            ],
+            "by": {
+              "participant": "lead"
+            }
+          }
+        }
+      }
+    ],
+    "problems": [
+      "error /participants/lead/prompt: {context.mood}: nothing in this conversation writes this key (its initial context, a participant's writes, a transition's set, or a conversation target's writes) (in conversation 'review')"
+    ]
+  },
+  {
+    "name": "what never runs or takes part",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "conversations.inner",
+        "value": {
+          "participants": [
+            "critic"
+          ],
+          "start": {
+            "speaker": "critic",
+            "message": "hi"
+          }
+        }
+      },
+      {
+        "put": "participants.idle",
+        "value": {
+          "kind": "human",
+          "name": "idle"
+        }
+      }
+    ],
+    "problems": [
+      "warning /conversations/inner: never runs: not in the sequence nor called",
+      "warning /participants/idle: takes part in no conversation"
+    ]
+  },
+  {
+    "name": "a scheduled run's input that keeps to input_schema",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "agent.schedule",
+        "value": {
+          "type": "weekly",
+          "at": "09:00",
+          "days": [
+            "mon"
+          ]
+        }
+      },
+      {
+        "put": "agent.schedule_input",
+        "value": {
+          "text": "go"
+        }
+      }
+    ],
+    "problems": []
+  },
+  {
+    "name": "a schedule with no input_schema takes any input",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "drop": "agent.input_schema"
+      },
+      {
+        "put": "agent.schedule",
+        "value": {
+          "type": "cron",
+          "expr": "0 9 * * *"
+        }
+      }
+    ],
+    "problems": []
+  },
+  {
+    "name": "a schedule's input is not judged by a schema that is not one",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "agent.input_schema",
+        "value": {
+          "type": "objec"
+        }
+      },
+      {
+        "put": "agent.schedule",
+        "value": {
+          "type": "interval",
+          "seconds": 600
+        }
+      }
+    ],
+    "problems": [
+      "error /agent/input_schema: not a valid JSON Schema: …"
+    ]
+  },
+  {
+    "name": "a flow with no output publishes its result",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "drop": "agent.output"
+      }
+    ],
+    "problems": []
+  },
+  {
+    "name": "the context as a whole, and the previous result in the output",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "participants.critic.prompt",
+        "value": "{context}"
+      },
+      {
+        "put": "agent.then",
+        "value": [
+          "after"
+        ]
+      },
+      {
+        "put": "conversations.after",
+        "value": {
+          "participants": [
+            "writer"
+          ],
+          "start": {
+            "speaker": "writer",
+            "message": "-"
+          }
+        }
+      },
+      {
+        "put": "agent.output",
+        "value": {
+          "p": "{previous.result}",
+          "r": "{results.review}"
+        }
+      }
+    ],
+    "problems": []
+  },
+  {
+    "name": "a conversation that never runs reads any earlier result",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "conversations.idle",
+        "value": {
+          "participants": [
+            "writer"
+          ],
+          "start": {
+            "speaker": "writer",
+            "message": "{results.review} {previous.result}"
+          }
+        }
+      }
+    ],
+    "problems": [
+      "warning /conversations/idle: never runs: not in the sequence nor called"
+    ]
+  },
+  {
+    "name": "a call that writes nothing, beside one that does",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "conversations.inner",
+        "value": {
+          "participants": [
+            "critic"
+          ],
+          "start": {
+            "speaker": "critic",
+            "message": "hi"
+          }
+        }
+      },
+      {
+        "put": "conversations.review.routing.default",
+        "value": {
+          "kind": "conversation",
+          "conversation": "inner",
+          "return_to": {
+            "kind": "conversation",
+            "conversation": "inner",
+            "writes": "v"
+          }
+        }
+      },
+      {
+        "put": "participants.writer.prompt",
+        "value": "{context.v}"
+      }
+    ],
+    "problems": []
+  },
+  {
+    "name": "a sequence that names a conversation that is not there",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "agent.then",
+        "value": [
+          "later"
+        ]
+      },
+      {
+        "put": "conversations.review.start.message",
+        "value": "{results.later} {input.text}"
+      }
+    ],
+    "problems": [
+      "error /agent/then/0: no conversation 'later'",
+      "error /conversations/review/start/message: {results.later}: 'later' has not run yet when 'review' runs"
+    ]
+  },
+  {
+    "name": "a context key a participant writes",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "participants.critic.writes",
+        "value": "verdict"
+      },
+      {
+        "append": "conversations.review.routing.transitions",
+        "value": {
+          "id": "t1",
+          "when": {
+            "kind": "context_equals",
+            "key": "verdict",
+            "value": "ok"
+          },
+          "then": {
+            "kind": "terminate"
+          }
+        }
+      }
+    ],
+    "problems": []
+  },
+  {
+    "name": "a flow with no models runs on the system's",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "drop": "models"
+      },
+      {
+        "drop": "participants.writer.model"
+      },
+      {
+        "drop": "participants.critic.model"
+      }
+    ],
+    "problems": []
+  }
+]

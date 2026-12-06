@@ -82,6 +82,58 @@ export function put(doc: Json, path: string, value: Json): void {
     }
 }
 
+/** Append ``value`` to the list at a dotted path. */
+export function append(doc: Json, path: string, value: Json): void {
+    const items = node(doc, path);
+    if (!Array.isArray(items)) {
+        throw new Error(`${path} is not a list`);
+    }
+    items.push(value);
+}
+
+/** Remove the key at a dotted path. */
+export function drop(doc: Json, path: string): void {
+    const dot = path.lastIndexOf(".");
+    const parent = node(doc, dot === -1 ? "" : path.slice(0, dot));
+    if (typeof parent !== "object" || parent === null || Array.isArray(parent)) {
+        throw new Error(`${path}: its parent is not an object`);
+    }
+    // eslint-disable-next-line @typescript-eslint/no-dynamic-delete -- a test's edit of plain JSON
+    delete parent[path.slice(dot + 1)];
+}
+
+/** One of the check cases the Python loader and the editor both run (`tests/checks/cases.json`). */
+export interface CheckCase {
+    readonly name: string;
+    readonly flow: string;
+    readonly edits: readonly {
+        readonly put?: string;
+        readonly append?: string;
+        readonly drop?: string;
+        readonly value?: Json;
+    }[];
+    readonly problems: readonly string[];
+}
+
+/** The check cases, each with its flow edited as the case says. */
+export function checkCases(): [CheckCase, Json][] {
+    const cases = read(repo("tests", "checks", "cases.json")) as unknown as CheckCase[];
+    return cases.map(each => {
+        const doc = example(each.flow);
+        for (const edit of each.edits) {
+            const value = structuredClone(edit.value ?? null);
+            if (edit.put !== undefined) {
+                put(doc, edit.put, value);
+            } else if (edit.append !== undefined) {
+                append(doc, edit.append, value);
+            } else {
+                drop(doc, edit.drop ?? "");
+            }
+        }
+        return [each, doc];
+    });
+}
+
 /** ``value``, which a test expects to be there; a failure says so when it is not. */
 export function defined<T>(value: T | null | undefined, what = "a value"): T {
     if (value === undefined || value === null) {

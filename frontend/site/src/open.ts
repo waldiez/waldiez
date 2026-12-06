@@ -6,7 +6,7 @@
  * from the examples the page ships. Whatever it comes from, it is read as a
  * file would be, and either is a flow or says what is wrong with it.
  */
-import { parseFlowText, type Flow, type Problem } from "@waldiez/react";
+import { checkFlow, parseFlowText, type Flow, type Problem } from "@waldiez/react";
 
 import incident from "../../../tests/flows/incident.waldiez?raw";
 import review from "../../../tests/flows/review.waldiez?raw";
@@ -14,7 +14,13 @@ import support from "../../../tests/flows/support.waldiez?raw";
 
 /** What opening gave: a flow, or what is wrong with what was opened. */
 export type Opened =
-    | { readonly ok: true; readonly flow: Flow; readonly source: string }
+    | {
+          readonly ok: true;
+          readonly flow: Flow;
+          readonly source: string;
+          /** What the loader's checks say about it, which a drawing can show beside it. */
+          readonly problems: readonly Problem[];
+      }
     | { readonly ok: false; readonly source: string; readonly problems: readonly Problem[] };
 
 /** The example flows, by the name the page offers them under. */
@@ -28,7 +34,7 @@ export const EXAMPLES: Readonly<Record<string, string>> = {
 export function openText(text: string, source: string): Opened {
     const parsed = parseFlowText(text);
     return parsed.ok
-        ? { ok: true, flow: parsed.flow, source }
+        ? { ok: true, flow: parsed.flow, source, problems: checkFlow(parsed.flow) }
         : { ok: false, source, problems: parsed.problems };
 }
 
@@ -67,5 +73,5 @@ export function askedFor(search: string): string | undefined {
 }
 
 function refused(source: string, message: string): Opened {
-    return { ok: false, source, problems: [{ pointer: "", message }] };
+    return { ok: false, source, problems: [{ pointer: "", message, severity: "error" }] };
 }

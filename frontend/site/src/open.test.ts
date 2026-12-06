@@ -52,7 +52,7 @@ test.each([
     expect(await openAddress("https://example.test/x", answer)).toEqual({
         ok: false,
         source: "https://example.test/x",
-        problems: [{ pointer: "", message }],
+        problems: [{ pointer: "", message, severity: "error" }],
     });
 });
 
