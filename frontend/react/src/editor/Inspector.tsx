@@ -9,13 +9,22 @@
  */
 import type { ReactElement } from "react";
 
-import type { Id, JsonObject, JsonValue } from "../flow";
+import {
+    expressionsFor,
+    type Expression,
+    type Flow,
+    type Id,
+    type JsonObject,
+    type JsonValue,
+} from "../flow";
 import { getIn, isObject, type Path } from "./doc";
 import { ChoiceField, NumberField, TextField, type Put } from "./fields";
 import type { Selection } from "./selection";
 
 export interface InspectorProps {
     readonly doc: JsonObject;
+    /** The last document that was a flow: what the offered template expressions are read from. */
+    readonly flow: Flow | undefined;
     readonly selection: Selection;
     readonly put: Put;
     readonly settle: () => void;
@@ -88,7 +97,7 @@ function FlowFields({ doc, put, settle }: InspectorProps): ReactElement {
                 label="Description"
                 path={["description"]}
                 value={text(doc, ["description"])}
-                multiline
+                lines={2}
             />
             <h4 className="wz-inspector-sub">Its agent</h4>
             <TextField
@@ -113,6 +122,7 @@ function FlowFields({ doc, put, settle }: InspectorProps): ReactElement {
 
 function ParticipantFields({
     doc,
+    flow,
     put,
     settle,
     select,
@@ -121,6 +131,7 @@ function ParticipantFields({
     const at = (field: string): Path => ["participants", id, field];
     const kind = text(doc, at("kind"));
     const common = { put, settle };
+    const offers = flow === undefined ? [] : expressionsFor(flow, id);
     const conversations = keysOf(doc, ["conversations"]).filter(cid => {
         const members = getIn(doc, ["conversations", cid, "participants"]);
         return Array.isArray(members) && (members as readonly JsonValue[]).includes(id);
@@ -137,9 +148,10 @@ function ParticipantFields({
                 label="Description"
                 path={at("description")}
                 value={text(doc, at("description"))}
+                lines={2}
             />
-            {kind === "llm" ? <LlmFields doc={doc} id={id} {...common} /> : null}
-            {kind === "human" ? <HumanFields doc={doc} id={id} {...common} /> : null}
+            {kind === "llm" ? <LlmFields doc={doc} offers={offers} id={id} {...common} /> : null}
+            {kind === "human" ? <HumanFields doc={doc} offers={offers} id={id} {...common} /> : null}
             <TextField
                 {...common}
                 label="Writes"
@@ -160,12 +172,14 @@ function ParticipantFields({
 
 interface KindProps {
     readonly doc: JsonObject;
+    /** The template expressions its prompt can use. */
+    readonly offers: readonly Expression[];
     readonly id: Id;
     readonly put: Put;
     readonly settle: () => void;
 }
 
-function LlmFields({ doc, id, put, settle }: KindProps): ReactElement {
+function LlmFields({ doc, offers, id, put, settle }: KindProps): ReactElement {
     const at = (field: string): Path => ["participants", id, field];
     const common = { put, settle };
     const prompt = getIn(doc, at("prompt"));
@@ -187,7 +201,8 @@ function LlmFields({ doc, id, put, settle }: KindProps): ReactElement {
                     label="Prompt"
                     path={at("prompt")}
                     value={text(doc, at("prompt"))}
-                    multiline
+                    lines={5}
+                    offers={offers}
                     required
                 />
             )}
@@ -203,12 +218,19 @@ function LlmFields({ doc, id, put, settle }: KindProps): ReactElement {
     );
 }
 
-function HumanFields({ doc, id, put, settle }: KindProps): ReactElement {
+function HumanFields({ doc, offers, id, put, settle }: KindProps): ReactElement {
     const at = (field: string): Path => ["participants", id, field];
     const common = { put, settle };
     return (
         <>
-            <TextField {...common} label="Asks" path={at("prompt")} value={text(doc, at("prompt"))} />
+            <TextField
+                {...common}
+                label="Asks"
+                path={at("prompt")}
+                value={text(doc, at("prompt"))}
+                lines={3}
+                offers={offers}
+            />
             <NumberField
                 {...common}
                 label="Waits (seconds)"
@@ -251,6 +273,7 @@ function ConversationFields({
                 label="Description"
                 path={at("description")}
                 value={text(doc, at("description"))}
+                lines={2}
             />
             <NumberField
                 {...common}

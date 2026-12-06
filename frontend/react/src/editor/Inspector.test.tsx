@@ -5,7 +5,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { example, put, type Json } from "../../../testing/flows";
-import type { JsonObject, JsonValue } from "../flow";
+import { parseFlow, type Flow, type JsonObject, type JsonValue } from "../flow";
 import type { Path } from "./doc";
 import { Inspector } from "./Inspector";
 import type { Selection } from "./selection";
@@ -18,6 +18,12 @@ function doc(name: string, ...edits: [string, Json][]): JsonObject {
     return flow as JsonObject;
 }
 
+/** The flow ``source`` is, when it is one. */
+function drawn(source: JsonObject): Flow | undefined {
+    const parsed = parseFlow(source);
+    return parsed.ok ? parsed.flow : undefined;
+}
+
 interface Shown {
     readonly puts: [Path, JsonValue | undefined][];
     readonly picks: Selection[];
@@ -28,6 +34,7 @@ function show(flow: JsonObject, selection: Selection): Shown {
     render(
         <Inspector
             doc={flow}
+            flow={drawn(flow)}
             selection={selection}
             put={(path, value) => {
                 shown.puts.push([path, value]);
@@ -175,4 +182,40 @@ test("a participant without a kind, in a flow without conversations, still shows
     });
     expect(screen.getByRole("heading").textContent).toBe("Participant writer");
     expect(screen.queryByLabelText("Model")).toBeNull();
+});
+
+test("a prompt offers the expressions it can use, each put in at the caret", async () => {
+    const shown = show(doc("support.waldiez"), { kind: "participant", id: "supervisor" });
+    const asks = field("Asks") as unknown as HTMLTextAreaElement;
+    asks.setSelectionRange(0, 0);
+    const offers = screen.getByRole("group", { name: "Can use" });
+    const status = within(offers).getByRole("button", { name: "{context.status}" });
+    expect(status.title).toBe("the context's status");
+    await userEvent.click(status);
+    expect(shown.puts.at(-1)).toEqual([
+        ["participants", "supervisor", "prompt"],
+        "{context.status}Approve this refund?\n\n{last.text}",
+    ]);
+});
+
+test("an expression that is empty at first says so", () => {
+    show(doc("review.waldiez"), { kind: "participant", id: "writer" });
+    const last = screen.getByRole("button", { name: "{last.text}" });
+    expect(last.title).toBe(
+        "what the last turn said. {last.text}: empty on writer's first turn, which opens conversation 'review'",
+    );
+});
+
+test("with no flow to read, nothing is offered", () => {
+    render(
+        <Inspector
+            doc={doc("review.waldiez")}
+            flow={undefined}
+            selection={{ kind: "participant", id: "writer" }}
+            put={() => undefined}
+            settle={() => undefined}
+            select={() => undefined}
+        />,
+    );
+    expect(screen.queryByRole("group", { name: "Can use" })).toBeNull();
 });

@@ -109,7 +109,14 @@ export function Editor({ doc, colorMode = "system" }: EditorProps): ReactElement
                         </ReactFlowProvider>
                     )}
                 </div>
-                <Inspector doc={state.doc} selection={selection} put={put} settle={settle} select={select} />
+                <Inspector
+                    doc={state.doc}
+                    flow={flow}
+                    selection={selection}
+                    put={put}
+                    settle={settle}
+                    select={select}
+                />
             </div>
             <ProblemList problems={state.problems} onPick={onProblem} />
         </div>

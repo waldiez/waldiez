@@ -665,3 +665,29 @@
   border-radius: 6px;
   font-size: 12px;
 }
+
+/* A box for text that runs on grows with it, where the browser can. */
+.waldiez .wz-field textarea {
+  field-sizing: content;
+  min-height: 3lh;
+  max-height: 24lh;
+}
+
+.waldiez .wz-offers {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.waldiez .wz-offer {
+  padding: 1px 6px;
+}
+
+.waldiez .wz-offer code {
+  font-size: 12px;
+}
+
+.waldiez .wz-offer-warn {
+  border-color: var(--wz-warn);
+}

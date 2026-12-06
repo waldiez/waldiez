@@ -7,9 +7,9 @@
  * the document, not kept as an empty string; a required one keeps what is
  * typed, so the problem list can say it is empty.
  */
-import { useId, type ReactElement } from "react";
+import { useId, useRef, type ReactElement } from "react";
 
-import type { JsonValue } from "../flow";
+import type { Expression, JsonValue } from "../flow";
 import type { Path } from "./doc";
 
 /** Puts a value at a path; undefined removes it. */
@@ -27,7 +27,13 @@ interface FieldProps {
 export interface TextFieldProps extends FieldProps {
     readonly value: string | undefined;
     readonly required?: boolean;
-    readonly multiline?: boolean;
+    /**
+     * A box of at least this many lines, growing with what is in it, for text
+     * that runs on (a description, a prompt); a single line when unset.
+     */
+    readonly lines?: number;
+    /** The template expressions it can use, each a button that puts it in at the caret. */
+    readonly offers?: readonly Expression[];
 }
 
 export function TextField({
@@ -38,30 +44,46 @@ export function TextField({
     hint,
     value,
     required = false,
-    multiline = false,
+    lines,
+    offers = NO_OFFERS,
 }: TextFieldProps): ReactElement {
     const id = useId();
-    const change = (text: string): void => {
-        put(path, text === "" && !required ? undefined : text);
+    const boxRef = useRef<HTMLTextAreaElement>(null);
+    const text = value ?? "";
+    const change = (next: string): void => {
+        put(path, next === "" && !required ? undefined : next);
+    };
+    const insert = (expression: string): void => {
+        const at = boxRef.current;
+        const start = at?.selectionStart ?? text.length;
+        const end = at?.selectionEnd ?? text.length;
+        change(text.slice(0, start) + expression + text.slice(end));
+        settle();
+        // Back in the boxRef, the caret after what was put in, once the new text is there.
+        requestAnimationFrame(() => {
+            at?.focus();
+            at?.setSelectionRange(start + expression.length, start + expression.length);
+        });
     };
     return (
         <div className="wz-field">
             <label htmlFor={id}>{label}</label>
-            {multiline ? (
-                <textarea
+            {lines === undefined ? (
+                <input
                     id={id}
-                    value={value ?? ""}
-                    rows={5}
+                    type="text"
+                    value={text}
                     onChange={event => {
                         change(event.target.value);
                     }}
                     onBlur={settle}
                 />
             ) : (
-                <input
+                <textarea
                     id={id}
-                    type="text"
-                    value={value ?? ""}
+                    ref={boxRef}
+                    value={text}
+                    rows={lines}
                     onChange={event => {
                         change(event.target.value);
                     }}
@@ -69,6 +91,48 @@ export function TextField({
                 />
             )}
             {hint === undefined ? null : <p className="wz-field-hint">{hint}</p>}
+            <Offers offers={offers} insert={insert} />
+        </div>
+    );
+}
+
+const NO_OFFERS: readonly Expression[] = [];
+
+function Offers({
+    offers,
+    insert,
+}: {
+    readonly offers: readonly Expression[];
+    readonly insert: (expression: string) => void;
+}): ReactElement | null {
+    if (offers.length === 0) {
+        return null;
+    }
+    return (
+        <div className="wz-offers" role="group" aria-label="Can use">
+            <span className="wz-field-hint">Can use (click to insert):</span>
+            <ul className="wz-places">
+                {offers.map(offer => (
+                    <li key={offer.text}>
+                        <button
+                            type="button"
+                            className={`wz-place wz-offer${offer.warning === undefined ? "" : " wz-offer-warn"}`}
+                            title={
+                                offer.warning === undefined ? offer.says : `${offer.says}. ${offer.warning}`
+                            }
+                            // Keep the caret where it is in the boxRef, rather than moving focus here first.
+                            onMouseDown={event => {
+                                event.preventDefault();
+                            }}
+                            onClick={() => {
+                                insert(offer.text);
+                            }}
+                        >
+                            <code>{offer.text}</code>
+                        </button>
+                    </li>
+                ))}
+            </ul>
         </div>
     );
 }

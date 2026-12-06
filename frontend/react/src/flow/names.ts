@@ -86,6 +86,19 @@ export class Reach {
         return found;
     }
 
+    /**
+     * What would be said of ``text`` as participant ``pid``'s prompt: checked in
+     * each conversation it speaks in, as `templateProblems` checks its own.
+     */
+    promptProblems(pid: Id, text: string): Problem[] {
+        return this.participantProblems(pid, { kind: "human", name: pid, prompt: text });
+    }
+
+    /** Each context key something in ``conv`` writes, with the fields known for what it writes. */
+    contextKeys(conv: Conversation): [string, Fields][] {
+        return this.writesIn(conv);
+    }
+
     private textProblems(at: string, text: string, scope: Scope, where?: Id): Problem[] {
         const suffix = where === undefined ? "" : ` (in conversation ${quoted(where)})`;
         const found: Problem[] = [];
