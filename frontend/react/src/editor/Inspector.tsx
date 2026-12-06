@@ -17,7 +17,14 @@ import {
     type JsonObject,
     type JsonValue,
 } from "../flow";
-import { deleteConversation, deleteParticipant, join, leave, type Changed } from "./changes";
+import {
+    deleteConversation,
+    deleteParticipant,
+    duplicateParticipant,
+    join,
+    leave,
+    type Changed,
+} from "./changes";
 import { getIn, isObject, type Path } from "./doc";
 import { ChoiceField, NumberField, TextField, type Put } from "./fields";
 import { Members } from "./Members";
@@ -51,7 +58,7 @@ function Shown(props: InspectorProps): ReactElement {
             return <FlowFields {...props} />;
         case "participant":
             return isObject(getIn(doc, ["participants", selection.id])) ? (
-                <ParticipantFields {...props} id={selection.id} />
+                <ParticipantFields {...props} id={selection.id} pickedIn={selection.conversation} />
             ) : (
                 <Missing what="participant" id={selection.id} />
             );
@@ -134,7 +141,12 @@ function ParticipantFields({
     change,
     selection,
     id,
-}: InspectorProps & { readonly id: Id }): ReactElement {
+    pickedIn,
+}: InspectorProps & {
+    readonly id: Id;
+    /** The conversation it was picked in on the canvas, if it was. */
+    readonly pickedIn: Id | undefined;
+}): ReactElement {
     const at = (field: string): Path => ["participants", id, field];
     const kind = text(doc, at("kind"));
     const common = { put, settle };
@@ -181,6 +193,21 @@ function ParticipantFields({
                     change(d => ({ doc: leave(d, id, cid), selection }));
                 }}
             />
+            <div className="wz-field">
+                <button
+                    type="button"
+                    className="wz-library-add"
+                    onClick={() => {
+                        change(d => duplicateParticipant(d, id, pickedIn));
+                    }}
+                >
+                    Duplicate participant
+                </button>
+                <p className="wz-field-hint">
+                    A copy with the same prompt, description and settings
+                    {pickedIn === undefined ? ", in no conversation yet" : `, in ${pickedIn}`}.
+                </p>
+            </div>
             <Delete
                 what="participant"
                 drop={() => {

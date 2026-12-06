@@ -72,6 +72,33 @@ export function addConversation(doc: JsonObject): Changed {
     return { doc: next, selection: { kind: "conversation", id: cid } };
 }
 
+/**
+ * A copy of ``pid``: everything it says (prompt, description, model, tools,
+ * writes…) and how it looks, under a new id (``<id>-2``, ``-3``…) and its name
+ * marked as a copy. It joins ``conversation`` when one is given (the frame it
+ * was picked in), else none, and is selected.
+ */
+export function duplicateParticipant(doc: JsonObject, pid: Id, conversation?: Id): Changed {
+    const original = getIn(doc, ["participants", pid]);
+    const taken = keysAt(doc, ["participants"]);
+    let n = 2;
+    while (taken.includes(`${pid}-${String(n)}`)) {
+        n += 1;
+    }
+    const id = `${pid}-${String(n)}`;
+    const copy: JsonObject = isObject(original) ? { ...original } : {};
+    const name = typeof copy["name"] === "string" && copy["name"] !== "" ? copy["name"] : pid;
+    let next = setIn(doc, ["participants", id], { ...copy, name: `${name} (copy)` });
+    const look = getIn(doc, ["ui", "participants", pid]);
+    if (look !== undefined) {
+        next = setIn(next, ["ui", "participants", id], look);
+    }
+    return {
+        doc: conversation === undefined ? next : join(next, id, conversation),
+        selection: { kind: "participant", id, ...(conversation === undefined ? {} : { conversation }) },
+    };
+}
+
 /** ``pid`` in ``cid``, last of its participants (as it was, when it is in it already). */
 export function join(doc: JsonObject, pid: Id, cid: Id): JsonObject {
     const members = listAt(doc, ["conversations", cid, "participants"]);

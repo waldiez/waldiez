@@ -8,6 +8,7 @@ import {
     addParticipant,
     deleteConversation,
     deleteParticipant,
+    duplicateParticipant,
     freeId,
     join,
     leave,
@@ -93,4 +94,30 @@ test("a deleted conversation goes from the sequence and the canvas; the entry is
     expect(getIn(entry.doc, ["ui", "conversations", "review"])).toBeUndefined();
     expect(getIn(entry.doc, ["agent", "entry"])).toBe("review");
     expect(getIn(entry.doc, ["agent", "then"])).toBeUndefined();
+});
+
+test("a duplicate says all its original says, under a new id, its name marked, in the frame it was picked in", () => {
+    const start = { ...review(), ui: { participants: { writer: { color: "#123456" } } } };
+    const { doc, selection } = duplicateParticipant(start, "writer", "review");
+    const original = getIn(doc, ["participants", "writer"]) as JsonObject;
+    expect(getIn(doc, ["participants", "writer-2"])).toEqual({ ...original, name: "writer (copy)" });
+    expect(getIn(doc, ["ui", "participants", "writer-2"])).toEqual({ color: "#123456" });
+    expect(getIn(doc, ["conversations", "review", "participants"])).toEqual(["writer", "critic", "writer-2"]);
+    expect(selection).toEqual({ kind: "participant", id: "writer-2", conversation: "review" });
+    expect(said(doc)).toEqual([]);
+});
+
+test("a second duplicate takes the next id; one picked in no frame joins none", () => {
+    const once = duplicateParticipant(review(), "critic").doc;
+    const twice = duplicateParticipant(once, "critic");
+    expect(twice.selection).toEqual({ kind: "participant", id: "critic-3" });
+    expect(getIn(twice.doc, ["conversations", "review", "participants"])).toEqual(["writer", "critic"]);
+    expect(getIn(twice.doc, ["ui", "participants"])).toBeUndefined();
+});
+
+test("a participant with no name of its own, or not there at all, is copied as its id", () => {
+    const unnamed = duplicateParticipant({ participants: { p: { kind: "human", name: "" } } }, "p").doc;
+    expect(getIn(unnamed, ["participants", "p-2", "name"])).toBe("p (copy)");
+    const missing = duplicateParticipant({}, "ghost").doc;
+    expect(getIn(missing, ["participants", "ghost-2"])).toEqual({ name: "ghost (copy)" });
 });

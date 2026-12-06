@@ -263,3 +263,21 @@ test("with everyone in it already, there is nothing to add", () => {
     show(doc("review.waldiez"), { kind: "conversation", id: "review" });
     expect(screen.queryByLabelText("Add a participant")).toBeNull();
 });
+
+test("a participant is duplicated into the frame it was picked in, or into none", async () => {
+    const picked = show(doc("review.waldiez"), { kind: "participant", id: "writer", conversation: "review" });
+    expect(screen.getByText(/settings, in review\./)).toBeDefined();
+    await userEvent.click(screen.getByRole("button", { name: "Duplicate participant" }));
+    expect(picked.changes[0]?.selection).toEqual({
+        kind: "participant",
+        id: "writer-2",
+        conversation: "review",
+    });
+});
+
+test("picked from the library, a duplicate joins no conversation", async () => {
+    const shown = show(doc("review.waldiez"), { kind: "participant", id: "writer" });
+    expect(screen.getByText(/in no conversation yet\./)).toBeDefined();
+    await userEvent.click(screen.getByRole("button", { name: "Duplicate participant" }));
+    expect(shown.changes[0]?.selection).toEqual({ kind: "participant", id: "writer-2" });
+});

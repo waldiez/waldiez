@@ -6,6 +6,7 @@ export {
     addParticipant,
     deleteConversation,
     deleteParticipant,
+    duplicateParticipant,
     freeId,
     join,
     leave,
