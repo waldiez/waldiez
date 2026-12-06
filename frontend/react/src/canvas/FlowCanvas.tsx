@@ -3,9 +3,11 @@
  */
 /**
  * A flow drawn on a canvas, with one of its runs laid over it. The canvas can
- * be panned and zoomed, and nothing on it moves or joins by hand. Given
- * `onPick`, a node can be picked (clicked, or focused and Enter pressed): an
- * editor shows what it stands for.
+ * be panned and zoomed, and nothing on it joins by hand. Given `onPick`, a node
+ * can be picked (clicked, or focused and Enter pressed): an editor shows what
+ * it stands for. Given `onMove`, a node can be dragged: where it is dropped is
+ * the editor's to keep (`ui.conversations`), and the canvas draws it there
+ * once the flow it is given says so.
  */
 import {
     Background,
@@ -17,13 +19,14 @@ import {
     useViewportStore,
     type Edge,
     type NodeChangeset,
+    type XYPosition,
 } from "@xyflow/react";
-import { useCallback, useEffect, useMemo, type ReactElement } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactElement } from "react";
 
-import type { Flow } from "../flow";
+import { known, type Flow } from "../flow";
 import type { Run } from "../run";
 import { flowGraph, type Graph, type GraphEdge, type GraphNode, type ParticipantNode } from "./graph";
-import { layout } from "./layout";
+import { layout, type Placements } from "./layout";
 import { liveOf, type Live } from "./live";
 import { CARD_HANDLES, FRAME_HANDLES, MOOD_WORDS, NODE_TYPES, type CanvasNode, type CardData } from "./nodes";
 
@@ -40,6 +43,8 @@ export interface FlowCanvasProps {
     readonly isPicked?: (node: GraphNode) => boolean;
     /** Makes nodes pickable: told of the node picked, or of none when the canvas around them is. */
     readonly onPick?: (node: GraphNode | undefined) => void;
+    /** Makes nodes draggable: told of the node dropped, and where (in its frame, for one inside a frame). */
+    readonly onMove?: (node: GraphNode, at: { readonly x: number; readonly y: number }) => void;
 }
 
 const NOTHING_PICKED = (): boolean => false;
@@ -50,16 +55,24 @@ export function FlowCanvas({
     colorMode = "system",
     isPicked = NOTHING_PICKED,
     onPick,
+    onMove,
 }: FlowCanvasProps): ReactElement {
     const graph = useMemo(() => flowGraph(flow), [flow]);
     const live = useMemo(() => liveOf(graph, run), [graph, run]);
-    const placed = useMemo(() => canvasNodes(graph, live), [graph, live]);
+    const placements = flow.ui?.conversations;
+    const placed = useMemo(() => canvasNodes(graph, live, placements), [graph, live, placements]);
+    const byId = useMemo(() => new Map(graph.nodes.map(node => [node.id, node])), [graph]);
+    const dragging = useDragging(byId, onMove);
     const nodes = useMemo(
-        () => placed.map(node => ({ ...node, selected: isPicked(node.data.node) })),
-        [placed, isPicked],
+        () =>
+            placed.map(node => ({
+                ...node,
+                selected: isPicked(node.data.node),
+                position: dragging.moving.get(node.id) ?? node.position,
+            })),
+        [placed, isPicked, dragging.moving],
     );
     const edges = useMemo(() => canvasEdges(graph), [graph]);
-    const byId = useMemo(() => new Map(graph.nodes.map(node => [node.id, node])), [graph]);
     // Picking comes as a selection change, from a click or from Enter on a focused node.
     const onNodesChange = useCallback(
         (changes: NodeChangeset<CanvasNode>) => {
@@ -67,8 +80,9 @@ export function FlowCanvas({
             if (picked !== undefined) {
                 onPick?.(byId.get(picked.id));
             }
+            dragging.follow(changes);
         },
-        [byId, onPick],
+        [byId, onPick, dragging],
     );
     const pickNothing = useCallback(() => {
         onPick?.(undefined);
@@ -80,7 +94,10 @@ export function FlowCanvas({
             edges={edges}
             nodeTypes={NODE_TYPES}
             {...(colorMode === "system" ? {} : { forceColorMode: colorMode })}
-            nodesDraggable={false}
+            nodesDraggable={onMove !== undefined}
+            // A click that wanders a pixel or two is still a click, not a move.
+            nodeDragThreshold={4}
+            onNodeDragStop={dragging.drop}
             nodesConnectable={false}
             edgesReconnectable={false}
             elementsSelectable={onPick !== undefined}
@@ -100,6 +117,51 @@ export function FlowCanvas({
         </ReactFlow>
     );
 }
+
+export interface Dragging {
+    /** Where the nodes being dragged are now, until they are dropped. */
+    readonly moving: ReadonlyMap<string, XYPosition>;
+    /** Follows a drag, from the canvas's changes. */
+    readonly follow: (changes: NodeChangeset<CanvasNode>) => void;
+    /** Tells of the node dropped, and where. */
+    readonly drop: (event: unknown, node: CanvasNode) => void;
+}
+
+/**
+ * A drag, while it lasts. The nodes are the flow's, not the canvas's to move:
+ * a dragged node is drawn where the pointer has it until it is dropped, and
+ * from then where the flow (changed by whoever was told) says it is.
+ */
+export function useDragging(
+    byId: ReadonlyMap<string, GraphNode>,
+    onMove: FlowCanvasProps["onMove"],
+): Dragging {
+    const [moving, setMoving] = useState<ReadonlyMap<string, XYPosition>>(NOT_MOVING);
+    const follow = useCallback((changes: NodeChangeset<CanvasNode>) => {
+        const moves = changes
+            .getByType("position")
+            .flatMap(({ id, position, dragging }) =>
+                dragging === true && position !== undefined ? [[id, position] as const] : [],
+            );
+        if (moves.length > 0) {
+            setMoving(before => new Map([...before, ...moves]));
+        }
+    }, []);
+    const drop = useCallback(
+        (_event: unknown, node: CanvasNode) => {
+            // Only a node of the graph is drawn, so only one can be dropped.
+            onMove?.(known(byId, node.id), {
+                x: Math.round(node.position.x),
+                y: Math.round(node.position.y),
+            });
+            setMoving(NOT_MOVING);
+        },
+        [byId, onMove],
+    );
+    return useMemo(() => ({ moving, follow, drop }), [moving, follow, drop]);
+}
+
+const NOT_MOVING: ReadonlyMap<string, XYPosition> = new Map();
 
 /**
  * Keeps the whole flow in view: when another flow is opened, when a run's
@@ -125,8 +187,8 @@ function cardData(node: ParticipantNode, live: Live): CardData {
 }
 
 /** The graph's nodes, placed, with the run's state in each. */
-export function canvasNodes(graph: Graph, live: Live): CanvasNode[] {
-    return layout(graph).map((placed): CanvasNode => {
+export function canvasNodes(graph: Graph, live: Live, placements?: Placements): CanvasNode[] {
+    return layout(graph, placements).map((placed): CanvasNode => {
         const { node, x, y, width, height, parent } = placed;
         const common = {
             id: node.id,

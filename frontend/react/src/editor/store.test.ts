@@ -1,12 +1,14 @@
 /**
  * SPDX-License-Identifier: Apache-2.0
  */
-import { example } from "../../../testing/flows";
+import { defined, example } from "../../../testing/flows";
+import { flowGraph, type Graph, type GraphNode } from "../canvas";
 import type { JsonObject } from "../flow";
 import {
     canRedo,
     canUndo,
     editorReducer,
+    hasPlaces,
     HISTORY,
     opened,
     type EditorAction,
@@ -94,4 +96,59 @@ test("undo goes back so far, at most", () => {
 test("opening another document starts its history again", () => {
     const state = after(opened(review()), name("A"), { type: "open", doc: review() });
     expect(canUndo(state)).toBe(false);
+});
+
+// ── places ────────────────────────────────────────────────────────────────────
+
+const graphOf = (state: EditorState): Graph => flowGraph(defined(state.flow, "a flow"));
+const nodeOf = (state: EditorState, id: string): GraphNode =>
+    defined(
+        graphOf(state).nodes.find(n => n.id === id),
+        id,
+    );
+
+/** The review flow with no place of its own, as one never moved. */
+function unplaced(): JsonObject {
+    return { ...review(), ui: {} };
+}
+
+test("a node dropped inside a frame is kept by its name there; a frame beside what it holds", () => {
+    const start = opened(unplaced());
+    expect(hasPlaces(start)).toBe(false);
+    const card = after(start, {
+        type: "place",
+        node: nodeOf(start, "participant:review:critic"),
+        at: { x: 9, y: 70 },
+    });
+    const frame = after(card, { type: "place", node: nodeOf(card, "frame:review"), at: { x: -5, y: 4 } });
+    expect(frame.doc["ui"]).toMatchObject({
+        conversations: { review: { x: -5, y: 4, nodes: { critic: { x: 9, y: 70 } } } },
+    });
+    expect(frame.past).toHaveLength(2);
+    expect(hasPlaces(frame)).toBe(true);
+});
+
+test("two drops of one node are two steps; forgetting every place is one", () => {
+    const start = opened(review());
+    const card = nodeOf(start, "participant:review:writer");
+    const moved = after(
+        start,
+        { type: "place", node: card, at: { x: 1, y: 70 } },
+        { type: "place", node: card, at: { x: 2, y: 70 } },
+    );
+    expect(moved.past).toHaveLength(2);
+    const reset = after(moved, { type: "unplace" });
+    expect(hasPlaces(reset)).toBe(false);
+    expect(reset.past).toHaveLength(3);
+    expect(reset.typing).toBeUndefined();
+});
+
+test("a frame's place replaces what was there when that was not an object", () => {
+    const start = opened(review());
+    const frame = after(
+        start,
+        { type: "edit", path: ["ui", "conversations", "review"], value: 3 },
+        { type: "place", node: nodeOf(start, "frame:review"), at: { x: 1, y: 2 } },
+    );
+    expect(frame.doc["ui"]).toMatchObject({ conversations: { review: { x: 1, y: 2 } } });
 });

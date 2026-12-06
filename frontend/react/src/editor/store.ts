@@ -11,8 +11,17 @@
  * (`problems`); the canvas draws the last document that was a flow, so it
  * does not vanish while a field is half typed.
  */
-import { checkFlow, parseFlow, type Flow, type JsonObject, type JsonValue, type Problem } from "../flow";
-import { setIn, type Path } from "./doc";
+import { placeName, type GraphNode } from "../canvas";
+import {
+    checkFlow,
+    parseFlow,
+    type Flow,
+    type JsonObject,
+    type JsonValue,
+    type Point,
+    type Problem,
+} from "../flow";
+import { getIn, isObject, setIn, type Path } from "./doc";
 import { FLOW, type Selection } from "./selection";
 
 /** How many steps undo goes back, at most. */
@@ -45,7 +54,11 @@ export type EditorAction =
     | { readonly type: "redo" }
     | { readonly type: "select"; readonly selection: Selection }
     /** The end of a run of edits at one path (a field left), so the next edit is a step of its own. */
-    | { readonly type: "settle" };
+    | { readonly type: "settle" }
+    /** Keep where ``node`` was dropped on the canvas (`ui.conversations`): one step to undo. */
+    | { readonly type: "place"; readonly node: GraphNode; readonly at: Point }
+    /** Forget every place kept, so the canvas lays the flow out itself again: one step. */
+    | { readonly type: "unplace" };
 
 /** The state of a document just opened. */
 export function opened(doc: JsonObject, selection: Selection = FLOW): EditorState {
@@ -66,7 +79,32 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
             return { ...state, selection: action.selection, typing: undefined };
         case "settle":
             return { ...state, typing: undefined };
+        case "place":
+            return { ...edited(state, ...placing(state.doc, action.node, action.at)), typing: undefined };
+        case "unplace":
+            return { ...edited(state, ["ui", "conversations"], undefined), typing: undefined };
     }
+}
+
+/**
+ * Where a node's place is kept, and what is kept there: a frame's own `x` and
+ * `y` beside what it holds; a node inside a frame by its name in the frame.
+ */
+function placing(doc: JsonObject, node: GraphNode, at: Point): [Path, JsonValue] {
+    const { x, y } = at;
+    if (node.type === "frame") {
+        const path = ["ui", "conversations", node.conversation];
+        const kept = getIn(doc, path);
+        return [path, { ...(isObject(kept) ? kept : {}), x, y }];
+    }
+    // A node's frame is `frame:<conversation>`.
+    const conversation = node.frame.slice(node.frame.indexOf(":") + 1);
+    return [["ui", "conversations", conversation, "nodes", placeName(node)], { x, y }];
+}
+
+/** Whether the document keeps any place of its own, which `unplace` would forget. */
+export function hasPlaces(state: EditorState): boolean {
+    return getIn(state.doc, ["ui", "conversations"]) !== undefined;
 }
 
 function edited(state: EditorState, path: Path, value: JsonValue | undefined): EditorState {

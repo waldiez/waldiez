@@ -17,7 +17,7 @@ import type { JsonObject, JsonValue, Problem } from "../flow";
 import type { Path } from "./doc";
 import { Inspector } from "./Inspector";
 import { FLOW, isSelected, selectionOfNode, selectionOfPointer, type Selection } from "./selection";
-import { canRedo, canUndo, editorReducer, opened } from "./store";
+import { canRedo, canUndo, editorReducer, hasPlaces, opened } from "./store";
 
 export interface EditorProps {
     /** The document to start from: a flow, or a file that should be one. */
@@ -44,6 +44,9 @@ export function Editor({ doc, colorMode = "system" }: EditorProps): ReactElement
         },
         [select],
     );
+    const onMove = useCallback((node: GraphNode, at: { readonly x: number; readonly y: number }) => {
+        dispatch({ type: "place", node, at });
+    }, []);
     const isPicked = useCallback((node: GraphNode) => isSelected(node, selection), [selection]);
     const onProblem = useCallback(
         (problem: Problem) => {
@@ -86,6 +89,16 @@ export function Editor({ doc, colorMode = "system" }: EditorProps): ReactElement
                     </button>
                     <button
                         type="button"
+                        disabled={!hasPlaces(state)}
+                        title="Forget where things were moved, and lay the flow out again"
+                        onClick={() => {
+                            dispatch({ type: "unplace" });
+                        }}
+                    >
+                        Reset layout
+                    </button>
+                    <button
+                        type="button"
                         onClick={() => {
                             download(state.doc);
                         }}
@@ -105,6 +118,7 @@ export function Editor({ doc, colorMode = "system" }: EditorProps): ReactElement
                                 colorMode={colorMode}
                                 isPicked={isPicked}
                                 onPick={onPick}
+                                onMove={onMove}
                             />
                         </ReactFlowProvider>
                     )}

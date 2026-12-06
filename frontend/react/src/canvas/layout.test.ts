@@ -3,8 +3,8 @@
  */
 import { defined, example, put, type Json } from "../../../testing/flows";
 import { parseFlow, type Flow } from "../flow";
-import { flowGraph } from "./graph";
-import { CARD, layout, type Placed } from "./layout";
+import { flowGraph, type FramedNode } from "./graph";
+import { CARD, layout, placeName, type Placed } from "./layout";
 
 function load(name: string, ...edits: [string, Json][]): Flow {
     const data = example(name);
@@ -115,4 +115,65 @@ test("an empty conversation still has room for one card", () => {
     const graph = flowGraph(load("review.waldiez", ["conversations.review.participants", ["ghost"]]));
     const frame = defined(layout(graph).find(p => p.node.id === "frame:review"));
     expect(frame.width).toBeGreaterThan(CARD.width);
+});
+
+// ── what an editor moved ──────────────────────────────────────────────────────
+
+function placedWith(flow: Flow): Map<string, Placed> {
+    return new Map(layout(flowGraph(flow), flow.ui?.conversations).map(p => [p.node.id, p]));
+}
+
+test("each node inside a frame has a name of its own there", () => {
+    const names = layout(flowGraph(load("support.waldiez")))
+        .filter(p => p.parent === "frame:desk")
+        .map(p => placeName(p.node as FramedNode));
+    expect(names).toEqual(
+        expect.arrayContaining(["triage", "billing", "@start", "@router", "@choose:default"]),
+    );
+    const incident = layout(flowGraph(load("incident.waldiez"))).map(p => p.node);
+    const choice = defined(
+        incident.find(n => n.type === "choose"),
+        "a choice",
+    );
+    expect(placeName(choice as FramedNode)).toMatch(/^@choose:transition:[^:]+$/);
+});
+
+test("a frame and a node it holds go where an editor put them; the rest stay laid out", () => {
+    const auto = placedOf(load("review.waldiez"));
+    const placed = placedWith(
+        load("review.waldiez", [
+            "ui.conversations",
+            { review: { x: 300, y: -40, nodes: { critic: { x: 500, y: 260 } } } },
+        ]),
+    );
+    expect(at(placed, "frame:review")).toMatchObject({ x: 300, y: -40 });
+    expect(at(placed, "participant:review:critic")).toMatchObject({ x: 500, y: 260 });
+    expect(at(placed, "participant:review:writer")).toEqual(at(auto, "participant:review:writer"));
+    // Grown to hold the card where it was put.
+    expect(at(placed, "frame:review").width).toBeGreaterThanOrEqual(500 + CARD.width);
+    expect(at(placed, "frame:review").height).toBeGreaterThan(260 + CARD.height);
+});
+
+test("a node is never put above the frame's header or left of it", () => {
+    const placed = placedWith(
+        load("review.waldiez", ["ui.conversations", { review: { nodes: { writer: { x: -50, y: 0 } } } }]),
+    );
+    expect(at(placed, "participant:review:writer")).toMatchObject({ x: 0, y: 60 });
+});
+
+test("a place that is not one, or of what is not there, is passed over", () => {
+    const auto = placedOf(load("review.waldiez"));
+    const placed = placedWith(
+        load("review.waldiez", [
+            "ui.conversations",
+            {
+                review: {
+                    x: 5,
+                    nodes: { writer: { x: Number.POSITIVE_INFINITY, y: 3 }, nobody: { x: 1, y: 1 } },
+                },
+                elsewhere: { x: 1, y: 1 },
+            },
+        ]),
+    );
+    expect([...placed.values()]).toEqual([...auto.values()]);
 });
