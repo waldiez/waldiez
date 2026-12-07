@@ -55,7 +55,7 @@ test("picking a card shows the participant, and an edit there is drawn, checked 
 test("picking a frame shows its conversation; picking the canvas around it, the flow", () => {
     const { container } = render(<Editor doc={review()} />);
     fireEvent.click(node("Conversation review"));
-    expect(heading()).toBe("Conversation review");
+    expect(heading()).toBe("Conversation reviewentry");
     const pane = container.querySelector(".react-flow__pane");
     if (pane === null) {
         throw new Error("no pane");

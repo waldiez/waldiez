@@ -30,6 +30,8 @@ import { getIn, isObject, type Path } from "./doc";
 import { NumberField, Select, TextField, type Put } from "./fields";
 import { AvatarPicker, Portrait } from "./Look";
 import { Members } from "./Members";
+import { chosenModel, defaultModelWords, modelOptions } from "./models";
+import { ResultFields } from "./Result";
 import { roleIn } from "./roles";
 import { RoutingFields, transitionsAt } from "./Routing";
 import type { Selection } from "./selection";
@@ -266,7 +268,6 @@ function LlmFields({ doc, offers, id, put, settle }: KindProps): ReactElement {
     const common = { put, settle };
     const prompt = getIn(doc, at("prompt"));
     const model = text(doc, at("model"));
-    const named = keysOf(doc, ["models"]).includes("default");
     return (
         <>
             {Array.isArray(prompt) ? (
@@ -286,12 +287,9 @@ function LlmFields({ doc, offers, id, put, settle }: KindProps): ReactElement {
             )}
             <Select
                 label="Model"
-                // Unset runs the model with id `default` (`Flow.model_for`), as naming it does: one choice, kept unset.
-                value={model === "default" ? undefined : model}
-                options={keysOf(doc, ["models"])
-                    .filter(mid => mid !== "default")
-                    .map(mid => [mid, modelWords(doc, mid)] as const)}
-                unset={named ? modelWords(doc, "default") : "system (what wactorz runs on)"}
+                value={chosenModel(model)}
+                options={modelOptions(doc)}
+                unset={defaultModelWords(doc)}
                 onChange={chosen => {
                     put(at("model"), chosen === "" ? undefined : chosen);
                     settle();
@@ -299,16 +297,6 @@ function LlmFields({ doc, offers, id, put, settle }: KindProps): ReactElement {
             />
         </>
     );
-}
-
-/** A model as the choice names it: its id, and what it is. */
-function modelWords(doc: JsonObject, mid: Id): string {
-    const provider = text(doc, ["models", mid, "provider"]);
-    if (provider === "system") {
-        return `${mid} · system (what wactorz runs on)`;
-    }
-    const name = text(doc, ["models", mid, "model"]);
-    return name === undefined ? mid : `${mid} · ${provider ?? "?"} ${name}`;
 }
 
 function HumanFields({ doc, offers, id, put, settle }: KindProps): ReactElement {
@@ -356,6 +344,11 @@ function ConversationFields({
         <>
             <h3 className="wz-inspector-head">
                 Conversation <code>{id}</code>
+                {getIn(doc, ["agent", "entry"]) === id ? (
+                    <span className="wz-chip" title="A run of the flow starts here.">
+                        entry
+                    </span>
+                ) : null}
             </h3>
             <TextField
                 {...common}
@@ -395,6 +388,7 @@ function ConversationFields({
                 select={select}
                 change={change}
             />
+            <ResultFields doc={doc} flow={flow} id={id} put={put} settle={settle} />
             <div className="wz-row">
                 <NumberField
                     {...common}

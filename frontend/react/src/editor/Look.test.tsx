@@ -120,3 +120,8 @@ test("its role beside each conversation it takes part in", () => {
     show(doc("review.waldiez"), "writer");
     expect(screen.getByText("starts it, 1st in round robin, its result")).toBeTruthy();
 });
+
+test("conversations that are not an object: it takes part in none", () => {
+    show(doc("review.waldiez", ["conversations", "x"]), "writer");
+    expect(screen.getAllByText("None yet.").length).toBeGreaterThan(0);
+});
