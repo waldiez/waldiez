@@ -9,13 +9,13 @@
  * registers, or by a program it starts. Each is named by its id, which a
  * rename changes everywhere the flow uses it.
  */
-import { useId, useState, type ReactElement } from "react";
+import type { ReactElement } from "react";
 
 import type { Id, JsonObject, JsonValue } from "../flow";
 import { deleteEntry, type Changed } from "./changes";
 import { getIn, isObject, type Path } from "./doc";
 import { Delete, NumberField, Select, TextField, type Put } from "./fields";
-import { renameEntry, renameNote, renameProblem, type Section } from "./rename";
+import { IdField } from "./IdField";
 import { LinesField, ListField } from "./values";
 
 export interface EntryProps {
@@ -294,63 +294,4 @@ function McpFields({ doc, at, put, settle }: KindProps): ReactElement {
             />
         </>
     );
-}
-
-/**
- * Its id, which is its name: what is typed is taken on Enter or on leaving the
- * box, when it can be an id and no other entry has it; Escape puts it back.
- */
-function IdField({
-    doc,
-    section,
-    id,
-    change,
-}: Pick<EntryProps, "doc" | "id" | "change"> & { readonly section: Section }): ReactElement {
-    const fieldId = useId();
-    // Typed, and the id it was typed over: a rename (or undo) elsewhere shows the id again.
-    const [draft, setDraft] = useState<{ readonly text: string; readonly over: Id } | undefined>(undefined);
-    const typed = draft?.over === id ? draft.text : id;
-    const problem = typed === id ? undefined : renameProblem(doc, section, id, typed);
-    const take = (): void => {
-        if (typed !== id && problem === undefined) {
-            change(d => renameEntry(d, section, id, typed));
-        }
-    };
-    const isModel = section === "models";
-    return (
-        <div className="wz-field">
-            <label htmlFor={fieldId}>Id</label>
-            <input
-                id={fieldId}
-                type="text"
-                value={typed}
-                spellCheck={false}
-                onChange={event => {
-                    setDraft({ text: event.target.value, over: id });
-                }}
-                onKeyDown={event => {
-                    if (event.key === "Enter") {
-                        take();
-                    } else if (event.key === "Escape") {
-                        setDraft(undefined);
-                    }
-                }}
-                onBlur={take}
-            />
-            {problem === undefined ? (
-                <RenameNote note={renameNote(doc, section, id, typed)} />
-            ) : (
-                <p className="wz-field-error">{problem}</p>
-            )}
-            <p className="wz-field-hint">
-                {isModel
-                    ? "Its name in the flow: renamed, every choice of it follows. A model with id default is the one used where none is chosen."
-                    : "Its name in the flow: renamed, every use of it follows."}
-            </p>
-        </div>
-    );
-}
-
-function RenameNote({ note }: { readonly note: string | undefined }): ReactElement | null {
-    return note === undefined ? null : <p className="wz-field-note">{note}</p>;
 }

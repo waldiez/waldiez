@@ -310,3 +310,25 @@ test("picked from the library, a duplicate joins no conversation", async () => {
     await userEvent.click(screen.getByRole("button", { name: "Duplicate" }));
     expect(shown.changes[0]?.selection).toEqual({ kind: "participant", id: "writer-2" });
 });
+
+test("a participant's id is renamed under Advanced, and it stays picked in its frame", async () => {
+    const shown = show(doc("review.waldiez"), { kind: "participant", id: "critic", conversation: "review" });
+    await userEvent.click(screen.getByText("Advanced"));
+    const id = field("Id");
+    await userEvent.clear(id);
+    await userEvent.type(id, "editor{Enter}");
+    const [renamed] = shown.changes;
+    expect(renamed?.selection).toEqual({ kind: "participant", id: "editor", conversation: "review" });
+    expect(renamed?.doc["conversations"]).toMatchObject({ review: { participants: ["writer", "editor"] } });
+});
+
+test("a conversation's id is renamed under Advanced, the agent's entry with it", async () => {
+    const shown = show(doc("review.waldiez"), { kind: "conversation", id: "review" });
+    await userEvent.click(screen.getByText("Advanced"));
+    const id = field("Id");
+    await userEvent.clear(id);
+    await userEvent.type(id, "drafting{Enter}");
+    const [renamed] = shown.changes;
+    expect(renamed?.selection).toEqual({ kind: "conversation", id: "drafting" });
+    expect(renamed?.doc["agent"]).toMatchObject({ entry: "drafting" });
+});

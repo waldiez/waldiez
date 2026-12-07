@@ -10,8 +10,8 @@ import { fieldProblem, resultFields, turnFields, type Fields } from "./fields";
 import { quoted, type Problem } from "./problems";
 import { known, lastOf, own, sequence } from "./rules";
 import { leaves, placeholders } from "./templates";
-import type { Conversation, Flow, Id, JsonValue, Participant, Target } from "./types";
-import { callsOf, coordinatorsOf, transitionsOf } from "./walk";
+import type { Conversation, Flow, Id, JsonValue, Participant } from "./types";
+import { callsOf, conversationTexts, coordinatorsOf, participantTexts, transitionsOf } from "./walk";
 
 /** The names a template may start with. */
 export const ROOTS = ["input", "context", "last", "previous", "results", "result"] as const;
@@ -305,58 +305,6 @@ function places(flow: Flow): Map<Id, Set<number>> {
         }
     }
     return found;
-}
-
-/** Every template a conversation holds: pointer, text, whether a turn was taken. */
-function conversationTexts(cid: Id, conv: Conversation): [string, string, boolean][] {
-    const at = `/conversations/${cid}`;
-    const found: [string, string, boolean][] = [[`${at}/start/message`, conv.start.message, false]];
-    transitionsOf(conv).forEach((tr, i) => {
-        const here = `${at}/routing/transitions/${String(i)}`;
-        for (const [ptr, text] of [
-            ...leaves(tr.set ?? {}, `${here}/set`),
-            ...targetTexts(tr.then, `${here}/then`),
-        ]) {
-            found.push([ptr, text, true]);
-        }
-    });
-    if (conv.routing?.default !== undefined) {
-        for (const [ptr, text] of targetTexts(conv.routing.default, `${at}/routing/default`)) {
-            found.push([ptr, text, true]);
-        }
-    }
-    const prompt = conv.result?.summary?.prompt;
-    if (prompt !== undefined) {
-        found.push([`${at}/result/summary/prompt`, prompt, true]);
-    }
-    return found;
-}
-
-function targetTexts(tgt: Target, at: string): [string, string][] {
-    if (tgt.kind === "choose") {
-        return tgt.prompt === undefined ? [] : [[`${at}/prompt`, tgt.prompt]];
-    }
-    if (tgt.kind !== "conversation") {
-        return [];
-    }
-    return [
-        ...(tgt.message === undefined ? [] : [[`${at}/message`, tgt.message] as [string, string]]),
-        ...(tgt.return_to === undefined ? [] : targetTexts(tgt.return_to, `${at}/return_to`)),
-    ];
-}
-
-function participantTexts(pid: Id, part: Participant): [string, string][] {
-    const at = `/participants/${pid}`;
-    if (part.kind === "llm") {
-        return leaves(part.prompt, `${at}/prompt`);
-    }
-    if (part.kind === "human") {
-        return part.prompt === undefined ? [] : [[`${at}/prompt`, part.prompt]];
-    }
-    if (part.kind === "function") {
-        return leaves(part.args ?? { text: "{last.text}" }, `${at}/args`);
-    }
-    return [];
 }
 
 function isObject(value: JsonValue | undefined): value is Readonly<Record<string, JsonValue>> {

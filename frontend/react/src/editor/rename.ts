@@ -2,25 +2,51 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 /**
- * A model or tool renamed: its id is its name, so the entry moves to the new
- * key, in the same place among the others, and every reference to it follows:
- * a participant's model, tools and tool, a summary's model, a choice by a
- * model, and a `tool_called` condition, however deep in `all`, `any`, `not`
- * or a call's `return_to`. The document may be mid-edit, so it is walked as
- * JSON, each step read for what it is.
+ * Something renamed by its id: the entry moves to the new key, in the same
+ * place among the others, and every reference to it follows.
+ *
+ * A model or tool (its id is its name): a participant's model, tools and tool,
+ * a summary's model, a choice by a model, and a `tool_called` condition,
+ * however deep in `all`, `any`, `not` or a call's `return_to`. The document
+ * may be mid-edit, so it is walked as JSON, each step read for what it is.
+ *
+ * A participant or conversation: every reference the checks follow
+ * (`flow/references.ts`), the templates reading a conversation's result
+ * (`{results.<id>}`), and its look and places on the canvas (`ui`). Those
+ * are many, so they are found in the flow the document is, and a document
+ * that is not one yet is not renamed in.
  *
  * The model `default` is also what every choice that names no model uses, so
  * renaming it names the new id in each of those: nothing runs another model
  * behind the user's back.
  */
-import type { Id, JsonObject, JsonValue } from "../flow";
+import {
+    conversationReferences,
+    parseFlow,
+    participantReferences,
+    readingResultsOf,
+    resultReaders,
+    type Flow,
+    type Id,
+    type JsonObject,
+    type JsonValue,
+} from "../flow";
 import type { Changed } from "./changes";
-import { getIn, isObject, setIn, type Path } from "./doc";
+import { getIn, isObject, pathOf, setIn, type Path } from "./doc";
+import type { Selection } from "./selection";
 
 /** What an id may be (the format's `$defs.id`). */
 const ID = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/u;
 
-export type Section = "models" | "tools";
+export type Section = "models" | "tools" | "participants" | "conversations";
+
+/** What one entry of each section is called, and selected as. */
+const ONE: Readonly<Record<Section, "model" | "tool" | "participant" | "conversation">> = {
+    models: "model",
+    tools: "tool",
+    participants: "participant",
+    conversations: "conversation",
+};
 
 /** The model a choice that names none uses, when the flow has one (Python's `Flow.model_for`). */
 export const DEFAULT_MODEL = "default";
@@ -32,7 +58,10 @@ export function renameProblem(doc: JsonObject, section: Section, id: Id, next: s
     }
     const entries = getIn(doc, [section]);
     if (next !== id && isObject(entries) && Object.hasOwn(entries, next)) {
-        return `There is a ${section === "models" ? "model" : "tool"} ${next} already.`;
+        return `There is a ${ONE[section]} ${next} already.`;
+    }
+    if (next !== id && isPart(section) && !parseFlow(doc).ok) {
+        return "The flow has problems in its shape (below): an id is renamed once those are fixed.";
     }
     return undefined;
 }
@@ -165,17 +194,61 @@ export function renameNote(doc: JsonObject, section: Section, id: Id, next: stri
  * ``next`` where no model was named.
  */
 export function renameEntry(doc: JsonObject, section: Section, id: Id, next: Id): Changed {
-    const kind = section === "models" ? "model" : "tool";
+    const selection = { kind: ONE[section], id: next } satisfies Selection;
+    if (isPart(section)) {
+        const parsed = parseFlow(doc);
+        return { doc: parsed.ok ? renamePart(doc, parsed.flow, section, id, next) : doc, selection };
+    }
     const references =
         section === "models"
             ? [...modelReferences(doc, id), ...(id === DEFAULT_MODEL ? unsetModels(doc) : [])]
             : toolReferences(doc, id);
-    const moved = Object.fromEntries(
-        entriesOf(doc, [section]).map(([key, value]) => [key === id ? next : key, value]),
-    );
-    let renamed = setIn(doc, [section], moved);
+    let renamed = moveKey(doc, [section], id, next);
     for (const path of references) {
         renamed = setIn(renamed, path, next);
     }
-    return { doc: renamed, selection: { kind, id: next } };
+    return { doc: renamed, selection };
+}
+
+function isPart(section: Section): section is "participants" | "conversations" {
+    return section === "participants" || section === "conversations";
+}
+
+/** A participant or conversation of ``flow`` (which ``doc`` is) renamed, with its references and places. */
+function renamePart(
+    doc: JsonObject,
+    flow: Flow,
+    section: "participants" | "conversations",
+    id: Id,
+    next: Id,
+): JsonObject {
+    const isParticipant = section === "participants";
+    let renamed = moveKey(doc, [section], id, next);
+    for (const at of isParticipant ? participantReferences(flow, id) : conversationReferences(flow, id)) {
+        renamed = setIn(renamed, pathOf(at), next);
+    }
+    if (isParticipant) {
+        renamed = moveKey(renamed, ["ui", "participants"], id, next);
+        for (const [cid] of entriesOf(renamed, ["ui", "conversations"])) {
+            renamed = moveKey(renamed, ["ui", "conversations", cid, "nodes"], id, next);
+        }
+        return renamed;
+    }
+    for (const [at, text] of resultReaders(flow, id)) {
+        renamed = setIn(renamed, pathOf(at), readingResultsOf(text, id, next));
+    }
+    return moveKey(renamed, ["ui", "conversations"], id, next);
+}
+
+/** ``doc`` with the key ``id`` of the object at ``path`` named ``next``, in its place; as it was when there is none. */
+function moveKey(doc: JsonObject, path: Path, id: Id, next: Id): JsonObject {
+    const entries = getIn(doc, path);
+    if (!isObject(entries) || !Object.hasOwn(entries, id)) {
+        return doc;
+    }
+    return setIn(
+        doc,
+        path,
+        Object.fromEntries(Object.entries(entries).map(([key, value]) => [key === id ? next : key, value])),
+    );
 }

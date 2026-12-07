@@ -4,6 +4,7 @@
 export * from "./checks";
 export * from "./expressions";
 export * from "./parse";
+export * from "./references";
 export * from "./problems";
 export * from "./refusals";
 export * from "./rules";

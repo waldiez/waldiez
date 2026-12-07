@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { example, put, type Json } from "../../../testing/flows";
-import { parseFlow, type JsonObject } from "../flow";
+import { checkFlow, parseFlow, type JsonObject } from "../flow";
 import { getIn } from "./doc";
 import { renameEntry, renameNote, renameProblem } from "./rename";
 
@@ -165,4 +165,94 @@ test("what a rename of a model does beyond itself is said before it is taken", (
     expect(renameNote(flow, "models", "fast", "quick")).toBeUndefined();
     expect(renameNote(flow, "models", "default", "default")).toBeUndefined();
     expect(renameNote(flow, "tools", "kb", "default")).toBeUndefined();
+});
+
+/** The support example as a document, with ``edits`` made. */
+function supportDoc(...edits: [string, Json][]): JsonObject {
+    const flow = example("support.waldiez");
+    for (const [path, value] of edits) {
+        put(flow, path, value);
+    }
+    return flow as JsonObject;
+}
+
+/** What the checks say of ``doc``, which must be a flow. */
+function said(doc: JsonObject): string[] {
+    const parsed = parseFlow(doc);
+    expect(parsed.ok).toBe(true);
+    return parsed.ok ? checkFlow(parsed.flow).map(p => `${p.severity} ${p.pointer}: ${p.message}`) : [];
+}
+
+test("a participant renamed: every reference, its look and its places follow, in their order", () => {
+    const before = supportDoc(
+        ["conversations.desk.result", { from: "participant", participant: "billing" }],
+        [
+            "ui",
+            {
+                conversations: { desk: { nodes: { triage: { x: 1, y: 2 }, billing: { x: 3, y: 4 } } } },
+                participants: { billing: { color: "#4a9f45" } },
+            },
+        ],
+    );
+    const { doc, selection } = renameEntry(before, "participants", "billing", "accounts");
+    expect(Object.keys(getIn(doc, ["participants"]) as JsonObject)).toEqual([
+        "triage",
+        "accounts",
+        "tech",
+        "supervisor",
+        "status",
+        "checker",
+    ]);
+    expect(getIn(doc, ["participants", "triage", "handoffs", "to"])).toEqual(["accounts", "tech"]);
+    expect(getIn(doc, ["conversations", "desk", "routing", "default", "among"])).toEqual([
+        "accounts",
+        "tech",
+    ]);
+    expect(Object.keys(getIn(doc, ["ui", "conversations", "desk", "nodes"]) as JsonObject)).toEqual([
+        "triage",
+        "accounts",
+    ]);
+    expect(getIn(doc, ["ui", "participants", "accounts"])).toEqual({ color: "#4a9f45" });
+    // Its name stays: only its id is renamed.
+    expect(JSON.stringify(doc).replace('"name":"billing"', "")).not.toContain('"billing"');
+    expect(said(doc)).toEqual(said(before));
+    expect(selection).toEqual({ kind: "participant", id: "accounts" });
+});
+
+test("a conversation renamed: the entry, the sequence, calls, templates reading its result and its frame follow", () => {
+    const before = supportDoc(
+        ["agent.then", ["status-check"]],
+        ["participants.checker.prompt", "Check {results.status-check.text}, not {context.status}."],
+        ["ui", { conversations: { "status-check": { x: 10, y: 20 } } }],
+    );
+    const { doc, selection } = renameEntry(before, "conversations", "status-check", "probe");
+    expect(Object.keys(getIn(doc, ["conversations"]) as JsonObject)).toEqual(["desk", "probe"]);
+    expect(getIn(doc, ["agent", "then"])).toEqual(["probe"]);
+    expect(getIn(doc, ["participants", "checker", "prompt"])).toBe(
+        "Check {results.probe.text}, not {context.status}.",
+    );
+    expect(getIn(doc, ["ui", "conversations", "probe"])).toEqual({ x: 10, y: 20 });
+    expect(JSON.stringify(doc)).not.toContain("status-check");
+    // The same problems, said of the new id.
+    expect(said(doc)).toEqual(said(before).map(line => line.replaceAll("status-check", "probe")));
+    expect(selection).toEqual({ kind: "conversation", id: "probe" });
+    expect(renameEntry(before, "conversations", "desk", "front").doc["agent"]).toMatchObject({
+        entry: "front",
+    });
+});
+
+test("a participant or conversation is not renamed in a document that is not a flow yet", () => {
+    const broken = supportDoc(["participants.tech.name", 3]);
+    expect(renameProblem(broken, "participants", "billing", "accounts")).toMatch(
+        /^The flow has problems in its shape/u,
+    );
+    expect(renameProblem(broken, "conversations", "desk", "billing")).toMatch(
+        /^The flow has problems in its shape/u,
+    );
+    expect(renameProblem(broken, "participants", "billing", "billing")).toBeUndefined();
+    expect(renameProblem(broken, "participants", "billing", "tech")).toBe(
+        "There is a participant tech already.",
+    );
+    expect(renameProblem(broken, "models", "fast", "quick")).toBeUndefined();
+    expect(renameEntry(broken, "participants", "billing", "accounts").doc).toBe(broken);
 });

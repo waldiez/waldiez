@@ -2,7 +2,17 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 /** Walks of a flow's parts that the checks share (as `Conversation.targets` in Python). */
-import type { Conversation, Flow, Id, JsonObject, Target, ToConversation, Transition } from "./types";
+import { leaves } from "./templates";
+import type {
+    Conversation,
+    Flow,
+    Id,
+    JsonObject,
+    Participant,
+    Target,
+    ToConversation,
+    Transition,
+} from "./types";
 
 /** A conversation's transitions, none when it names none. */
 export function transitionsOf(conv: Conversation): readonly Transition[] {
@@ -63,4 +73,71 @@ export function schemasOf(flow: Flow): [string, JsonObject][] {
         }
     }
     return found.filter((entry): entry is [string, JsonObject] => entry[1] !== undefined);
+}
+
+/** Every template a conversation holds: pointer, text, whether a turn was taken. */
+export function conversationTexts(cid: Id, conv: Conversation): [string, string, boolean][] {
+    const at = `/conversations/${cid}`;
+    const found: [string, string, boolean][] = [[`${at}/start/message`, conv.start.message, false]];
+    transitionsOf(conv).forEach((tr, i) => {
+        const here = `${at}/routing/transitions/${String(i)}`;
+        for (const [ptr, text] of [
+            ...leaves(tr.set ?? {}, `${here}/set`),
+            ...targetTexts(tr.then, `${here}/then`),
+        ]) {
+            found.push([ptr, text, true]);
+        }
+    });
+    if (conv.routing?.default !== undefined) {
+        for (const [ptr, text] of targetTexts(conv.routing.default, `${at}/routing/default`)) {
+            found.push([ptr, text, true]);
+        }
+    }
+    const prompt = conv.result?.summary?.prompt;
+    if (prompt !== undefined) {
+        found.push([`${at}/result/summary/prompt`, prompt, true]);
+    }
+    return found;
+}
+
+function targetTexts(tgt: Target, at: string): [string, string][] {
+    if (tgt.kind === "choose") {
+        return tgt.prompt === undefined ? [] : [[`${at}/prompt`, tgt.prompt]];
+    }
+    if (tgt.kind !== "conversation") {
+        return [];
+    }
+    return [
+        ...(tgt.message === undefined ? [] : [[`${at}/message`, tgt.message] as [string, string]]),
+        ...(tgt.return_to === undefined ? [] : targetTexts(tgt.return_to, `${at}/return_to`)),
+    ];
+}
+
+export function participantTexts(pid: Id, part: Participant): [string, string][] {
+    const at = `/participants/${pid}`;
+    if (part.kind === "llm") {
+        return leaves(part.prompt, `${at}/prompt`);
+    }
+    if (part.kind === "human") {
+        return part.prompt === undefined ? [] : [[`${at}/prompt`, part.prompt]];
+    }
+    if (part.kind === "function") {
+        return leaves(part.args ?? { text: "{last.text}" }, `${at}/args`);
+    }
+    return [];
+}
+
+/**
+ * Every template the flow holds, by pointer: each conversation's, each
+ * participant's (a function's default arguments when it has none of its own),
+ * and the agent's output.
+ */
+export function templatesOf(flow: Flow): [string, string][] {
+    return [
+        ...Object.entries(flow.conversations).flatMap(([cid, conv]) =>
+            conversationTexts(cid, conv).map(([at, text]): [string, string] => [at, text]),
+        ),
+        ...Object.entries(flow.participants).flatMap(([pid, part]) => participantTexts(pid, part)),
+        ...leaves(flow.agent.output, "/agent/output"),
+    ];
 }

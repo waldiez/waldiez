@@ -820,6 +820,16 @@
   margin-top: 8px;
 }
 
+/* What is seldom changed, folded: a participant's or conversation's id. */
+.waldiez .wz-advanced {
+  margin: 16px 0 0;
+}
+
+.waldiez .wz-advanced > summary {
+  margin-bottom: 8px;
+}
+
+.waldiez .wz-advanced > summary,
 .waldiez .wz-avatar-picker > summary {
   cursor: pointer;
   color: var(--wz-dim);

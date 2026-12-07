@@ -27,6 +27,7 @@ import {
 } from "./changes";
 import { HandoffFields, ToolsField, type AbilitiesProps } from "./Abilities";
 import { getIn, isObject, type Path } from "./doc";
+import { AdvancedId } from "./IdField";
 import { Delete, NumberField, Select, TextField, type Put } from "./fields";
 import { ParticipantAvatar, Portrait } from "./Look";
 import { ModelFields, ToolFields } from "./Entries";
@@ -209,6 +210,7 @@ function ParticipantFields({
                     {pickedIn === undefined ? "Duplicate" : `Duplicate into ${pickedIn}`}
                 </button>
             </div>
+            <AdvancedId doc={doc} section="participants" id={id} change={change} pickedIn={pickedIn} />
             <Delete
                 what="participant"
                 drop={() => {
@@ -391,6 +393,7 @@ function ConversationFields({
                     empty="none"
                 />
             </div>
+            <AdvancedId doc={doc} section="conversations" id={id} change={change} />
             <Delete
                 what="conversation"
                 drop={() => {
