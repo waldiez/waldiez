@@ -1,0 +1,115 @@
+/**
+ * SPDX-License-Identifier: Apache-2.0
+ */
+import { example, put, type Json } from "../../../testing/flows";
+import { parseFlow, type JsonObject } from "../flow";
+import { getIn } from "./doc";
+import { renameEntry, renameProblem } from "./rename";
+
+/** The support example, with a call that returns to a model's choice and a tool condition deep in a transition. */
+function support(...edits: [string, Json][]): JsonObject {
+    const flow = example("support.waldiez");
+    for (const [path, value] of edits) {
+        put(flow, path, value);
+    }
+    put(flow, "conversations.desk.routing.transitions.0.then.return_to", {
+        kind: "choose",
+        among: ["billing"],
+        by: { model: "fast" },
+    });
+    put(flow, "conversations.desk.routing.transitions.1.when", {
+        kind: "any",
+        of: [{ kind: "not", condition: { kind: "tool_called", tool: "issue_refund" } }, { kind: "always" }],
+    });
+    put(flow, "conversations.desk.result.summary.model", "fast");
+    return flow as JsonObject;
+}
+
+test("a model renamed: the entry in its place, every choice of it follows", () => {
+    const { doc, selection } = renameEntry(support(), "models", "fast", "quick");
+    expect(Object.keys(getIn(doc, ["models"]) as JsonObject)).toEqual(["default", "quick"]);
+    expect(getIn(doc, ["participants", "triage", "model"])).toBe("quick");
+    expect(getIn(doc, ["participants", "checker", "model"])).toBe("quick");
+    expect(getIn(doc, ["conversations", "desk", "routing", "default", "by", "model"])).toBe("quick");
+    expect(
+        getIn(doc, [
+            "conversations",
+            "desk",
+            "routing",
+            "transitions",
+            0,
+            "then",
+            "return_to",
+            "by",
+            "model",
+        ]),
+    ).toBe("quick");
+    expect(getIn(doc, ["conversations", "desk", "result", "summary", "model"])).toBe("quick");
+    expect(selection).toEqual({ kind: "model", id: "quick" });
+    expect(parseFlow(doc).ok).toBe(true);
+    expect(JSON.stringify(doc)).not.toContain('"fast"');
+});
+
+test("a tool renamed: in a participant's tools, a function's tool and a condition however deep", () => {
+    const before = support([
+        "participants.refunder",
+        { kind: "function", name: "refunder", tool: "issue_refund" },
+    ]);
+    const { doc, selection } = renameEntry(before, "tools", "issue_refund", "refund");
+    expect(Object.keys(getIn(doc, ["tools"]) as JsonObject)).toEqual(["lookup_order", "refund", "kb"]);
+    expect(getIn(doc, ["participants", "billing", "tools"])).toEqual(["lookup_order", "refund"]);
+    expect(getIn(doc, ["participants", "refunder", "tool"])).toBe("refund");
+    expect(
+        getIn(doc, [
+            "conversations",
+            "desk",
+            "routing",
+            "transitions",
+            1,
+            "when",
+            "of",
+            0,
+            "condition",
+            "tool",
+        ]),
+    ).toBe("refund");
+    expect(selection).toEqual({ kind: "tool", id: "refund" });
+    // The module function keeps its own name: only the id changed.
+    expect(JSON.stringify(doc)).not.toContain('"issue_refund"');
+});
+
+test("what is not the flow's shape is passed over", () => {
+    const flow = example("support.waldiez");
+    put(flow, "participants.odd", 3);
+    put(flow, "conversations.desk.routing.transitions", [3, { when: 3, then: 3 }]);
+    put(flow, "conversations.desk.routing.default", { kind: "conversation" });
+    put(flow, "conversations.status-check.routing", 3);
+    const { doc } = renameEntry(flow as JsonObject, "tools", "kb", "kb2");
+    expect(getIn(doc, ["participants", "tech", "tools"])).toEqual(["kb2"]);
+    const models = renameEntry(flow as JsonObject, "models", "fast", "quick").doc;
+    expect(getIn(models, ["participants", "triage", "model"])).toBe("quick");
+});
+
+test("what a new id may not be: not an id, or another's", () => {
+    const flow = support();
+    expect(renameProblem(flow, "models", "fast", "default")).toBe("There is a model default already.");
+    expect(renameProblem(flow, "tools", "kb", "lookup_order")).toBe("There is a tool lookup_order already.");
+    expect(renameProblem(flow, "models", "fast", "9lives")).toMatch(/^An id starts with a letter/u);
+    expect(renameProblem(flow, "models", "fast", "fast")).toBeUndefined();
+    expect(renameProblem(flow, "models", "fast", "quick")).toBeUndefined();
+    expect(renameProblem(support(["tools", 3]), "tools", "kb", "x")).toBeUndefined();
+});
+
+test("a condition on another tool, and a flow with no participants or conversations, are left as they are", () => {
+    const flow = support([
+        "conversations.desk.routing.transitions.0.when",
+        { kind: "tool_called", tool: "kb" },
+    ]);
+    const { doc } = renameEntry(flow, "tools", "lookup_order", "orders");
+    expect(getIn(doc, ["conversations", "desk", "routing", "transitions", 0, "when", "tool"])).toBe("kb");
+    const empty = example("support.waldiez");
+    put(empty, "participants", 3);
+    put(empty, "conversations", 3);
+    const bare = renameEntry(empty as JsonObject, "models", "fast", "quick");
+    expect(Object.keys(getIn(bare.doc, ["models"]) as JsonObject)).toEqual(["default", "quick"]);
+});

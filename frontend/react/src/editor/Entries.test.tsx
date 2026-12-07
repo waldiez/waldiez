@@ -178,3 +178,33 @@ test("a tool with no kind has no chip", () => {
     show(doc(["tools.other", { name: "x" }]), { kind: "tool", id: "other" });
     expect(screen.getByRole("heading").textContent).toBe("Tool other");
 });
+
+test("an id is renamed on Enter or on leaving the box, not while it is not one; Escape puts it back", async () => {
+    const shown = show(doc(), { kind: "model", id: "fast" });
+    const id = box("Id");
+    await userEvent.clear(id);
+    await userEvent.type(id, "9{Enter}");
+    expect(screen.getByText(/^An id starts with a letter/u)).toBeTruthy();
+    await userEvent.type(id, "{Escape}");
+    expect(id.value).toBe("fast");
+    await userEvent.type(id, "er{Enter}");
+    expect(shown.changes.map(c => c.selection)).toEqual([{ kind: "model", id: "faster" }]);
+    expect(getIn(shown.changes[0]?.doc, ["participants", "triage", "model"])).toBe("faster");
+});
+
+test("a tool's id: taken by another is said, and leaving the box takes a good one", async () => {
+    const shown = show(doc(), { kind: "tool", id: "kb" });
+    const id = box("Id");
+    await userEvent.clear(id);
+    await userEvent.type(id, "lookup_order");
+    expect(screen.getByText("There is a tool lookup_order already.")).toBeTruthy();
+    fireEvent.blur(id);
+    await userEvent.clear(id);
+    await userEvent.type(id, "docs");
+    fireEvent.blur(id);
+    fireEvent.blur(id);
+    expect(shown.changes.map(c => c.selection)).toEqual([
+        { kind: "tool", id: "docs" },
+        { kind: "tool", id: "docs" },
+    ]);
+});
