@@ -52,6 +52,44 @@ test("picking a card shows the participant, and an edit there is drawn, checked 
     expect(node("Scribe, llm")).toBeDefined();
 });
 
+test("a new participant's id follows the name it is given, in the typing's step to undo", async () => {
+    const user = userEvent.setup();
+    render(<Editor doc={review()} />);
+    fireEvent.click(node("Conversation review"));
+    await user.click(button("+ llm"));
+    const name = within(inspector()).getByLabelText("Name");
+    await user.clear(name);
+    await user.type(name, "Line editor");
+    await user.tab();
+    await user.click(within(inspector()).getByText("Advanced"));
+    expect(within(inspector()).getByLabelText<HTMLInputElement>("Id").value).toBe("line-editor");
+    expect(node("Line editor, llm")).toBeDefined();
+    await user.click(button("Undo"));
+    expect(heading()).toBe("llm-1llm");
+    await user.clear(within(inspector()).getByLabelText("Name"));
+    await user.type(within(inspector()).getByLabelText("Name"), "Copy desk");
+    await user.tab();
+    expect(within(inspector()).getByLabelText<HTMLInputElement>("Id").value).toBe("copy-desk");
+    fireEvent.click(node("writer, llm"));
+    await user.clear(within(inspector()).getByLabelText("Name"));
+    await user.type(within(inspector()).getByLabelText("Name"), "Scribe");
+    await user.tab();
+    expect(within(inspector()).getByLabelText<HTMLInputElement>("Id").value).toBe("writer");
+});
+
+test("a new conversation's and a new registered tool's ids follow their names", async () => {
+    const user = userEvent.setup();
+    render(<Editor doc={review()} />);
+    await user.click(button("+ Conversation"));
+    await user.type(within(inspector()).getByLabelText("Name"), "Polish");
+    await user.tab();
+    expect(within(inspector()).getByLabelText<HTMLInputElement>("Id").value).toBe("polish");
+    await user.click(button("+ registered"));
+    await user.type(within(inspector()).getByLabelText("Name"), "web.search");
+    await user.tab();
+    expect(within(inspector()).getByLabelText<HTMLInputElement>("Id").value).toBe("web-search");
+});
+
 test("picking a frame shows its conversation; picking the canvas around it, the flow", () => {
     const { container } = render(<Editor doc={review()} />);
     fireEvent.click(node("Conversation review"));

@@ -32,6 +32,7 @@ import { Delete, NumberField, Select, TextField, type Put } from "./fields";
 import { ParticipantAvatar, Portrait } from "./Look";
 import { ModelFields, ToolFields } from "./Entries";
 import { FlowFields } from "./FlowFields";
+import { followName } from "./following";
 import { Members } from "./Members";
 import { wordsFor } from "./names";
 import { chosenModel, defaultModelWords, modelOptions } from "./models";
@@ -39,6 +40,7 @@ import { ResultFields } from "./Result";
 import { roleIn } from "./roles";
 import { RoutingFields, transitionsAt } from "./Routing";
 import type { Selection } from "./selection";
+import type { Follow } from "./store";
 import { TransitionFields } from "./Transition";
 
 export interface InspectorProps {
@@ -48,6 +50,8 @@ export interface InspectorProps {
     readonly selection: Selection;
     readonly put: Put;
     readonly settle: () => void;
+    /** Settles a field, and joins what its edits lead to to their step (a new thing's id following its name). */
+    readonly settleWith: (follow: Follow) => void;
     readonly select: (selection: Selection) => void;
     /** Makes a change larger than one field, one step to undo. */
     readonly change: (change: (doc: JsonObject) => Changed) => void;
@@ -136,6 +140,7 @@ function ParticipantFields({
     flow,
     put,
     settle,
+    settleWith,
     select,
     change,
     selection,
@@ -163,7 +168,24 @@ function ParticipantFields({
                 <span className="wz-chip">{kind ?? "participant"}</span>
             </h3>
             <ParticipantAvatar doc={doc} id={id} {...common} />
-            <TextField {...common} label="Name" path={at("name")} value={text(doc, at("name"))} required />
+            <TextField
+                put={put}
+                settle={() => {
+                    settleWith({
+                        at: at("name"),
+                        change: (before, now) => {
+                            const made = followName(before, now, "participants", id);
+                            return made === undefined || pickedIn === undefined
+                                ? made
+                                : { ...made, selection: { ...made.selection, conversation: pickedIn } };
+                        },
+                    });
+                }}
+                label="Name"
+                path={at("name")}
+                value={text(doc, at("name"))}
+                required
+            />
             <TextField
                 {...common}
                 label="Description"
@@ -318,6 +340,7 @@ function ConversationFields({
     flow,
     put,
     settle,
+    settleWith,
     select,
     change,
     selection,
@@ -342,6 +365,12 @@ function ConversationFields({
             </h3>
             <TextField
                 {...common}
+                settle={() => {
+                    settleWith({
+                        at: at("name"),
+                        change: (before, now) => followName(before, now, "conversations", id),
+                    });
+                }}
                 label="Name"
                 path={at("name")}
                 value={text(doc, at("name"))}

@@ -28,6 +28,7 @@ function show(flow: JsonObject, selection: Selection): Shown {
     const shown: Shown = { puts: [], changes: [] };
     render(
         <Inspector
+            settleWith={() => undefined}
             doc={flow}
             flow={undefined}
             selection={selection}

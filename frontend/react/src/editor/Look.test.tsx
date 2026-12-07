@@ -21,6 +21,7 @@ function show(flow: JsonObject, id: string): [Path, JsonValue | undefined][] {
     const puts: [Path, JsonValue | undefined][] = [];
     render(
         <Inspector
+            settleWith={() => undefined}
             doc={flow}
             flow={undefined}
             selection={{ kind: "participant", id }}

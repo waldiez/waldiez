@@ -15,7 +15,9 @@ import type { Id, JsonObject, JsonValue } from "../flow";
 import { deleteEntry, type Changed } from "./changes";
 import { getIn, isObject, type Path } from "./doc";
 import { Delete, NumberField, Select, TextField, type Put } from "./fields";
+import { followName } from "./following";
 import { IdField } from "./IdField";
+import type { Follow } from "./store";
 import { LinesField, ListField } from "./values";
 
 export interface EntryProps {
@@ -23,6 +25,8 @@ export interface EntryProps {
     readonly id: Id;
     readonly put: Put;
     readonly settle: () => void;
+    /** Settles a field, and joins what its edits lead to to their step (a new tool's id following its name). */
+    readonly settleWith: (follow: Follow) => void;
     readonly change: (change: (doc: JsonObject) => Changed) => void;
 }
 
@@ -126,7 +130,7 @@ const KIND_WORDS: Readonly<Record<string, string>> = {
     mcp: "MCP",
 };
 
-export function ToolFields({ doc, id, put, settle, change }: EntryProps): ReactElement {
+export function ToolFields({ doc, id, put, settle, settleWith, change }: EntryProps): ReactElement {
     const at: Path = ["tools", id];
     const kind = text(doc, [...at, "kind"]);
     const common = { put, settle };
@@ -139,7 +143,13 @@ export function ToolFields({ doc, id, put, settle, change }: EntryProps): ReactE
             <IdField doc={doc} section="tools" id={id} change={change} />
             {kind === "registered" ? (
                 <TextField
-                    {...common}
+                    put={put}
+                    settle={() => {
+                        settleWith({
+                            at: [...at, "name"],
+                            change: (before, now) => followName(before, now, "tools", id),
+                        });
+                    }}
                     label="Name"
                     path={[...at, "name"]}
                     value={text(doc, [...at, "name"])}

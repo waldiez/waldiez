@@ -36,6 +36,7 @@ function show(flow: JsonObject, selection: Selection): Shown {
     const shown: Shown = { puts: [], picks: [], changes: [] };
     render(
         <Inspector
+            settleWith={() => undefined}
             doc={flow}
             flow={drawn(flow)}
             selection={selection}
@@ -246,6 +247,7 @@ test("an expression that is empty at first says so", () => {
 test("with no flow to read, nothing is offered", () => {
     render(
         <Inspector
+            settleWith={() => undefined}
             doc={doc("review.waldiez")}
             flow={undefined}
             selection={{ kind: "participant", id: "writer" }}

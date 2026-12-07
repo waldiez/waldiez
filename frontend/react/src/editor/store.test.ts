@@ -4,6 +4,7 @@
 import { defined, example } from "../../../testing/flows";
 import { flowGraph, type Graph, type GraphNode } from "../canvas";
 import type { JsonObject } from "../flow";
+import { getIn, setIn } from "./doc";
 import {
     canRedo,
     canUndo,
@@ -172,4 +173,33 @@ test("undo shows what was selected before the change; redo what the change selec
     const undone = after(changed, { type: "undo" });
     expect(undone.selection).toEqual({ kind: "model", id: "default" });
     expect(after(undone, { type: "redo" }).selection).toEqual({ kind: "model", id: "renamed" });
+});
+
+test("a settle's follow-up joins the typing's step, and only follows edits at its own path", () => {
+    const at = ["participants", "writer", "name"];
+    const follow = {
+        at,
+        change: (before: JsonObject, doc: JsonObject) =>
+            getIn(before, at) === "writer"
+                ? { doc: setIn(doc, ["description"], "followed"), selection: { kind: "flow" } as const }
+                : undefined,
+    };
+    const typed = after(opened(review()), name("W"), name("Wr"), { type: "settle", follow });
+    expect(typed.doc["description"]).toBe("followed");
+    expect(typed.past).toHaveLength(1);
+    expect(typed.typing).toBeUndefined();
+    const undone = after(typed, { type: "undo" });
+    expect([getIn(undone.doc, at), undone.doc["description"]]).toEqual(["writer", review()["description"]]);
+    const elsewhere = after(
+        opened(review()),
+        { type: "edit", path: ["name"], value: "x" },
+        { type: "settle", follow },
+    );
+    expect(elsewhere.doc["description"]).toBe(review()["description"]);
+    expect(after(opened(review()), { type: "settle", follow }).doc).toEqual(review());
+    const declined = after(opened(review()), name("A"), { type: "settle", follow }, name("B"), {
+        type: "settle",
+        follow,
+    });
+    expect(declined.past).toHaveLength(2);
 });

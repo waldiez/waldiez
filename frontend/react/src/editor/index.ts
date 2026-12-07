@@ -28,5 +28,6 @@ export {
     opened,
     type EditorAction,
     type EditorState,
+    type Follow,
     type Step,
 } from "./store";

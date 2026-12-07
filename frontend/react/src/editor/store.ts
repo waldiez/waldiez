@@ -63,14 +63,24 @@ export type EditorAction =
     | { readonly type: "undo" }
     | { readonly type: "redo" }
     | { readonly type: "select"; readonly selection: Selection }
-    /** The end of a run of edits at one path (a field left), so the next edit is a step of its own. */
-    | { readonly type: "settle" }
+    /**
+     * The end of a run of edits at one path (a field left), so the next edit is a step of its own.
+     * With ``follow``, what the edits there lead to (a new thing's id following its name) joins
+     * their step: told the document before them and now, it gives the change, or undefined for none.
+     */
+    | { readonly type: "settle"; readonly follow?: Follow }
     /** Keep where ``node`` was dropped on the canvas (`ui.conversations`): one step to undo. */
     | { readonly type: "place"; readonly node: GraphNode; readonly at: Point }
     /** Forget every place kept, so the canvas lays the flow out itself again: one step. */
     | { readonly type: "unplace" }
     /** A change larger than one field (`changes.ts`), from the document as it is: one step, and its selection. */
     | { readonly type: "change"; readonly change: (doc: JsonObject) => Changed };
+
+/** What edits at ``at`` lead to once they settle: a change, or undefined for none. */
+export interface Follow {
+    readonly at: Path;
+    readonly change: (before: JsonObject, doc: JsonObject) => Changed | undefined;
+}
 
 /** The state of a document just opened. */
 export function opened(doc: JsonObject, selection: Selection = FLOW): EditorState {
@@ -90,7 +100,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         case "select":
             return { ...state, selection: action.selection, typing: undefined };
         case "settle":
-            return { ...state, typing: undefined };
+            return { ...followed(state, action.follow), typing: undefined };
         case "place":
             return { ...edited(state, ...placing(state.doc, action.node, action.at)), typing: undefined };
         case "unplace":
@@ -121,6 +131,19 @@ function placing(doc: JsonObject, node: GraphNode, at: Point): [Path, JsonValue]
 /** Whether the document keeps any place of its own, which `unplace` would forget. */
 export function hasPlaces(state: EditorState): boolean {
     return getIn(state.doc, ["ui", "conversations"]) !== undefined;
+}
+
+/**
+ * What edits at ``follow.at`` lead to, in their own step: undo takes back both.
+ * Nothing when the last edits were elsewhere, or there were none.
+ */
+function followed(state: EditorState, follow: Follow | undefined): EditorState {
+    const before = state.past.at(-1);
+    if (follow === undefined || before === undefined || state.typing !== JSON.stringify(follow.at)) {
+        return state;
+    }
+    const made = follow.change(before.doc, state.doc);
+    return made === undefined ? state : { ...replaced(state, made.doc, true), selection: made.selection };
 }
 
 function edited(state: EditorState, path: Path, value: JsonValue | undefined): EditorState {

@@ -28,6 +28,7 @@ function show(flow: JsonObject, id: string): Shown {
     const shown: Shown = { puts: [], picks: [], settled: 0 };
     render(
         <Inspector
+            settleWith={() => undefined}
             doc={flow}
             flow={undefined}
             selection={{ kind: "participant", id }}

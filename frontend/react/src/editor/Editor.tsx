@@ -35,7 +35,7 @@ import {
     selectionOfPointer,
     type Selection,
 } from "./selection";
-import { canRedo, canUndo, editorReducer, hasPlaces, opened } from "./store";
+import { canRedo, canUndo, editorReducer, hasPlaces, opened, type Follow } from "./store";
 
 export interface EditorProps {
     /** The document to start from: a flow, or a file that should be one. */
@@ -63,6 +63,9 @@ export function Editor({ doc, colorMode = "system", policy }: EditorProps): Reac
     }, []);
     const settle = useCallback(() => {
         dispatch({ type: "settle" });
+    }, []);
+    const settleWith = useCallback((follow: Follow) => {
+        dispatch({ type: "settle", follow });
     }, []);
     const select = useCallback((next: Selection) => {
         dispatch({ type: "select", selection: next });
@@ -185,6 +188,7 @@ export function Editor({ doc, colorMode = "system", policy }: EditorProps): Reac
                     change={change}
                     put={put}
                     settle={settle}
+                    settleWith={settleWith}
                     select={select}
                 />
             </div>

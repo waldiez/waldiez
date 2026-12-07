@@ -26,6 +26,7 @@ function show(flow: JsonObject, id: string): [Path, JsonValue | undefined][] {
     const parsed = parseFlow(flow);
     render(
         <Inspector
+            settleWith={() => undefined}
             doc={flow}
             flow={parsed.ok ? parsed.flow : undefined}
             selection={{ kind: "conversation", id }}
