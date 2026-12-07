@@ -1069,3 +1069,43 @@
   stroke: var(--wz-focus);
   stroke-width: 2.5;
 }
+
+/* A list's box for a new entry, with its button beside it. */
+.waldiez .wz-list-add {
+  display: flex;
+  gap: 6px;
+}
+
+.waldiez .wz-list-add input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* JSON is read as code. */
+.waldiez .wz-field textarea.wz-json-box {
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+}
+
+/* Why what is typed is not put in the flow yet. */
+.waldiez .wz-field-error {
+  margin: 0;
+  color: var(--wz-fail);
+  font-size: 12px;
+}
+
+/* The days of the week, side by side. */
+.waldiez .wz-days {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  border: none;
+  padding: 0;
+  margin-inline: 0;
+}
+
+.waldiez .wz-days > legend {
+  padding: 0;
+  margin-bottom: 4px;
+  font-weight: 600;
+}

@@ -1,0 +1,212 @@
+/**
+ * SPDX-License-Identifier: Apache-2.0
+ */
+/**
+ * The flow, and the wactorz agent it runs as (`agent`): its name and look,
+ * how many runs at once and how long, which conversations a run goes through,
+ * the topics it listens and answers on, when it runs by itself, the shape of
+ * what comes in and goes out, and what it needs from the machine.
+ */
+import type { ReactElement } from "react";
+
+import type { Id, JsonObject, JsonValue } from "../flow";
+import { getIn, isObject, type Path } from "./doc";
+import { NumberField, Select, TextField, type Put } from "./fields";
+import { AgentAvatar, AgentPortrait } from "./Look";
+import { Members } from "./Members";
+import { ScheduleFields } from "./Schedule";
+import type { Selection } from "./selection";
+import { JsonField, ListField } from "./values";
+
+export interface FlowFieldsProps {
+    readonly doc: JsonObject;
+    readonly put: Put;
+    readonly settle: () => void;
+    readonly select: (selection: Selection) => void;
+}
+
+function text(doc: JsonObject, path: Path): string | undefined {
+    const value = getIn(doc, path);
+    return typeof value === "string" ? value : undefined;
+}
+
+function number(doc: JsonObject, path: Path): number | undefined {
+    const value = getIn(doc, path);
+    return typeof value === "number" ? value : undefined;
+}
+
+/** The strings at ``path``: a list's, or one string as a list of one. */
+function strings(doc: JsonObject, path: Path): readonly string[] {
+    const value = getIn(doc, path);
+    if (typeof value === "string") {
+        return [value];
+    }
+    return Array.isArray(value)
+        ? (value as readonly JsonValue[]).filter((v): v is string => typeof v === "string")
+        : [];
+}
+
+export function FlowFields({ doc, put, settle, select }: FlowFieldsProps): ReactElement {
+    const common = { put, settle };
+    return (
+        <>
+            <h3 className="wz-inspector-head">Flow</h3>
+            <TextField {...common} label="Name" path={["name"]} value={text(doc, ["name"])} required />
+            <TextField
+                {...common}
+                label="Description"
+                path={["description"]}
+                value={text(doc, ["description"])}
+                lines={2}
+            />
+            <h4 className="wz-inspector-sub wz-inspector-head">
+                <AgentPortrait doc={doc} />
+                Its agent
+            </h4>
+            <AgentAvatar doc={doc} {...common} />
+            <TextField
+                {...common}
+                label="Agent name"
+                path={["agent", "name"]}
+                value={text(doc, ["agent", "name"])}
+                hint="The wactorz actor the flow runs as."
+                required
+            />
+            <TextField
+                {...common}
+                label="What it does"
+                path={["agent", "description"]}
+                value={text(doc, ["agent", "description"])}
+                placeholder="the flow's description"
+                lines={2}
+            />
+            <div className="wz-row">
+                <NumberField
+                    {...common}
+                    label="Runs at once"
+                    path={["agent", "concurrency"]}
+                    value={number(doc, ["agent", "concurrency"])}
+                    min={1}
+                    empty="1"
+                />
+                <NumberField
+                    {...common}
+                    label="Most turns in a run"
+                    path={["agent", "max_run_turns"]}
+                    value={number(doc, ["agent", "max_run_turns"])}
+                    min={1}
+                    empty="no cap"
+                />
+            </div>
+            <Sequence doc={doc} put={put} settle={settle} select={select} />
+            <h4 className="wz-inspector-sub">Topics</h4>
+            <ListField
+                label="Listens on"
+                values={strings(doc, ["agent", "subscribes"])}
+                placeholder="tickets/new"
+                hint="A run for each message on these, the message its input. It also runs when asked by name."
+                onChange={next => {
+                    put(["agent", "subscribes"], next.length <= 1 ? next[0] : next);
+                    settle();
+                }}
+            />
+            <TextField
+                {...common}
+                label="Answers on"
+                path={["agent", "publishes"]}
+                value={text(doc, ["agent", "publishes"])}
+                placeholder="none: the output only answers who asked"
+            />
+            <h4 className="wz-inspector-sub">Schedule</h4>
+            <ScheduleFields doc={doc} {...common} />
+            <h4 className="wz-inspector-sub">Input and output</h4>
+            <JsonField
+                {...common}
+                label="Input schema"
+                path={["agent", "input_schema"]}
+                value={getIn(doc, ["agent", "input_schema"])}
+                placeholder='{"type": "object", "properties": {"text": {"type": "string"}}}'
+                hint="A run's input is checked against it; its fields are {input.<field>}."
+            />
+            <JsonField
+                {...common}
+                label="Output"
+                path={["agent", "output"]}
+                value={getIn(doc, ["agent", "output"])}
+                placeholder='{"result": "{result}"}'
+                hint="A template: its strings can use {result}, {results.<conversation>} and {input}."
+            />
+            <JsonField
+                {...common}
+                label="Output schema"
+                path={["agent", "output_schema"]}
+                value={getIn(doc, ["agent", "output_schema"])}
+                placeholder='{"type": "object"}'
+            />
+            <h4 className="wz-inspector-sub">Needs</h4>
+            <ListField
+                label="Python packages"
+                values={strings(doc, ["agent", "requires", "packages"])}
+                placeholder="httpx>=0.28"
+                hint="Installed with an export; the flow runner only checks they import."
+                onChange={next => {
+                    put(["agent", "requires", "packages"], next.length === 0 ? undefined : next);
+                    settle();
+                }}
+            />
+            <NumberField
+                {...common}
+                label="Memory (MB)"
+                path={["agent", "requires", "ram_mb"]}
+                value={number(doc, ["agent", "requires", "ram_mb"])}
+                min={1}
+                empty="any"
+            />
+        </>
+    );
+}
+
+/** Which conversation a run starts with, and those run after it, in order. */
+function Sequence({ doc, put, settle, select }: FlowFieldsProps): ReactElement {
+    const conversations = getIn(doc, ["conversations"]);
+    const all: readonly Id[] = isObject(conversations) ? Object.keys(conversations) : [];
+    const entry = text(doc, ["agent", "entry"]);
+    const then = strings(doc, ["agent", "then"]);
+    const putThen = (next: readonly Id[]): void => {
+        put(["agent", "then"], next.length === 0 ? undefined : next);
+    };
+    return (
+        <>
+            <h4 className="wz-inspector-sub">What a run goes through</h4>
+            <Select
+                label="Starts with"
+                value={entry}
+                options={all.map(cid => [cid, cid] as const)}
+                onChange={chosen => {
+                    put(["agent", "entry"], chosen);
+                    if (then.includes(chosen)) {
+                        putThen(then.filter(cid => cid !== chosen));
+                    }
+                    settle();
+                }}
+            />
+            <Members
+                label="Then, in order"
+                ids={then}
+                others={all.filter(cid => cid !== entry && !then.includes(cid))}
+                adding="Run after them"
+                pick={cid => {
+                    select({ kind: "conversation", id: cid });
+                }}
+                add={cid => {
+                    putThen([...then, cid]);
+                    settle();
+                }}
+                remove={cid => {
+                    putThen(then.filter(c => c !== cid));
+                    settle();
+                }}
+            />
+        </>
+    );
+}

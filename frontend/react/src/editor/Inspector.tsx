@@ -28,7 +28,8 @@ import {
 import { HandoffFields, ToolsField, type AbilitiesProps } from "./Abilities";
 import { getIn, isObject, type Path } from "./doc";
 import { NumberField, Select, TextField, type Put } from "./fields";
-import { AvatarPicker, Portrait } from "./Look";
+import { ParticipantAvatar, Portrait } from "./Look";
+import { FlowFields } from "./FlowFields";
 import { Members } from "./Members";
 import { chosenModel, defaultModelWords, modelOptions } from "./models";
 import { ResultFields } from "./Result";
@@ -110,41 +111,6 @@ function Missing({ what, id }: { readonly what: string; readonly id: Id }): Reac
     );
 }
 
-function FlowFields({ doc, put, settle }: InspectorProps): ReactElement {
-    const common = { put, settle };
-    return (
-        <>
-            <h3 className="wz-inspector-head">Flow</h3>
-            <TextField {...common} label="Name" path={["name"]} value={text(doc, ["name"])} required />
-            <TextField
-                {...common}
-                label="Description"
-                path={["description"]}
-                value={text(doc, ["description"])}
-                lines={2}
-            />
-            <h4 className="wz-inspector-sub">Its agent</h4>
-            <TextField
-                {...common}
-                label="Agent name"
-                path={["agent", "name"]}
-                value={text(doc, ["agent", "name"])}
-                hint="The wactorz actor the flow runs as."
-                required
-            />
-            <NumberField
-                {...common}
-                label="Most turns in a run"
-                path={["agent", "max_run_turns"]}
-                value={number(doc, ["agent", "max_run_turns"])}
-                min={1}
-                empty="no cap"
-                hint="Every turn of every conversation counts."
-            />
-        </>
-    );
-}
-
 function ParticipantFields({
     doc,
     flow,
@@ -175,7 +141,7 @@ function ParticipantFields({
                 Participant <code>{id}</code>
                 {kind === undefined ? null : <span className="wz-chip">{kind}</span>}
             </h3>
-            <AvatarPicker doc={doc} id={id} {...common} />
+            <ParticipantAvatar doc={doc} id={id} {...common} />
             <TextField {...common} label="Name" path={at("name")} value={text(doc, at("name"))} required />
             <TextField
                 {...common}
