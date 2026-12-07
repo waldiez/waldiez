@@ -13,6 +13,7 @@ import type { Changed } from "./changes";
 import { ConditionEditor } from "./Condition";
 import { setIn, type Path } from "./doc";
 import { NumberField, TextField, type Put } from "./fields";
+import { wordsFor } from "./names";
 import { fieldOf } from "./routing";
 import { scopeOf, transitionsAt } from "./Routing";
 import type { Selection } from "./selection";
@@ -51,7 +52,7 @@ export function TransitionFields(props: TransitionProps): ReactElement {
                         select({ kind: "conversation", id: conversation });
                     }}
                 >
-                    {conversation}
+                    {wordsFor(doc, "conversations")(conversation)}
                 </button>
             </p>
             <div className="wz-row">

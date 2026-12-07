@@ -10,6 +10,7 @@
  */
 import type { Expression, Id, JsonObject, JsonValue } from "../flow";
 import { isObject } from "./doc";
+import type { Words } from "./names";
 
 /** What a conversation's routing can name: its participants, and the flow's tools, models and other conversations. */
 export interface Scope {
@@ -20,6 +21,8 @@ export interface Scope {
     readonly conversations: readonly Id[];
     /** The template expressions a target's text (a message, a prompt) can use, after a turn. */
     readonly offers: readonly Expression[];
+    /** How participants and conversations are shown: by name. */
+    readonly words: { readonly participant: Words; readonly conversation: Words };
 }
 
 /** The kinds of condition, each with the word its row starts with. */

@@ -13,6 +13,7 @@ import { expressionsIn, type Flow, type Id, type JsonObject, type JsonValue } fr
 import { getIn, isObject, type Path } from "./doc";
 import { Select, TextField, type Put } from "./fields";
 import { chosenModel, defaultModelWords, modelOptions } from "./models";
+import { choicesOf, wordsFor } from "./names";
 
 /** What a summary is asked for when its prompt is empty (the native runtime's `DEFAULT_SUMMARY_PROMPT`). */
 export const DEFAULT_SUMMARY_PROMPT =
@@ -72,7 +73,7 @@ export function ResultFields({ doc, flow, id, put, settle }: ResultProps): React
                 <Select
                     label="Whose last turn"
                     value={textAt(doc, [...at, "participant"])}
-                    options={members.map(pid => [pid, pid] as const)}
+                    options={choicesOf(members, wordsFor(doc, "participants"))}
                     onChange={chosen => {
                         put([...at, "participant"], chosen);
                         settle();

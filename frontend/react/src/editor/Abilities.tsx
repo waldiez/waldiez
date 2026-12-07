@@ -15,6 +15,7 @@ import type { Id, JsonObject, JsonValue } from "../flow";
 import { getIn, isObject, type Path } from "./doc";
 import { Check, type Put } from "./fields";
 import { Members } from "./Members";
+import { wordsFor } from "./names";
 import type { Selection } from "./selection";
 
 export interface AbilitiesProps {
@@ -100,6 +101,7 @@ export function HandoffFields({ doc, id, put, settle, select }: AbilitiesProps):
     };
     const mine = conversationsOf(doc, id);
     const apart = to.filter(pid => !conversationsOf(doc, pid).some(cid => mine.includes(cid)));
+    const words = wordsFor(doc, "participants");
     return (
         <>
             <Members
@@ -107,6 +109,7 @@ export function HandoffFields({ doc, id, put, settle, select }: AbilitiesProps):
                 ids={to}
                 others={keysAt(doc, ["participants"]).filter(pid => pid !== id && !to.includes(pid))}
                 adding="Add a handoff"
+                words={words}
                 pick={pid => {
                     select({ kind: "participant", id: pid });
                 }}
@@ -122,8 +125,8 @@ export function HandoffFields({ doc, id, put, settle, select }: AbilitiesProps):
             />
             {apart.length === 0 ? null : (
                 <p className="wz-field-hint">
-                    Never offered: {apart.join(", ")} {apart.length === 1 ? "is" : "are"} in no conversation
-                    with it.
+                    Never offered: {apart.map(pid => words(pid)).join(", ")}{" "}
+                    {apart.length === 1 ? "is" : "are"} in no conversation with it.
                 </p>
             )}
             <Check

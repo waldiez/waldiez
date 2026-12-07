@@ -33,6 +33,7 @@ import { ParticipantAvatar, Portrait } from "./Look";
 import { ModelFields, ToolFields } from "./Entries";
 import { FlowFields } from "./FlowFields";
 import { Members } from "./Members";
+import { wordsFor } from "./names";
 import { chosenModel, defaultModelWords, modelOptions } from "./models";
 import { ResultFields } from "./Result";
 import { roleIn } from "./roles";
@@ -149,6 +150,7 @@ function ParticipantFields({
     const kind = text(doc, at("kind"));
     const common = { put, settle };
     const offers = flow === undefined ? [] : expressionsFor(flow, id);
+    const conversationWords = wordsFor(doc, "conversations");
     const conversations = keysOf(doc, ["conversations"]).filter(cid => {
         const members = getIn(doc, ["conversations", cid, "participants"]);
         return Array.isArray(members) && (members as readonly JsonValue[]).includes(id);
@@ -157,8 +159,8 @@ function ParticipantFields({
         <>
             <h3 className="wz-inspector-head">
                 <Portrait doc={doc} id={id} />
-                Participant <code>{id}</code>
-                {kind === undefined ? null : <span className="wz-chip">{kind}</span>}
+                {wordsFor(doc, "participants")(id)}
+                <span className="wz-chip">{kind ?? "participant"}</span>
             </h3>
             <ParticipantAvatar doc={doc} id={id} {...common} />
             <TextField {...common} label="Name" path={at("name")} value={text(doc, at("name"))} required />
@@ -188,6 +190,7 @@ function ParticipantFields({
                 others={keysOf(doc, ["conversations"]).filter(cid => !conversations.includes(cid))}
                 adding="Add to conversation"
                 note={cid => roleIn(doc, id, cid)}
+                words={conversationWords}
                 pick={cid => {
                     select({ kind: "conversation", id: cid });
                 }}
@@ -207,7 +210,7 @@ function ParticipantFields({
                         change(d => duplicateParticipant(d, id, pickedIn));
                     }}
                 >
-                    {pickedIn === undefined ? "Duplicate" : `Duplicate into ${pickedIn}`}
+                    {pickedIn === undefined ? "Duplicate" : `Duplicate into ${conversationWords(pickedIn)}`}
                 </button>
             </div>
             <AdvancedId doc={doc} section="participants" id={id} change={change} pickedIn={pickedIn} />
@@ -329,7 +332,8 @@ function ConversationFields({
     return (
         <>
             <h3 className="wz-inspector-head">
-                Conversation <code>{id}</code>
+                {wordsFor(doc, "conversations")(id)}
+                <span className="wz-chip">conversation</span>
                 {getIn(doc, ["agent", "entry"]) === id ? (
                     <span className="wz-chip" title="A run of the flow starts here.">
                         entry
@@ -355,6 +359,7 @@ function ConversationFields({
                 ids={ids}
                 others={keysOf(doc, ["participants"]).filter(pid => !ids.includes(pid))}
                 adding="Add a participant"
+                words={wordsFor(doc, "participants")}
                 pick={pid => {
                     select({ kind: "participant", id: pid, conversation: id });
                 }}

@@ -57,9 +57,10 @@ test("what a run goes through: the entry, then the others in order", async () =>
     const { puts, picks } = show(doc("incident.waldiez"));
     expect(choice("Starts with").value).toBe("investigate");
     expect([...choice("Run after them").options].map(o => o.value)).toEqual(["", "status-check"]);
-    await userEvent.click(button("rootcause"));
+    expect([...choice("Starts with").options].map(o => o.text)).toContain("Root cause");
+    await userEvent.click(button("Root cause"));
     await userEvent.selectOptions(choice("Run after them"), "status-check");
-    await userEvent.click(button("Take rootcause out"));
+    await userEvent.click(button("Take Root cause out"));
     await userEvent.selectOptions(choice("Starts with"), "rootcause");
     await userEvent.selectOptions(choice("Starts with"), "status-check");
     expect(picks).toEqual([{ kind: "conversation", id: "rootcause" }]);
@@ -85,7 +86,7 @@ test("the only one in then chosen to start with leaves then out", async () => {
 
 test("the last one taken out of the sequence removes it", async () => {
     const { puts } = show(doc("incident.waldiez", ["agent.then", ["postmortem"]]));
-    await userEvent.click(button("Take postmortem out"));
+    await userEvent.click(button("Take Postmortem out"));
     expect(puts).toEqual([[["agent", "then"], undefined]]);
 });
 
@@ -150,7 +151,7 @@ test("an agent with no name is still drawn", () => {
 
 test("a conversation run twice in then: × takes out the one it is beside", async () => {
     const { puts } = show(doc("incident.waldiez", ["agent.then", ["rootcause", "postmortem", "rootcause"]]));
-    const outs = screen.getAllByRole("button", { name: "Take rootcause out" });
+    const outs = screen.getAllByRole("button", { name: "Take Root cause out" });
     await userEvent.click(outs[1] ?? document.body);
     expect(puts).toEqual([
         [

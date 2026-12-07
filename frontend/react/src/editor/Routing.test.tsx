@@ -59,15 +59,21 @@ const R = ["conversations", "review", "routing"];
 
 test("what a conversation's routing can name", () => {
     const support = doc("support.waldiez");
-    expect(scopeOf(support, "status-check")).toEqual({
+    const { words, ...lists } = scopeOf(support, "status-check");
+    expect(lists).toEqual({
         members: ["checker", "status"],
         tools: ["lookup_order", "issue_refund", "kb"],
         models: ["default", "fast"],
         conversations: ["desk"],
         offers: [],
     });
+    expect([words.participant("checker"), words.conversation("desk")]).toEqual([
+        getIn(support, ["participants", "checker", "name"]),
+        getIn(support, ["conversations", "desk", "name"]) ?? "desk",
+    ]);
     expect(scopeOf(support, "desk", parsed(support)).offers.map(o => o.text)).toContain("{last.text}");
-    expect(scopeOf({ conversations: { c: { participants: [1, "a"] } } }, "c")).toEqual({
+    const { words: _words, ...bare } = scopeOf({ conversations: { c: { participants: [1, "a"] } } }, "c");
+    expect(bare).toEqual({
         members: ["a"],
         tools: [],
         models: [],

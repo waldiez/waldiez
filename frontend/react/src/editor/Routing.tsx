@@ -13,6 +13,7 @@ import { expressionsIn, type Flow, type Id, type JsonObject, type JsonValue } fr
 import type { Changed } from "./changes";
 import { getIn, isObject, setIn, type Path } from "./doc";
 import { Select, TextField, type Put } from "./fields";
+import { choicesOf, wordsFor } from "./names";
 import { fieldOf, newTransition, sayCondition, sayTarget, triedOrder, type Scope } from "./routing";
 import type { Selection } from "./selection";
 import { TargetEditor } from "./Target";
@@ -44,6 +45,7 @@ export function scopeOf(doc: JsonObject, id: Id, flow?: Flow): Scope {
         models: idsAt(doc, ["models"]),
         conversations: idsAt(doc, ["conversations"]).filter(cid => cid !== id),
         offers: flow === undefined ? [] : expressionsIn(flow, id, true),
+        words: { participant: wordsFor(doc, "participants"), conversation: wordsFor(doc, "conversations") },
     };
 }
 
@@ -68,7 +70,7 @@ export function RoutingFields({ doc, flow, id, put, settle, select, change }: Ro
                     <Select
                         label="Who speaks first"
                         value={typeof speaker === "string" ? speaker : undefined}
-                        options={scope.members.map(m => [m, m] as const)}
+                        options={choicesOf(scope.members, scope.words.participant)}
                         onChange={pid => {
                             put([...conv, "start", "speaker"], pid);
                             settle();

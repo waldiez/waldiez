@@ -116,12 +116,12 @@ test("a handoff to one in no conversation with it is said to be never offered", 
         doc("support.waldiez", ["participants.triage.handoffs.to", ["billing", "status", "checker"]]),
         "triage",
     );
-    expect(screen.getByText(/Never offered: status, checker are in no conversation/u)).toBeTruthy();
+    expect(screen.getByText(/Never offered: service status, checker are in no conversation/u)).toBeTruthy();
 });
 
 test("one never offered is said in the singular; a list with what is not an id keeps the ids", () => {
     show(doc("support.waldiez", ["participants.triage.handoffs.to", ["status", 3]]), "triage");
-    expect(screen.getByText(/Never offered: status is in no conversation/u)).toBeTruthy();
+    expect(screen.getByText(/Never offered: service status is in no conversation/u)).toBeTruthy();
 });
 
 test("a structured reply does not hand off: said, unless it has handoffs for the problem list", () => {

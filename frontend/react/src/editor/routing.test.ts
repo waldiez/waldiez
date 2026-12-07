@@ -14,15 +14,18 @@ import {
     valueOfText,
     type Scope,
 } from "./routing";
+import { asIs } from "./names";
 
+const byId = { participant: asIs, conversation: asIs };
 const scope: Scope = {
     members: ["writer", "critic"],
     tools: ["search"],
     models: ["fast"],
     conversations: ["other"],
     offers: [],
+    words: byId,
 };
-const none: Scope = { members: [], tools: [], models: [], conversations: [], offers: [] };
+const none: Scope = { members: [], tools: [], models: [], conversations: [], offers: [], words: byId };
 const said = { kind: "text_contains", text: "APPROVED" };
 
 test("a kind and a field are read only from an object that has them", () => {

@@ -217,7 +217,7 @@ test("a participant without a kind, in a flow without conversations, still shows
         kind: "participant",
         id: "writer",
     });
-    expect(screen.getByRole("heading").textContent).toBe("Participant writer");
+    expect(screen.getByRole("heading").textContent).toBe("writerparticipant");
     expect(screen.queryByLabelText("Model")).toBeNull();
 });
 
@@ -262,7 +262,7 @@ test("a participant is put in a conversation, taken out of one, or deleted", asy
     const flow = doc("support.waldiez");
     const shown = show(flow, { kind: "participant", id: "checker" });
     await userEvent.selectOptions(field("Add to conversation"), "desk");
-    await userEvent.click(screen.getByRole("button", { name: "Take status-check out" }));
+    await userEvent.click(screen.getByRole("button", { name: "Take Status check out" }));
     await userEvent.click(screen.getByRole("button", { name: "Delete participant" }));
     const [joined, left, deleted] = shown.changes;
     expect((joined?.doc["conversations"] as JsonObject)["desk"]).toMatchObject({

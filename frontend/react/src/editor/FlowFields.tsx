@@ -14,6 +14,7 @@ import { getIn, isObject, type Path } from "./doc";
 import { NumberField, Select, TextField, type Put } from "./fields";
 import { AgentAvatar, AgentPortrait } from "./Look";
 import { Members } from "./Members";
+import { choicesOf, wordsFor } from "./names";
 import { ScheduleFields } from "./Schedule";
 import type { Selection } from "./selection";
 import { JsonField, ListField } from "./values";
@@ -172,6 +173,7 @@ function Sequence({ doc, put, settle, select }: FlowFieldsProps): ReactElement {
     const all: readonly Id[] = isObject(conversations) ? Object.keys(conversations) : [];
     const entry = text(doc, ["agent", "entry"]);
     const then = strings(doc, ["agent", "then"]);
+    const words = wordsFor(doc, "conversations");
     const putThen = (next: readonly Id[]): void => {
         put(["agent", "then"], next.length === 0 ? undefined : next);
     };
@@ -181,7 +183,7 @@ function Sequence({ doc, put, settle, select }: FlowFieldsProps): ReactElement {
             <Select
                 label="Starts with"
                 value={entry}
-                options={all.map(cid => [cid, cid] as const)}
+                options={choicesOf(all, words)}
                 onChange={chosen => {
                     // The whole agent at once, so choosing is one step to undo: the entry comes
                     // out of `then` when it was there.
@@ -201,6 +203,7 @@ function Sequence({ doc, put, settle, select }: FlowFieldsProps): ReactElement {
                 ids={then}
                 others={all.filter(cid => cid !== entry && !then.includes(cid))}
                 adding="Run after them"
+                words={words}
                 pick={cid => {
                     select({ kind: "conversation", id: cid });
                 }}

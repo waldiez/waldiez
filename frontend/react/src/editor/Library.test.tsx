@@ -4,7 +4,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import { defined, example } from "../../../testing/flows";
+import { defined, example, put } from "../../../testing/flows";
 import type { JsonObject } from "../flow";
 import type { Changed } from "./changes";
 import { getIn } from "./doc";
@@ -36,14 +36,32 @@ function show(doc: JsonObject, selection: Selection): Shown {
 const library = (): HTMLElement => screen.getByRole("navigation", { name: "Library" });
 const support = (): JsonObject => example("support.waldiez") as JsonObject;
 
-test("each part of the flow is listed by its name, its id beside it when they differ", () => {
+test("participants and conversations are listed by name, their ids in the tooltip; models by id", () => {
     show(support(), { kind: "flow" });
-    const triage = within(library()).getByRole("button", { name: /^triage/ });
-    expect(triage.textContent).toBe("triage");
-    const status = within(library()).getByRole("button", { name: /service status/ });
-    expect(status.textContent).toBe("service statusstatus");
-    expect(within(library()).getByRole("button", { name: "Desk desk" })).toBeDefined();
-    expect(within(library()).getByRole("button", { name: /^fast/ })).toBeDefined();
+    const triage = within(library()).getByRole("button", { name: "triage" });
+    expect(triage.getAttribute("title")).toBeNull();
+    const status = within(library()).getByRole("button", { name: "service status" });
+    expect(status.textContent).toBe("service status");
+    expect(status.getAttribute("title")).toBe("id: status");
+    expect(within(library()).getByRole("button", { name: "Desk" }).getAttribute("title")).toBe("id: desk");
+    expect(within(library()).getByRole("button", { name: "fast" })).toBeDefined();
+});
+
+test("one named as another's id is told apart by its own; one with no name is shown as its id", () => {
+    const flow = example("support.waldiez");
+    put(flow, "participants.billing.name", "triage");
+    put(flow, "participants.tech.name", "");
+    show(flow as JsonObject, { kind: "flow" });
+    expect(within(library()).getByRole("button", { name: "triage (billing)" })).toBeDefined();
+    expect(within(library()).getByRole("button", { name: "triage" })).toBeDefined();
+    expect(within(library()).getByRole("button", { name: "tech" }).getAttribute("title")).toBeNull();
+});
+
+test("a registered tool's name is beside its id", () => {
+    const flow = example("support.waldiez");
+    put(flow, "tools.kb", { kind: "registered", name: "kb_search" });
+    show(flow as JsonObject, { kind: "flow" });
+    expect(within(library()).getByRole("button", { name: "kb_search kb" })).toBeDefined();
 });
 
 test("picking one selects it, and the one selected is marked", async () => {
@@ -57,7 +75,7 @@ test("picking one selects it, and the one selected is marked", async () => {
 
 test("a participant is added to the conversation selected, or the one its participant was picked in", async () => {
     const inDesk = show(support(), { kind: "conversation", id: "desk" });
-    expect(screen.getByText("Added to desk.")).toBeDefined();
+    expect(screen.getByText("Added to Desk.")).toBeDefined();
     await userEvent.click(screen.getByRole("button", { name: "+ llm" }));
     expect(inDesk.changes[0]?.selection).toEqual({ kind: "participant", id: "llm-1", conversation: "desk" });
 });

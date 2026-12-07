@@ -36,7 +36,7 @@ test("picking a card shows the participant, and an edit there is drawn, checked 
     const user = userEvent.setup();
     render(<Editor doc={review()} colorMode="dark" />);
     fireEvent.click(node("writer, llm"));
-    expect(heading()).toBe("Participant writerllm");
+    expect(heading()).toBe("writerllm");
     const name = within(inspector()).getByLabelText("Name");
     await user.clear(name);
     expect(
@@ -55,7 +55,7 @@ test("picking a card shows the participant, and an edit there is drawn, checked 
 test("picking a frame shows its conversation; picking the canvas around it, the flow", () => {
     const { container } = render(<Editor doc={review()} />);
     fireEvent.click(node("Conversation review"));
-    expect(heading()).toBe("Conversation reviewentry");
+    expect(heading()).toBe("reviewconversationentry");
     const pane = container.querySelector(".react-flow__pane");
     if (pane === null) {
         throw new Error("no pane");
@@ -68,7 +68,7 @@ test("a problem's place selects what it is about", async () => {
     const user = userEvent.setup();
     render(<Editor doc={review(["participants.critic.model", "missing"])} />);
     await user.click(button("/participants/critic/model"));
-    expect(heading()).toBe("Participant criticllm");
+    expect(heading()).toBe("criticllm");
 });
 
 test("the keys undo and redo, but not in a text field", async () => {
@@ -138,7 +138,7 @@ test("a conversation added from the library is drawn and shown; deleting it and 
     const user = userEvent.setup();
     render(<Editor doc={review()} />);
     await user.click(button("+ Conversation"));
-    expect(heading()).toBe("Conversation conversation-1");
+    expect(heading()).toBe("conversation-1conversation");
     expect(node("Conversation conversation-1")).toBeDefined();
     await user.click(button("Delete conversation"));
     expect(heading()).toBe("Flow");
@@ -153,7 +153,7 @@ test("what the flow runner refuses is listed as export only, judged by its defau
     expect(screen.getByText(/judged by a flow runner's default settings/)).toBeDefined();
     const exportOnly = screen.getByRole("list", { name: "Export only" });
     fireEvent.click(within(exportOnly).getByRole("button", { name: "/participants/status/actor" }));
-    expect(heading()).toBe("Participant statusagent");
+    expect(heading()).toBe("service statusagent");
     unmount();
     render(
         <Editor

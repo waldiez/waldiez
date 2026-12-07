@@ -8,6 +8,8 @@
  */
 import { useId, type ReactElement } from "react";
 
+import { asIs } from "./names";
+
 export interface MembersProps {
     readonly label: string;
     /** Those in it, in order. */
@@ -22,6 +24,8 @@ export interface MembersProps {
     readonly remove: (id: string, index: number) => void;
     /** What to say beside one, if anything ("starts it"). */
     readonly note?: (id: string) => string;
+    /** The words one is shown as (its name); its id when not given. */
+    readonly words?: (id: string) => string;
 }
 
 export function Members({
@@ -33,6 +37,7 @@ export function Members({
     add,
     remove,
     note = NO_NOTE,
+    words = asIs,
 }: MembersProps): ReactElement {
     const id = useId();
     return (
@@ -51,13 +56,13 @@ export function Members({
                                 pick(member);
                             }}
                         >
-                            {member}
+                            {words(member)}
                         </button>
                         <button
                             type="button"
                             className="wz-place wz-remove"
-                            aria-label={`Take ${member} out`}
-                            title={`Take ${member} out`}
+                            aria-label={`Take ${words(member)} out`}
+                            title={`Take ${words(member)} out`}
                             onClick={() => {
                                 remove(member, index);
                             }}
@@ -85,7 +90,7 @@ export function Members({
                         </option>
                         {others.map(other => (
                             <option key={other} value={other}>
-                                {other}
+                                {words(other)}
                             </option>
                         ))}
                     </select>

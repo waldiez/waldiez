@@ -12,6 +12,7 @@ import type { JsonValue } from "../flow";
 import type { RuleProps } from "./Condition";
 import { isObject, type Path } from "./doc";
 import { Check, Select, TextField } from "./fields";
+import { choicesOf, type Words } from "./names";
 import { fieldOf, kindOf, TARGET_KINDS, targetOf } from "./routing";
 
 export interface TargetProps extends RuleProps {
@@ -53,12 +54,18 @@ function text(props: RuleProps, key: string): string | undefined {
     return typeof value === "string" ? value : undefined;
 }
 
-function pick(props: RuleProps, key: string, label: string, ids: readonly string[]): ReactElement {
+function pick(
+    props: RuleProps,
+    key: string,
+    label: string,
+    ids: readonly string[],
+    words: Words,
+): ReactElement {
     return (
         <Select
             label={label}
             value={text(props, key)}
-            options={ids.map(id => [id, id] as const)}
+            options={choicesOf(ids, words)}
             onChange={id => {
                 props.put(at(props, key), id);
                 props.settle();
@@ -68,11 +75,17 @@ function pick(props: RuleProps, key: string, label: string, ids: readonly string
 }
 
 function ParticipantFields(props: RuleProps): ReactElement {
-    return pick(props, "participant", "Participant", props.scope.members);
+    return pick(props, "participant", "Participant", props.scope.members, props.scope.words.participant);
 }
 
 function CallFields(props: RuleProps): ReactElement {
-    return pick(props, "conversation", "Conversation", props.scope.conversations);
+    return pick(
+        props,
+        "conversation",
+        "Conversation",
+        props.scope.conversations,
+        props.scope.words.conversation,
+    );
 }
 
 function TerminateFields(props: RuleProps): ReactElement {
@@ -133,7 +146,7 @@ function ChooseFields(props: RuleProps): ReactElement {
                 {scope.members.map(id => (
                     <Check
                         key={id}
-                        label={id}
+                        label={scope.words.participant(id)}
                         checked={among.includes(id)}
                         onChange={checked => {
                             put(at(props, "among"), checked ? [...among, id] : among.filter(m => m !== id));
@@ -150,7 +163,9 @@ function ChooseFields(props: RuleProps): ReactElement {
                     options={[
                         ["random", "chance"],
                         ...scope.models.map(id => [`model:${id}`, `the model ${id}`] as const),
-                        ...scope.members.map(id => [`participant:${id}`, id] as const),
+                        ...scope.members.map(
+                            id => [`participant:${id}`, scope.words.participant(id)] as const,
+                        ),
                     ]}
                     onChange={chosen => {
                         put(at(props, "by"), byValue(chosen));

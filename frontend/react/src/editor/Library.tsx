@@ -21,6 +21,7 @@ import {
     type NewTool,
 } from "./changes";
 import { getIn, isObject } from "./doc";
+import { wordsFor, type Named } from "./names";
 import type { Selection } from "./selection";
 
 export interface LibraryProps {
@@ -30,16 +31,25 @@ export interface LibraryProps {
     readonly change: (change: (doc: JsonObject) => Changed) => void;
 }
 
-/** A section's entries: each id with the name it is shown as, and its kind when it has one. */
-function entries(doc: JsonObject, section: string): [Id, string, string | undefined][] {
+/** One entry of a section: its id, the words it is shown as, and the id beside them, if shown. */
+type Entry = readonly [Id, string, Id | undefined];
+
+function idsOf(doc: JsonObject, section: string): Id[] {
     const value = getIn(doc, [section]);
-    if (!isObject(value)) {
-        return [];
-    }
-    return Object.entries(value).map(([id, entry]) => {
-        const name = isObject(entry) && typeof entry["name"] === "string" ? entry["name"] : "";
-        const kind = isObject(entry) && typeof entry["kind"] === "string" ? entry["kind"] : undefined;
-        return [id, name === "" ? id : name, kind];
+    return isObject(value) ? Object.keys(value) : [];
+}
+
+/** Participants and conversations, by name: the id is for the Advanced field, and the tooltip. */
+function named(doc: JsonObject, section: Named): Entry[] {
+    const words = wordsFor(doc, section);
+    return idsOf(doc, section).map(id => [id, words(id), undefined]);
+}
+
+/** Models and tools, by id: what a choice names them by; a registered tool's name beside it. */
+function byId(doc: JsonObject, section: "models" | "tools"): Entry[] {
+    return idsOf(doc, section).map(id => {
+        const name = getIn(doc, [section, id, "name"]);
+        return typeof name === "string" && name !== "" && name !== id ? [id, name, id] : [id, id, undefined];
     });
 }
 
@@ -56,26 +66,23 @@ const TOOLS: readonly NewTool[] = ["registered", "module", "mcp"];
 
 export function Library({ doc, selection, select, change }: LibraryProps): ReactElement {
     const target = into(selection);
-    const participants = entries(doc, "participants");
     const isPicked = (kind: Selection["kind"], id: Id): boolean =>
         selection.kind === kind && "id" in selection && selection.id === id;
-    const list = (
-        kind: "conversation" | "participant" | "model" | "tool",
-        items: [Id, string, string | undefined][],
-    ) => (
+    const list = (kind: "conversation" | "participant" | "model" | "tool", items: readonly Entry[]) => (
         <ul className="wz-library-list">
-            {items.map(([id, name]) => (
+            {items.map(([id, words, beside]) => (
                 <li key={id}>
                     <button
                         type="button"
                         className="wz-library-item"
+                        title={words === id ? undefined : `id: ${id}`}
                         aria-current={isPicked(kind, id) ? "true" : undefined}
                         onClick={() => {
                             select({ kind, id });
                         }}
                     >
-                        {name}
-                        {name === id ? null : <code>{id}</code>}
+                        {words}
+                        {beside === undefined ? null : <code>{beside}</code>}
                     </button>
                 </li>
             ))}
@@ -84,7 +91,7 @@ export function Library({ doc, selection, select, change }: LibraryProps): React
     return (
         <nav className="wz-library" aria-label="Library">
             <h3 className="wz-library-head">Conversations</h3>
-            {list("conversation", entries(doc, "conversations"))}
+            {list("conversation", named(doc, "conversations"))}
             <button
                 type="button"
                 className="wz-library-add"
@@ -95,7 +102,7 @@ export function Library({ doc, selection, select, change }: LibraryProps): React
                 + Conversation
             </button>
             <h3 className="wz-library-head">Participants</h3>
-            {list("participant", participants)}
+            {list("participant", named(doc, "participants"))}
             <div className="wz-library-adds">
                 {KINDS.map(kind => (
                     <button
@@ -111,10 +118,12 @@ export function Library({ doc, selection, select, change }: LibraryProps): React
                 ))}
             </div>
             <p className="wz-field-hint">
-                {target === undefined ? "Added to no conversation yet." : `Added to ${target}.`}
+                {target === undefined
+                    ? "Added to no conversation yet."
+                    : `Added to ${wordsFor(doc, "conversations")(target)}.`}
             </p>
             <h3 className="wz-library-head">Models</h3>
-            {list("model", entries(doc, "models"))}
+            {list("model", byId(doc, "models"))}
             <button
                 type="button"
                 className="wz-library-add"
@@ -125,7 +134,7 @@ export function Library({ doc, selection, select, change }: LibraryProps): React
                 + Model
             </button>
             <h3 className="wz-library-head">Tools</h3>
-            {list("tool", entries(doc, "tools"))}
+            {list("tool", byId(doc, "tools"))}
             <div className="wz-library-adds">
                 {TOOLS.map(kind => (
                     <button

@@ -12,6 +12,7 @@ import type { ReactElement } from "react";
 import type { JsonValue } from "../flow";
 import type { Path } from "./doc";
 import { Check, Select, TextField, type Put } from "./fields";
+import { asIs, choicesOf, type Words } from "./names";
 import {
     CONDITION_KINDS,
     conditionOf,
@@ -66,7 +67,6 @@ function ConditionRow(props: RuleProps): ReactElement {
 }
 
 const at = (props: RuleProps, key: string): Path => [...props.path, key];
-const options = (ids: readonly string[]): (readonly [string, string])[] => ids.map(id => [id, id] as const);
 
 function TextFields(props: RuleProps): ReactElement {
     const { value, put, settle } = props;
@@ -94,13 +94,19 @@ function TextFields(props: RuleProps): ReactElement {
     );
 }
 
-function pick(props: RuleProps, key: string, label: string, ids: readonly string[]): ReactElement {
+function pick(
+    props: RuleProps,
+    key: string,
+    label: string,
+    ids: readonly string[],
+    words: Words = asIs,
+): ReactElement {
     const chosen = fieldOf(props.value, key);
     return (
         <Select
             label={label}
             value={typeof chosen === "string" ? chosen : undefined}
-            options={options(ids)}
+            options={choicesOf(ids, words)}
             onChange={id => {
                 props.put(at(props, key), id);
                 props.settle();
@@ -110,7 +116,7 @@ function pick(props: RuleProps, key: string, label: string, ids: readonly string
 }
 
 function FromFields(props: RuleProps): ReactElement {
-    return pick(props, "participant", "Participant", props.scope.members);
+    return pick(props, "participant", "Participant", props.scope.members, props.scope.words.participant);
 }
 
 function ToolFields(props: RuleProps): ReactElement {
