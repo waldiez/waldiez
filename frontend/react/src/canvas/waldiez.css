@@ -784,6 +784,46 @@
   display: flex;
 }
 
+/* One with something said beside it takes a line of its own. */
+.waldiez .wz-member:has(> .wz-member-note) {
+  flex-basis: 100%;
+}
+
+/* What a participant does in a conversation, beside it in the list. */
+.waldiez .wz-member-note {
+  align-self: center;
+  margin-left: 6px;
+  color: var(--wz-dim);
+  font-size: 12px;
+}
+
+/* The participant's character beside its name, as a round head. */
+.waldiez .wz-portrait {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--wz-bg);
+  border: 1px solid var(--wz-line);
+}
+
+.waldiez .wz-avatar-picker {
+  margin: 0 0 12px;
+}
+
+/* Two parts to a row: the open picker stays shorter than the fields below it. */
+.waldiez .wz-avatar-parts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 8px;
+  margin-top: 8px;
+}
+
+.waldiez .wz-avatar-picker > summary {
+  cursor: pointer;
+  color: var(--wz-dim);
+  font-size: 13px;
+}
+
 .waldiez .wz-member .wz-place:first-child {
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;

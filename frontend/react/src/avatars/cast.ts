@@ -53,6 +53,23 @@ const MOUTHS: readonly Mouth[] = ["smile", "blush", "open"];
 const HATS: readonly Hat[] = ["", "gradcap", "hardhat", "tophat", "captain", "beanie", "headset", "refcap"];
 const ANTENNAE: readonly Antenna[] = [0, 1, 2, "left", "right"];
 
+/** The parts a flow's avatar can name, other than its colour. */
+export type Part = "outfit" | "neck" | "specs" | "face" | "top" | "ant" | "prop";
+
+/**
+ * What each part can be, as the drawing knows it: what a picker offers. A hat
+ * of "" is the tuft, a prop of "" is nothing held.
+ */
+export const PARTS: Readonly<Record<Part, readonly (string | number)[]>> = {
+    outfit: OUTFITS,
+    neck: NECKWEAR,
+    specs: SPECS,
+    face: MOUTHS,
+    top: HATS,
+    ant: ANTENNAE,
+    prop: ["", ...PROP_NAMES],
+};
+
 /** The character every other one starts from. */
 const BASE: Look = {
     accent: "#4a9f45",

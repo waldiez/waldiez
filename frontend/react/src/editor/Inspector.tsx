@@ -28,7 +28,9 @@ import {
 import { HandoffFields, ToolsField, type AbilitiesProps } from "./Abilities";
 import { getIn, isObject, type Path } from "./doc";
 import { NumberField, Select, TextField, type Put } from "./fields";
+import { AvatarPicker, Portrait } from "./Look";
 import { Members } from "./Members";
+import { roleIn } from "./roles";
 import { RoutingFields, transitionsAt } from "./Routing";
 import type { Selection } from "./selection";
 import { TransitionFields } from "./Transition";
@@ -167,9 +169,11 @@ function ParticipantFields({
     return (
         <>
             <h3 className="wz-inspector-head">
+                <Portrait doc={doc} id={id} />
                 Participant <code>{id}</code>
                 {kind === undefined ? null : <span className="wz-chip">{kind}</span>}
             </h3>
+            <AvatarPicker doc={doc} id={id} {...common} />
             <TextField {...common} label="Name" path={at("name")} value={text(doc, at("name"))} required />
             <TextField
                 {...common}
@@ -196,6 +200,7 @@ function ParticipantFields({
                 ids={conversations}
                 others={keysOf(doc, ["conversations"]).filter(cid => !conversations.includes(cid))}
                 adding="Add to conversation"
+                note={cid => roleIn(doc, id, cid)}
                 pick={cid => {
                     select({ kind: "conversation", id: cid });
                 }}

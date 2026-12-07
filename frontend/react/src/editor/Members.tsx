@@ -19,9 +19,20 @@ export interface MembersProps {
     readonly pick: (id: string) => void;
     readonly add: (id: string) => void;
     readonly remove: (id: string) => void;
+    /** What to say beside one, if anything ("starts it"). */
+    readonly note?: (id: string) => string;
 }
 
-export function Members({ label, ids, others, adding, pick, add, remove }: MembersProps): ReactElement {
+export function Members({
+    label,
+    ids,
+    others,
+    adding,
+    pick,
+    add,
+    remove,
+    note = NO_NOTE,
+}: MembersProps): ReactElement {
     const id = useId();
     return (
         <div className="wz-field">
@@ -50,6 +61,7 @@ export function Members({ label, ids, others, adding, pick, add, remove }: Membe
                         >
                             ×
                         </button>
+                        <Note text={note(member)} />
                     </li>
                 ))}
             </ul>
@@ -78,4 +90,10 @@ export function Members({ label, ids, others, adding, pick, add, remove }: Membe
             )}
         </div>
     );
+}
+
+const NO_NOTE = (): string => "";
+
+function Note({ text }: { readonly text: string }): ReactElement | null {
+    return text === "" ? null : <span className="wz-member-note">{text}</span>;
 }
