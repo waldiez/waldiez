@@ -4,11 +4,12 @@
 import { example, put, type Json } from "../../../testing/flows";
 import { parseFlow, type JsonObject } from "../flow";
 import { getIn } from "./doc";
-import { renameEntry, renameProblem } from "./rename";
+import { renameEntry, renameNote, renameProblem } from "./rename";
 
 /** The support example, with a call that returns to a model's choice and a tool condition deep in a transition. */
 function support(...edits: [string, Json][]): JsonObject {
     const flow = example("support.waldiez");
+    put(flow, "conversations.desk.result.summary.model", "fast");
     for (const [path, value] of edits) {
         put(flow, path, value);
     }
@@ -21,7 +22,6 @@ function support(...edits: [string, Json][]): JsonObject {
         kind: "any",
         of: [{ kind: "not", condition: { kind: "tool_called", tool: "issue_refund" } }, { kind: "always" }],
     });
-    put(flow, "conversations.desk.result.summary.model", "fast");
     return flow as JsonObject;
 }
 
@@ -112,4 +112,57 @@ test("a condition on another tool, and a flow with no participants or conversati
     put(empty, "conversations", 3);
     const bare = renameEntry(empty as JsonObject, "models", "fast", "quick");
     expect(Object.keys(getIn(bare.doc, ["models"]) as JsonObject)).toEqual(["default", "quick"]);
+});
+
+/** The support example with its summary naming no model: billing, tech and the summary use `default`. */
+function unnamed(...edits: [string, Json][]): JsonObject {
+    return support(["conversations.desk.result.summary", { prompt: "Write the reply." }], ...edits);
+}
+
+test("default renamed: every choice that named no model names the new id", () => {
+    const { doc } = renameEntry(unnamed(["participants.odd", 3]), "models", "default", "base");
+    expect(Object.keys(getIn(doc, ["models"]) as JsonObject)).toEqual(["base", "fast"]);
+    expect(getIn(doc, ["participants", "billing", "model"])).toBe("base");
+    expect(getIn(doc, ["participants", "tech", "model"])).toBe("base");
+    expect(getIn(doc, ["conversations", "desk", "result", "summary", "model"])).toBe("base");
+    expect(getIn(doc, ["participants", "triage", "model"])).toBe("fast");
+    expect(getIn(doc, ["participants", "supervisor", "model"])).toBeUndefined();
+    expect(getIn(doc, ["participants", "status", "model"])).toBeUndefined();
+});
+
+test("another model renamed leaves the choices that name none as they are", () => {
+    const { doc } = renameEntry(unnamed(), "models", "fast", "quick");
+    expect(getIn(doc, ["participants", "billing", "model"])).toBeUndefined();
+    expect(getIn(doc, ["conversations", "desk", "result", "summary", "model"])).toBeUndefined();
+});
+
+test("what a rename of a model does beyond itself is said before it is taken", () => {
+    const flow = unnamed();
+    expect(renameNote(flow, "models", "default", "base")).toBe(
+        "3 choices name no model: each will name base, so it keeps using this one.",
+    );
+    const one = unnamed(
+        ["participants.tech.model", "fast"],
+        ["conversations.desk.result.summary.model", "fast"],
+    );
+    expect(renameNote(one, "models", "default", "base")).toBe(
+        "1 choice names no model: each will name base, so it keeps using this one.",
+    );
+    const named: [string, Json][] = [
+        ["participants.billing.model", "fast"],
+        ["participants.tech.model", "fast"],
+        ["conversations.desk.result.summary.model", "fast"],
+    ];
+    expect(renameNote(unnamed(...named), "models", "default", "base")).toBeUndefined();
+    const alone = unnamed(...named, ["models", { fast: { provider: "system" } }]);
+    expect(renameNote(alone, "models", "fast", "default")).toBe(
+        "Choices that name no model will use this one.",
+    );
+    const noDefault = unnamed(["models", { fast: { provider: "system" } }]);
+    expect(renameNote(noDefault, "models", "fast", "default")).toBe(
+        "3 choices name no model: they will use this one instead of the system's.",
+    );
+    expect(renameNote(flow, "models", "fast", "quick")).toBeUndefined();
+    expect(renameNote(flow, "models", "default", "default")).toBeUndefined();
+    expect(renameNote(flow, "tools", "kb", "default")).toBeUndefined();
 });

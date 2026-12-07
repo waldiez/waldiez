@@ -15,7 +15,7 @@ import type { Id, JsonObject, JsonValue } from "../flow";
 import { deleteEntry, type Changed } from "./changes";
 import { getIn, isObject, type Path } from "./doc";
 import { Delete, NumberField, Select, TextField, type Put } from "./fields";
-import { renameEntry, renameProblem, type Section } from "./rename";
+import { renameEntry, renameNote, renameProblem, type Section } from "./rename";
 import { LinesField, ListField } from "./values";
 
 export interface EntryProps {
@@ -337,7 +337,11 @@ function IdField({
                 }}
                 onBlur={take}
             />
-            {problem === undefined ? null : <p className="wz-field-error">{problem}</p>}
+            {problem === undefined ? (
+                <RenameNote note={renameNote(doc, section, id, typed)} />
+            ) : (
+                <p className="wz-field-error">{problem}</p>
+            )}
             <p className="wz-field-hint">
                 {isModel
                     ? "Its name in the flow: renamed, every choice of it follows. A model with id default is the one used where none is chosen."
@@ -345,4 +349,8 @@ function IdField({
             </p>
         </div>
     );
+}
+
+function RenameNote({ note }: { readonly note: string | undefined }): ReactElement | null {
+    return note === undefined ? null : <p className="wz-field-note">{note}</p>;
 }

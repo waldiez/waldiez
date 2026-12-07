@@ -1096,6 +1096,13 @@
   font-size: 12px;
 }
 
+/* What taking what is typed will also change. */
+.waldiez .wz-field-note {
+  margin: 0;
+  color: var(--wz-warn);
+  font-size: 12px;
+}
+
 /* The days of the week, side by side. */
 .waldiez .wz-days {
   flex-direction: row;

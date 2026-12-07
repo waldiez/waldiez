@@ -203,6 +203,18 @@ test("an id is renamed on Enter or on leaving the box, not while it is not one; 
     expect(getIn(shown.changes[0]?.doc, ["participants", "triage", "model"])).toBe("faster");
 });
 
+test("renaming default says what it does to the choices that name no model, then does it", async () => {
+    const shown = show(doc(), { kind: "model", id: "default" });
+    const id = box("Id");
+    await userEvent.clear(id);
+    await userEvent.type(id, "base");
+    expect(
+        screen.getByText("2 choices name no model: each will name base, so it keeps using this one."),
+    ).toBeTruthy();
+    await userEvent.type(id, "{Enter}");
+    expect(getIn(shown.changes[0]?.doc, ["participants", "billing", "model"])).toBe("base");
+});
+
 test("a tool's id: taken by another is said, and leaving the box takes a good one", async () => {
     const shown = show(doc(), { kind: "tool", id: "kb" });
     const id = box("Id");
