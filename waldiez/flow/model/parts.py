@@ -15,6 +15,7 @@ from .base import (
     Id,
     JsonObject,
     ModuleRef,
+    NonEmpty,
     ProviderName,
     ResponseSchema,
     Strict,
@@ -34,7 +35,7 @@ class Model(Strict):
     """A model a participant talks to. `system` is whatever wactorz runs on."""
 
     provider: ProviderName
-    model: str | None = None
+    model: NonEmpty | None = None
     params: ModelParams | None = None
 
 
@@ -42,7 +43,7 @@ class RegisteredTool(Strict):
     """A tool registered with waldiez under `name` (entry-point group `waldiez.tools`)."""
 
     kind: Literal["registered"]
-    name: str
+    name: NonEmpty
     description: str | None = None
 
 
@@ -60,9 +61,9 @@ class McpTool(Strict):
 
     kind: Literal["mcp"]
     description: str | None = None
-    url: str | None = None
-    server: str | None = None
-    command: list[str] | None = None
+    url: NonEmpty | None = None
+    server: NonEmpty | None = None
+    command: list[NonEmpty] | None = None
     env: list[str] = Field(default_factory=list)
     include: list[str] | None = None
 

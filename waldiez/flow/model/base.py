@@ -37,6 +37,8 @@ ModuleRef = Annotated[
     str, StringConstraints(pattern=r"^[A-Za-z_][A-Za-z0-9_.]*:[A-Za-z_][A-Za-z0-9_]*$")
 ]
 AvatarPart = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z_]{0,15}$")]
+#: A name, address or topic that means nothing when empty.
+NonEmpty = Annotated[str, StringConstraints(min_length=1)]
 
 
 def _whole_number(value: object) -> object:
@@ -138,6 +140,7 @@ __all__ = [
     "JsonSchema",
     "MissingFieldError",
     "ModuleRef",
+    "NonEmpty",
     "NotAnObjectSchemaError",
     "Outcome",
     "ProviderName",

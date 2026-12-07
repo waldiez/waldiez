@@ -92,7 +92,8 @@ export function parseFlowText(text: string): Parsed {
  * The format's tagged objects (tools, participants, conditions, targets) are a
  * `oneOf` over their `kind`, and a schedule over its `type`. When one branch's
  * tag matches, that branch's own errors are the useful ones; otherwise the
- * `oneOf`'s error stands.
+ * `oneOf`'s error stands. An untagged `oneOf` (a string or a list of them) is
+ * explained the same way, by the one branch of the value's type.
  *
  * The validator reports depth first, so a `oneOf`'s branches are the run of
  * errors after it whose keyword location is beneath it. A key no branch allows
@@ -124,9 +125,10 @@ function explain(units: readonly OutputUnit[]): OutputUnit[] {
             i += 1;
         }
         const tags = TAGS.map(tag => `${unit.instanceLocation}/${tag}`);
-        const [only, ...others] = [...branches.values()].filter(
-            errors => !errors.some(e => KIND_KEYWORDS.has(e.keyword) && tags.includes(e.instanceLocation)),
-        );
+        const ruledOut = (e: OutputUnit): boolean =>
+            (KIND_KEYWORDS.has(e.keyword) && tags.includes(e.instanceLocation)) ||
+            (e.keyword === "type" && e.instanceLocation === unit.instanceLocation);
+        const [only, ...others] = [...branches.values()].filter(errors => !errors.some(ruledOut));
         if (only !== undefined && others.length === 0) {
             explained.push(...explain(only));
         } else {

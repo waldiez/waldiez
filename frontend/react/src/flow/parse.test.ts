@@ -94,6 +94,19 @@ test("a union without a kind keeps its own error", () => {
     ]);
 });
 
+test.each<[string, Json, string]>([
+    ["models.default", { provider: "anthropic", model: "" }, "/models/default/model"],
+    ["tools", { t: { kind: "registered", name: "" } }, "/tools/t/name"],
+    ["tools", { t: { kind: "mcp", url: "" } }, "/tools/t/url"],
+    ["tools", { t: { kind: "mcp", server: "" } }, "/tools/t/server"],
+    ["tools", { t: { kind: "mcp", command: ["npx", ""] } }, "/tools/t/command/1"],
+    ["agent.subscribes", "", "/agent/subscribes"],
+    ["agent.subscribes", ["a", ""], "/agent/subscribes/1"],
+    ["agent.publishes", "", "/agent/publishes"],
+])("an empty %s is said at its field, as Python does", (path, value, where) => {
+    expect(problems(parseFlow(review([path, value]))).map(p => p.pointer)).toEqual([where]);
+});
+
 test("plain problems are reported where they are", () => {
     const parsed = parseFlow(
         review(["models.default.base_url", "https://example.test"], ["conversations.review.max_turns", 0]),

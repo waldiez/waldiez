@@ -178,7 +178,8 @@
           "description": "Keys and endpoints come from wactorz's environment, never from the flow."
         },
         "model": {
-          "type": "string"
+          "type": "string",
+          "minLength": 1
         },
         "params": {
           "type": "object",
@@ -238,7 +239,8 @@
             },
             "description": true,
             "name": {
-              "type": "string"
+              "type": "string",
+              "minLength": 1
             }
           },
           "required": [
@@ -284,12 +286,14 @@
             "description": true,
             "url": {
               "type": "string",
+              "minLength": 1,
               "description": "allowed on both paths"
             },
             "command": {
               "type": "array",
               "items": {
-                "type": "string"
+                "type": "string",
+                "minLength": 1
               },
               "minItems": 1,
               "description": "export only: a program to start. Refused by the flow runner."
@@ -309,6 +313,7 @@
             },
             "server": {
               "type": "string",
+              "minLength": 1,
               "description": "name of an MCP server registered in configuration"
             }
           },
@@ -997,18 +1002,21 @@
         "subscribes": {
           "oneOf": [
             {
-              "type": "string"
+              "type": "string",
+              "minLength": 1
             },
             {
               "type": "array",
               "items": {
-                "type": "string"
+                "type": "string",
+                "minLength": 1
               }
             }
           ]
         },
         "publishes": {
-          "type": "string"
+          "type": "string",
+          "minLength": 1
         },
         "schedule": {
           "$ref": "#/$defs/schedule"

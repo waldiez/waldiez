@@ -129,18 +129,19 @@ def _explain(error: ValidationError) -> Iterator[ValidationError]:
     The format's tagged objects (tools, participants, conditions, targets) are
     a ``oneOf`` over their ``kind``, and a schedule over its ``type``. When one
     branch's tag matches, that branch's own errors are the useful ones;
-    otherwise the error stands. A value that is not an object at all is said by
-    the type error beside it alone.
+    otherwise the error stands. A tagged object that is not an object at all is
+    said by the type error beside it alone. An untagged ``oneOf`` (a string or a
+    list of them) is explained the same way, by the one branch of the value's type.
     """
-    if error.validator == "oneOf" and not isinstance(error.instance, dict):
-        return  # every tagged object is an object: its "not of type 'object'" says it
+    if error.validator == "oneOf" and not isinstance(error.instance, dict) and _tagged(error):
+        return  # its "not of type 'object'" beside it says it
     if error.validator != "oneOf" or error.context == []:
         yield error
         return
     branches: dict[str | int, list[ValidationError]] = {}
     for sub in error.context:
         branches.setdefault(sub.schema_path[0], []).append(sub)
-    matching = [errors for errors in branches.values() if not any(map(_wrong_kind, errors))]
+    matching = [errors for errors in branches.values() if not any(map(_ruled_out, errors))]
     if len(matching) == 1:
         for sub in matching[0]:
             yield from _explain(sub)
@@ -148,9 +149,16 @@ def _explain(error: ValidationError) -> Iterator[ValidationError]:
         yield error
 
 
-def _wrong_kind(error: ValidationError) -> bool:
-    tag = list(error.relative_path)
-    return error.validator in {"const", "enum"} and tag in (["kind"], ["type"])
+def _tagged(error: ValidationError) -> bool:
+    schema = error.schema
+    return isinstance(schema, dict) and schema.get("type") == "object"
+
+
+def _ruled_out(error: ValidationError) -> bool:
+    """A branch's error saying the value is not that branch's: its tag, or its type."""
+    where = list(error.relative_path)
+    wrong_tag = error.validator in {"const", "enum"} and where in (["kind"], ["type"])
+    return wrong_tag or (error.validator == "type" and where == [])
 
 
 def _unique(problems: list[Problem]) -> list[Problem]:

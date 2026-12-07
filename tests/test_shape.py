@@ -66,7 +66,27 @@ BAD_SHAPES: dict[str, Change] = {
     "response schema with no type": setting(
         "participants.writer.response_schema", {"properties": {}}
     ),
+    "empty model name": setting("models.default", {"provider": "anthropic", "model": ""}),
+    "empty registered tool name": setting("tools", {"t": {"kind": "registered", "name": ""}}),
+    "empty mcp url": setting("tools", {"t": {"kind": "mcp", "url": ""}}),
+    "empty mcp server": setting("tools", {"t": {"kind": "mcp", "server": ""}}),
+    "empty mcp command item": setting("tools", {"t": {"kind": "mcp", "command": ["npx", ""]}}),
+    "empty topic subscribed": setting("agent.subscribes", ""),
+    "empty topic in the list subscribed": setting("agent.subscribes", ["a", ""]),
+    "empty topic published": setting("agent.publishes", ""),
 }
+
+#: An empty name, address or topic, and where the loader says it is.
+EMPTY_STRINGS: list[tuple[str, JsonValue, str]] = [
+    ("models.default", {"provider": "anthropic", "model": ""}, "/models/default/model"),
+    ("tools", {"t": {"kind": "registered", "name": ""}}, "/tools/t/name"),
+    ("tools", {"t": {"kind": "mcp", "url": ""}}, "/tools/t/url"),
+    ("tools", {"t": {"kind": "mcp", "server": ""}}, "/tools/t/server"),
+    ("tools", {"t": {"kind": "mcp", "command": ["npx", ""]}}, "/tools/t/command/1"),
+    ("agent.subscribes", "", "/agent/subscribes"),
+    ("agent.subscribes", ["a", ""], "/agent/subscribes/1"),
+    ("agent.publishes", "", "/agent/publishes"),
+]
 
 
 @pytest.mark.parametrize("change", BAD_SHAPES.values(), ids=BAD_SHAPES.keys())
@@ -125,6 +145,25 @@ def test_a_schedule_is_explained_by_the_branch_its_type_picks(review: JsonObject
     with pytest.raises(FlowError) as caught:
         _ = waldiez.load(review)
     assert [m.split(":", 1)[0] for m in messages(caught.value)] == ["/agent/schedule/at"]
+
+
+@pytest.mark.parametrize(("path", "value", "where"), EMPTY_STRINGS)
+def test_an_empty_name_is_said_at_its_field(
+    review: JsonObject, path: str, value: JsonValue, where: str
+) -> None:
+    put(review, path, value)
+    with pytest.raises(FlowError) as caught:
+        _ = waldiez.load(review)
+    assert messages(caught.value) == [f"{where}: '' should be non-empty"]
+
+
+def test_a_union_without_a_kind_keeps_its_own_error(review: JsonObject) -> None:
+    put(review, "participants.writer.prompt", 3)
+    with pytest.raises(FlowError) as caught:
+        _ = waldiez.load(review)
+    assert messages(caught.value) == [
+        "/participants/writer/prompt: 3 is not valid under any of the given schemas"
+    ]
 
 
 def test_an_ambiguous_branch_keeps_the_general_error(review: JsonObject) -> None:

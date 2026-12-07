@@ -22,6 +22,7 @@ from .base import (
     JsonObject,
     JsonSchema,
     MissingFieldError,
+    NonEmpty,
     Strict,
 )
 from .parts import (
@@ -130,8 +131,8 @@ class Agent(Strict):
 
     name: AgentName
     description: str | None = None
-    subscribes: str | list[str] | None = None
-    publishes: str | None = None
+    subscribes: NonEmpty | list[NonEmpty] | None = None
+    publishes: NonEmpty | None = None
     schedule: Schedule | None = None
     schedule_input: JsonObject | None = None
     input_schema: JsonSchema | None = None
