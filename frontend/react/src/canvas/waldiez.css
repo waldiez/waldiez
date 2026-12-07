@@ -766,10 +766,12 @@
 
 .waldiez .wz-library-adds {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
 .waldiez .wz-library-add {
+  white-space: nowrap;
   font: inherit;
   font-size: 12px;
   color: var(--wz-text);

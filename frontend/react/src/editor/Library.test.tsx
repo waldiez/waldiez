@@ -90,3 +90,18 @@ test("sections that are missing, or not objects, list nothing; entries that are 
     expect(within(library()).getByRole("button", { name: "odd" })).toBeDefined();
     expect(within(library()).getAllByRole("listitem")).toHaveLength(1);
 });
+
+test("a model added is the system's, a tool of each kind is named by its own empty field; each selected", async () => {
+    const shown = show(support(), { kind: "flow" });
+    await userEvent.click(within(library()).getByRole("button", { name: "+ Model" }));
+    for (const kind of ["registered", "module", "mcp"]) {
+        await userEvent.click(within(library()).getByRole("button", { name: `+ ${kind}` }));
+    }
+    const [model, registered, module, mcp] = shown.changes.map(c => defined(c));
+    expect(getIn(model?.doc, ["models", "model-1"])).toEqual({ provider: "system" });
+    expect(model?.selection).toEqual({ kind: "model", id: "model-1" });
+    expect(getIn(registered?.doc, ["tools", "registered-1"])).toEqual({ kind: "registered", name: "" });
+    expect(getIn(module?.doc, ["tools", "module-1"])).toEqual({ kind: "module", ref: "" });
+    expect(getIn(mcp?.doc, ["tools", "mcp-1"])).toEqual({ kind: "mcp", url: "" });
+    expect(mcp?.selection).toEqual({ kind: "tool", id: "mcp-1" });
+});

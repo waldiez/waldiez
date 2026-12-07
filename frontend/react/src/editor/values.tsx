@@ -162,3 +162,48 @@ export function JsonField({
         </div>
     );
 }
+
+export interface LinesFieldProps {
+    readonly label: string;
+    readonly values: readonly string[];
+    /** Told the lines after each change; undefined when the box is emptied. */
+    readonly onChange: (values: readonly string[] | undefined) => void;
+    readonly settle: () => void;
+    readonly placeholder: string;
+    readonly hint: string;
+}
+
+/**
+ * A list whose order and repeats matter (a program and its arguments), one to
+ * a line. Each line is one item as it is, an empty one included, so what is
+ * typed reads back the same.
+ */
+export function LinesField({
+    label,
+    values,
+    onChange,
+    settle,
+    placeholder,
+    hint,
+}: LinesFieldProps): ReactElement {
+    const id = useId();
+    return (
+        <div className="wz-field">
+            <label htmlFor={id}>{label}</label>
+            <textarea
+                id={id}
+                className="wz-json-box"
+                value={values.join("\n")}
+                rows={3}
+                placeholder={placeholder}
+                spellCheck={false}
+                onChange={event => {
+                    const text = event.target.value;
+                    onChange(text === "" ? undefined : text.split("\n"));
+                }}
+                onBlur={settle}
+            />
+            <p className="wz-field-hint">{hint}</p>
+        </div>
+    );
+}

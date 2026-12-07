@@ -3,14 +3,23 @@
  */
 /**
  * What the flow has, to pick and to add to: its conversations, its
- * participants by kind, and its models and tools. A participant added while a
+ * participants by kind, and its models and tools, each with a way to add one.
+ * A participant added while a
  * conversation (or a participant in one) is selected goes into that
  * conversation.
  */
 import type { ReactElement } from "react";
 
 import type { Id, JsonObject } from "../flow";
-import { addConversation, addParticipant, type Changed, type NewKind } from "./changes";
+import {
+    addConversation,
+    addModel,
+    addParticipant,
+    addTool,
+    type Changed,
+    type NewKind,
+    type NewTool,
+} from "./changes";
 import { getIn, isObject } from "./doc";
 import type { Selection } from "./selection";
 
@@ -43,6 +52,7 @@ function into(selection: Selection): Id | undefined {
 }
 
 const KINDS: readonly NewKind[] = ["llm", "human"];
+const TOOLS: readonly NewTool[] = ["registered", "module", "mcp"];
 
 export function Library({ doc, selection, select, change }: LibraryProps): ReactElement {
     const target = into(selection);
@@ -105,8 +115,31 @@ export function Library({ doc, selection, select, change }: LibraryProps): React
             </p>
             <h3 className="wz-library-head">Models</h3>
             {list("model", entries(doc, "models"))}
+            <button
+                type="button"
+                className="wz-library-add"
+                onClick={() => {
+                    change(addModel);
+                }}
+            >
+                + Model
+            </button>
             <h3 className="wz-library-head">Tools</h3>
             {list("tool", entries(doc, "tools"))}
+            <div className="wz-library-adds">
+                {TOOLS.map(kind => (
+                    <button
+                        key={kind}
+                        type="button"
+                        className="wz-library-add"
+                        onClick={() => {
+                            change(d => addTool(d, kind));
+                        }}
+                    >
+                        + {kind}
+                    </button>
+                ))}
+            </div>
         </nav>
     );
 }

@@ -147,6 +147,8 @@ export interface NumberFieldProps extends FieldProps {
     readonly min: number;
     /** What an empty field means, shown in it. */
     readonly empty: string;
+    /** The steps a value takes: 1 (whole numbers) unless said. */
+    readonly step?: number;
 }
 
 export function NumberField({
@@ -158,6 +160,7 @@ export function NumberField({
     value,
     min,
     empty,
+    step = 1,
 }: NumberFieldProps): ReactElement {
     const id = useId();
     return (
@@ -168,6 +171,7 @@ export function NumberField({
                 type="number"
                 value={value ?? ""}
                 min={min}
+                step={step}
                 placeholder={empty}
                 onChange={event => {
                     const text = event.target.value;
@@ -242,6 +246,24 @@ export function Check({ label, checked, onChange }: CheckProps): ReactElement {
                 }}
             />
             <label htmlFor={id}>{label}</label>
+        </div>
+    );
+}
+
+/**
+ * Deleting what is shown: with it go its own memberships and places; what
+ * else names it is left for the problems panel (decisions.md). Undo brings it back.
+ */
+export function Delete({ what, drop }: { readonly what: string; readonly drop: () => void }): ReactElement {
+    return (
+        <div className="wz-field wz-delete">
+            <button
+                type="button"
+                title="What else names it is then listed under problems. Undo brings it back."
+                onClick={drop}
+            >
+                Delete {what}
+            </button>
         </div>
     );
 }

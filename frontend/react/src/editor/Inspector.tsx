@@ -3,7 +3,7 @@
  */
 /**
  * What is selected, its fields to edit: a participant, a conversation, one of
- * its transitions, the flow and its agent, or (to read, for now) a model or tool. It reads the
+ * its transitions, the flow and its agent, or a model or tool. It reads the
  * document as it is, which may be wrong while it is edited, so every value is
  * read for what it is and a field shows empty when it is something else.
  */
@@ -27,8 +27,9 @@ import {
 } from "./changes";
 import { HandoffFields, ToolsField, type AbilitiesProps } from "./Abilities";
 import { getIn, isObject, type Path } from "./doc";
-import { NumberField, Select, TextField, type Put } from "./fields";
+import { Delete, NumberField, Select, TextField, type Put } from "./fields";
 import { ParticipantAvatar, Portrait } from "./Look";
+import { ModelFields, ToolFields } from "./Entries";
 import { FlowFields } from "./FlowFields";
 import { Members } from "./Members";
 import { chosenModel, defaultModelWords, modelOptions } from "./models";
@@ -64,27 +65,44 @@ function Shown(props: InspectorProps): ReactElement {
         case "flow":
             return <FlowFields {...props} />;
         case "participant":
-            return isObject(getIn(doc, ["participants", selection.id])) ? (
-                <ParticipantFields {...props} id={selection.id} pickedIn={selection.conversation} />
-            ) : (
-                <Missing what="participant" id={selection.id} />
+            return there(
+                getIn(doc, ["participants", selection.id]),
+                <ParticipantFields {...props} id={selection.id} pickedIn={selection.conversation} />,
+                <Missing what="participant" id={selection.id} />,
             );
         case "conversation":
-            return isObject(getIn(doc, ["conversations", selection.id])) ? (
-                <ConversationFields {...props} id={selection.id} />
-            ) : (
-                <Missing what="conversation" id={selection.id} />
+            return there(
+                getIn(doc, ["conversations", selection.id]),
+                <ConversationFields {...props} id={selection.id} />,
+                <Missing what="conversation" id={selection.id} />,
             );
         case "transition":
-            return isObject(transitionsAt(doc, selection.conversation)[selection.index]) ? (
-                <TransitionFields {...props} conversation={selection.conversation} index={selection.index} />
-            ) : (
-                <Missing what="transition" id={`${selection.conversation} #${String(selection.index + 1)}`} />
+            return there(
+                transitionsAt(doc, selection.conversation)[selection.index],
+                <TransitionFields {...props} conversation={selection.conversation} index={selection.index} />,
+                <Missing
+                    what="transition"
+                    id={`${selection.conversation} #${String(selection.index + 1)}`}
+                />,
             );
         case "model":
+            return there(
+                getIn(doc, ["models", selection.id]),
+                <ModelFields {...props} id={selection.id} />,
+                <Missing what="model" id={selection.id} />,
+            );
         case "tool":
-            return <LibraryEntry doc={doc} section={`${selection.kind}s`} id={selection.id} />;
+            return there(
+                getIn(doc, ["tools", selection.id]),
+                <ToolFields {...props} id={selection.id} />,
+                <Missing what="tool" id={selection.id} />,
+            );
     }
+}
+
+/** ``fields`` when what is selected is an object in the document, else ``missing``. */
+function there(value: JsonValue | undefined, fields: ReactElement, missing: ReactElement): ReactElement {
+    return isObject(value) ? fields : missing;
 }
 
 /** A string at ``path``, or undefined when what is there is not one. */
@@ -379,49 +397,6 @@ function ConversationFields({
                     change(d => deleteConversation(d, id));
                 }}
             />
-        </>
-    );
-}
-
-/**
- * Deleting what is shown: with it go its own memberships and places; what
- * else names it is left for the problems panel (decisions.md). Undo brings it back.
- */
-function Delete({ what, drop }: { readonly what: string; readonly drop: () => void }): ReactElement {
-    return (
-        <div className="wz-field wz-delete">
-            <button
-                type="button"
-                title="What else names it is then listed under problems. Undo brings it back."
-                onClick={drop}
-            >
-                Delete {what}
-            </button>
-        </div>
-    );
-}
-
-function LibraryEntry({
-    doc,
-    section,
-    id,
-}: {
-    readonly doc: JsonObject;
-    readonly section: string;
-    readonly id: Id;
-}): ReactElement {
-    const entry = getIn(doc, [section, id]);
-    const what = section.slice(0, -1);
-    if (entry === undefined) {
-        return <Missing what={what} id={id} />;
-    }
-    return (
-        <>
-            <h3 className="wz-inspector-head">
-                {what === "model" ? "Model" : "Tool"} <code>{id}</code>
-            </h3>
-            <p className="wz-field-hint">Edited in the file for now.</p>
-            <pre className="wz-json">{JSON.stringify(entry, null, 2)}</pre>
         </>
     );
 }

@@ -202,24 +202,14 @@ test("a value that is not what the field holds shows empty", () => {
     expect(field("Most turns in a run").value).toBe("");
 });
 
-test("a model or tool is shown as the file has it", () => {
-    show(doc("review.waldiez"), { kind: "model", id: "default" });
-    expect(screen.getByRole("heading").textContent).toBe("Model default");
-    expect(screen.getByText(/"provider"/)).toBeDefined();
-});
-
 test.each([
     [{ kind: "participant", id: "nobody" }, "There is no participant nobody in the flow now."],
     [{ kind: "conversation", id: "nowhere" }, "There is no conversation nowhere in the flow now."],
     [{ kind: "tool", id: "nothing" }, "There is no tool nothing in the flow now."],
+    [{ kind: "model", id: "none" }, "There is no model none in the flow now."],
 ] as const)("%j, gone, is said to be", (selection, words) => {
     show(doc("review.waldiez"), selection);
     expect(within(screen.getByRole("complementary")).getByText(/There is no/).textContent).toBe(words);
-});
-
-test("a tool, when there is one", () => {
-    show(doc("review.waldiez", ["tools", { t: { kind: "builtin", name: "x" } }]), { kind: "tool", id: "t" });
-    expect(screen.getByRole("heading").textContent).toBe("Tool t");
 });
 
 test("a participant without a kind, in a flow without conversations, still shows what it has", () => {

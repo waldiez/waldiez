@@ -145,3 +145,30 @@ export function deleteConversation(doc: JsonObject, cid: Id): Changed {
 function forget(doc: JsonObject, path: Path): JsonObject {
     return getIn(doc, path) === undefined ? doc : setIn(doc, path, undefined);
 }
+
+/** The kinds of tool the editor can add. */
+export type NewTool = "registered" | "module" | "mcp";
+
+/** What a new tool of each kind starts as: the field it is named by, empty, for the problem list to ask for. */
+const NEW_TOOLS: Readonly<Record<NewTool, JsonObject>> = {
+    registered: { kind: "registered", name: "" },
+    module: { kind: "module", ref: "" },
+    mcp: { kind: "mcp", url: "" },
+};
+
+/** A new model: the system's, until another provider is chosen. It is selected. */
+export function addModel(doc: JsonObject): Changed {
+    const id = freeId(doc, ["models"], "model");
+    return { doc: setIn(doc, ["models", id], { provider: "system" }), selection: { kind: "model", id } };
+}
+
+/** A new tool of ``kind``, selected. */
+export function addTool(doc: JsonObject, kind: NewTool): Changed {
+    const id = freeId(doc, ["tools"], kind);
+    return { doc: setIn(doc, ["tools", id], NEW_TOOLS[kind]), selection: { kind: "tool", id } };
+}
+
+/** ``id`` deleted from the models or tools; what names it is left for the problems panel. */
+export function deleteEntry(doc: JsonObject, section: "models" | "tools", id: Id): Changed {
+    return { doc: setIn(doc, [section, id], undefined), selection: { kind: "flow" } };
+}
