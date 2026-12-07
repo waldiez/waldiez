@@ -6,19 +6,22 @@
  * drawn, and edit it. A file that is not a flow says what is wrong with it,
  * where.
  */
-import { Editor, own } from "@waldiez/react";
+import { Editor, own, type ColorScheme } from "@waldiez/react";
 import { useCallback, useEffect, useId, useState, type ReactElement } from "react";
 
 import { askedFor, EXAMPLES, openAddress, openFile, openText, type Opened } from "./open";
+import { keepTheme, keptTheme, THEMES } from "./theme";
 
 export interface AppProps {
     /** What the page's address asks for, `location.search`. */
     readonly search: string;
     /** How an address is read; the page's own `fetch` unless a test says otherwise. */
     readonly fetchText?: (url: string) => Promise<Response>;
+    /** Where the theme is kept between visits; the page's `localStorage` unless a test says otherwise. */
+    readonly storage?: Pick<Storage, "getItem" | "setItem">;
 }
 
-export function App({ search, fetchText }: AppProps): ReactElement {
+export function App({ search, fetchText, storage }: AppProps): ReactElement {
     // What was opened last, and how many openings there have been: each starts the editor afresh,
     // even of the same file again.
     const [shown, setShown] = useState<{ readonly opened?: Opened; readonly openings: number }>({
@@ -30,8 +33,10 @@ export function App({ search, fetchText }: AppProps): ReactElement {
     const [dragging, setDragging] = useState(false);
     // The example on show, if the flow on show is one.
     const [example, setExample] = useState("");
+    const [theme, setTheme] = useState<ColorScheme>(() => keptTheme(storage));
     const fileId = useId();
     const exampleId = useId();
+    const themeId = useId();
 
     useEffect(() => {
         const address = askedFor(search);
@@ -69,7 +74,7 @@ export function App({ search, fetchText }: AppProps): ReactElement {
     }, [setOpened]);
 
     return (
-        <main className="wz-site" data-dragging={dragging}>
+        <main className="wz-site" data-dragging={dragging} data-color-mode={theme}>
             <header className="wz-site-bar">
                 <h1>Waldiez canvas</h1>
                 <label htmlFor={fileId} className="wz-site-button">
@@ -110,13 +115,39 @@ export function App({ search, fetchText }: AppProps): ReactElement {
                         </option>
                     ))}
                 </select>
+                <label htmlFor={themeId} className="wz-site-theme">
+                    Theme
+                </label>
+                <select
+                    id={themeId}
+                    value={theme}
+                    onChange={event => {
+                        const chosen = THEMES.find(([scheme]) => scheme === event.target.value);
+                        if (chosen !== undefined) {
+                            setTheme(chosen[0]);
+                            keepTheme(storage, chosen[0]);
+                        }
+                    }}
+                >
+                    {THEMES.map(([scheme, words]) => (
+                        <option key={scheme} value={scheme}>
+                            {words}
+                        </option>
+                    ))}
+                </select>
             </header>
-            <Shown key={shown.openings} opened={shown.opened} />
+            <Shown key={shown.openings} opened={shown.opened} theme={theme} />
         </main>
     );
 }
 
-function Shown({ opened }: { readonly opened: Opened | undefined }): ReactElement {
+function Shown({
+    opened,
+    theme,
+}: {
+    readonly opened: Opened | undefined;
+    readonly theme: ColorScheme;
+}): ReactElement {
     if (opened === undefined) {
         return (
             <p className="wz-site-empty">
@@ -127,7 +158,7 @@ function Shown({ opened }: { readonly opened: Opened | undefined }): ReactElemen
     if (opened.ok) {
         return (
             <div className="wz-site-stage">
-                <Editor doc={opened.doc} />
+                <Editor doc={opened.doc} colorMode={theme} />
             </div>
         );
     }

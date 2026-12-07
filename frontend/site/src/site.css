@@ -18,10 +18,48 @@ body,
     -apple-system,
     "Segoe UI",
     sans-serif;
-  color: #1f2430;
-  background: #fbfbfa;
+  --site-text: #1f2430;
+  --site-bg: #fbfbfa;
+  --site-dim: #5b6274;
+  --site-line: #e2e3dc;
+  --site-control: #fff;
+  --site-control-line: #c9cbc3;
+  --site-shadow: rgb(0 0 0 / 0.12);
+  --site-picked: #c4631a;
+  --site-code: #f0f0eb;
+  color: var(--site-text);
+  background: var(--site-bg);
   /* The browser's own parts (a select's list, scrollbars) follow the page's scheme. */
-  color-scheme: light dark;
+  color-scheme: light;
+}
+
+/* Dark: chosen, or the system's when the theme follows it. */
+.wz-site[data-color-mode="dark"] {
+  --site-text: #e8e9e4;
+  --site-bg: #131412;
+  --site-dim: #a3a7b3;
+  --site-line: #34352f;
+  --site-control: #1c1d1b;
+  --site-control-line: #44453f;
+  --site-shadow: rgb(0 0 0 / 0.5);
+  --site-picked: #f3a560;
+  --site-code: #222320;
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  .wz-site[data-color-mode="system"] {
+    --site-text: #e8e9e4;
+    --site-bg: #131412;
+    --site-dim: #a3a7b3;
+    --site-line: #34352f;
+    --site-control: #1c1d1b;
+    --site-control-line: #44453f;
+    --site-shadow: rgb(0 0 0 / 0.5);
+    --site-picked: #f3a560;
+    --site-code: #222320;
+    color-scheme: dark;
+  }
 }
 
 .wz-site[data-dragging="true"] {
@@ -35,7 +73,7 @@ body,
   align-items: center;
   gap: 8px 12px;
   padding: 10px 16px;
-  border-bottom: 1px solid #e2e3dc;
+  border-bottom: 1px solid var(--site-line);
 }
 
 .wz-site-bar h1 {
@@ -48,7 +86,12 @@ body,
 }
 
 .wz-site-bar > label:not(.wz-site-button) {
-  color: #5b6274;
+  color: var(--site-dim);
+}
+
+/* The theme sits at the bar's far end. */
+.wz-site-theme {
+  margin-left: auto;
 }
 
 /* The file button and the examples look alike: one height, one border, one hover. */
@@ -57,9 +100,9 @@ body,
   box-sizing: border-box;
   height: 30px;
   padding: 0 12px;
-  border: 1px solid #c9cbc3;
+  border: 1px solid var(--site-control-line);
   border-radius: 6px;
-  background-color: #fff;
+  background-color: var(--site-control);
   color: inherit;
   font: inherit;
   line-height: 28px;
@@ -107,10 +150,10 @@ body,
   .wz-site-bar select::picker(select) {
     margin-top: 4px;
     padding: 4px;
-    border: 1px solid #c9cbc3;
+    border: 1px solid var(--site-control-line);
     border-radius: 8px;
-    background: #fff;
-    box-shadow: 0 8px 24px rgb(0 0 0 / 0.12);
+    background: var(--site-control);
+    box-shadow: 0 8px 24px var(--site-shadow);
   }
   .wz-site-bar option {
     padding: 6px 10px;
@@ -128,7 +171,7 @@ body,
   }
   .wz-site-bar option:checked {
     font-weight: 600;
-    color: #c4631a;
+    color: var(--site-picked);
   }
 }
 
@@ -161,36 +204,7 @@ body,
 }
 
 .wz-site-problems code {
-  background: #f0f0eb;
+  background: var(--site-code);
   padding: 1px 5px;
   border-radius: 4px;
-}
-
-@media (prefers-color-scheme: dark) {
-  .wz-site {
-    color: #e8e9e4;
-    background: #131412;
-  }
-  .wz-site-bar {
-    border-color: #34352f;
-  }
-  .wz-site-bar > label:not(.wz-site-button) {
-    color: #a3a7b3;
-  }
-  .wz-site-button,
-  .wz-site-bar select {
-    background-color: #1c1d1b;
-    border-color: #44453f;
-  }
-  .wz-site-bar select::picker(select) {
-    background: #1c1d1b;
-    border-color: #44453f;
-    box-shadow: 0 8px 24px rgb(0 0 0 / 0.5);
-  }
-  .wz-site-bar option:checked {
-    color: #f3a560;
-  }
-  .wz-site-problems code {
-    background: #222320;
-  }
 }

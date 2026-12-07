@@ -11,7 +11,7 @@ const root = document.getElementById("root");
 if (root !== null) {
     createRoot(root).render(
         <StrictMode>
-            <App search={window.location.search} />
+            <App search={window.location.search} storage={window.localStorage} />
         </StrictMode>,
     );
 }

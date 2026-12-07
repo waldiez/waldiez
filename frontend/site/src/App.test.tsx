@@ -156,3 +156,31 @@ test("a flow the loader would refuse is drawn, with what is wrong listed under i
     const list = screen.getByRole("region", { name: "Problems" });
     expect(list.textContent).toContain("no model 'missing'");
 });
+
+test("the theme: the one kept, chosen and kept again, and handed to the editor", async () => {
+    const kept: Record<string, string> = { "waldiez.theme": "dark" };
+    const storage = {
+        getItem: (key: string) => kept[key] ?? null,
+        setItem: (key: string, value: string) => {
+            kept[key] = value;
+        },
+    };
+    const user = userEvent.setup();
+    const { container } = render(<App search="" storage={storage} />);
+    expect(container.querySelector(".wz-site")?.getAttribute("data-color-mode")).toBe("dark");
+    await user.selectOptions(screen.getByLabelText("or an example"), "Support desk");
+    expect(container.querySelector(".waldiez")?.getAttribute("data-color-mode")).toBe("dark");
+    await user.selectOptions(screen.getByLabelText("Theme"), "light");
+    expect(kept["waldiez.theme"]).toBe("light");
+    expect(container.querySelector(".waldiez")?.getAttribute("data-color-mode")).toBe("light");
+});
+
+test("a theme the page does not offer is not taken", () => {
+    const { container } = render(<App search="" />);
+    const theme = screen.getByLabelText<HTMLSelectElement>("Theme");
+    const odd = document.createElement("option");
+    odd.value = "sepia";
+    theme.append(odd);
+    fireEvent.change(theme, { target: { value: "sepia" } });
+    expect(container.querySelector(".wz-site")?.getAttribute("data-color-mode")).toBe("system");
+});
