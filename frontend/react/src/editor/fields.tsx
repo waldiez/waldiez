@@ -11,6 +11,7 @@ import { useId, useRef, type ReactElement } from "react";
 
 import type { Expression, JsonValue } from "../flow";
 import type { Path } from "./doc";
+import { fieldClass, invalid, Said, useProblemsAt } from "./marks";
 
 /** Puts a value at a path; undefined removes it. */
 export type Put = (path: Path, value: JsonValue | undefined) => void;
@@ -52,6 +53,7 @@ export function TextField({
 }: TextFieldProps): ReactElement {
     const id = useId();
     const boxRef = useRef<HTMLTextAreaElement>(null);
+    const problems = useProblemsAt(path);
     const text = value ?? "";
     const change = (next: string): void => {
         put(path, next === "" && !required ? undefined : next);
@@ -69,13 +71,14 @@ export function TextField({
         });
     };
     return (
-        <div className="wz-field">
+        <div className={fieldClass(problems)}>
             <label htmlFor={id}>{label}</label>
             {lines === undefined ? (
                 <input
                     id={id}
                     type="text"
                     value={text}
+                    {...invalid(problems)}
                     {...(placeholder === undefined ? {} : { placeholder })}
                     onChange={event => {
                         change(event.target.value);
@@ -87,6 +90,7 @@ export function TextField({
                     id={id}
                     ref={boxRef}
                     value={text}
+                    {...invalid(problems)}
                     rows={lines}
                     {...(placeholder === undefined ? {} : { placeholder })}
                     onChange={event => {
@@ -95,6 +99,7 @@ export function TextField({
                     onBlur={settle}
                 />
             )}
+            <Said problems={problems} />
             {hint === undefined ? null : <p className="wz-field-hint">{hint}</p>}
             <Offers offers={offers} insert={insert} />
         </div>
@@ -163,13 +168,15 @@ export function NumberField({
     step = 1,
 }: NumberFieldProps): ReactElement {
     const id = useId();
+    const problems = useProblemsAt(path);
     return (
-        <div className="wz-field">
+        <div className={fieldClass(problems)}>
             <label htmlFor={id}>{label}</label>
             <input
                 id={id}
                 type="number"
                 value={value ?? ""}
+                {...invalid(problems)}
                 min={min}
                 step={step}
                 placeholder={empty}
@@ -179,6 +186,7 @@ export function NumberField({
                 }}
                 onBlur={settle}
             />
+            <Said problems={problems} />
             {hint === undefined ? null : <p className="wz-field-hint">{hint}</p>}
         </div>
     );
@@ -192,18 +200,22 @@ export interface SelectProps {
     readonly onChange: (value: string) => void;
     /** The words for no value, when there may be none (chosen, it is told as ""). */
     readonly unset?: string;
+    /** Where its value is, for the problems there to be said at it. */
+    readonly path?: Path;
 }
 
 /** A choice that is not one path's value: a kind, which replaces the whole condition or target. */
-export function Select({ label, value, options, onChange, unset }: SelectProps): ReactElement {
+export function Select({ label, value, options, onChange, unset, path }: SelectProps): ReactElement {
     const id = useId();
+    const problems = useProblemsAt(path);
     const known = value === undefined || options.some(([option]) => option === value);
     return (
-        <div className="wz-field">
+        <div className={fieldClass(problems)}>
             <label htmlFor={id}>{label}</label>
             <select
                 id={id}
                 value={value ?? ""}
+                {...invalid(problems)}
                 onChange={event => {
                     onChange(event.target.value);
                 }}
@@ -223,6 +235,7 @@ export function Select({ label, value, options, onChange, unset }: SelectProps):
                     </option>
                 ))}
             </select>
+            <Said problems={problems} />
         </div>
     );
 }

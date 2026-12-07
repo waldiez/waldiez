@@ -24,6 +24,8 @@ import {
 import type { Changed } from "./changes";
 import type { Path } from "./doc";
 import { Inspector } from "./Inspector";
+import { ProblemsAtFields } from "./marks";
+import { placeWords } from "./places";
 import { Library } from "./Library";
 import {
     FLOW,
@@ -103,6 +105,7 @@ export function Editor({ doc, colorMode = "system", policy }: EditorProps): Reac
             ),
         [pickedConversation, pickedId],
     );
+    const place = useCallback((pointer: string) => placeWords(current, pointer), [current]);
     const onProblem = useCallback(
         (problem: Problem) => {
             select(selectionOfPointer(problem.pointer));
@@ -181,16 +184,18 @@ export function Editor({ doc, colorMode = "system", policy }: EditorProps): Reac
                         </ReactFlowProvider>
                     )}
                 </div>
-                <Inspector
-                    doc={state.doc}
-                    flow={flow}
-                    selection={selection}
-                    change={change}
-                    put={put}
-                    settle={settle}
-                    settleWith={settleWith}
-                    select={select}
-                />
+                <ProblemsAtFields value={state.problems}>
+                    <Inspector
+                        doc={state.doc}
+                        flow={flow}
+                        selection={selection}
+                        change={change}
+                        put={put}
+                        settle={settle}
+                        settleWith={settleWith}
+                        select={select}
+                    />
+                </ProblemsAtFields>
             </div>
             <ProblemList
                 problems={state.problems}
@@ -199,6 +204,7 @@ export function Editor({ doc, colorMode = "system", policy }: EditorProps): Reac
                     policy === undefined ? "a flow runner's default settings" : "this deployment's settings"
                 }
                 onPick={onProblem}
+                place={place}
             />
         </div>
     );

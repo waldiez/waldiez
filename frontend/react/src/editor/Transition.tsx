@@ -13,6 +13,7 @@ import type { Changed } from "./changes";
 import { ConditionEditor } from "./Condition";
 import { setIn, type Path } from "./doc";
 import { NumberField, TextField, type Put } from "./fields";
+import { SaidOf } from "./marks";
 import { wordsFor } from "./names";
 import { fieldOf } from "./routing";
 import { scopeOf, transitionsAt } from "./Routing";
@@ -43,6 +44,7 @@ export function TransitionFields(props: TransitionProps): ReactElement {
             <h3 className="wz-inspector-head">
                 Transition <code>{typeof id === "string" ? id : ""}</code>
             </h3>
+            <SaidOf path={path} />
             <p className="wz-inspector-where">
                 in{" "}
                 <button

@@ -77,6 +77,11 @@ export function pathOf(pointer: string): Path {
         .map(step => (/^(0|[1-9]\d*)$/.test(step) ? Number(step) : step));
 }
 
+/** A path as a JSON pointer: what `pathOf` reads back. */
+export function pointerOf(path: Path): string {
+    return path.map(step => `/${String(step).replaceAll("~", "~0").replaceAll("/", "~1")}`).join("");
+}
+
 export function isObject(value: JsonValue | undefined): value is JsonObject {
     return typeof value === "object" && value !== null && !Array.isArray(value);
 }

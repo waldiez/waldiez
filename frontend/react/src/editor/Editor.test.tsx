@@ -40,8 +40,10 @@ test("picking a card shows the participant, and an edit there is drawn, checked 
     const name = within(inspector()).getByLabelText("Name");
     await user.clear(name);
     expect(
-        within(screen.getByRole("region", { name: "Problems" })).getByText("/participants/writer/name"),
-    ).toBeDefined();
+        within(screen.getByRole("region", { name: "Problems" })).getByTitle("/participants/writer/name")
+            .textContent,
+    ).toBe("writer → name");
+    expect(name.getAttribute("aria-invalid")).toBe("true");
     await user.type(name, "Scribe");
     await user.tab();
     expect(node("Scribe, llm")).toBeDefined();
@@ -105,8 +107,12 @@ test("picking a frame shows its conversation; picking the canvas around it, the 
 test("a problem's place selects what it is about", async () => {
     const user = userEvent.setup();
     render(<Editor doc={review(["participants.critic.model", "missing"])} />);
-    await user.click(button("/participants/critic/model"));
+    await user.click(button("critic → model"));
     expect(heading()).toBe("criticllm");
+    const model = within(inspector()).getByLabelText("Model");
+    expect(model.getAttribute("aria-invalid")).toBe("true");
+    expect(model.closest(".wz-field")?.classList.contains("wz-field-bad")).toBe(true);
+    expect(within(inspector()).getByText("no model 'missing'")).toBeDefined();
 });
 
 test("the keys undo and redo, but not in a text field", async () => {
@@ -190,7 +196,7 @@ test("what the flow runner refuses is listed as export only, judged by its defau
     expect(problemsHead()).toBe("no problems · export only: 4 refusals by the flow runner");
     expect(screen.getByText(/judged by a flow runner's default settings/)).toBeDefined();
     const exportOnly = screen.getByRole("list", { name: "Export only" });
-    fireEvent.click(within(exportOnly).getByRole("button", { name: "/participants/status/actor" }));
+    fireEvent.click(within(exportOnly).getByRole("button", { name: "service status → actor" }));
     expect(heading()).toBe("service statusagent");
     unmount();
     render(

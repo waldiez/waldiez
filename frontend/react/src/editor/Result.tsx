@@ -72,6 +72,7 @@ export function ResultFields({ doc, flow, id, put, settle }: ResultProps): React
             {source === "participant" ? (
                 <Select
                     label="Whose last turn"
+                    path={[...at, "participant"]}
                     value={textAt(doc, [...at, "participant"])}
                     options={choicesOf(members, wordsFor(doc, "participants"))}
                     onChange={chosen => {
@@ -84,6 +85,7 @@ export function ResultFields({ doc, flow, id, put, settle }: ResultProps): React
                 <>
                     <Select
                         label="Summary by"
+                        path={[...at, "summary", "model"]}
                         value={chosenModel(textAt(doc, [...at, "summary", "model"]))}
                         options={modelOptions(doc)}
                         unset={defaultModelWords(doc)}

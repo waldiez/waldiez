@@ -107,6 +107,7 @@ function pick(
             label={label}
             value={typeof chosen === "string" ? chosen : undefined}
             options={choicesOf(ids, words)}
+            path={at(props, key)}
             onChange={id => {
                 props.put(at(props, key), id);
                 props.settle();

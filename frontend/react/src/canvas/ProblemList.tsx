@@ -6,7 +6,8 @@
  * warnings, each with the JSON pointer of where it is, as the Python loader
  * reports them. Given the flow runner's refusals, it says too what keeps the
  * flow to an export, or that it runs either way. Given `onPick`, each place is
- * a button: an editor shows what is there.
+ * a button: an editor shows what is there. Given `place`, a place is said in
+ * words, its pointer in the tooltip.
  */
 import type { ReactElement } from "react";
 
@@ -23,6 +24,8 @@ export interface ProblemListProps {
     readonly judgedBy?: string;
     /** Makes each problem's place a button, told of the problem picked. */
     readonly onPick?: (problem: Problem) => void;
+    /** The words for a place (its pointer); the pointer itself when not given. */
+    readonly place?: (pointer: string) => string;
 }
 
 /** "2 errors, 1 warning": what a list holds, in words. */
@@ -40,7 +43,13 @@ function counted(n: number, what: string): string {
     return n === 1 ? `1 ${what}` : `${String(n)} ${what}s`;
 }
 
-export function ProblemList({ problems, refusals, judgedBy, onPick }: ProblemListProps): ReactElement | null {
+export function ProblemList({
+    problems,
+    refusals,
+    judgedBy,
+    onPick,
+    place,
+}: ProblemListProps): ReactElement | null {
     if (problems.length === 0 && refusals === undefined) {
         return null;
     }
@@ -62,7 +71,7 @@ export function ProblemList({ problems, refusals, judgedBy, onPick }: ProblemLis
                         className={`wz-problem wz-problem-${problem.severity}`}
                     >
                         <span className="wz-problem-severity">{problem.severity}</span>
-                        <Place problem={problem} onPick={onPick} />
+                        <Place problem={problem} onPick={onPick} place={place} />
                         <span className="wz-problem-message">{problem.message}</span>
                     </li>
                 ))}
@@ -80,7 +89,7 @@ export function ProblemList({ problems, refusals, judgedBy, onPick }: ProblemLis
                                 className="wz-problem wz-problem-refusal"
                             >
                                 <span className="wz-problem-severity">export only</span>
-                                <Place problem={refusal} onPick={onPick} />
+                                <Place problem={refusal} onPick={onPick} place={place} />
                                 <span className="wz-problem-message">{refusal.message}</span>
                             </li>
                         ))}
@@ -108,11 +117,21 @@ function Runs({ refusals }: { readonly refusals: readonly Problem[] | undefined 
 function Place({
     problem,
     onPick,
+    place,
 }: {
     readonly problem: Problem;
     readonly onPick: ((problem: Problem) => void) | undefined;
+    readonly place: ((pointer: string) => string) | undefined;
 }): ReactElement {
-    const at = <code className="wz-problem-at">{problem.pointer === "" ? "/" : problem.pointer}</code>;
+    const pointer = problem.pointer === "" ? "/" : problem.pointer;
+    const at =
+        place === undefined ? (
+            <code className="wz-problem-at">{pointer}</code>
+        ) : (
+            <span className="wz-problem-at wz-problem-words" title={pointer}>
+                {place(problem.pointer)}
+            </span>
+        );
     if (onPick === undefined) {
         return at;
     }

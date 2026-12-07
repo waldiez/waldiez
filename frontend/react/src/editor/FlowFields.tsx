@@ -13,6 +13,7 @@ import type { Id, JsonObject, JsonValue } from "../flow";
 import { getIn, isObject, type Path } from "./doc";
 import { NumberField, Select, TextField, type Put } from "./fields";
 import { AgentAvatar, AgentPortrait } from "./Look";
+import { SaidOf } from "./marks";
 import { Members } from "./Members";
 import { choicesOf, wordsFor } from "./names";
 import { ScheduleFields } from "./Schedule";
@@ -52,6 +53,7 @@ export function FlowFields({ doc, put, settle, select }: FlowFieldsProps): React
     return (
         <>
             <h3 className="wz-inspector-head">Flow</h3>
+            <SaidOf path={[]} />
             <TextField {...common} label="Name" path={["name"]} value={text(doc, ["name"])} required />
             <TextField
                 {...common}
@@ -64,6 +66,7 @@ export function FlowFields({ doc, put, settle, select }: FlowFieldsProps): React
                 <AgentPortrait doc={doc} />
                 Its agent
             </h4>
+            <SaidOf path={["agent"]} />
             <AgentAvatar doc={doc} {...common} />
             <TextField
                 {...common}
@@ -103,6 +106,7 @@ export function FlowFields({ doc, put, settle, select }: FlowFieldsProps): React
             <h4 className="wz-inspector-sub">Topics</h4>
             <ListField
                 label="Listens on"
+                path={["agent", "subscribes"]}
                 values={strings(doc, ["agent", "subscribes"])}
                 placeholder="tickets/new"
                 hint="A run for each message on these, the message its input. It also runs when asked by name."
@@ -119,6 +123,7 @@ export function FlowFields({ doc, put, settle, select }: FlowFieldsProps): React
                 placeholder="none: the output only answers who asked"
             />
             <h4 className="wz-inspector-sub">Schedule</h4>
+            <SaidOf path={["agent", "schedule"]} />
             <ScheduleFields doc={doc} {...common} />
             <h4 className="wz-inspector-sub">Input and output</h4>
             <JsonField
@@ -147,6 +152,7 @@ export function FlowFields({ doc, put, settle, select }: FlowFieldsProps): React
             <h4 className="wz-inspector-sub">Needs</h4>
             <ListField
                 label="Python packages"
+                path={["agent", "requires", "packages"]}
                 values={strings(doc, ["agent", "requires", "packages"])}
                 placeholder="httpx>=0.28"
                 hint="Installed with an export; the flow runner only checks they import."
@@ -182,6 +188,7 @@ function Sequence({ doc, put, settle, select }: FlowFieldsProps): ReactElement {
             <h4 className="wz-inspector-sub">What a run goes through</h4>
             <Select
                 label="Starts with"
+                path={["agent", "entry"]}
                 value={entry}
                 options={choicesOf(all, words)}
                 onChange={chosen => {
@@ -200,6 +207,7 @@ function Sequence({ doc, put, settle, select }: FlowFieldsProps): ReactElement {
             />
             <Members
                 label="Then, in order"
+                path={["agent", "then"]}
                 ids={then}
                 others={all.filter(cid => cid !== entry && !then.includes(cid))}
                 adding="Run after them"

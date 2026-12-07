@@ -12,6 +12,7 @@ import { useId, useState, type ReactElement } from "react";
 import type { JsonObject, JsonValue } from "../flow";
 import { isObject, type Path } from "./doc";
 import type { Put } from "./fields";
+import { fieldClass, invalid, Said, useProblemsAt } from "./marks";
 
 export interface ListFieldProps {
     readonly label: string;
@@ -21,10 +22,20 @@ export interface ListFieldProps {
     /** What a new one looks like, shown in the box. */
     readonly placeholder: string;
     readonly hint: string;
+    /** Where the list is, for the problems there to be said at it. */
+    readonly path?: Path;
 }
 
-export function ListField({ label, values, onChange, placeholder, hint }: ListFieldProps): ReactElement {
+export function ListField({
+    label,
+    values,
+    onChange,
+    placeholder,
+    hint,
+    path,
+}: ListFieldProps): ReactElement {
     const id = useId();
+    const problems = useProblemsAt(path);
     const [typed, setTyped] = useState("");
     const add = (): void => {
         const value = typed.trim();
@@ -34,7 +45,7 @@ export function ListField({ label, values, onChange, placeholder, hint }: ListFi
         setTyped("");
     };
     return (
-        <div className="wz-field">
+        <div className={fieldClass(problems)}>
             <label htmlFor={id}>{label}</label>
             <ul className="wz-places">
                 {values.map((value, index) => (
@@ -76,6 +87,7 @@ export function ListField({ label, values, onChange, placeholder, hint }: ListFi
                     Add
                 </button>
             </div>
+            <Said problems={problems} />
             <p className="wz-field-hint">{hint}</p>
         </div>
     );
@@ -132,13 +144,15 @@ export function JsonField({
     );
     const text = draft?.over === now ? draft.text : now;
     const reading = read(text);
+    const problems = useProblemsAt(path);
     return (
-        <div className="wz-field">
+        <div className={fieldClass(problems)}>
             <label htmlFor={id}>{label}</label>
             <textarea
                 id={id}
                 className="wz-json-box"
                 value={text}
+                {...invalid(problems)}
                 rows={4}
                 placeholder={placeholder}
                 spellCheck={false}
@@ -160,6 +174,7 @@ export function JsonField({
                 }}
             />
             {"wrong" in reading ? <p className="wz-field-error">{reading.wrong}</p> : null}
+            <Said problems={problems} />
             {hint === undefined ? null : <p className="wz-field-hint">{hint}</p>}
         </div>
     );
@@ -173,6 +188,8 @@ export interface LinesFieldProps {
     readonly settle: () => void;
     readonly placeholder: string;
     readonly hint: string;
+    /** Where the list is, for the problems there to be said at it. */
+    readonly path?: Path;
 }
 
 /**
@@ -187,15 +204,18 @@ export function LinesField({
     settle,
     placeholder,
     hint,
+    path,
 }: LinesFieldProps): ReactElement {
     const id = useId();
+    const problems = useProblemsAt(path);
     return (
-        <div className="wz-field">
+        <div className={fieldClass(problems)}>
             <label htmlFor={id}>{label}</label>
             <textarea
                 id={id}
                 className="wz-json-box"
                 value={values.join("\n")}
+                {...invalid(problems)}
                 rows={3}
                 placeholder={placeholder}
                 spellCheck={false}
@@ -205,6 +225,7 @@ export function LinesField({
                 }}
                 onBlur={settle}
             />
+            <Said problems={problems} />
             <p className="wz-field-hint">{hint}</p>
         </div>
     );

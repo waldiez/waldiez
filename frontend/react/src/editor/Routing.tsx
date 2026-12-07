@@ -69,6 +69,7 @@ export function RoutingFields({ doc, flow, id, put, settle, select, change }: Ro
                     <span className="wz-field-label">Start:</span>
                     <Select
                         label="Who speaks first"
+                        path={[...conv, "start", "speaker"]}
                         value={typeof speaker === "string" ? speaker : undefined}
                         options={choicesOf(scope.members, scope.words.participant)}
                         onChange={pid => {

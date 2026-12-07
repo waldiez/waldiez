@@ -17,6 +17,7 @@ import { getIn, isObject, type Path } from "./doc";
 import { Delete, NumberField, Select, TextField, type Put } from "./fields";
 import { followName } from "./following";
 import { IdField } from "./IdField";
+import { SaidOf } from "./marks";
 import type { Follow } from "./store";
 import { LinesField, ListField } from "./values";
 
@@ -65,6 +66,7 @@ export function ModelFields({ doc, id, put, settle, change }: EntryProps): React
             <h3 className="wz-inspector-head">
                 Model <code>{id}</code>
             </h3>
+            <SaidOf path={at} />
             <IdField doc={doc} section="models" id={id} change={change} />
             <Select
                 label="Provider"
@@ -140,6 +142,7 @@ export function ToolFields({ doc, id, put, settle, settleWith, change }: EntryPr
                 Tool <code>{id}</code>
                 {kind === undefined ? null : <span className="wz-chip">{KIND_WORDS[kind] ?? kind}</span>}
             </h3>
+            <SaidOf path={at} />
             <IdField doc={doc} section="tools" id={id} change={change} />
             {kind === "registered" ? (
                 <TextField
@@ -200,6 +203,7 @@ function ModuleFields({ doc, at, put, settle }: KindProps): ReactElement {
             />
             <ListField
                 label="Packages it needs"
+                path={[...at, "requires"]}
                 values={strings(doc, [...at, "requires"])}
                 placeholder="httpx>=0.28"
                 hint="Installed with the export."
@@ -274,6 +278,7 @@ function McpFields({ doc, at, put, settle }: KindProps): ReactElement {
                 <>
                     <LinesField
                         label="Program and arguments"
+                        path={[...at, "command"]}
                         values={strings(doc, [...at, "command"])}
                         settle={settle}
                         placeholder={"npx\n-y\n@modelcontextprotocol/server-filesystem"}
@@ -284,6 +289,7 @@ function McpFields({ doc, at, put, settle }: KindProps): ReactElement {
                     />
                     <ListField
                         label="Variables passed to it"
+                        path={[...at, "env"]}
                         values={strings(doc, [...at, "env"])}
                         placeholder="GITHUB_TOKEN"
                         hint="By name: their values come from the environment it runs in."
@@ -295,6 +301,7 @@ function McpFields({ doc, at, put, settle }: KindProps): ReactElement {
             ) : null}
             <ListField
                 label="Only these of its tools"
+                path={[...at, "include"]}
                 values={strings(doc, [...at, "include"])}
                 placeholder="search"
                 hint="Empty: all it lists."

@@ -12,6 +12,7 @@ import type { JsonValue } from "../flow";
 import type { RuleProps } from "./Condition";
 import { isObject, type Path } from "./doc";
 import { Check, Select, TextField } from "./fields";
+import { Said, useProblemsAt } from "./marks";
 import { choicesOf, type Words } from "./names";
 import { fieldOf, kindOf, TARGET_KINDS, targetOf } from "./routing";
 
@@ -66,6 +67,7 @@ function pick(
             label={label}
             value={text(props, key)}
             options={choicesOf(ids, words)}
+            path={at(props, key)}
             onChange={id => {
                 props.put(at(props, key), id);
                 props.settle();
@@ -155,10 +157,12 @@ function ChooseFields(props: RuleProps): ReactElement {
                     />
                 ))}
             </div>
+            <Said problems={useProblemsAt(at(props, "among"))} />
             <div className="wz-rule-row">
                 <span className="wz-rule-word">by</span>
                 <Select
                     label="Chosen by"
+                    path={at(props, "by")}
                     value={byOf(fieldOf(value, "by"))}
                     options={[
                         ["random", "chance"],

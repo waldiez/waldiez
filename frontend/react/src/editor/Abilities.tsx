@@ -52,6 +52,7 @@ export function ToolsField({ doc, id, put, settle, select }: AbilitiesProps): Re
     return (
         <Members
             label="Tools"
+            path={path}
             ids={tools}
             others={keysAt(doc, ["tools"]).filter(tid => !tools.includes(tid))}
             adding="Add a tool"
@@ -106,6 +107,7 @@ export function HandoffFields({ doc, id, put, settle, select }: AbilitiesProps):
         <>
             <Members
                 label="Hands off to"
+                path={at}
                 ids={to}
                 others={keysAt(doc, ["participants"]).filter(pid => pid !== id && !to.includes(pid))}
                 adding="Add a handoff"

@@ -1,0 +1,64 @@
+/**
+ * SPDX-License-Identifier: Apache-2.0
+ */
+/**
+ * The problems at a field, said at the field: the editor hands the inspector
+ * the document's problems, and a field shows those at its path or inside it
+ * (a prompt's line, a schema's property), its box marked. What is said of a
+ * thing as a whole (a participant in no conversation) is said under its
+ * heading. With no problems given (a field shown on its own), none are said.
+ */
+import { createContext, use, type ReactElement } from "react";
+
+import type { Problem } from "../flow";
+import { pointerOf, type Path } from "./doc";
+
+const ProblemsContext = createContext<readonly Problem[]>([]);
+
+/** Gives the fields inside it ``problems`` to say. */
+export const ProblemsAtFields = ProblemsContext.Provider;
+
+/** The problems at ``path``, or inside it unless ``exact``. */
+export function useProblemsAt(path: Path | undefined, exact = false): readonly Problem[] {
+    const problems = use(ProblemsContext);
+    if (path === undefined) {
+        return [];
+    }
+    const at = pointerOf(path);
+    return problems.filter(p => p.pointer === at || (!exact && p.pointer.startsWith(`${at}/`)));
+}
+
+/** A field's class: marked when it has an error, or else a warning. */
+export function fieldClass(problems: readonly Problem[]): string {
+    if (problems.some(p => p.severity === "error")) {
+        return "wz-field wz-field-bad";
+    }
+    return problems.length > 0 ? "wz-field wz-field-warned" : "wz-field";
+}
+
+/** Whether a box with ``problems`` is wrong, for assistive technology. */
+export function invalid(problems: readonly Problem[]): { "aria-invalid"?: true } {
+    return problems.some(p => p.severity === "error") ? { "aria-invalid": true } : {};
+}
+
+/** What is said at a field: each problem's message. */
+export function Said({ problems }: { readonly problems: readonly Problem[] }): ReactElement | null {
+    if (problems.length === 0) {
+        return null;
+    }
+    return (
+        <ul className="wz-field-problems">
+            {problems.map((problem, i) => (
+                // A place can be told the same thing twice, so its place in the list keys it too.
+                <li key={`${String(i)}\n${problem.message}`} className={`wz-field-${problem.severity}`}>
+                    {problem.message}
+                </li>
+            ))}
+        </ul>
+    );
+}
+
+/** What is said of the thing at ``path`` as a whole: under its heading. */
+export function SaidOf({ path }: { readonly path: Path }): ReactElement | null {
+    return <Said problems={useProblemsAt(path, true)} />;
+}

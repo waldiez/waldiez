@@ -32,6 +32,7 @@ import { Delete, NumberField, Select, TextField, type Put } from "./fields";
 import { ParticipantAvatar, Portrait } from "./Look";
 import { ModelFields, ToolFields } from "./Entries";
 import { FlowFields } from "./FlowFields";
+import { SaidOf } from "./marks";
 import { followName } from "./following";
 import { Members } from "./Members";
 import { wordsFor } from "./names";
@@ -167,6 +168,7 @@ function ParticipantFields({
                 {wordsFor(doc, "participants")(id)}
                 <span className="wz-chip">{kind ?? "participant"}</span>
             </h3>
+            <SaidOf path={["participants", id]} />
             <ParticipantAvatar doc={doc} id={id} {...common} />
             <TextField
                 put={put}
@@ -298,6 +300,7 @@ function LlmFields({ doc, offers, id, put, settle }: KindProps): ReactElement {
             )}
             <Select
                 label="Model"
+                path={at("model")}
                 value={chosenModel(model)}
                 options={modelOptions(doc)}
                 unset={defaultModelWords(doc)}
@@ -363,6 +366,7 @@ function ConversationFields({
                     </span>
                 ) : null}
             </h3>
+            <SaidOf path={["conversations", id]} />
             <TextField
                 {...common}
                 settle={() => {
@@ -385,6 +389,7 @@ function ConversationFields({
             />
             <Members
                 label="Participants, in turn order"
+                path={at("participants")}
                 ids={ids}
                 others={keysOf(doc, ["participants"]).filter(pid => !ids.includes(pid))}
                 adding="Add a participant"

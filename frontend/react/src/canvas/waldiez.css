@@ -1106,6 +1106,35 @@
   font-size: 12px;
 }
 
+/* A field with a problem from the list: its box edged, the problem said under it. */
+.waldiez .wz-field-bad :is(input, select, textarea) {
+  border-color: var(--wz-fail);
+}
+
+.waldiez .wz-field-warned :is(input, select, textarea) {
+  border-color: var(--wz-warn);
+}
+
+.waldiez .wz-field-problems {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+
+.waldiez .wz-field-problems .wz-field-error {
+  color: var(--wz-fail);
+}
+
+.waldiez .wz-field-problems .wz-field-warning {
+  color: var(--wz-warn);
+}
+
+/* A place said in words; its pointer in the tooltip. */
+.waldiez .wz-problem-words {
+  font-family: inherit;
+}
+
 /* What taking what is typed will also change. */
 .waldiez .wz-field-note {
   margin: 0;
