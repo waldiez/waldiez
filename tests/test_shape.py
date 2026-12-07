@@ -120,6 +120,13 @@ def test_errors_point_into_the_tagged_branch(review: JsonObject) -> None:
     assert not any("is not valid under any of" in m for m in found)
 
 
+def test_a_schedule_is_explained_by_the_branch_its_type_picks(review: JsonObject) -> None:
+    put(review, "agent.schedule", {"type": "daily", "at": "nine"})
+    with pytest.raises(FlowError) as caught:
+        _ = waldiez.load(review)
+    assert [m.split(":", 1)[0] for m in messages(caught.value)] == ["/agent/schedule/at"]
+
+
 def test_an_ambiguous_branch_keeps_the_general_error(review: JsonObject) -> None:
     put(review, "participants.writer.kind", "robot")
     with pytest.raises(FlowError) as caught:

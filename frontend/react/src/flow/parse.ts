@@ -90,8 +90,9 @@ export function parseFlowText(text: string): Parsed {
  * (the Python loader's `_explain`, the same rule).
  *
  * The format's tagged objects (tools, participants, conditions, targets) are a
- * `oneOf` over their `kind`. When one branch's `kind` matches, that branch's own
- * errors are the useful ones; otherwise the `oneOf`'s error stands.
+ * `oneOf` over their `kind`, and a schedule over its `type`. When one branch's
+ * tag matches, that branch's own errors are the useful ones; otherwise the
+ * `oneOf`'s error stands.
  *
  * The validator reports depth first, so a `oneOf`'s branches are the run of
  * errors after it whose keyword location is beneath it. A key no branch allows
@@ -122,9 +123,9 @@ function explain(units: readonly OutputUnit[]): OutputUnit[] {
             branches.set(branch, [...(branches.get(branch) ?? []), next]);
             i += 1;
         }
-        const kind = `${unit.instanceLocation}/kind`;
+        const tags = TAGS.map(tag => `${unit.instanceLocation}/${tag}`);
         const [only, ...others] = [...branches.values()].filter(
-            errors => !errors.some(e => KIND_KEYWORDS.has(e.keyword) && e.instanceLocation === kind),
+            errors => !errors.some(e => KIND_KEYWORDS.has(e.keyword) && tags.includes(e.instanceLocation)),
         );
         if (only !== undefined && others.length === 0) {
             explained.push(...explain(only));
@@ -135,7 +136,10 @@ function explain(units: readonly OutputUnit[]): OutputUnit[] {
     return explained;
 }
 
-/** The keywords a branch's `kind` is checked with. */
+/** The keys a tagged object is told apart by. */
+const TAGS: readonly string[] = ["kind", "type"];
+
+/** The keywords a branch's tag is checked with. */
 const KIND_KEYWORDS: ReadonlySet<string> = new Set(["const", "enum"]);
 
 function refused(pointer: string, message: string): Parsed {

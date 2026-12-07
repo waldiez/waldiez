@@ -63,6 +63,13 @@ test("a tagged object is explained by the branch its kind picks", () => {
     ]);
 });
 
+test("a schedule is explained by the branch its type picks, as Python does", () => {
+    const pointers = problems(parseFlow(review(["agent.schedule", { type: "daily", at: "nine" }]))).map(
+        p => p.pointer,
+    );
+    expect(pointers).toEqual(["/agent/schedule/at"]);
+});
+
 test("a kind no branch has is said once, with the kinds there are", () => {
     const pointers = problems(parseFlow(review(["participants.writer.kind", "robot"])));
     expect(pointers).toEqual([
