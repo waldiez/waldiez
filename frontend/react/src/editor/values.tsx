@@ -37,8 +37,10 @@ export function ListField({ label, values, onChange, placeholder, hint }: ListFi
         <div className="wz-field">
             <label htmlFor={id}>{label}</label>
             <ul className="wz-places">
-                {values.map(value => (
-                    <li key={value} className="wz-member">
+                {values.map((value, index) => (
+                    // By place: a file may name one twice, and × takes out that one only.
+                    // eslint-disable-next-line @eslint-react/no-array-index-key -- rows are places in the list
+                    <li key={index} className="wz-member">
                         <code className="wz-place">{value}</code>
                         <button
                             type="button"
@@ -46,7 +48,7 @@ export function ListField({ label, values, onChange, placeholder, hint }: ListFi
                             aria-label={`Take ${value} out`}
                             title={`Take ${value} out`}
                             onClick={() => {
-                                onChange(values.filter(v => v !== value));
+                                onChange(values.filter((_, i) => i !== index));
                             }}
                         >
                             ×

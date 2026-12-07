@@ -59,7 +59,7 @@ test("a model: its provider, name and params; deleted, what names it is left", a
     await userEvent.click(screen.getByRole("button", { name: "Delete model" }));
     expect(shown.puts).toEqual([
         [["models", "fast", "params", "max_tokens"], 800],
-        [["models", "fast", "provider"], "ollama"],
+        [["models", "fast"], { provider: "ollama", model: "claude-haiku-5-5", params: { temperature: 0 } }],
     ]);
     expect(getIn(shown.changes[0]?.doc, ["models", "fast"])).toBeUndefined();
     expect(shown.changes[0]?.selection).toEqual({ kind: "flow" });
@@ -68,10 +68,7 @@ test("a model: its provider, name and params; deleted, what names it is left", a
 test("the system's model has no name: choosing it takes the name out", async () => {
     const shown = show(doc(), { kind: "model", id: "fast" });
     await userEvent.selectOptions(choice("Provider"), "system (what wactorz runs on)");
-    expect(shown.puts).toEqual([
-        [["models", "fast", "provider"], "system"],
-        [["models", "fast", "model"], undefined],
-    ]);
+    expect(shown.puts).toEqual([[["models", "fast"], { provider: "system", params: { temperature: 0 } }]]);
 });
 
 test("the system's model says where it comes from", () => {
@@ -127,17 +124,31 @@ test("an MCP tool by a server's name; switching to an address or a program drops
     await userEvent.selectOptions(choice("Reached"), "by address");
     await userEvent.selectOptions(choice("Reached"), "by a program it starts (export only)");
     await userEvent.click(screen.getByRole("button", { name: "Take search_articles out" }));
-    const at = (key: string): Path => ["tools", "kb", key];
+    const include = ["search_articles"];
     expect(shown.puts).toEqual([
-        [at("server"), undefined],
-        [at("command"), undefined],
-        [at("url"), ""],
-        [at("env"), undefined],
-        [at("url"), undefined],
-        [at("server"), undefined],
-        [at("command"), [""]],
-        [at("include"), undefined],
+        [["tools", "kb"], { kind: "mcp", include, url: "" }],
+        [["tools", "kb"], { kind: "mcp", include, command: [""] }],
+        [["tools", "kb", "include"], undefined],
     ]);
+});
+
+test("switching to a program keeps the variables it is passed; to another way drops them", async () => {
+    const shown = show(doc(["tools.kb", { kind: "mcp", url: "https://x", env: ["TOKEN"] }]), {
+        kind: "tool",
+        id: "kb",
+    });
+    await userEvent.selectOptions(choice("Reached"), "by a program it starts (export only)");
+    await userEvent.selectOptions(choice("Reached"), "by a server the deployment names");
+    expect(shown.puts).toEqual([
+        [["tools", "kb"], { kind: "mcp", command: [""], env: ["TOKEN"] }],
+        [["tools", "kb"], { kind: "mcp", server: "" }],
+    ]);
+});
+
+test("a model that is not an object yet, given a provider, is one", async () => {
+    const shown = show(doc(["models.fast", { provider: "openai" }]), { kind: "model", id: "fast" });
+    await userEvent.selectOptions(choice("Provider"), "Ollama");
+    expect(shown.puts).toEqual([[["models", "fast"], { provider: "ollama" }]]);
 });
 
 test("an MCP tool by address", () => {

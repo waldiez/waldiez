@@ -183,10 +183,16 @@ function Sequence({ doc, put, settle, select }: FlowFieldsProps): ReactElement {
                 value={entry}
                 options={all.map(cid => [cid, cid] as const)}
                 onChange={chosen => {
-                    put(["agent", "entry"], chosen);
-                    if (then.includes(chosen)) {
-                        putThen(then.filter(cid => cid !== chosen));
-                    }
+                    // The whole agent at once, so choosing is one step to undo: the entry comes
+                    // out of `then` when it was there.
+                    const agent = getIn(doc, ["agent"]);
+                    const { then: _then, ...rest } = isObject(agent) ? agent : {};
+                    const after = then.filter(cid => cid !== chosen);
+                    put(["agent"], {
+                        ...rest,
+                        entry: chosen,
+                        ...(after.length === 0 ? {} : { then: after }),
+                    });
                     settle();
                 }}
             />
@@ -202,8 +208,8 @@ function Sequence({ doc, put, settle, select }: FlowFieldsProps): ReactElement {
                     putThen([...then, cid]);
                     settle();
                 }}
-                remove={cid => {
-                    putThen(then.filter(c => c !== cid));
+                remove={(_cid, index) => {
+                    putThen(then.filter((_, i) => i !== index));
                     settle();
                 }}
             />

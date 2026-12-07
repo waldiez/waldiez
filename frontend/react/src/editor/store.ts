@@ -28,12 +28,21 @@ import { FLOW, type Selection } from "./selection";
 /** How many steps undo goes back, at most. */
 export const HISTORY = 200;
 
+/** A step of history: a document, and what was selected in it. */
+export interface Step {
+    readonly doc: JsonObject;
+    readonly selection: Selection;
+}
+
 export interface EditorState {
     readonly doc: JsonObject;
-    /** The documents before this one, oldest first, for undo. */
-    readonly past: readonly JsonObject[];
-    /** The documents undone, the next one to redo last. */
-    readonly future: readonly JsonObject[];
+    /**
+     * The steps before this one, oldest first, for undo. Each keeps its selection, so an
+     * undo shows what was being edited then (the old id of what was renamed, not the new).
+     */
+    readonly past: readonly Step[];
+    /** The steps undone, the next one to redo last. */
+    readonly future: readonly Step[];
     readonly selection: Selection;
     /** The last document that was a flow, which the canvas draws. */
     readonly flow: Flow | undefined;
@@ -122,8 +131,12 @@ function edited(state: EditorState, path: Path, value: JsonValue | undefined): E
 
 /** ``doc`` in place of the document, the one before it a step to undo (unless it joins the step before). */
 function replaced(state: EditorState, doc: JsonObject, joins = false): EditorState {
-    const past = joins ? state.past : [...state.past, state.doc].slice(-HISTORY);
+    const past = joins ? state.past : [...state.past, stepOf(state)].slice(-HISTORY);
     return { ...state, doc, past, future: [], ...judged(doc, state.flow) };
+}
+
+function stepOf(state: EditorState): Step {
+    return { doc: state.doc, selection: state.selection };
 }
 
 function undone(state: EditorState): EditorState {
@@ -133,14 +146,18 @@ function undone(state: EditorState): EditorState {
     }
     return {
         ...state,
-        doc: before,
+        ...before,
         past: state.past.slice(0, -1),
-        future: [...state.future, state.doc],
+        future: [...state.future, stepOf(state)],
         typing: undefined,
-        ...judged(before, state.flow),
+        ...judged(before.doc, state.flow),
     };
 }
 
+/**
+ * The step undone last, again. It shows what was selected when it was undone, which is
+ * what the change selected (a rename's new id, a new participant).
+ */
 function redone(state: EditorState): EditorState {
     const after = state.future.at(-1);
     if (after === undefined) {
@@ -148,11 +165,11 @@ function redone(state: EditorState): EditorState {
     }
     return {
         ...state,
-        doc: after,
-        past: [...state.past, state.doc],
+        ...after,
+        past: [...state.past, stepOf(state)],
         future: state.future.slice(0, -1),
         typing: undefined,
-        ...judged(after, state.flow),
+        ...judged(after.doc, state.flow),
     };
 }
 

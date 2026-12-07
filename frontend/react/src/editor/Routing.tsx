@@ -105,13 +105,17 @@ export function RoutingFields({ doc, flow, id, put, settle, select, change }: Ro
                     type="button"
                     className="wz-rule-add"
                     onClick={() => {
-                        const ids = transitions
-                            .map(t => fieldOf(t, "id"))
-                            .filter((t): t is string => typeof t === "string");
-                        change(d => ({
-                            doc: setIn(d, [...routing, "transitions"], [...transitions, newTransition(ids)]),
-                            selection: { kind: "transition", conversation: id, index: transitions.length },
-                        }));
+                        change(d => {
+                            // From the document the change is made on, as every change is.
+                            const listed = transitionsAt(d, id);
+                            const ids = listed
+                                .map(t => fieldOf(t, "id"))
+                                .filter((t): t is string => typeof t === "string");
+                            return {
+                                doc: setIn(d, [...routing, "transitions"], [...listed, newTransition(ids)]),
+                                selection: { kind: "transition", conversation: id, index: listed.length },
+                            };
+                        });
                     }}
                 >
                     + transition

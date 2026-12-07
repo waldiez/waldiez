@@ -67,11 +67,12 @@ export function ModelFields({ doc, id, put, settle, change }: EntryProps): React
                 value={provider}
                 options={PROVIDERS}
                 onChange={chosen => {
-                    put([...at, "provider"], chosen);
-                    if (chosen === "system") {
-                        // The system's model is wactorz's own: a name here would say nothing.
-                        put([...at, "model"], undefined);
-                    }
+                    // The whole model at once, so choosing is one step to undo.
+                    // Shown only for a model that is an object (the inspector's `there`).
+                    const { model: name, ...rest } = getIn(doc, at) as JsonObject;
+                    // The system's model is wactorz's own: a name there would say nothing.
+                    const named = chosen === "system" || name === undefined ? {} : { model: name };
+                    put(at, { ...rest, provider: chosen, ...named });
                     settle();
                 }}
             />
@@ -222,15 +223,17 @@ function McpFields({ doc, at, put, settle }: KindProps): ReactElement {
                 value={way}
                 options={WAYS}
                 onChange={chosen => {
-                    for (const [key] of WAYS) {
-                        if (key !== chosen) {
-                            put([...at, key], undefined);
-                        }
-                    }
-                    put([...at, chosen], chosen === "command" ? [""] : "");
-                    if (chosen !== "command") {
-                        put([...at, "env"], undefined);
-                    }
+                    // The whole tool at once, so switching is one step to undo: the other ways
+                    // go, and the variables a program is passed go with it.
+                    const {
+                        url: _url,
+                        server: _server,
+                        command: _command,
+                        env,
+                        ...rest
+                    } = tool as JsonObject; // shown only for a tool that is an object
+                    const kept = chosen === "command" && env !== undefined ? { env } : {};
+                    put(at, { ...rest, [chosen]: chosen === "command" ? [""] : "", ...kept });
                     settle();
                 }}
             />

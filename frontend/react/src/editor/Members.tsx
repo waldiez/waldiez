@@ -18,7 +18,8 @@ export interface MembersProps {
     readonly adding: string;
     readonly pick: (id: string) => void;
     readonly add: (id: string) => void;
-    readonly remove: (id: string) => void;
+    /** Takes one out, told its place too: a list may name one twice (`agent.then`). */
+    readonly remove: (id: string, index: number) => void;
     /** What to say beside one, if anything ("starts it"). */
     readonly note?: (id: string) => string;
 }
@@ -39,8 +40,10 @@ export function Members({
             <span className="wz-field-label">{label}</span>
             {ids.length === 0 ? <p className="wz-field-hint">None yet.</p> : null}
             <ul className="wz-places">
-                {ids.map(member => (
-                    <li key={member} className="wz-member">
+                {ids.map((member, index) => (
+                    // By place: a list may name one twice.
+                    // eslint-disable-next-line @eslint-react/no-array-index-key -- rows are places in the list
+                    <li key={index} className="wz-member">
                         <button
                             type="button"
                             className="wz-place"
@@ -56,7 +59,7 @@ export function Members({
                             aria-label={`Take ${member} out`}
                             title={`Take ${member} out`}
                             onClick={() => {
-                                remove(member);
+                                remove(member, index);
                             }}
                         >
                             ×

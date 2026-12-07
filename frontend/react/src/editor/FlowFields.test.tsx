@@ -69,10 +69,18 @@ test("what a run goes through: the entry, then the others in order", async () =>
             ["rootcause", "postmortem", "status-check"],
         ],
         [["agent", "then"], ["postmortem"]],
-        [["agent", "entry"], "rootcause"],
-        [["agent", "then"], ["postmortem"]],
-        [["agent", "entry"], "status-check"],
+        [["agent"], expect.objectContaining({ entry: "rootcause", then: ["postmortem"] })],
+        [["agent"], expect.objectContaining({ entry: "status-check", then: ["rootcause", "postmortem"] })],
     ]);
+});
+
+test("the only one in then chosen to start with leaves then out", async () => {
+    const { puts } = show(doc("incident.waldiez", ["agent.then", ["rootcause"]]));
+    await userEvent.selectOptions(choice("Starts with"), "rootcause");
+    const agent = puts[0]?.[1] as Record<string, unknown>;
+    expect(agent["entry"]).toBe("rootcause");
+    expect(Object.hasOwn(agent, "then")).toBe(false);
+    expect(agent["name"]).toBe("incident-desk");
 });
 
 test("the last one taken out of the sequence removes it", async () => {
@@ -138,4 +146,33 @@ test("the agent's avatar: parts over what the file names, back to its own remove
 test("an agent with no name is still drawn", () => {
     show(doc("chat.waldiez", ["agent.name", 3]));
     expect(document.querySelector(".wz-portrait")).not.toBeNull();
+});
+
+test("a conversation run twice in then: × takes out the one it is beside", async () => {
+    const { puts } = show(doc("incident.waldiez", ["agent.then", ["rootcause", "postmortem", "rootcause"]]));
+    const outs = screen.getAllByRole("button", { name: "Take rootcause out" });
+    await userEvent.click(outs[1] ?? document.body);
+    expect(puts).toEqual([
+        [
+            ["agent", "then"],
+            ["rootcause", "postmortem"],
+        ],
+    ]);
+});
+
+test("a topic named twice: × takes out the one it is beside", async () => {
+    const { puts } = show(doc("chat.waldiez", ["agent.subscribes", ["a", "b", "a"]]));
+    await userEvent.click(screen.getAllByRole("button", { name: "Take a out" })[0] ?? document.body);
+    expect(puts).toEqual([
+        [
+            ["agent", "subscribes"],
+            ["b", "a"],
+        ],
+    ]);
+});
+
+test("an agent that is not an object yet, given an entry, is one", async () => {
+    const { puts } = show(doc("chat.waldiez", ["agent", 3]));
+    await userEvent.selectOptions(choice("Starts with"), "chat");
+    expect(puts).toEqual([[["agent"], { entry: "chat" }]]);
 });

@@ -163,3 +163,13 @@ test("a change is one step, and selects what it made", () => {
     expect(state.past).toHaveLength(1);
     expect(after(state, { type: "undo" }).flow?.name).toBe("Draft review");
 });
+
+test("undo shows what was selected before the change; redo what the change selected", () => {
+    const changed = after(opened(review(), { kind: "model", id: "default" }), {
+        type: "change",
+        change: doc => ({ doc: { ...doc, name: "Changed" }, selection: { kind: "model", id: "renamed" } }),
+    });
+    const undone = after(changed, { type: "undo" });
+    expect(undone.selection).toEqual({ kind: "model", id: "default" });
+    expect(after(undone, { type: "redo" }).selection).toEqual({ kind: "model", id: "renamed" });
+});
