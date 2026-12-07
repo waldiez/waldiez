@@ -25,6 +25,7 @@ import {
     leave,
     type Changed,
 } from "./changes";
+import { HandoffFields, ToolsField, type AbilitiesProps } from "./Abilities";
 import { getIn, isObject, type Path } from "./doc";
 import { NumberField, Select, TextField, type Put } from "./fields";
 import { Members } from "./Members";
@@ -179,6 +180,10 @@ function ParticipantFields({
             />
             {kind === "llm" ? <LlmFields doc={doc} offers={offers} id={id} {...common} /> : null}
             {kind === "human" ? <HumanFields doc={doc} offers={offers} id={id} {...common} /> : null}
+            {kind === "llm" ? <ToolsField doc={doc} id={id} select={select} {...common} /> : null}
+            {kind === "llm" || kind === "human" ? (
+                <Handing doc={doc} id={id} select={select} {...common} />
+            ) : null}
             <TextField
                 {...common}
                 label="Writes"
@@ -221,6 +226,25 @@ function ParticipantFields({
             />
         </>
     );
+}
+
+/**
+ * Its handoffs and finish; for an llm with a structured reply, which may do neither,
+ * why not (unless it has them already, for the problem list to point at).
+ */
+function Handing(props: AbilitiesProps): ReactElement {
+    const { doc, id } = props;
+    const at: Path = ["participants", id];
+    const structured = getIn(doc, [...at, "response_schema"]) !== undefined;
+    if (structured && getIn(doc, [...at, "handoffs"]) === undefined) {
+        return (
+            <p className="wz-field-hint">
+                Its reply is structured, so it does not hand off or finish: route on its reply with
+                transitions.
+            </p>
+        );
+    }
+    return <HandoffFields {...props} />;
 }
 
 interface KindProps {
