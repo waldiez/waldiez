@@ -1270,3 +1270,56 @@
 .waldiez .wz-catalog-missing {
   color: var(--wz-warn);
 }
+
+/* ── what a run waits on a person for ───────────────────────────────────── */
+
+.waldiez .wz-question {
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--wz-line);
+  background: var(--wz-surface);
+}
+
+.waldiez .wz-question-text {
+  margin: 0 0 6px;
+  font-weight: 600;
+}
+
+.waldiez .wz-question blockquote {
+  margin: 0 0 8px;
+  padding: 4px 10px;
+  max-height: 8em;
+  overflow: auto;
+  white-space: pre-wrap;
+  color: var(--wz-dim);
+  border-left: 3px solid var(--wz-line);
+}
+
+.waldiez .wz-question-answers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.waldiez .wz-question-answers :is(button, textarea) {
+  font: inherit;
+  color: var(--wz-text);
+  background: var(--wz-bg);
+  border: 1px solid var(--wz-line);
+  border-radius: 6px;
+  padding: 4px 10px;
+}
+
+.waldiez .wz-question-answers button {
+  cursor: pointer;
+}
+
+.waldiez .wz-question-answers textarea {
+  flex: 1;
+  min-width: 240px;
+}
+
+.waldiez .wz-question-answers :is(button, textarea):focus-visible {
+  outline: 2px solid var(--wz-focus);
+  outline-offset: 1px;
+}

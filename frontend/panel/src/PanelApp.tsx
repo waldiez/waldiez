@@ -6,12 +6,13 @@
  * live. The address names the one shown (`#/waldiez/<agent>`), so a refresh or
  * a shared link opens the same one.
  */
-import { eventsTopic, FlowView, follow, NO_RUNS, readEvent, type Runs } from "@waldiez/react";
+import { eventsTopic, follow, NO_RUNS, readEvent, type Runs } from "@waldiez/react";
 import { useEffect, useMemo, useReducer, useState, type ReactElement } from "react";
 
 import { agentOf, FLOWS_ROUTE, readListing, type Listed } from "./flows";
 import type { PanelHost } from "./host";
 import { Relister } from "./relist";
+import { Running } from "./Running";
 import { useHostScheme } from "./scheme";
 
 type Loading =
@@ -128,6 +129,7 @@ export function PanelApp({ host }: { readonly host: PanelHost }): ReactElement {
                 ))}
             </nav>
             <Shown
+                host={host}
                 entry={shown}
                 asked={asked}
                 runs={shown === undefined ? undefined : runs.get(shown.agent)}
@@ -137,10 +139,12 @@ export function PanelApp({ host }: { readonly host: PanelHost }): ReactElement {
 }
 
 function Shown({
+    host,
     entry,
     asked,
     runs,
 }: {
+    readonly host: PanelHost;
     readonly entry: Listed | undefined;
     readonly asked: string | undefined;
     readonly runs: Runs | undefined;
@@ -163,9 +167,15 @@ function Shown({
             </section>
         );
     }
+    // Keyed by the agent, so what is typed and asked for one is not shown for another.
     return (
-        <div className="wz-panel-stage">
-            <FlowView flow={entry.flow} colorMode={scheme} {...(runs === undefined ? {} : { runs })} />
-        </div>
+        <Running
+            key={entry.agent}
+            host={host}
+            agent={entry.agent}
+            flow={entry.flow}
+            runs={runs}
+            colorMode={scheme}
+        />
     );
 }

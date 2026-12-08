@@ -20,8 +20,12 @@ export interface PanelHost {
     route(): string[];
     onRoute(handler: (path: string[]) => void): Stop;
     navigate(path: string[]): void;
-    /** JSON from the server, with a timeout; never rejects. Read as unknown: what comes back is checked, not trusted. */
-    request(path: string): Promise<Answer<unknown>>;
+    /**
+     * JSON from the server, with a timeout; never rejects. Read as unknown: what
+     * comes back is checked, not trusted. ``init`` as `fetch` takes it (a POST's
+     * method, headers and body).
+     */
+    request(path: string, init?: RequestInit): Promise<Answer<unknown>>;
     /** Messages on a topic the dashboard relays to this panel. */
     subscribe(filter: string, handler: (topic: string, payload: unknown) => void): Stop;
 }

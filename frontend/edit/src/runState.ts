@@ -6,19 +6,10 @@
  * events the live canvas follows, the questions waiting on the person, and why
  * a run did not start. A pure reducer, as the library's `follow` is.
  */
-import { follow, NO_RUNS, readEvent, type Runs } from "@waldiez/react";
+import { follow, NO_RUNS, readEvent, type Asked, type Runs } from "@waldiez/react";
 
 /** Where a run goes: here, in `waldiez edit`'s process, or on a wactorz started for it. */
 export type Where = "here" | "wactorz";
-
-/** A question a person is asked: pick one of ``options``, or with none, answer in words. */
-export interface Asked {
-    readonly id: string;
-    readonly text: string;
-    readonly options: readonly string[];
-    /** The message they are answering. */
-    readonly context: string;
-}
 
 /** Why a run did not start. */
 export interface Refusal {

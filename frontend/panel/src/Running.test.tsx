@@ -1,0 +1,156 @@
+/**
+ * SPDX-License-Identifier: Apache-2.0
+ */
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { follow, NO_RUNS, parseFlow, readEvent, type Flow, type Runs } from "@waldiez/react";
+
+import { example } from "../../testing/flows";
+import type { Answer, PanelHost } from "./host";
+import { Running } from "./Running";
+
+/** A dashboard answering by route, which records what was asked. */
+class Routed implements PanelHost {
+    readonly apiVersion = 1;
+    readonly asked: [string, string | undefined][] = [];
+
+    constructor(private readonly answer: (path: string, body: string | undefined) => Answer<unknown>) {}
+
+    route(): string[] {
+        return [];
+    }
+    onRoute(): () => void {
+        return () => undefined;
+    }
+    navigate(): void {
+        // the tab's own address is not changed here
+    }
+    subscribe(): () => void {
+        return () => undefined;
+    }
+
+    async request(path: string, init?: RequestInit): Promise<Answer<unknown>> {
+        const body = typeof init?.body === "string" ? init.body : undefined;
+        this.asked.push([path, body]);
+        return Promise.resolve(this.answer(path, body));
+    }
+
+    paths(): string[] {
+        return this.asked.map(([path]) => path);
+    }
+}
+
+const parsed = parseFlow(example("review.waldiez"));
+const FLOW: Flow = parsed.ok ? parsed.flow : (undefined as never);
+
+function runsOf(...payloads: Record<string, unknown>[]): Runs {
+    return payloads.reduce<Runs>((runs, payload) => {
+        const event = readEvent({ run: "r1", conversation: "review", depth: 0, ...payload });
+        return event === undefined ? runs : follow(runs, event);
+    }, NO_RUNS);
+}
+
+const GOING = runsOf({ event: "speaking", seq: 1, turn: 1, speaker: "writer" });
+const ENDED = runsOf(
+    { event: "speaking", seq: 1, turn: 1, speaker: "writer" },
+    { event: "done", seq: 2, outcome: "success", reason: "approved", output: null },
+);
+const OPEN = {
+    ok: true as const,
+    value: {
+        open: [
+            {
+                id: "waldiez-r1-2",
+                agent_id: "a-1",
+                agent: "draft-review",
+                text: "Approve?",
+                options: ["yes", "no"],
+                context: "",
+            },
+            {
+                id: "waldiez-r1-3",
+                agent_id: "a-1",
+                agent: "draft-review",
+                text: "Why?",
+                options: [],
+                context: "",
+            },
+        ],
+    },
+};
+
+function show(host: Routed, runs: Runs | undefined): ReturnType<typeof render> {
+    return render(
+        <Running
+            host={host}
+            agent="draft-review"
+            flow={FLOW}
+            runs={runs}
+            colorMode="light"
+            askEveryMs={20}
+        />,
+    );
+}
+
+test("Run starts a run of the agent on what is typed, and says why one is refused", async () => {
+    const host = new Routed((_path, body) =>
+        body?.includes("draft") === true
+            ? { ok: true, value: { run: "r2" } }
+            : { ok: false, error: "the input does not fit" },
+    );
+    const user = userEvent.setup();
+    show(host, undefined);
+    expect(screen.getByRole("textbox", { name: "Input" }).getAttribute("placeholder")).toBe("takes text");
+    await user.type(screen.getByRole("textbox", { name: "Input" }), "hi");
+    await user.click(screen.getByRole("button", { name: "Run" }));
+    expect(host.asked).toEqual([["/api/waldiez/flows/draft-review/runs", '{"input":{"text":"hi"}}']]);
+    expect((await screen.findByRole("alert")).textContent).toBe("Not run: the input does not fit");
+    expect(screen.queryByRole("form", { name: "Approve?" })).toBeNull(); // nothing going: none asked for
+    await user.clear(screen.getByRole("textbox", { name: "Input" }));
+    await user.type(screen.getByRole("textbox", { name: "Input" }), '{{"text": "a draft"}');
+    await user.click(screen.getByRole("button", { name: "Run" }));
+    expect(host.asked.at(-1)).toEqual([
+        "/api/waldiez/flows/draft-review/runs",
+        '{"input":{"text":"a draft"}}',
+    ]);
+    expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("while a run goes, its questions are read again and answered here", async () => {
+    let answering: Answer<unknown> = { ok: false, error: "already answered" };
+    const host = new Routed(path => (path === "/api/questions" ? OPEN : answering));
+    const user = userEvent.setup();
+    const { rerender } = show(host, GOING);
+    const picking = await screen.findByRole("form", { name: "Approve?" });
+    await user.click(within(picking).getByRole("button", { name: "no" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Not answered: already answered");
+    answering = { ok: true, value: {} };
+    const words = screen.getByRole("form", { name: "Why?" });
+    await user.type(within(words).getByLabelText("Your answer"), "too long");
+    await user.click(within(words).getByRole("button", { name: "Answer" }));
+    expect(host.asked).toContainEqual(["/api/questions/a-1/waldiez-r1-2/answer", '{"option":"no"}']);
+    expect(host.asked).toContainEqual(["/api/questions/a-1/waldiez-r1-3/answer", '{"text":"too long"}']);
+    await waitFor(() => {
+        expect(host.paths().filter(p => p === "/api/questions").length).toBeGreaterThan(2);
+    });
+    rerender(
+        <Running
+            host={host}
+            agent="draft-review"
+            flow={FLOW}
+            runs={ENDED}
+            colorMode="light"
+            askEveryMs={20}
+        />,
+    );
+    expect(screen.queryByRole("form")).toBeNull();
+});
+
+test("questions that cannot be read leave none shown", async () => {
+    const host = new Routed(() => ({ ok: false, error: "the broker is down" }));
+    show(host, GOING);
+    await waitFor(() => {
+        expect(host.paths()).toContain("/api/questions");
+    });
+    expect(screen.queryByRole("form")).toBeNull();
+});

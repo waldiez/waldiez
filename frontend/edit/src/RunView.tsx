@@ -8,10 +8,10 @@
  * flow is the one the editor had when Run was pressed; editing waits until
  * the reader goes back to it.
  */
-import { actorsAsked, FlowView, type Flow } from "@waldiez/react";
+import { actorsAsked, FlowView, inputHint, type Flow } from "@waldiez/react";
 import { useId, useState, type ReactElement } from "react";
 
-import type { Asked, RunState, Where } from "./runState";
+import type { RunState, Where } from "./runState";
 
 export interface RunViewProps {
     readonly flow: Flow;
@@ -72,11 +72,8 @@ export function RunView({ flow, state, onStart, onAnswer, onStop, onBack }: RunV
                     {state.trouble}
                 </p>
             )}
-            {state.questions.map(question => (
-                <Question key={question.id} question={question} onAnswer={onAnswer} />
-            ))}
             <div className="wz-run-stage">
-                <FlowView flow={flow} runs={state.runs} />
+                <FlowView flow={flow} runs={state.runs} questions={state.questions} onAnswer={onAnswer} />
             </div>
         </section>
     );
@@ -106,7 +103,6 @@ function StartForm({
     const whereId = useId();
     const { input, where } = chosen;
     const asks = actorsAsked(flow).length > 0;
-    const takes = required(flow);
     return (
         <form
             className="wz-run-start"
@@ -119,9 +115,7 @@ function StartForm({
             <textarea
                 id={inputId}
                 rows={1}
-                placeholder={
-                    takes.length === 0 ? "text, a JSON object, or nothing" : `takes ${takes.join(", ")}`
-                }
+                placeholder={inputHint(flow)}
                 value={input}
                 onChange={event => {
                     onChoose({ input: event.target.value, where });
@@ -144,62 +138,4 @@ function StartForm({
             <button type="submit">{again ? "Run again" : "Start"}</button>
         </form>
     );
-}
-
-function Question({
-    question,
-    onAnswer,
-}: {
-    readonly question: Asked;
-    readonly onAnswer: (id: string, answer: string) => void;
-}): ReactElement {
-    const wordsId = useId();
-    const [words, setWords] = useState("");
-    return (
-        <form
-            className="wz-run-question"
-            aria-label={question.text}
-            onSubmit={event => {
-                event.preventDefault();
-                onAnswer(question.id, words);
-            }}
-        >
-            <p className="wz-run-asked">{question.text}</p>
-            {question.context === "" ? null : <blockquote>{question.context}</blockquote>}
-            {question.options.length > 0 ? (
-                <div className="wz-run-options">
-                    {question.options.map(option => (
-                        <button
-                            key={option}
-                            type="button"
-                            onClick={() => {
-                                onAnswer(question.id, option);
-                            }}
-                        >
-                            {option}
-                        </button>
-                    ))}
-                </div>
-            ) : (
-                <div className="wz-run-options">
-                    <label htmlFor={wordsId}>Your answer</label>
-                    <textarea
-                        id={wordsId}
-                        rows={2}
-                        value={words}
-                        onChange={event => {
-                            setWords(event.target.value);
-                        }}
-                    />
-                    <button type="submit">Answer</button>
-                </div>
-            )}
-        </form>
-    );
-}
-
-/** The input properties the flow requires, by name. */
-function required(flow: Flow): string[] {
-    const names = flow.agent.input_schema?.["required"];
-    return Array.isArray(names) ? names.filter((n): n is string => typeof n === "string") : [];
 }

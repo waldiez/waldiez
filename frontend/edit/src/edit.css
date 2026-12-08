@@ -182,46 +182,6 @@ body,
   white-space: pre-wrap;
 }
 
-/* A question waiting on the person: what they answer, then their choices or their words. */
-.wz-run-question {
-  padding: 10px 16px;
-  border-bottom: 1px solid var(--edit-line);
-  background: var(--edit-control);
-}
-
-.wz-run-asked {
-  margin: 0 0 6px;
-  font-weight: 600;
-}
-
-.wz-run-question blockquote {
-  margin: 0 0 8px;
-  padding: 4px 10px;
-  max-height: 8em;
-  overflow: auto;
-  white-space: pre-wrap;
-  color: var(--edit-dim);
-  border-left: 3px solid var(--edit-line);
-}
-
-.wz-run-options {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-
-.wz-run-options textarea {
-  flex: 1;
-  min-width: 240px;
-  font: inherit;
-  color: var(--edit-text);
-  background: var(--edit-bg);
-  border: 1px solid var(--edit-control-line);
-  border-radius: 6px;
-  padding: 4px 8px;
-}
-
 .wz-run-stage {
   flex: 1;
   min-height: 0;

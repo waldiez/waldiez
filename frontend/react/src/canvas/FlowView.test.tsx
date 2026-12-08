@@ -370,3 +370,42 @@ test("what is wrong with a flow is listed under it", () => {
     const list = screen.getByRole("region", { name: "Problems" });
     expect(within(list).getByText("something")).toBeDefined();
 });
+
+test("what a run waits on a person for is shown above it, and answered by pick or in words", async () => {
+    const answers: [string, string][] = [];
+    const questions = [
+        { id: "q1", text: "Approve?", options: ["yes", "no"], context: "writer: A draft." },
+        { id: "q2", text: "Say why.", options: [], context: "" },
+    ];
+    const user = userEvent.setup();
+    render(
+        <FlowView
+            flow={REVIEW}
+            questions={questions}
+            onAnswer={(id, answer) => answers.push([id, answer])}
+        />,
+    );
+    const picking = screen.getByRole("form", { name: "Approve?" });
+    expect(within(picking).getByText("writer: A draft.")).toBeDefined();
+    await user.click(within(picking).getByRole("button", { name: "no" }));
+    const words = screen.getByRole("form", { name: "Say why." });
+    await user.type(within(words).getByLabelText("Your answer"), "too long");
+    await user.click(within(words).getByRole("button", { name: "Answer" }));
+    expect(answers).toEqual([
+        ["q1", "no"],
+        ["q2", "too long"],
+    ]);
+    const results = await axe.run(picking.parentElement ?? picking, {
+        rules: { "color-contrast": { enabled: false } },
+    });
+    expect(results.violations.map(v => v.id)).toEqual([]);
+});
+
+test("questions with nothing to answer them, or none, show nothing", () => {
+    const asked = [{ id: "q1", text: "Approve?", options: ["yes"], context: "" }];
+    const { unmount } = render(<FlowView flow={REVIEW} questions={asked} />);
+    expect(screen.queryByRole("form")).toBeNull();
+    unmount();
+    render(<FlowView flow={REVIEW} questions={[]} onAnswer={() => undefined} />);
+    expect(screen.queryByRole("form")).toBeNull();
+});

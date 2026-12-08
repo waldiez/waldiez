@@ -50,3 +50,47 @@
 .wz-panel-note {
   max-width: 72ch;
 }
+
+/* One flow agent: a run started on what is typed, above it drawn live. */
+.wz-panel-running {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.wz-panel-start {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 0 0 10px;
+}
+
+.wz-panel-start textarea,
+.wz-panel-start button {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--af-text-dim, #888);
+  border-radius: 6px;
+  padding: 3px 10px;
+}
+
+.wz-panel-start textarea {
+  width: min(480px, 60vw);
+  resize: vertical;
+}
+
+.wz-panel-start button {
+  cursor: pointer;
+}
+
+.wz-panel-start :is(textarea, button):focus-visible {
+  outline: 2px solid var(--af-focus, #2563eb);
+  outline-offset: 2px;
+}
+
+.wz-panel-trouble {
+  color: #c0392b;
+}

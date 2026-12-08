@@ -4,6 +4,7 @@
 export { FlowCanvas, type ColorScheme, type FlowCanvasProps } from "./FlowCanvas";
 export { FlowView, type FlowViewProps } from "./FlowView";
 export { ProblemList, problemCount, type ProblemListProps } from "./ProblemList";
+export { Questions, type Asked, type QuestionsProps } from "./Questions";
 export { layout, placeName, type Placed, type Placements } from "./layout";
 export { RunPicker, type RunPickerProps } from "./RunPicker";
 export { RunTimeline, type RunTimelineProps } from "./RunTimeline";
