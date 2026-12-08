@@ -22,7 +22,8 @@ export default defineConfig({
         emptyOutDir: true,
         sourcemap: false,
         rolldownOptions: { onLog },
-        // React and the canvas library are most of the one script; it is loaded once.
-        chunkSizeWarningLimit: 700,
+        // React, the canvas library and the live run view are most of the one script; it is
+        // loaded once, from this machine.
+        chunkSizeWarningLimit: 800,
     },
 });

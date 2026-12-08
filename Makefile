@@ -1,7 +1,7 @@
 .PHONY: help install-dev hooks lock fmt lint test build docs docs-check docs-serve check md-lint \
 	lint-ci tool-image \
 	py-fmt py-lint py-lines py-imports py-typecheck py-test py-check \
-	js-install js-fmt js-lint js-test js-build js-check dev js-dev
+	js-install js-fmt js-lint js-test js-build js-check dev py-dev edit-build site-dev
 
 # ── Windows ───────────────────────────────────────────────────────────────────
 # The recipes are POSIX shell (find, awk, sed, &&). GNU make picks a POSIX shell
@@ -34,10 +34,20 @@ PY ?= $(VENV_BIN)/python
 BUN ?= bun --cwd=frontend
 # The most lines a module may have, tests too; ESLint's `max-lines` holds the frontend to it.
 MAX_LINES ?= 600
+# `make dev`: the folder `waldiez edit` opens (gitignored, seeded with the example flows,
+# so a Save never touches the tests'), its port, and the system model's provider if not
+# wactorz's LLM_PROVIDER (e.g. LLM=fake, LLM=ollama MODEL=qwen2.5:7b).
+DEV_FLOWS ?= .local/flows
+DEV_PORT ?= 8765
+LLM ?=
+MODEL ?=
+EDIT_PAGE := waldiez/edit/static/index.html
 
 help:
 	@echo "install-dev   .venv from uv.lock with the dev extras, and the frontend's packages"
-	@echo "dev           the page (frontend/site) with Vite's dev server, from here: open a flow and edit it"
+	@echo "dev           waldiez edit on DEV_FLOWS, its page rebuilt on every change (reload to see it)"
+	@echo "py-dev        waldiez edit on DEV_FLOWS (:$(DEV_PORT)), its page built once if not yet"
+	@echo "site-dev      the static site (frontend/site) with Vite's dev server: open a flow and edit it"
 	@echo "hooks         install the git commit hook (prek)"
 	@echo "lock          update uv.lock after changing Python dependencies"
 	@echo ""
@@ -54,7 +64,7 @@ help:
 	@echo "tool-image    print a CI tool's pinned image, NAME=zizmor|gitleaks (ci/tools/Dockerfile)"
 	@echo ""
 	@echo "py-*          the Python side alone: fmt, lint, typecheck, test, check"
-	@echo "js-*          the frontend alone: install, dev, fmt, lint, test, build, check"
+	@echo "js-*          the frontend alone: install, fmt, lint, test, build, check"
 
 install-dev: js-install
 	uv sync --locked --extra dev
@@ -142,10 +152,34 @@ py-check: py-lint py-typecheck py-test
 js-install:
 	$(BUN) install --frozen-lockfile
 
-dev: js-dev
+# ── dev ───────────────────────────────────────────────────────────────────────
+# `waldiez edit` serves its page from the package as it is shipped, so in dev the page
+# is rebuilt into it on every change (the library too) rather than served by Vite's dev
+# server: one origin, the token and the run socket as they are for a user. Reload the
+# page to see a change; restart for a change to the Python side. Ctrl+C stops both.
 
-# The page's dev server, without leaving the repository's root: Ctrl+C stops it.
-js-dev:
+dev: edit-build $(DEV_FLOWS)
+	@bun --cwd=frontend/edit run build --watch --logLevel warn & watching=$$!; \
+	trap 'kill $$watching 2>/dev/null' EXIT INT TERM; \
+	$(MAKE) --no-print-directory py-dev
+
+py-dev: $(EDIT_PAGE) $(DEV_FLOWS)
+	$(VENV_BIN)/waldiez edit $(DEV_FLOWS) --port $(DEV_PORT) --no-browser \
+		$(if $(LLM),--llm $(LLM)) $(if $(MODEL),--model $(MODEL))
+
+# The editor's page alone (`make build` builds it with the rest).
+edit-build:
+	bun --cwd=frontend/edit run build
+
+$(EDIT_PAGE):
+	bun --cwd=frontend/edit run build
+
+$(DEV_FLOWS):
+	mkdir -p $@
+	cp tests/flows/*.waldiez $@/
+
+# The static site's dev server, without leaving the repository's root: Ctrl+C stops it.
+site-dev:
 	bun --cwd=frontend/site run dev
 
 js-fmt:

@@ -13,7 +13,8 @@ Work in progress (0.8, branch `revive`).
 ```sh
 make install-dev   # the Python environment and the frontend's packages
 make check         # what CI runs, both sides
-make dev           # the page with Vite's dev server: open a flow and edit it
+make dev           # waldiez edit on .local/flows, its page rebuilt as you change it
+make site-dev      # the static site with Vite's dev server: open a flow and edit it
 make docs-serve    # the docs site (docs/, the API reference, the schema) on :8001
 make help          # every target
 ```
