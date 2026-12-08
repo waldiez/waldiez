@@ -12,6 +12,8 @@
 import type { ReactElement } from "react";
 
 import type { Id, JsonObject, JsonValue } from "../flow";
+import { useCatalog } from "./catalog";
+import { CatalogNote } from "./CatalogNote";
 import { deleteEntry, type Changed } from "./changes";
 import { getIn, isObject, type Path } from "./doc";
 import { Delete, NumberField, Select, TextField, type Put } from "./fields";
@@ -136,6 +138,7 @@ export function ToolFields({ doc, id, put, settle, settleWith, change }: EntryPr
     const at: Path = ["tools", id];
     const kind = text(doc, [...at, "kind"]);
     const common = { put, settle };
+    const catalog = useCatalog();
     return (
         <>
             <h3 className="wz-inspector-head">
@@ -158,9 +161,11 @@ export function ToolFields({ doc, id, put, settle, settleWith, change }: EntryPr
                     value={text(doc, [...at, "name"])}
                     placeholder="web.search"
                     hint="As the runner's catalog lists it (waldiez tools)."
+                    choices={catalog?.tools.map(entry => entry.name) ?? []}
                     required
                 />
             ) : null}
+            {kind === "registered" ? <CatalogNote section="tools" name={text(doc, [...at, "name"])} /> : null}
             {kind === "module" ? <ModuleFields doc={doc} at={at} {...common} /> : null}
             {kind === "mcp" ? <McpFields doc={doc} at={at} {...common} /> : null}
             <TextField
@@ -225,6 +230,7 @@ const WAYS: readonly (readonly [string, string])[] = [
 
 function McpFields({ doc, at, put, settle }: KindProps): ReactElement {
     const tool = getIn(doc, at);
+    const catalog = useCatalog();
     const way = WAYS.find(([key]) => isObject(tool) && Object.hasOwn(tool, key))?.[0];
     const list = (key: string, next: readonly string[] | undefined): void => {
         put([...at, key], next === undefined || next.length === 0 ? undefined : next);
@@ -271,9 +277,11 @@ function McpFields({ doc, at, put, settle }: KindProps): ReactElement {
                     value={text(doc, [...at, "server"])}
                     placeholder="kb"
                     hint="Named in the deployment's configuration, with its address and secrets."
+                    choices={catalog?.servers.map(entry => entry.name) ?? []}
                     required
                 />
             ) : null}
+            {way === "server" ? <CatalogNote section="servers" name={text(doc, [...at, "server"])} /> : null}
             {way === "command" ? (
                 <>
                     <LinesField

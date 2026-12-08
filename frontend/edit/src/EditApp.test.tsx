@@ -6,7 +6,7 @@ import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { StrictMode } from "react";
 
-import { exampleText } from "../../testing/flows";
+import { example, exampleText, put } from "../../testing/flows";
 import { ApiError, type Api, type FolderState, type RunLink, type RunListener } from "./api";
 import { EditApp } from "./EditApp";
 
@@ -28,6 +28,11 @@ class Memory implements Api {
             this.written.set(name, text);
         }
     }
+
+    /** What the server says the tool catalog is. */
+    catalog: unknown = { tools: [], servers: [], problem: null };
+
+    readonly tools = async (): Promise<unknown> => Promise.resolve(this.catalog);
 
     readonly state = async (): Promise<FolderState> =>
         Promise.resolve({
@@ -253,6 +258,7 @@ test("a folder that cannot be read says why", async () => {
         read: api.read,
         write: api.write,
         runs: api.runs,
+        tools: api.tools,
     };
     render(<EditApp api={failing} />);
     expect(await screen.findByText("The folder cannot be read: the token is wrong")).toBeDefined();
@@ -265,6 +271,7 @@ test("while the folder is read, the page says so", () => {
         read: api.read,
         write: api.write,
         runs: api.runs,
+        tools: api.tools,
     };
     render(<EditApp api={waiting} />);
     expect(screen.getByText("Reading the folder…")).toBeDefined();
@@ -295,6 +302,7 @@ test("Ctrl+S with nothing to save writes nothing", async () => {
                 read: reading.read,
                 write: reading.write,
                 runs: reading.runs,
+                tools: reading.tools,
             }}
         />,
     );
@@ -317,6 +325,7 @@ test("in strict mode, the folder asked for twice opens its flow once", async () 
         read: api.read,
         write: api.write,
         runs: api.runs,
+        tools: api.tools,
     };
     render(
         <StrictMode>
@@ -335,6 +344,7 @@ test("in strict mode, a folder that cannot be read is said once", async () => {
         read: api.read,
         write: api.write,
         runs: api.runs,
+        tools: api.tools,
     };
     render(
         <StrictMode>
@@ -342,4 +352,24 @@ test("in strict mode, a folder that cannot be read is said once", async () => {
         </StrictMode>,
     );
     expect(await screen.findAllByText("The folder cannot be read: the token is wrong")).toHaveLength(1);
+});
+
+test("the tool inspector says what this machine's catalog says of a tool", async () => {
+    const flow = example("review.waldiez");
+    put(flow, "tools", { web: { kind: "registered", name: "web.search" } });
+    const api = new Memory({ "review.waldiez": JSON.stringify(flow) });
+    api.catalog = {
+        tools: [
+            { name: "web.search", description: "Searches the web.", tools: [], needs: [], problem: null },
+        ],
+        servers: [],
+        problem: null,
+    };
+    const user = userEvent.setup();
+    render(<EditApp api={api} />);
+    await screen.findByRole("heading", { name: "Draft review" });
+    await user.click(
+        within(screen.getByRole("navigation", { name: "Library" })).getByRole("button", { name: /^web/ }),
+    );
+    expect(await screen.findByText("Searches the web.")).toBeDefined();
 });

@@ -12,6 +12,7 @@ from aiohttp.test_utils import TestClient, TestServer
 
 from waldiez.edit import Editing, Folder, FolderError, editing_of, start
 from waldiez.edit.server import TOKEN_HEADER, make_app
+from waldiez.tools.catalog import CachedCatalog, Catalog, Entry
 
 if TYPE_CHECKING:
     from pydantic import JsonValue
@@ -127,6 +128,29 @@ async def test_a_policy_that_cannot_be_read_is_said(tmp_path: Path) -> None:
         state = cast("dict[str, JsonValue]", await (await c.get("/api/state", headers=KEY)).json())
         assert state["policy"] is None
         assert state["policy_problems"] != []
+
+
+async def test_the_tool_catalog_is_this_machines_kept_until_refreshed(tmp_path: Path) -> None:
+    listed: list[int] = []
+
+    async def make() -> Catalog:
+        listed.append(1)
+        return Catalog([Entry("web.search", "Searches the web.")], [], None)
+
+    built = Editing(Folder(tmp_path), None, TOKEN, {}, tools=CachedCatalog(make))
+    async with TestClient(TestServer(make_app(built))) as c:
+        found = cast("dict[str, JsonValue]", await (await c.get("/api/tools", headers=KEY)).json())
+        assert cast("list[dict[str, JsonValue]]", found["tools"])[0]["name"] == "web.search"
+        _ = await c.get("/api/tools", headers=KEY)
+        assert len(listed) == 1
+        _ = await c.get("/api/tools?refresh=1", headers=KEY)
+        assert len(listed) == 2  # noqa: PLR2004  # listed again
+        assert (await c.get("/api/tools")).status == HTTPStatus.FORBIDDEN
+    # By default, the catalog this machine's settings make: none, so no servers.
+    built = Editing(Folder(tmp_path), None, TOKEN, {})
+    async with TestClient(TestServer(make_app(built))) as c:
+        found = cast("dict[str, JsonValue]", await (await c.get("/api/tools", headers=KEY)).json())
+        assert (found["servers"], found["problem"]) == ([], None)
 
 
 def test_what_is_edited_follows_the_path_given(tmp_path: Path) -> None:

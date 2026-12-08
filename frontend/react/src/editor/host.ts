@@ -16,6 +16,7 @@ import {
     type JsonObject,
     type Problem,
 } from "../flow";
+import type { ToolCatalog } from "./catalog";
 import type { EditorState } from "./store";
 
 export interface EditorHost {
@@ -30,6 +31,12 @@ export interface EditorHost {
      * flow yourself, with the commands for its file.
      */
     readonly onRun?: (doc: JsonObject, flow: Flow) => void;
+    /**
+     * The tools the runner offers (its registered tools and named servers),
+     * when the host knows: the tool inspector offers their names and says what
+     * each needs, or that a name is not there.
+     */
+    readonly catalog?: ToolCatalog;
 }
 
 /** A flow judged as its host would have it: the flow when it loads, and what a flow runner refuses of it. */

@@ -37,6 +37,8 @@ export interface TextFieldProps extends FieldProps {
     readonly offers?: readonly Expression[];
     /** What an empty field means, shown in it. */
     readonly placeholder?: string;
+    /** Values to pick from as it is typed in (a one-line field); any other is taken too. */
+    readonly choices?: readonly string[];
 }
 
 export function TextField({
@@ -50,8 +52,10 @@ export function TextField({
     lines,
     offers = NO_OFFERS,
     placeholder,
+    choices = NO_CHOICES,
 }: TextFieldProps): ReactElement {
     const id = useId();
+    const choicesId = useId();
     const boxRef = useRef<HTMLTextAreaElement>(null);
     const problems = useProblemsAt(path);
     const text = value ?? "";
@@ -80,6 +84,7 @@ export function TextField({
                     value={text}
                     {...invalid(problems)}
                     {...(placeholder === undefined ? {} : { placeholder })}
+                    {...listOf(choices, choicesId)}
                     onChange={event => {
                         change(event.target.value);
                     }}
@@ -102,11 +107,37 @@ export function TextField({
             <Said problems={problems} />
             {hint === undefined ? null : <p className="wz-field-hint">{hint}</p>}
             <Offers offers={offers} insert={insert} />
+            <Choices id={choicesId} choices={choices} />
         </div>
     );
 }
 
 const NO_OFFERS: readonly Expression[] = [];
+const NO_CHOICES: readonly string[] = [];
+
+/** The box's list of choices, when it has any. */
+function listOf(choices: readonly string[], id: string): { list?: string } {
+    return choices.length === 0 ? {} : { list: id };
+}
+
+function Choices({
+    id,
+    choices,
+}: {
+    readonly id: string;
+    readonly choices: readonly string[];
+}): ReactElement | null {
+    if (choices.length === 0) {
+        return null;
+    }
+    return (
+        <datalist id={id}>
+            {choices.map(choice => (
+                <option key={choice} value={choice} />
+            ))}
+        </datalist>
+    );
+}
 
 function Offers({
     offers,

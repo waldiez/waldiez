@@ -27,6 +27,7 @@ class Server implements Api {
             policy_problems: [],
         });
 
+    readonly tools = async (): Promise<unknown> => Promise.reject(new Error("no catalog here"));
     readonly read = async (): Promise<string> => Promise.resolve(this.text);
     readonly write = async (): Promise<void> => Promise.resolve();
 

@@ -42,6 +42,8 @@ export interface RunListener {
 
 export interface Api {
     readonly state: () => Promise<FolderState>;
+    /** This machine's tool catalog, as the server sends it (`waldiez/tools/catalog.py`). */
+    readonly tools: () => Promise<unknown>;
     /** Opens the run socket, telling ``listener`` what it says. */
     readonly runs: (listener: RunListener) => RunLink;
     readonly read: (name: string) => Promise<string>;
@@ -87,6 +89,7 @@ export function connect(
     const file = (name: string): string => `./api/files/${encodeURIComponent(name)}`;
     return {
         state: async () => (await (await ask("./api/state")).json()) as FolderState,
+        tools: async () => (await (await ask("./api/tools")).json()) as unknown,
         read: async name => (await ask(file(name))).text(),
         write: async (name, text, isNew) => {
             await ask(`${file(name)}${isNew ? "?new=1" : ""}`, { method: "PUT", body: text });

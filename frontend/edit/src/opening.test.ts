@@ -7,6 +7,7 @@ import { openFile, openNew, said } from "./opening";
 function reading(text: string | Error): Api {
     return {
         state: async () => Promise.reject(new Error("not asked")),
+        tools: async () => Promise.reject(new Error("not asked")),
         read: async () => (text instanceof Error ? Promise.reject(text) : Promise.resolve(text)),
         write: async () => Promise.resolve(),
         runs: () => {

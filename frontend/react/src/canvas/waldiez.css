@@ -1255,3 +1255,18 @@
   justify-content: flex-end;
   margin-top: 16px;
 }
+
+/* What the host's tool catalog says of the tool or server a tool names. */
+.waldiez .wz-catalog {
+  margin: -4px 0 8px;
+  font-size: 12px;
+  color: var(--wz-dim);
+}
+
+.waldiez .wz-catalog p {
+  margin: 0;
+}
+
+.waldiez .wz-catalog-missing {
+  color: var(--wz-warn);
+}

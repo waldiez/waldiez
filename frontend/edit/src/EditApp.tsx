@@ -16,6 +16,7 @@ import type { Api, FolderState } from "./api";
 import { openFile, openNew, said, type Opened } from "./opening";
 import { RunView } from "./RunView";
 import { useRunning } from "./useRunning";
+import { useTools } from "./useTools";
 
 export interface EditAppProps {
     readonly api: Api;
@@ -35,6 +36,7 @@ export function EditApp({ api }: EditAppProps): ReactElement {
     // The flow being run, as the editor had it when Run was pressed.
     const [trial, setTrial] = useState<{ readonly doc: JsonObject; readonly flow: Flow }>();
     const running = useRunning(api);
+    const catalog = useTools(api);
     const savedRef = useRef<JsonObject>(undefined);
     const currentRef = useRef<JsonObject>(undefined);
 
@@ -119,6 +121,7 @@ export function EditApp({ api }: EditAppProps): ReactElement {
     }
     const host: EditorHost = {
         ...(folder.policy === null ? {} : { policy: folder.policy }),
+        ...(catalog === undefined ? {} : { catalog }),
         onRun: (doc, flow) => {
             setTrial({ doc, flow });
         },

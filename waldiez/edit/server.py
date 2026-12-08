@@ -17,6 +17,9 @@ Routes:
   (``WALDIEZ_*``, the defaults where unset), or why it cannot be read.
 - ``GET /api/files/{name}``: a file's text. ``PUT``: its text written, whole;
   with ``?new=1`` only if no file has the name.
+- ``GET /api/tools``: this machine's tool catalog (`waldiez.tools.catalog`), which
+  runs here and on a wactorz started here both take tools from; kept for a while,
+  as listing it connects to every named server; ``?refresh=1`` lists it again.
 - ``GET /api/run``: the WebSocket the page runs flows over (`waldiez.edit.runs`).
   A browser cannot give a WebSocket a header, so this route alone takes the
   token as ``?token=``.
@@ -33,6 +36,7 @@ from aiohttp import web
 
 from waldiez.flow.policy import DataPathPolicy, PolicyError
 from waldiez.launch import Launch
+from waldiez.tools.catalog import CachedCatalog, catalog
 
 from .files import Folder, FolderError, NameTakenError, NoSuchFileError
 from .runs import run_socket
@@ -62,19 +66,27 @@ class Editing:
     static: Path = STATIC
     #: How runs start: its model for both, its settings for a wactorz started for one.
     launch: Launch = field(default_factory=Launch)
+    #: The tool catalog served; None: this machine's, by ``environ``.
+    tools: CachedCatalog | None = None
 
 
 EDITING = web.AppKey("editing", Editing)
+TOOLS = web.AppKey("tools", CachedCatalog)
 
 
 def make_app(editing: Editing) -> web.Application:
     """The server's application for ``editing``."""
     app = web.Application(middlewares=[_guard])
     app[EDITING] = editing
+    environ = editing.environ
+    app[TOOLS] = (
+        CachedCatalog(lambda: catalog(environ=environ)) if editing.tools is None else editing.tools
+    )
     _ = app.router.add_get("/", _page)
     _ = app.router.add_get("/api/state", _state)
     _ = app.router.add_get("/api/files/{name}", _read)
     _ = app.router.add_put("/api/files/{name}", _write)
+    _ = app.router.add_get("/api/tools", _tools)
     _ = app.router.add_get(RUN_ROUTE, _run)
     assets = editing.static / "assets"
     if assets.is_dir():
@@ -154,6 +166,11 @@ async def _write(request: web.Request) -> web.Response:
     except FolderError as error:
         raise _refused(error) from None
     return web.Response(status=204)
+
+
+async def _tools(request: web.Request) -> web.Response:
+    found = await request.app[TOOLS].get(refresh=request.query.get("refresh") == "1")
+    return web.json_response(found.to_json())
 
 
 async def _run(request: web.Request) -> web.StreamResponse:

@@ -13,6 +13,7 @@ Registered tools come from the allowed packages only, as `resolve` takes them.
 
 import asyncio
 import os
+import time
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, cast
@@ -32,6 +33,8 @@ from .servers import Server, ServerFileError, servers
 if TYPE_CHECKING:
     from pydantic import JsonValue
 
+#: How long a catalog is kept before it is listed again (`CachedCatalog`).
+CATALOG_TTL_S = 300.0
 #: How long a server has to connect and list its tools.
 LIST_TIMEOUT_S = 10.0
 #: Lists a named server's tools, or raises with the reason it cannot.
@@ -172,4 +175,44 @@ async def list_tools(name: str, server: Server) -> list[ToolSpec]:
         await toolset.close()
 
 
-__all__ = ["LIST_TIMEOUT_S", "Catalog", "Entry", "Lister", "Requirement", "catalog", "list_tools"]
+class CachedCatalog:
+    """The catalog, listed once per `CATALOG_TTL_S`, and once for requests that wait together."""
+
+    def __init__(
+        self,
+        make: Callable[[], Awaitable[Catalog]] = catalog,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        """Keep what ``make`` lists, timed by ``clock``."""
+        self._make: Callable[[], Awaitable[Catalog]] = make
+        self._clock: Callable[[], float] = clock
+        self._kept: tuple[float, Catalog] | None = None
+        self._lock: asyncio.Lock = asyncio.Lock()
+
+    async def get(self, *, refresh: bool = False) -> Catalog:
+        """The kept catalog, or a new one when it is older than the TTL or ``refresh``."""
+        asked = self._clock()
+        async with self._lock:
+            kept = self._kept
+            # listed after this request arrived: as new as a refresh would make it
+            if kept is not None and (
+                kept[0] >= asked or (not refresh and asked - kept[0] < CATALOG_TTL_S)
+            ):
+                return kept[1]
+            started = self._clock()
+            made = await self._make()
+            self._kept = (started, made)
+            return made
+
+
+__all__ = [
+    "CATALOG_TTL_S",
+    "LIST_TIMEOUT_S",
+    "CachedCatalog",
+    "Catalog",
+    "Entry",
+    "Lister",
+    "Requirement",
+    "catalog",
+    "list_tools",
+]

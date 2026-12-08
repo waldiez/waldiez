@@ -11,7 +11,7 @@ test("without a token in its address, the page says where to find one", async ()
     expect(screen.getByText(/carries the token this page needs/)).toBeDefined();
 });
 
-test("with a token, the page asks the server for the folder", async () => {
+test("with a token, the page asks the server for the folder and its tools", async () => {
     vi.resetModules();
     window.history.replaceState(null, "", "/?token=t");
     const asked: string[] = [];
@@ -25,7 +25,7 @@ test("with a token, the page asks the server for the folder", async () => {
     });
     expect(await screen.findByText("The folder cannot be read: the token is wrong")).toBeDefined();
     // Strict mode asks twice, and the page keeps one answer.
-    expect(new Set(asked)).toEqual(new Set(["./api/state"]));
+    expect(new Set(asked)).toEqual(new Set(["./api/state", "./api/tools"]));
     vi.unstubAllGlobals();
     window.history.replaceState(null, "", "/");
 });

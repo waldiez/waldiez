@@ -18,6 +18,7 @@ import type { Changed } from "./changes";
 import type { Path } from "./doc";
 import { download } from "./download";
 import { useJudging, type EditorHost } from "./host";
+import { CatalogAtFields } from "./catalog";
 import { Inspector } from "./Inspector";
 import { ProblemsAtFields } from "./marks";
 import { placeWords } from "./places";
@@ -185,16 +186,18 @@ export function Editor({ doc, colorMode = "system", host, onChange }: EditorProp
                     )}
                 </div>
                 <ProblemsAtFields value={state.problems}>
-                    <Inspector
-                        doc={state.doc}
-                        flow={flow}
-                        selection={selection}
-                        change={change}
-                        put={put}
-                        settle={settle}
-                        settleWith={settleWith}
-                        select={select}
-                    />
+                    <CatalogAtFields value={host?.catalog}>
+                        <Inspector
+                            doc={state.doc}
+                            flow={flow}
+                            selection={selection}
+                            change={change}
+                            put={put}
+                            settle={settle}
+                            settleWith={settleWith}
+                            select={select}
+                        />
+                    </CatalogAtFields>
                 </ProblemsAtFields>
             </div>
             <ProblemList

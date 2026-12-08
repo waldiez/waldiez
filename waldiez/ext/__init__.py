@@ -16,9 +16,6 @@ running on another node is not listed yet. The catalog is kept for `CATALOG_TTL_
 connects to every named server; ``?refresh=1`` lists it again.
 """
 
-import asyncio
-import time
-from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Protocol, runtime_checkable
 
@@ -28,7 +25,7 @@ from wactorz.core.actor import Actor
 from wactorz.ext import Panel
 
 from waldiez.agent import FlowAgent, events_topic
-from waldiez.tools.catalog import Catalog, catalog
+from waldiez.tools.catalog import CATALOG_TTL_S, CachedCatalog
 
 from . import agents, debug
 
@@ -38,8 +35,6 @@ HERE = Path(__file__).parent
 FLOWS_ROUTE = "/api/waldiez/flows"
 #: Where the tab, the editor and the hub ask for this runner's tool catalog.
 TOOLS_ROUTE = "/api/waldiez/tools"
-#: How long a catalog is kept before it is listed again.
-CATALOG_TTL_S = 300.0
 
 
 @runtime_checkable
@@ -80,36 +75,6 @@ async def flows_handler(request: web.Request) -> web.Response:
         if isinstance(actor, FlowAgent)
     ]
     return web.json_response({"flows": flows})
-
-
-class CachedCatalog:
-    """The catalog, listed once per `CATALOG_TTL_S`, and once for requests that wait together."""
-
-    def __init__(
-        self,
-        make: Callable[[], Awaitable[Catalog]] = catalog,
-        clock: Callable[[], float] = time.monotonic,
-    ) -> None:
-        """Keep what ``make`` lists, timed by ``clock``."""
-        self._make: Callable[[], Awaitable[Catalog]] = make
-        self._clock: Callable[[], float] = clock
-        self._kept: tuple[float, Catalog] | None = None
-        self._lock: asyncio.Lock = asyncio.Lock()
-
-    async def get(self, *, refresh: bool = False) -> Catalog:
-        """The kept catalog, or a new one when it is older than the TTL or ``refresh``."""
-        asked = self._clock()
-        async with self._lock:
-            kept = self._kept
-            # listed after this request arrived: as new as a refresh would make it
-            if kept is not None and (
-                kept[0] >= asked or (not refresh and asked - kept[0] < CATALOG_TTL_S)
-            ):
-                return kept[1]
-            started = self._clock()
-            made = await self._make()
-            self._kept = (started, made)
-            return made
 
 
 #: The catalog this process serves.
