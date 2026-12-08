@@ -7,13 +7,18 @@ import axe from "axe-core";
 import { StrictMode } from "react";
 
 import { exampleText } from "../../testing/flows";
-import { ApiError, type Api, type FolderState } from "./api";
+import { ApiError, type Api, type FolderState, type RunLink, type RunListener } from "./api";
 import { EditApp } from "./EditApp";
 
 /** A folder held in memory, as the server would answer for it. */
 class Memory implements Api {
     readonly written = new Map<string, string>();
     refuseWrites: string | undefined;
+    /** What the page sent over the run socket, and the socket's listener, once it is opened. */
+    readonly sent: Readonly<Record<string, unknown>>[] = [];
+    listener: RunListener | undefined;
+    sockets = 0;
+    closed = 0;
 
     constructor(
         files: Record<string, string>,
@@ -35,6 +40,26 @@ class Memory implements Api {
         });
 
     readonly read = async (name: string): Promise<string> => Promise.resolve(this.written.get(name) ?? "");
+
+    readonly runs = (listener: RunListener): RunLink => {
+        this.listener = listener;
+        this.sockets += 1;
+        return {
+            send: message => {
+                this.sent.push(message);
+            },
+            close: () => {
+                this.closed += 1;
+            },
+        };
+    };
+
+    /** The server says ``message`` over the run socket. */
+    say(message: unknown): void {
+        act(() => {
+            this.listener?.heard(message);
+        });
+    }
 
     readonly write = async (name: string, text: string, isNew: boolean): Promise<void> => {
         if (this.refuseWrites !== undefined) {
@@ -227,6 +252,7 @@ test("a folder that cannot be read says why", async () => {
         state: async () => Promise.reject(new ApiError("the token is wrong")),
         read: api.read,
         write: api.write,
+        runs: api.runs,
     };
     render(<EditApp api={failing} />);
     expect(await screen.findByText("The folder cannot be read: the token is wrong")).toBeDefined();
@@ -238,6 +264,7 @@ test("while the folder is read, the page says so", () => {
         state: async () => new Promise(() => undefined),
         read: api.read,
         write: api.write,
+        runs: api.runs,
     };
     render(<EditApp api={waiting} />);
     expect(screen.getByText("Reading the folder…")).toBeDefined();
@@ -267,6 +294,7 @@ test("Ctrl+S with nothing to save writes nothing", async () => {
                 state: async () => new Promise(() => undefined),
                 read: reading.read,
                 write: reading.write,
+                runs: reading.runs,
             }}
         />,
     );
@@ -288,6 +316,7 @@ test("in strict mode, the folder asked for twice opens its flow once", async () 
         },
         read: api.read,
         write: api.write,
+        runs: api.runs,
     };
     render(
         <StrictMode>
@@ -305,6 +334,7 @@ test("in strict mode, a folder that cannot be read is said once", async () => {
         state: async () => Promise.reject(new ApiError("the token is wrong")),
         read: api.read,
         write: api.write,
+        runs: api.runs,
     };
     render(
         <StrictMode>

@@ -6,12 +6,16 @@
  * New, and Save (or Ctrl+S) back into the folder. Leaving a flow with changes
  * not saved, for another or a new one, asks first; so does closing the page.
  * A flow runner's refusals are judged by this machine's `WALDIEZ_*` settings.
+ * Run runs the flow as the editor has it, here (`waldiez/edit/runs.py`), and
+ * shows the run live in the editor's place until the reader goes back to it.
  */
-import { Editor, type EditorHost, type JsonObject } from "@waldiez/react";
+import { Editor, type EditorHost, type Flow, type JsonObject } from "@waldiez/react";
 import { useCallback, useEffect, useId, useRef, useState, type ReactElement } from "react";
 
 import type { Api, FolderState } from "./api";
 import { openFile, openNew, said, type Opened } from "./opening";
+import { RunView } from "./RunView";
+import { useRunning } from "./useRunning";
 
 export interface EditAppProps {
     readonly api: Api;
@@ -28,6 +32,9 @@ export function EditApp({ api }: EditAppProps): ReactElement {
     const [status, setStatus] = useState("");
     // What to do once the reader agrees to leave changes not saved.
     const [leaving, setLeaving] = useState<{ readonly then: () => void }>();
+    // The flow being run, as the editor had it when Run was pressed.
+    const [trial, setTrial] = useState<{ readonly doc: JsonObject; readonly flow: Flow }>();
+    const running = useRunning(api);
     const savedRef = useRef<JsonObject>(undefined);
     const currentRef = useRef<JsonObject>(undefined);
 
@@ -110,7 +117,12 @@ export function EditApp({ api }: EditAppProps): ReactElement {
     if (folder === undefined) {
         return <Page message="Reading the folder…" />;
     }
-    const host: EditorHost = folder.policy === null ? {} : { policy: folder.policy };
+    const host: EditorHost = {
+        ...(folder.policy === null ? {} : { policy: folder.policy }),
+        onRun: (doc, flow) => {
+            setTrial({ doc, flow });
+        },
+    };
     return (
         <main className="wz-edit" data-color-mode="system">
             <Bar
@@ -143,7 +155,23 @@ export function EditApp({ api }: EditAppProps): ReactElement {
                 />
             )}
             <PolicyNote problems={folder.policy_problems} />
-            <Stage shown={shown} host={host} onChange={onChange} />
+            {trial === undefined ? null : (
+                <RunView
+                    flow={trial.flow}
+                    state={running.state}
+                    onStart={input => {
+                        running.start(trial.doc, input);
+                    }}
+                    onAnswer={running.answer}
+                    onStop={running.stop}
+                    onBack={() => {
+                        setTrial(undefined);
+                    }}
+                />
+            )}
+            <div className="wz-edit-stage" hidden={trial !== undefined}>
+                <Stage shown={shown} host={host} onChange={onChange} />
+            </div>
         </main>
     );
 }
@@ -292,11 +320,7 @@ function Stage({
     if (!("doc" in shown)) {
         return <p className="wz-edit-empty">{shown.problem}</p>;
     }
-    return (
-        <div className="wz-edit-stage">
-            <Editor key={shown.openings} doc={shown.doc} host={host} onChange={onChange} />
-        </div>
-    );
+    return <Editor key={shown.openings} doc={shown.doc} host={host} onChange={onChange} />;
 }
 
 /** ``state`` with ``name`` among its files, sorted, once. */

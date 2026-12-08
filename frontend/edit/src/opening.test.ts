@@ -9,6 +9,9 @@ function reading(text: string | Error): Api {
         state: async () => Promise.reject(new Error("not asked")),
         read: async () => (text instanceof Error ? Promise.reject(text) : Promise.resolve(text)),
         write: async () => Promise.resolve(),
+        runs: () => {
+            throw new Error("not asked");
+        },
     };
 }
 

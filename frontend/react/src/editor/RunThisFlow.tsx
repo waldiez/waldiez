@@ -24,20 +24,18 @@ export interface RunButtonProps extends Omit<RunThisFlowProps, "onClose" | "refu
 export function RunButton({ host, refused, ...shown }: RunButtonProps): ReactElement {
     const [explaining, setExplaining] = useState(false);
     const onRun = host?.onRun;
-    const blocked = onRun !== undefined && shown.flow === undefined;
+    const { doc, flow } = shown;
+    // The host's run takes a flow that loads; with no host run, the button explains instead.
+    const act = runAction(onRun, doc, flow, () => {
+        setExplaining(true);
+    });
     return (
         <>
             <button
                 type="button"
-                disabled={blocked}
-                title={blocked ? "Fix the problems first" : undefined}
-                onClick={() => {
-                    if (onRun === undefined) {
-                        setExplaining(true);
-                    } else {
-                        onRun(shown.doc);
-                    }
-                }}
+                disabled={act === undefined}
+                title={act === undefined ? "Fix the problems first" : undefined}
+                onClick={act}
             >
                 Run
             </button>
@@ -52,6 +50,24 @@ export function RunButton({ host, refused, ...shown }: RunButtonProps): ReactEle
             )}
         </>
     );
+}
+
+/** What Run does: the host's run of a flow that loads (none while it does not), or ``explain`` with no host run. */
+function runAction(
+    onRun: EditorHost["onRun"],
+    doc: JsonObject,
+    flow: Flow | undefined,
+    explain: () => void,
+): (() => void) | undefined {
+    if (onRun === undefined) {
+        return explain;
+    }
+    if (flow === undefined) {
+        return undefined;
+    }
+    return () => {
+        onRun(doc, flow);
+    };
 }
 
 export interface RunThisFlowProps {

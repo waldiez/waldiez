@@ -25,4 +25,12 @@ FlowFile = Annotated[
     Path, typer.Argument(exists=True, dir_okay=False, readable=True, help="The .waldiez file.")
 ]
 
-__all__ = ["FlowFile", "app"]
+#: The system model, for the commands that run a flow.
+Provider = Annotated[
+    str | None, typer.Option("--llm", help="The system model's provider (default: LLM_PROVIDER).")
+]
+ModelName = Annotated[
+    str | None, typer.Option("--model", help="The system model (default: LLM_MODEL).")
+]
+
+__all__ = ["FlowFile", "ModelName", "Provider", "app"]

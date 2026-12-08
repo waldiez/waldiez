@@ -1,0 +1,169 @@
+/**
+ * SPDX-License-Identifier: Apache-2.0
+ */
+import { act, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import axe from "axe-core";
+
+import { example, exampleText, put } from "../../testing/flows";
+import type { Api, FolderState, RunLink, RunListener } from "./api";
+import { EditApp } from "./EditApp";
+
+/** One flow file, and a run socket a test speaks for. */
+class Server implements Api {
+    readonly sent: Readonly<Record<string, unknown>>[] = [];
+    listener: RunListener | undefined;
+    sockets = 0;
+    closed = 0;
+
+    constructor(private readonly text: string) {}
+
+    readonly state = async (): Promise<FolderState> =>
+        Promise.resolve({
+            folder: "flows",
+            files: ["f.waldiez"],
+            opened: null,
+            policy: null,
+            policy_problems: [],
+        });
+
+    readonly read = async (): Promise<string> => Promise.resolve(this.text);
+    readonly write = async (): Promise<void> => Promise.resolve();
+
+    readonly runs = (listener: RunListener): RunLink => {
+        this.listener = listener;
+        this.sockets += 1;
+        return {
+            send: message => {
+                this.sent.push(message);
+            },
+            close: () => {
+                this.closed += 1;
+            },
+        };
+    };
+
+    say(message: unknown): void {
+        act(() => {
+            this.listener?.heard(message);
+        });
+    }
+
+    lose(): void {
+        act(() => {
+            this.listener?.lost();
+        });
+    }
+}
+
+const review = exampleText("review.waldiez");
+const event = (fields: Record<string, unknown>, seq: number): Record<string, unknown> => ({
+    type: "event",
+    event: { run: "r1", seq, conversation: "review", depth: 0, ...fields },
+});
+const runView = (): HTMLElement => screen.getByRole("region", { name: "Running Draft review" });
+
+async function opened(server: Server): Promise<ReturnType<typeof userEvent.setup>> {
+    const user = userEvent.setup();
+    render(<EditApp api={server} />);
+    await screen.findByRole("heading", { name: "Draft review" });
+    await user.click(screen.getByRole("button", { name: "Run" }));
+    return user;
+}
+
+test("Run shows the run in the editor's place; Start sends the document and its input", async () => {
+    const server = new Server(review);
+    const user = await opened(server);
+    expect(runView()).toBeDefined();
+    expect(screen.getByRole("textbox", { name: "Input" }).getAttribute("placeholder")).toBe("takes text");
+    await user.type(screen.getByRole("textbox", { name: "Input" }), "hi");
+    await user.click(screen.getByRole("button", { name: "Start" }));
+    expect(server.sent).toEqual([{ type: "run", doc: JSON.parse(review) as unknown, input: "hi" }]);
+    expect(screen.getByText("Running…")).toBeDefined();
+    expect(screen.getByRole("button", { name: "Back to editing" })).toHaveProperty("disabled", true);
+    server.say(event({ event: "speaking", turn: 1, speaker: "writer" }, 1));
+    server.say(event({ event: "turn", turn: 1, speaker: "writer", text: "A draft.", cost_usd: 0 }, 2));
+    expect(within(runView()).getAllByText("A draft.").length).toBeGreaterThan(0);
+    const results = await axe.run(runView(), { rules: { "color-contrast": { enabled: false } } });
+    expect(results.violations.map(v => v.id)).toEqual([]);
+    server.say({
+        type: "event",
+        event: {
+            event: "done",
+            run: "r1",
+            seq: 3,
+            outcome: "success",
+            conversation: "review",
+            reason: "approved",
+            output: null,
+        },
+    });
+    expect(screen.getByRole("button", { name: "Run again" })).toBeDefined();
+    await user.click(screen.getByRole("button", { name: "Back to editing" }));
+    expect(screen.queryByRole("region", { name: "Running Draft review" })).toBeNull();
+    expect(screen.getByRole("complementary", { name: "Inspector" })).toBeDefined();
+});
+
+test("a person answers by picking, or in words; Stop asks the run to stop", async () => {
+    const server = new Server(review);
+    const user = await opened(server);
+    await user.click(screen.getByRole("button", { name: "Start" }));
+    server.say({
+        type: "question",
+        id: "q1",
+        text: "Your turn as editor.",
+        options: ["APPROVED", "revise"],
+        context: "A draft.",
+    });
+    const picking = screen.getByRole("form", { name: "Your turn as editor." });
+    expect(within(picking).getByText("A draft.")).toBeDefined();
+    await user.click(within(picking).getByRole("button", { name: "revise" }));
+    server.say({ type: "asked", id: "q1" });
+    server.say({ type: "question", id: "q2", text: "Say something.", options: [], context: "" });
+    const words = screen.getByRole("form", { name: "Say something." });
+    await user.type(within(words).getByLabelText("Your answer"), "looks fine");
+    await user.click(within(words).getByRole("button", { name: "Answer" }));
+    await user.click(screen.getByRole("button", { name: "Stop" }));
+    expect(server.sent.slice(1)).toEqual([
+        { type: "answer", id: "q1", answer: "revise" },
+        { type: "answer", id: "q2", answer: "looks fine" },
+        { type: "stop" },
+    ]);
+});
+
+test("a run refused says why; a socket lost says so, and the next run opens another", async () => {
+    const server = new Server(review);
+    const user = await opened(server);
+    await user.click(screen.getByRole("button", { name: "Start" }));
+    server.say({
+        type: "refused",
+        message: "this flow's models cannot be made here",
+        problems: ["/models/x: no key"],
+    });
+    expect(screen.getByRole("alert").textContent).toBe(
+        "Not run: this flow's models cannot be made here/models/x: no key",
+    );
+    await user.click(screen.getByRole("button", { name: "Start" }));
+    server.say({ type: "refused", message: "the input does not fit the flow", problems: [] });
+    expect(screen.queryByRole("listitem")).toBeNull();
+    server.lose();
+    expect(screen.getByText("The connection to waldiez edit was lost: is it still running?")).toBeDefined();
+    await user.click(screen.getByRole("button", { name: "Start" }));
+    expect(server.sockets).toBe(2);
+});
+
+test("a flow that takes no input says what it takes; leaving the page closes the socket", async () => {
+    const doc = example("review.waldiez");
+    put(doc, "agent.input_schema", { type: "object" });
+    const server = new Server(JSON.stringify(doc));
+    const user = userEvent.setup();
+    const { unmount } = render(<EditApp api={server} />);
+    await screen.findByRole("heading", { name: "Draft review" });
+    await user.click(screen.getByRole("button", { name: "Run" }));
+    expect(screen.getByRole("textbox", { name: "Input" }).getAttribute("placeholder")).toBe(
+        "text, a JSON object, or nothing",
+    );
+    await user.click(screen.getByRole("button", { name: "Start" }));
+    unmount();
+    expect(server.closed).toBe(1);
+});

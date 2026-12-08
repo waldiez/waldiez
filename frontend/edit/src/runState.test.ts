@@ -1,0 +1,76 @@
+/**
+ * SPDX-License-Identifier: Apache-2.0
+ */
+import { asked, heard, lost, NOTHING_RUN, type RunState } from "./runState";
+
+const speaking = { event: "speaking", run: "r1", seq: 1, conversation: "c", depth: 0, turn: 1, speaker: "a" };
+const done = {
+    event: "done",
+    run: "r1",
+    seq: 2,
+    outcome: "success",
+    conversation: "c",
+    reason: "ok",
+    output: null,
+    total_cost_usd: 0,
+};
+const question = {
+    type: "question",
+    id: "q1",
+    text: "Approve?",
+    options: ["yes", 2, "no"],
+    context: "the draft",
+};
+
+function after(...messages: unknown[]): RunState {
+    return messages.reduce<RunState>(heard, asked(NOTHING_RUN));
+}
+
+test("a run's events are followed, and its done ends it, with whatever it still asked", () => {
+    const going = after({ type: "event", event: speaking }, question);
+    expect(going.going).toBe(true);
+    expect(going.runs.order).toEqual(["r1"]);
+    expect(going.questions).toEqual([
+        { id: "q1", text: "Approve?", options: ["yes", "no"], context: "the draft" },
+    ]);
+    const ended = heard(going, { type: "event", event: done });
+    expect([ended.going, ended.questions]).toEqual([false, []]);
+});
+
+test("a question no longer waiting goes; one in words has no options", () => {
+    const state = after(question, { type: "question", id: "q2", text: "Say?" }, { type: "asked", id: "q1" });
+    expect(state.questions).toEqual([{ id: "q2", text: "Say?", options: [], context: "" }]);
+});
+
+test("a refusal ends the run with why; what the server could not take is said", () => {
+    const refused = after({ type: "refused", message: "no", problems: ["/a: b", 3] });
+    expect([refused.going, refused.refused]).toEqual([false, { message: "no", problems: ["/a: b"] }]);
+    expect(after({ type: "refused", message: "no" }).refused?.problems).toEqual([]);
+    expect(after({ type: "error", message: 5 }).trouble).toBe("");
+});
+
+test("a new run starts with nothing refused or asked, its runs kept", () => {
+    const before = after(
+        { type: "event", event: speaking },
+        { type: "refused", message: "no", problems: [] },
+    );
+    const again = asked(before);
+    expect([again.going, again.refused, again.runs.order]).toEqual([true, undefined, ["r1"]]);
+});
+
+test.each([
+    null,
+    "text",
+    { type: "dance" },
+    { type: "event", event: { event: "nope" } },
+    { type: "question", id: 1 },
+])("%j changes nothing", message => {
+    const state = asked(NOTHING_RUN);
+    expect(heard(state, message)).toBe(state);
+});
+
+test("a socket lost ends what was going, and says so", () => {
+    const gone = lost(after(question));
+    expect([gone.going, gone.questions]).toEqual([false, []]);
+    expect(gone.trouble).toBe("The connection to waldiez edit was lost: is it still running?");
+});

@@ -15,7 +15,7 @@ import typer
 
 from waldiez.edit import Editing, FolderError, editing_of, new_token, start
 
-from .app import app
+from .app import ModelName, Provider, app
 
 Where = Annotated[
     Path | None,
@@ -37,14 +37,16 @@ def edit(
     where: Where = None,
     port: Port = 0,
     no_browser: NoBrowser = False,  # noqa: FBT002  # typer reads an option's default here
+    llm: Provider = None,
+    model: ModelName = None,
 ) -> None:
     """Design flows in the browser: the editor, on this machine, for one folder's flows.
 
     Its address carries a token: only a page opened from it reads or writes the
-    folder's files. Ctrl-C stops it.
+    folder's files and runs flows, here, as ``waldiez run`` does. Ctrl-C stops it.
     """
     try:
-        editing = editing_of(Path() if where is None else where, new_token())
+        editing = editing_of(Path() if where is None else where, new_token(), llm=llm, model=model)
     except FolderError as refused:
         typer.echo(f"waldiez edit: {refused}", err=True)
         raise typer.Exit(1) from None

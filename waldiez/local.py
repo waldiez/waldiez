@@ -74,9 +74,17 @@ class LocalRun:
     warnings: list[Problem] = field(default_factory=list[Problem])
 
 
-def prepare(source: Path, *, llm: str | None = None, model: str | None = None) -> LocalRun:
-    """The flow in the file ``source``, ready to run here.
+def prepare(
+    source: Path | JsonObject,
+    *,
+    folder: Path | None = None,
+    llm: str | None = None,
+    model: str | None = None,
+) -> LocalRun:
+    """The flow in the file ``source``, or the document ``source``, ready to run here.
 
+    Its module tools are imported, and its MCP commands started, from ``folder``:
+    by default the file's folder, or the working folder for a document.
     ``llm`` and ``model`` name the system's model (by default wactorz's
     ``LLM_PROVIDER`` and ``LLM_MODEL``). Raises `FlowError` for a flow that does
     not load, that the native engine cannot run yet, or whose models cannot be
@@ -90,7 +98,9 @@ def prepare(source: Path, *, llm: str | None = None, model: str | None = None) -
     actors = [pid for pid, p in flow.participants.items() if isinstance(p, AgentParticipant)]
     if actors != []:
         raise LocalRunError.asks_actors(actors)
-    run = LocalRun(flow, source.resolve().parent, None, warnings=loaded.warnings)
+    if folder is None:
+        folder = source.resolve().parent if isinstance(source, Path) else Path.cwd()
+    run = LocalRun(flow, folder, None, warnings=loaded.warnings)
     if uses_system_model(flow):
         provider = CONFIG.llm_provider if llm is None else llm
         try:

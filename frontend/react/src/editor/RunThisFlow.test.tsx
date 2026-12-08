@@ -6,7 +6,7 @@ import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 
 import { append, example, put, type Json } from "../../../testing/flows";
-import type { JsonObject } from "../flow";
+import type { Flow, JsonObject } from "../flow";
 import { Editor } from "./Editor";
 
 function flow(name: string, ...edits: [string, Json][]): JsonObject {
@@ -124,7 +124,7 @@ test("a host that runs flows is handed the document, once it loads", async () =>
     const user = userEvent.setup();
     const ran: JsonObject[] = [];
     const host = {
-        onRun: (doc: JsonObject): void => {
+        onRun: (doc: JsonObject, _flow: Flow): void => {
             ran.push(doc);
         },
     };

@@ -27,8 +27,23 @@ export class ApiError extends Error {
     override readonly name = "ApiError";
 }
 
+/** The page's end of the run socket (`waldiez/edit/runs.py`). */
+export interface RunLink {
+    /** Sends a message; one sent before the socket is open goes once it is. */
+    readonly send: (message: Readonly<Record<string, unknown>>) => void;
+    readonly close: () => void;
+}
+
+/** Told what the run socket says, and when it is gone. */
+export interface RunListener {
+    readonly heard: (message: unknown) => void;
+    readonly lost: () => void;
+}
+
 export interface Api {
     readonly state: () => Promise<FolderState>;
+    /** Opens the run socket, telling ``listener`` what it says. */
+    readonly runs: (listener: RunListener) => RunLink;
     readonly read: (name: string) => Promise<string>;
     /** Writes ``text`` as the file ``name``; with ``isNew``, only if no file has the name. */
     readonly write: (name: string, text: string, isNew: boolean) => Promise<void>;
@@ -43,8 +58,19 @@ export function tokenOf(search: string): string | undefined {
     return token === null || token === "" ? undefined : token;
 }
 
-/** The server's API, asked with ``token``; ``fetchFn`` is the page's `fetch` unless a test says otherwise. */
-export function connect(token: string, fetchFn: typeof fetch = fetch): Api {
+/** Makes a WebSocket to an address: the browser's, unless a test says otherwise. */
+export type SocketMaker = (url: string) => WebSocket;
+
+/**
+ * The server's API, asked with ``token``. ``fetchFn``, ``socket`` and ``base``
+ * (the page's address) are the browser's unless a test says otherwise.
+ */
+export function connect(
+    token: string,
+    fetchFn: typeof fetch = fetch,
+    socket: SocketMaker = url => new WebSocket(url),
+    base: string = window.location.href,
+): Api {
     const ask = async (path: string, init: RequestInit = {}): Promise<Response> => {
         let response: Response;
         try {
@@ -64,6 +90,53 @@ export function connect(token: string, fetchFn: typeof fetch = fetch): Api {
         read: async name => (await ask(file(name))).text(),
         write: async (name, text, isNew) => {
             await ask(`${file(name)}${isNew ? "?new=1" : ""}`, { method: "PUT", body: text });
+        },
+        runs: listener => openRuns(runsAddress(base, token), socket, listener),
+    };
+}
+
+/** The run socket's address: this page's server, ``ws:`` for ``http:``; a WebSocket takes no header, so the token is in it. */
+export function runsAddress(base: string, token: string): string {
+    const url = new URL("./api/run", base);
+    url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+    url.search = new URLSearchParams({ token }).toString();
+    return url.toString();
+}
+
+function openRuns(url: string, socket: SocketMaker, listener: RunListener): RunLink {
+    const ws = socket(url);
+    const queued: string[] = [];
+    ws.addEventListener("open", () => {
+        for (const text of queued.splice(0)) {
+            ws.send(text);
+        }
+    });
+    ws.addEventListener("message", (event: MessageEvent<unknown>) => {
+        if (typeof event.data !== "string") {
+            return;
+        }
+        let message: unknown;
+        try {
+            message = JSON.parse(event.data);
+        } catch {
+            return; // the server sends JSON only: anything else is not from it
+        }
+        listener.heard(message);
+    });
+    ws.addEventListener("close", () => {
+        listener.lost();
+    });
+    return {
+        send: message => {
+            const text = JSON.stringify(message);
+            if (ws.readyState === WebSocket.OPEN) {
+                ws.send(text);
+            } else {
+                queued.push(text);
+            }
+        },
+        close: () => {
+            ws.close();
         },
     };
 }

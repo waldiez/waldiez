@@ -28,9 +28,11 @@ uv run waldiez edit tests/flows/review.waldiez
 ```
 
 The editor opens in the browser, for the flows in the file's folder: open one, start
-a new one, and save back into the folder (Save, or Ctrl+S). It listens on this machine
-only, and its address carries a token: only a page opened from it reads or writes the
-folder's files. Ctrl-C stops it.
+a new one, and save back into the folder (Save, or Ctrl+S). Run runs the flow as it is
+in the editor, here, as `waldiez run` does (`--llm` and `--model` choose the model), and
+shows it live; a person in the flow answers in the page. It listens on this machine only,
+and its address carries a token: only a page opened from it reads or writes the folder's
+files or runs them. Ctrl-C stops it.
 
 ## Run it here
 

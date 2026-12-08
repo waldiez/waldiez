@@ -31,7 +31,7 @@ from waldiez.flow.replies import reply_problems
 from waldiez.launch import FollowError, Following, Launch, LaunchError, follow, launched
 from waldiez.local import LocalRun, LocalRunError, prepare, run_local
 
-from .app import FlowFile, app
+from .app import FlowFile, ModelName, Provider, app
 from .terminal import (
     NoInputError,
     StepPrompt,
@@ -56,12 +56,6 @@ InputText = Annotated[
             " input the flow needs is asked for."
         ),
     ),
-]
-Provider = Annotated[
-    str | None, typer.Option("--llm", help="The system model's provider (default: LLM_PROVIDER).")
-]
-ModelName = Annotated[
-    str | None, typer.Option("--model", help="The system model (default: LLM_MODEL).")
 ]
 EventsAsJson = Annotated[
     bool, typer.Option("--json", help="Print every event as a line of JSON, as a flow agent does.")

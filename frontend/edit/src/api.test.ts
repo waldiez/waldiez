@@ -1,7 +1,8 @@
 /**
  * SPDX-License-Identifier: Apache-2.0
  */
-import { ApiError, connect, TOKEN_HEADER, tokenOf } from "./api";
+import { defined } from "../../testing/flows";
+import { ApiError, connect, runsAddress, TOKEN_HEADER, tokenOf } from "./api";
 
 test.each([
     ["?token=abc", "abc"],
@@ -59,4 +60,97 @@ test("a refusal is said in the server's words, or by its status when it says non
 test("a server that cannot be reached is said so", async () => {
     const api = connect("t", async () => Promise.reject(new TypeError("Failed to fetch")));
     await expect(api.state()).rejects.toThrow("the server cannot be reached: is waldiez edit still running?");
+});
+
+/** A WebSocket that a test opens, speaks through and closes. */
+class FakeSocket extends EventTarget {
+    readyState: number = WebSocket.CONNECTING;
+    readonly sent: string[] = [];
+    closed = false;
+
+    constructor(readonly url: string) {
+        super();
+    }
+
+    send(text: string): void {
+        this.sent.push(text);
+    }
+
+    close(): void {
+        this.closed = true;
+    }
+
+    open(): void {
+        this.readyState = WebSocket.OPEN;
+        this.dispatchEvent(new Event("open"));
+    }
+
+    say(data: unknown): void {
+        this.dispatchEvent(new MessageEvent("message", { data }));
+    }
+}
+
+test("the run socket is this server's, with the token in its address", () => {
+    expect(runsAddress("http://127.0.0.1:8000/?token=x", "a b")).toBe(
+        "ws://127.0.0.1:8000/api/run?token=a+b",
+    );
+    expect(runsAddress("https://example.test/edit/", "t")).toBe("wss://example.test/edit/api/run?token=t");
+});
+
+test("the run socket sends once open, tells what it hears, and when it is gone", () => {
+    let made: FakeSocket | undefined;
+    const api = connect(
+        "t",
+        fetch,
+        url => {
+            made = new FakeSocket(url);
+            return made as unknown as WebSocket;
+        },
+        "http://127.0.0.1:1/",
+    );
+    const heard: unknown[] = [];
+    let gone = 0;
+    const link = api.runs({
+        heard: message => heard.push(message),
+        lost: () => {
+            gone += 1;
+        },
+    });
+    const socket = defined(made);
+    expect(socket.url).toBe("ws://127.0.0.1:1/api/run?token=t");
+    link.send({ type: "run" });
+    expect(socket.sent).toEqual([]);
+    socket.open();
+    link.send({ type: "stop" });
+    expect(socket.sent).toEqual(['{"type":"run"}', '{"type":"stop"}']);
+    socket.say('{"type":"asked","id":"q"}');
+    socket.say("not json");
+    socket.say(new Blob(["binary"]));
+    expect(heard).toEqual([{ type: "asked", id: "q" }]);
+    socket.dispatchEvent(new Event("close"));
+    expect(gone).toBe(1);
+    link.close();
+    expect(socket.closed).toBe(true);
+});
+
+test("the run socket is the browser's own unless a test says otherwise", () => {
+    const made: string[] = [];
+    class Browsers extends FakeSocket {
+        static readonly OPEN = WebSocket.OPEN;
+
+        constructor(url: string) {
+            super(url);
+            made.push(url);
+        }
+    }
+    vi.stubGlobal("WebSocket", Browsers);
+    try {
+        connect("t", fetch, undefined, "http://127.0.0.1:2/").runs({
+            heard: () => undefined,
+            lost: () => undefined,
+        });
+    } finally {
+        vi.unstubAllGlobals();
+    }
+    expect(made).toEqual(["ws://127.0.0.1:2/api/run?token=t"]);
 });

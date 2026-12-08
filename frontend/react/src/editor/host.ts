@@ -25,10 +25,11 @@ export interface EditorHost {
      */
     readonly policy?: DataPathPolicy;
     /**
-     * Runs the flow as it is now, the host's way. Without it, Run says how to
-     * run the flow yourself, with the commands for its file.
+     * Runs the flow as it is now, the host's way: the document, and the flow it
+     * loads as (Run waits until it does). Without it, Run says how to run the
+     * flow yourself, with the commands for its file.
      */
-    readonly onRun?: (doc: JsonObject) => void;
+    readonly onRun?: (doc: JsonObject, flow: Flow) => void;
 }
 
 /** A flow judged as its host would have it: the flow when it loads, and what a flow runner refuses of it. */

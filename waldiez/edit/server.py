@@ -17,6 +17,9 @@ Routes:
   (``WALDIEZ_*``, the defaults where unset), or why it cannot be read.
 - ``GET /api/files/{name}``: a file's text. ``PUT``: its text written, whole;
   with ``?new=1`` only if no file has the name.
+- ``GET /api/run``: the WebSocket the page runs flows over (`waldiez.edit.runs`).
+  A browser cannot give a WebSocket a header, so this route alone takes the
+  token as ``?token=``.
 """
 
 import hmac
@@ -31,11 +34,14 @@ from aiohttp import web
 from waldiez.flow.policy import DataPathPolicy, PolicyError
 
 from .files import Folder, FolderError, NameTakenError, NoSuchFileError
+from .runs import run_socket
 
 #: The page, as ``make build`` writes it into the package.
 STATIC = Path(__file__).parent / "static"
 #: The header the token comes back in.
 TOKEN_HEADER = "X-Waldiez-Token"  # noqa: S105  # a header's name, not a secret
+#: The run socket's route.
+RUN_ROUTE = "/api/run"
 #: The names a loopback address goes by.
 LOOPBACK = frozenset({"127.0.0.1", "localhost", "::1"})
 
@@ -53,6 +59,9 @@ class Editing:
     #: The settings a flow runner here reads (``WALDIEZ_*``).
     environ: Mapping[str, str]
     static: Path = STATIC
+    #: The system model's provider and model for runs (None: wactorz's LLM_PROVIDER, LLM_MODEL).
+    llm: str | None = None
+    model: str | None = None
 
 
 EDITING = web.AppKey("editing", Editing)
@@ -66,6 +75,7 @@ def make_app(editing: Editing) -> web.Application:
     _ = app.router.add_get("/api/state", _state)
     _ = app.router.add_get("/api/files/{name}", _read)
     _ = app.router.add_put("/api/files/{name}", _write)
+    _ = app.router.add_get(RUN_ROUTE, _run)
     assets = editing.static / "assets"
     if assets.is_dir():
         _ = app.router.add_static("/assets", assets)
@@ -86,6 +96,8 @@ async def _guard(request: web.Request, handler: Handler) -> web.StreamResponse:
         raise web.HTTPForbidden(text="only this server's own page may ask it")
     if request.path.startswith("/api/"):
         given = request.headers.get(TOKEN_HEADER, "")
+        if request.path == RUN_ROUTE:
+            given = request.query.get("token", "")
         if not hmac.compare_digest(given.encode(), request.app[EDITING].token.encode()):
             raise web.HTTPForbidden(
                 text="the token is missing or wrong: open the address waldiez edit printed"
@@ -144,6 +156,11 @@ async def _write(request: web.Request) -> web.Response:
     return web.Response(status=204)
 
 
+async def _run(request: web.Request) -> web.StreamResponse:
+    editing = request.app[EDITING]
+    return await run_socket(request, editing.folder.root, llm=editing.llm, model=editing.model)
+
+
 def _refused(error: FolderError) -> web.HTTPException:
     if isinstance(error, NoSuchFileError):
         return web.HTTPNotFound(text=str(error))
@@ -152,7 +169,14 @@ def _refused(error: FolderError) -> web.HTTPException:
     return web.HTTPBadRequest(text=str(error))
 
 
-def editing_of(path: Path, token: str, environ: Mapping[str, str] | None = None) -> Editing:
+def editing_of(
+    path: Path,
+    token: str,
+    environ: Mapping[str, str] | None = None,
+    *,
+    llm: str | None = None,
+    model: str | None = None,
+) -> Editing:
     """What ``waldiez edit <path>`` serves: a folder, or a file (written or not) in its folder.
 
     Raises `FolderError` for a path that is neither a folder nor a ``.waldiez``
@@ -160,17 +184,18 @@ def editing_of(path: Path, token: str, environ: Mapping[str, str] | None = None)
     """
     environ = os.environ if environ is None else environ
     if path.is_dir():
-        return Editing(Folder(path), None, token, environ)
+        return Editing(Folder(path), None, token, environ, llm=llm, model=model)
     if not path.parent.is_dir():
         raise FolderError.no_folder(path.parent)
     folder = Folder(path.parent)
     _ = folder.path(path.name)  # refuses a name that is not a flow file's in the folder
-    return Editing(folder, path.name, token, environ)
+    return Editing(folder, path.name, token, environ, llm=llm, model=model)
 
 
 __all__ = [
     "EDITING",
     "LOOPBACK",
+    "RUN_ROUTE",
     "STATIC",
     "TOKEN_HEADER",
     "Editing",

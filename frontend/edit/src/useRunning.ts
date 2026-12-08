@@ -1,0 +1,64 @@
+/**
+ * SPDX-License-Identifier: Apache-2.0
+ */
+/**
+ * The page's runs: the run socket, opened at the first run and again after it
+ * is lost, and what it has said (`runState`).
+ */
+import type { JsonObject } from "@waldiez/react";
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import type { Api, RunLink } from "./api";
+import { asked, heard, lost, NOTHING_RUN, type RunState } from "./runState";
+
+export interface Running {
+    readonly state: RunState;
+    readonly start: (doc: JsonObject, input: string) => void;
+    readonly answer: (id: string, answer: string) => void;
+    readonly stop: () => void;
+}
+
+export function useRunning(api: Api): Running {
+    const [state, setState] = useState<RunState>(NOTHING_RUN);
+    const linkRef = useRef<RunLink>(undefined);
+    const link = useCallback((): RunLink => {
+        const open = linkRef.current;
+        if (open !== undefined) {
+            return open;
+        }
+        const made = api.runs({
+            heard: message => {
+                setState(before => heard(before, message));
+            },
+            lost: () => {
+                linkRef.current = undefined;
+                setState(lost);
+            },
+        });
+        linkRef.current = made;
+        return made;
+    }, [api]);
+    useEffect(
+        () => () => {
+            linkRef.current?.close();
+        },
+        [],
+    );
+    const start = useCallback(
+        (doc: JsonObject, input: string) => {
+            setState(asked);
+            link().send({ type: "run", doc, input });
+        },
+        [link],
+    );
+    const answer = useCallback(
+        (id: string, given: string) => {
+            link().send({ type: "answer", id, answer: given });
+        },
+        [link],
+    );
+    const stop = useCallback(() => {
+        link().send({ type: "stop" });
+    }, [link]);
+    return { state, start, answer, stop };
+}
