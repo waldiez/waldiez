@@ -6,6 +6,7 @@ from importlib.metadata import entry_points
 from pathlib import Path
 from typing import cast
 
+import pytest
 from aiohttp import web
 from aiohttp.test_utils import make_mocked_request
 from wactorz.core import contract
@@ -16,7 +17,7 @@ import waldiez
 import waldiez.ext
 from tests.conftest import HERE
 from tests.test_agent import built
-from waldiez.ext import FLOWS_ROUTE, flows_handler, panel, setup
+from waldiez.ext import FLOWS_ROUTE, POLICY_ROUTE, flows_handler, panel, policy_handler, setup
 
 REVIEW = HERE / "flows" / "review.waldiez"
 
@@ -55,6 +56,23 @@ def test_the_route_is_added() -> None:
     setup(app)
     paths = [r.resource.canonical for r in app.router.routes() if r.resource is not None]
     assert FLOWS_ROUTE in paths
+
+
+async def test_the_policy_is_this_processs_or_why_it_cannot_be_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("WALDIEZ_ALLOWED_ACTORS", "uptime")
+    request = make_mocked_request("GET", POLICY_ROUTE, app=web.Application())
+    said = cast(
+        "dict[str, object]", json.loads(cast("bytes", (await policy_handler(request)).body))
+    )
+    assert cast("dict[str, object]", said["policy"])["actor_allowlist"] == ["uptime"]
+    monkeypatch.setenv("WALDIEZ_MAX_TURNS", "many")
+    said = cast(
+        "dict[str, object]", json.loads(cast("bytes", (await policy_handler(request)).body))
+    )
+    assert said["policy"] is None
+    assert said["policy_problems"] != []
 
 
 def test_the_tab_follows_every_flow_agents_events() -> None:

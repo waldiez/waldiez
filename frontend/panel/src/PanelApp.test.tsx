@@ -78,7 +78,7 @@ test("the flows running here are listed, and the first is shown", async () => {
         within(tabs)
             .getAllByRole("button")
             .map(b => b.textContent),
-    ).toEqual(["draft-review", "desk"]);
+    ).toEqual(["draft-review", "desk", "Edit a flow"]);
     expect(within(tabs).getByRole("button", { name: "draft-review" }).getAttribute("aria-current")).toBe(
         "page",
     );

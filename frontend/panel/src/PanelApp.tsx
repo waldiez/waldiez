@@ -3,17 +3,22 @@
  */
 /**
  * The tab: the flow agents running here, one drawn at a time with its runs
- * live. The address names the one shown (`#/waldiez/<agent>`), so a refresh or
- * a shared link opens the same one.
+ * live, and the editor. The address names the one shown (`#/waldiez/<agent>`),
+ * so a refresh or a shared link opens the same one; `#/waldiez/_edit` is the
+ * editor, a name no flow agent can have.
  */
-import { eventsTopic, follow, NO_RUNS, readEvent, type Runs } from "@waldiez/react";
-import { useEffect, useMemo, useReducer, useState, type ReactElement } from "react";
+import { eventsTopic, follow, NO_RUNS, readEvent, type JsonObject, type Runs } from "@waldiez/react";
+import { useCallback, useEffect, useMemo, useReducer, useState, type ReactElement } from "react";
 
+import { EditView, firstEdited, type Edited } from "./EditView";
 import { agentOf, FLOWS_ROUTE, readListing, type Listed } from "./flows";
 import type { PanelHost } from "./host";
 import { Relister } from "./relist";
 import { Running } from "./Running";
 import { useHostScheme } from "./scheme";
+
+/** The editor's place in the tab's address. */
+export const EDIT = "_edit";
 
 type Loading =
     | { readonly state: "loading" }
@@ -42,6 +47,14 @@ export function PanelApp({ host }: { readonly host: PanelHost }): ReactElement {
     const [loading, setLoading] = useState<Loading>({ state: "loading" });
     const [route, setRoute] = useState<readonly string[]>(() => host.route());
     const [runs, dispatch] = useReducer(changed, new Map<string, Runs>());
+    const [edited, setEdited] = useState<Edited>(firstEdited);
+    const openDoc = useCallback((doc: JsonObject) => {
+        setEdited(before => ({ doc, openings: before.openings + 1 }));
+    }, []);
+    const keepDoc = useCallback((doc: JsonObject) => {
+        setEdited(before => (before.doc === doc ? before : { ...before, doc }));
+    }, []);
+    const scheme = useHostScheme();
 
     const relister = useMemo(
         () =>
@@ -101,16 +114,9 @@ export function PanelApp({ host }: { readonly host: PanelHost }): ReactElement {
         );
     }
     const { flows } = loading;
-    if (flows.length === 0) {
-        return (
-            <p className="wz-panel-note">
-                No flow is running here. A flow runs as a wactorz agent: export it, or spawn the flow runner
-                with it.
-            </p>
-        );
-    }
     const asked = route[0];
-    const shown = asked === undefined ? flows[0] : flows.find(entry => entry.agent === asked);
+    const editing = asked === EDIT;
+    const shown = editing ? undefined : pick(flows, asked);
     return (
         <div className="wz-panel">
             <nav className="wz-panel-tabs" aria-label="Flow agents">
@@ -127,15 +133,44 @@ export function PanelApp({ host }: { readonly host: PanelHost }): ReactElement {
                         {entry.ok ? null : " (not a flow)"}
                     </button>
                 ))}
+                <button
+                    type="button"
+                    className="wz-panel-edit"
+                    aria-current={editing ? "page" : undefined}
+                    onClick={() => {
+                        host.navigate([EDIT]);
+                    }}
+                >
+                    Edit a flow
+                </button>
             </nav>
-            <Shown
-                host={host}
-                entry={shown}
-                asked={asked}
-                runs={shown === undefined ? undefined : runs.get(shown.agent)}
-            />
+            {editing ? (
+                <EditView
+                    host={host}
+                    edited={edited}
+                    onOpen={openDoc}
+                    onChange={keepDoc}
+                    colorMode={scheme}
+                />
+            ) : (
+                <Shown
+                    host={host}
+                    entry={shown}
+                    asked={asked}
+                    runs={shown === undefined ? undefined : runs.get(shown.agent)}
+                    onEdit={doc => {
+                        openDoc(doc);
+                        host.navigate([EDIT]);
+                    }}
+                />
+            )}
         </div>
     );
+}
+
+/** The flow agent the address names, or the first when it names none. */
+function pick(flows: readonly Listed[], asked: string | undefined): Listed | undefined {
+    return asked === undefined ? flows[0] : flows.find(entry => entry.agent === asked);
 }
 
 function Shown({
@@ -143,15 +178,25 @@ function Shown({
     entry,
     asked,
     runs,
+    onEdit,
 }: {
     readonly host: PanelHost;
     readonly entry: Listed | undefined;
     readonly asked: string | undefined;
     readonly runs: Runs | undefined;
+    /** Opens a copy of a flow in the editor. */
+    readonly onEdit: (doc: JsonObject) => void;
 }): ReactElement {
     const scheme = useHostScheme();
     if (entry === undefined) {
-        return <p className="wz-panel-note">No flow agent called {asked} runs here.</p>;
+        return asked === undefined ? (
+            <p className="wz-panel-note">
+                No flow is running here. A flow runs as a wactorz agent: export it, or spawn the flow runner
+                with it. Edit a flow to make one.
+            </p>
+        ) : (
+            <p className="wz-panel-note">No flow agent called {asked} runs here.</p>
+        );
     }
     if (!entry.ok) {
         return (
@@ -176,6 +221,9 @@ function Shown({
             flow={entry.flow}
             runs={runs}
             colorMode={scheme}
+            onEdit={() => {
+                onEdit(entry.doc);
+            }}
         />
     );
 }

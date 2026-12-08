@@ -1161,6 +1161,8 @@
 /* ── "Run this flow": how to run a flow where the host runs none ─────────── */
 
 .waldiez .wz-run {
+  /* Centred as a browser centres a modal dialog, on pages whose own styles reset its margin. */
+  margin: auto;
   width: min(640px, calc(100vw - 32px));
   max-height: calc(100vh - 64px);
   overflow: auto;

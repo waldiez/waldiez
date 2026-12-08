@@ -94,3 +94,26 @@
 .wz-panel-trouble {
   color: #c0392b;
 }
+
+/* The editor in the tab: what to open, above it the editor. */
+.wz-panel-editing {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.wz-panel-start input[type="file"] {
+  font: inherit;
+  color: inherit;
+}
+
+.wz-panel-hint {
+  color: var(--af-text-dim, #888);
+}
+
+/* Editing is not a flow agent: set apart at the end of the row. */
+.wz-panel-tabs .wz-panel-edit {
+  margin-left: auto;
+  border-style: dashed;
+}

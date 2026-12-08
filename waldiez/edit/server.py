@@ -34,7 +34,7 @@ from urllib.parse import urlsplit
 
 from aiohttp import web
 
-from waldiez.flow.policy import DataPathPolicy, PolicyError
+from waldiez.flow.policy import policy_state
 from waldiez.launch import Launch
 from waldiez.tools.catalog import CachedCatalog, catalog
 
@@ -129,14 +129,6 @@ async def _page(request: web.Request) -> web.StreamResponse:
     return web.FileResponse(index, headers={"Cache-Control": "no-store"})
 
 
-def policy_state(environ: Mapping[str, str]) -> dict[str, object]:
-    """The policy a flow runner here judges by, or the problems that keep it from being read."""
-    try:
-        return {"policy": DataPathPolicy.from_env(environ).as_json(), "policy_problems": []}
-    except PolicyError as error:
-        return {"policy": None, "policy_problems": error.problems}
-
-
 async def _state(request: web.Request) -> web.Response:
     editing = request.app[EDITING]
     folder = editing.folder
@@ -218,5 +210,4 @@ __all__ = [
     "Editing",
     "editing_of",
     "make_app",
-    "policy_state",
 ]

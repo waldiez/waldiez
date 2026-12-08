@@ -226,4 +226,16 @@ def _seconds(raw: str) -> float | None:
     return value
 
 
-__all__ = ["ENV_VARS", "WACTORZ_OWN_ACTORS", "DataPathPolicy", "PolicyError"]
+def policy_state(environ: Mapping[str, str]) -> JsonObject:
+    """The policy ``environ`` sets, as a host gives it to the editor, or why it cannot be read.
+
+    ``{"policy": ..., "policy_problems": []}`` (`DataPathPolicy.as_json`), or
+    ``{"policy": null, "policy_problems": [...]}``.
+    """
+    try:
+        return {"policy": DataPathPolicy.from_env(environ).as_json(), "policy_problems": []}
+    except PolicyError as error:
+        return {"policy": None, "policy_problems": list[JsonValue](error.problems)}
+
+
+__all__ = ["ENV_VARS", "WACTORZ_OWN_ACTORS", "DataPathPolicy", "PolicyError", "policy_state"]

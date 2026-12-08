@@ -25,6 +25,8 @@ export interface RunningProps {
     readonly colorMode: ColorScheme;
     /** How often the questions are read while a run is going. */
     readonly askEveryMs?: number;
+    /** Opens a copy of the agent's flow in the editor. */
+    readonly onEdit: () => void;
 }
 
 export function Running({
@@ -34,6 +36,7 @@ export function Running({
     runs,
     colorMode,
     askEveryMs = ASK_EVERY_MS,
+    onEdit,
 }: RunningProps): ReactElement {
     const inputId = useId();
     const [input, setInput] = useState("");
@@ -101,6 +104,9 @@ export function Running({
                     }}
                 />
                 <button type="submit">Run</button>
+                <button type="button" onClick={onEdit}>
+                    Edit a copy
+                </button>
                 {trouble === undefined ? null : (
                     <span className="wz-panel-trouble" role="alert">
                         {trouble}

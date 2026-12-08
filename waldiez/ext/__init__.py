@@ -2,9 +2,10 @@
 """The waldiez tab on the wactorz dashboard: the flows running here, drawn, their runs live.
 
 A wactorz extension (entry point ``wactorz.extensions``), loaded once the
-deployment names waldiez in ``WACTORZ_EXTENSIONS``. It adds two routes, one
-listing the flow agents running here with their flows and one this runner's tool
-catalog (`waldiez.tools.catalog`), and one tab, whose script
+deployment names waldiez in ``WACTORZ_EXTENSIONS``. It adds routes listing the
+flow agents running here with their flows, this runner's tool catalog
+(`waldiez.tools.catalog`) and the policy its flow runner judges a flow by
+(`waldiez.flow.policy`, from this process's ``WALDIEZ_*``), and one tab, whose script
 (``panel.js``, built from ``frontend/panel``) draws them and follows each run
 on the agent's events topic, which the dashboard relays to it.
 
@@ -16,6 +17,7 @@ running on another node is not listed yet. The catalog is kept for `CATALOG_TTL_
 connects to every named server; ``?refresh=1`` lists it again.
 """
 
+import os
 from pathlib import Path
 from typing import Protocol, runtime_checkable
 
@@ -25,6 +27,7 @@ from wactorz.core.actor import Actor
 from wactorz.ext import Panel
 
 from waldiez.agent import FlowAgent, events_topic
+from waldiez.flow.policy import policy_state
 from waldiez.tools.catalog import CATALOG_TTL_S, CachedCatalog
 
 from . import agents, debug
@@ -35,6 +38,8 @@ HERE = Path(__file__).parent
 FLOWS_ROUTE = "/api/waldiez/flows"
 #: Where the tab, the editor and the hub ask for this runner's tool catalog.
 TOOLS_ROUTE = "/api/waldiez/tools"
+#: Where the tab's editor asks how this runner's flow runner is set.
+POLICY_ROUTE = "/api/waldiez/policy"
 
 
 @runtime_checkable
@@ -50,6 +55,7 @@ def setup(app: web.Application) -> None:
     """Add the route the tab reads the flows from."""
     _ = app.router.add_get(FLOWS_ROUTE, flows_handler)
     _ = app.router.add_get(TOOLS_ROUTE, tools_handler)
+    _ = app.router.add_get(POLICY_ROUTE, policy_handler)
     agents.add_routes(app)
     debug.add_routes(app)
 
@@ -87,14 +93,21 @@ async def tools_handler(request: web.Request) -> web.Response:
     return web.json_response(found.to_json())
 
 
+async def policy_handler(_request: web.Request) -> web.Response:
+    """The policy the flow runner here judges by (`waldiez.flow.policy.policy_state`)."""
+    return web.json_response(policy_state(os.environ))
+
+
 __all__ = [
     "CATALOG",
     "CATALOG_TTL_S",
     "FLOWS_ROUTE",
+    "POLICY_ROUTE",
     "TOOLS_ROUTE",
     "CachedCatalog",
     "flows_handler",
     "panel",
+    "policy_handler",
     "setup",
     "tools_handler",
 ]

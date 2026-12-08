@@ -88,6 +88,7 @@ function show(host: Routed, runs: Runs | undefined): ReturnType<typeof render> {
             runs={runs}
             colorMode="light"
             askEveryMs={20}
+            onEdit={() => undefined}
         />,
     );
 }
@@ -141,6 +142,7 @@ test("while a run goes, its questions are read again and answered here", async (
             runs={ENDED}
             colorMode="light"
             askEveryMs={20}
+            onEdit={() => undefined}
         />,
     );
     expect(screen.queryByRole("form")).toBeNull();

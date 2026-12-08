@@ -6,14 +6,14 @@
  * read as untrusted data: each entry's flow is checked as any file is, and one
  * that is not a flow is kept with what is wrong with it.
  */
-import { parseFlow, type Flow, type Problem } from "@waldiez/react";
+import { parseFlow, type Flow, type JsonObject, type Problem } from "@waldiez/react";
 
 /** Where the list of flow agents is read from. */
 export const FLOWS_ROUTE = "/api/waldiez/flows";
 
-/** One flow agent running here. */
+/** One flow agent running here: its flow, and the document it was read from (to edit a copy of). */
 export type Listed =
-    | { readonly agent: string; readonly ok: true; readonly flow: Flow }
+    | { readonly agent: string; readonly ok: true; readonly flow: Flow; readonly doc: JsonObject }
     | { readonly agent: string; readonly ok: false; readonly problems: readonly Problem[] };
 
 /** The flow agents in the server's answer, by name, in its order. */
@@ -27,10 +27,11 @@ export function readListing(value: unknown): Listed[] {
             return [];
         }
         const agent = entry["agent"];
-        const parsed = parseFlow(entry["flow"]);
+        const doc = entry["flow"];
+        const parsed = parseFlow(doc);
         return [
             parsed.ok
-                ? { agent, ok: true, flow: parsed.flow }
+                ? { agent, ok: true, flow: parsed.flow, doc: doc as JsonObject } // a flow is an object
                 : { agent, ok: false, problems: parsed.problems },
         ];
     });
