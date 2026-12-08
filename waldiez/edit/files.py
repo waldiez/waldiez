@@ -1,0 +1,128 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The folder ``waldiez edit`` opened: its flow files, read and written by name.
+
+A name is a file's own name, ending in ``.waldiez``, directly in the folder:
+no folder part, nothing hidden, and never a link that leads out of it. A file
+is written whole or not at all (written beside it, then moved over it), and
+only as JSON text (strict: no ``NaN``), so a request can neither reach a file elsewhere nor leave a
+half-written flow.
+"""
+
+import os
+import re
+import tempfile
+from pathlib import Path
+
+from waldiez.flow.values import strict_json
+
+#: A flow file's name: not hidden, no folder part, ending in ``.waldiez``.
+NAME = re.compile(r"^(?![.])[^/\\\x00-\x1f]{1,200}\.waldiez$")
+
+
+class FolderError(ValueError):
+    """A request the folder refuses, said for the person who made it."""
+
+    @classmethod
+    def bad_name(cls, name: str) -> "FolderError":
+        """A name that is not a flow file's directly in the folder."""
+        return cls(f"{name!r} is not a .waldiez file's name in this folder")
+
+    @classmethod
+    def no_folder(cls, folder: Path) -> "FolderError":
+        """A file's folder that is not there."""
+        return cls(f"there is no folder {str(folder)!r}")
+
+    @classmethod
+    def outside(cls, name: str) -> "FolderError":
+        """A name whose file is a link leading out of the folder."""
+        return cls(f"{name!r} leads out of this folder")
+
+    @classmethod
+    def missing(cls, name: str) -> "NoSuchFileError":
+        """A file that is not there."""
+        return NoSuchFileError(f"there is no {name!r} in this folder")
+
+    @classmethod
+    def exists(cls, name: str) -> "NameTakenError":
+        """A new file's name that another file has."""
+        return NameTakenError(f"{name!r} is already in this folder")
+
+    @classmethod
+    def not_json(cls, name: str, why: str) -> "FolderError":
+        """Text to write that is not JSON."""
+        return cls(f"{name!r} is not written: the text is not JSON ({why})")
+
+
+class NoSuchFileError(FolderError):
+    """A file asked for by a name no file in the folder has."""
+
+
+class NameTakenError(FolderError):
+    """A new file's name that a file in the folder already has."""
+
+
+class Folder:
+    """The folder's flow files, read and written by name."""
+
+    def __init__(self, root: Path) -> None:
+        """The folder at ``root``, which exists."""
+        self.root: Path = root.resolve()
+
+    def names(self) -> list[str]:
+        """The flow files directly in the folder, by name, sorted."""
+        found = (p for p in self.root.iterdir() if NAME.match(p.name) is not None)
+        return sorted(p.name for p in found if self._inside(p) and p.is_file())
+
+    def read(self, name: str) -> str:
+        """The text of the file ``name``.
+
+        Raises `FolderError` for a name the folder refuses or a file not there.
+        """
+        path = self.path(name)
+        if not path.is_file():
+            raise FolderError.missing(name)
+        return path.read_text("utf-8")
+
+    def write(self, name: str, text: str, *, new: bool = False) -> None:
+        """Write ``text``, JSON, as the file ``name``: the whole of it or nothing.
+
+        With ``new``, a file already there is not written over. Raises
+        `FolderError` for a name the folder refuses, text that is not JSON, or
+        (with ``new``) a file already there.
+        """
+        path = self.path(name)
+        try:
+            _ = strict_json(text)
+        except ValueError as why:
+            raise FolderError.not_json(name, str(why)) from None
+        if new and path.exists():
+            raise FolderError.exists(name)
+        handle, temporary = tempfile.mkstemp(dir=self.root, prefix=".waldiez-", suffix=".tmp")
+        try:
+            with os.fdopen(handle, "w", encoding="utf-8") as out:
+                _ = out.write(text)
+            if new:
+                # Linked in only if nothing took the name since: a link never replaces.
+                os.link(temporary, path)
+            else:
+                _ = Path(temporary).replace(path)
+        except FileExistsError:
+            raise FolderError.exists(name) from None
+        finally:
+            Path(temporary).unlink(missing_ok=True)
+
+    def path(self, name: str) -> Path:
+        """Where the file ``name`` is; a name the folder refuses raises `FolderError`."""
+        if NAME.match(name) is None:
+            raise FolderError.bad_name(name)
+        path = self.root / name
+        if not self._inside(path):
+            raise FolderError.outside(name)
+        return path
+
+    def _inside(self, path: Path) -> bool:
+        """Whether ``path``, followed through any link, is directly in the folder."""
+        return path.resolve().parent == self.root
+
+
+__all__ = ["NAME", "Folder", "FolderError", "NameTakenError", "NoSuchFileError"]

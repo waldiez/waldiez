@@ -6,7 +6,8 @@
   "workspaces": [
     "react",
     "site",
-    "panel"
+    "panel",
+    "edit"
   ],
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",

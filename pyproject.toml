@@ -89,8 +89,9 @@ include = ["waldiez", "tests", "scripts", "docs", "LICENSE", "NOTICE.md", "READM
 
 [tool.hatch.build.targets.wheel]
 packages = ["waldiez"]
-# The dashboard tab's script is built from frontend/panel (`make build`), not kept in git.
-artifacts = ["waldiez/ext/panel.js"]
+# The dashboard tab's script and waldiez edit's page are built from frontend/panel and
+# frontend/edit (`make build`), not kept in git.
+artifacts = ["waldiez/ext/panel.js", "waldiez/edit/static/**"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -166,6 +167,7 @@ name = "Each layer imports only those below it: format, engine, tools, then the 
 type = "layers"
 layers = [
     "waldiez.cli | waldiez.ext",
+    "waldiez.edit",
     "waldiez.launch",
     "waldiez.export | waldiez.local",
     "waldiez.agent | waldiez.needs",
@@ -201,7 +203,7 @@ type = "layers"
 containers = ["waldiez.cli"]
 layers = [
     "(__init__)",
-    "flows | run | tools",
+    "edit | flows | run | tools",
     "terminal",
     "app",
 ]

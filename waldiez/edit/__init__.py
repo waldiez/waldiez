@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: Apache-2.0
+"""``waldiez edit``: the editor on this machine, for the flows in one folder.
+
+`server` is the web server (the page and the folder's files, behind a token),
+`files` the folder itself. `start` serves a folder on a loopback address and
+says where.
+"""
+
+import secrets
+from dataclasses import dataclass
+from typing import cast
+
+from aiohttp import web
+
+from .files import Folder, FolderError
+from .server import Editing, editing_of, make_app
+
+#: Where the server listens: this machine only.
+HOST = "127.0.0.1"
+
+
+@dataclass(frozen=True)
+class Started:
+    """A server that is up: how to stop it, and the address to open."""
+
+    runner: web.AppRunner
+    url: str
+
+
+def new_token() -> str:
+    """A token no one can guess, for one server's address."""
+    return secrets.token_urlsafe(24)
+
+
+async def start(editing: Editing, port: int = 0) -> Started:
+    """Serve ``editing`` on ``port`` (0: any free one); the address carries its token."""
+    runner = web.AppRunner(make_app(editing), access_log=None)
+    await runner.setup()
+    site = web.TCPSite(runner, HOST, port)
+    await site.start()
+    bound = cast("int", runner.addresses[0][1])  # an IP socket's name is (host, port, ...)
+    return Started(runner, f"http://{HOST}:{bound}/?token={editing.token}")
+
+
+__all__ = [
+    "HOST",
+    "Editing",
+    "Folder",
+    "FolderError",
+    "Started",
+    "editing_of",
+    "new_token",
+    "start",
+]

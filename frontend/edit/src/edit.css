@@ -1,0 +1,120 @@
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ */
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+.wz-edit {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  font:
+    14px/1.45 Inter,
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
+  --edit-text: #1f2430;
+  --edit-bg: #fbfbfa;
+  --edit-dim: #5b6274;
+  --edit-line: #e2e3dc;
+  --edit-control: #fff;
+  --edit-control-line: #c9cbc3;
+  --edit-warn: #9a6700;
+  color: var(--edit-text);
+  background: var(--edit-bg);
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  .wz-edit {
+    --edit-text: #e8e9e4;
+    --edit-bg: #131412;
+    --edit-dim: #a3a7b3;
+    --edit-line: #34352f;
+    --edit-control: #1c1d1b;
+    --edit-control-line: #44453f;
+    --edit-warn: #e3b341;
+  }
+}
+
+.wz-edit-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--edit-line);
+}
+
+.wz-edit-bar h1 {
+  margin: 0 8px 0 0;
+  font:
+    600 1.15rem/1.2 "Space Grotesk",
+    system-ui,
+    sans-serif;
+}
+
+.wz-edit-folder {
+  color: var(--edit-dim);
+}
+
+.wz-edit-new {
+  display: flex;
+  gap: 6px;
+}
+
+.wz-edit :is(select, input, button) {
+  font: inherit;
+  font-size: 13px;
+  color: var(--edit-text);
+  background: var(--edit-control);
+  border: 1px solid var(--edit-control-line);
+  border-radius: 6px;
+  padding: 4px 10px;
+}
+
+.wz-edit button {
+  cursor: pointer;
+}
+
+.wz-edit button:disabled {
+  color: var(--edit-dim);
+  cursor: default;
+  opacity: 0.6;
+}
+
+.wz-edit-save {
+  margin-left: auto;
+}
+
+.wz-edit-status {
+  min-width: 10ch;
+  color: var(--edit-dim);
+}
+
+.wz-edit-leaving,
+.wz-edit-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 16px;
+  color: var(--edit-warn);
+  border-bottom: 1px solid var(--edit-line);
+}
+
+.wz-edit-stage {
+  flex: 1;
+  min-height: 0;
+}
+
+.wz-edit-empty {
+  margin: 24px;
+  color: var(--edit-dim);
+}

@@ -23,7 +23,9 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import TypeVar, cast, get_args
 
-from .model import ProviderName
+from pydantic import JsonValue
+
+from .model import JsonObject, ProviderName
 
 #: The agents wactorz keeps for itself (`PROTECTED_AGENTS` in
 #: `wactorz.agents.main.lifecycle`, which is internal there and so mirrored
@@ -90,6 +92,18 @@ class DataPathPolicy:
     #: The fewest seconds between two scheduled runs (`shortest_gap_s`). None: no floor.
     min_schedule_s: float | None = 300
 
+    def as_json(self) -> JsonObject:
+        """The policy as the editor takes it (its ``DataPathPolicy``): sets sorted, None as null."""
+        return {
+            "actor_allowlist": _sorted(self.actor_allowlist),
+            "model_allowlist": _sorted(self.model_allowlist),
+            "max_turns": self.max_turns,
+            "max_depth": self.max_depth,
+            "max_run_turns": self.max_run_turns,
+            "max_concurrency": self.max_concurrency,
+            "min_schedule_s": self.min_schedule_s,
+        }
+
     @classmethod
     def from_env(cls, environ: Mapping[str, str]) -> "DataPathPolicy":
         """The policy ``environ`` sets (see the module), the default where it sets nothing.
@@ -154,6 +168,10 @@ class _Reader:
         except _UnreadableError as why:
             self.problems.append(f"{variable}={raw!r}: {why}")
             return default
+
+
+def _sorted(names: frozenset[str] | None) -> list[JsonValue] | None:
+    return None if names is None else list[JsonValue](sorted(names))
 
 
 def _listed(raw: str) -> frozenset[str] | None:

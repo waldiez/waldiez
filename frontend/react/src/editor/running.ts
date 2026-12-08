@@ -3,7 +3,7 @@
  */
 /**
  * How to run a flow yourself, as "Run this flow" says it: what to set first and
- * the commands for its file. The CLI's commands are `waldiez validate`,
+ * the commands for its file. The CLI's commands are `waldiez edit`, `validate`,
  * `export` and `run` (`waldiez/cli`); what a flow needs is `waldiez.env_needs`,
  * of which the models' part is told here (`modelNeeds`'s keys, by provider).
  */
@@ -88,6 +88,7 @@ export function ways(file: string, flow: Flow | undefined): Way[] {
               };
     return [
         { says: "Install waldiez", command: install(flow) },
+        { says: "Edit it on your own machine, saving into its folder", command: `waldiez edit ${name}` },
         { says: "Check it as waldiez loads it", command: `waldiez validate ${name}` },
         here,
         {

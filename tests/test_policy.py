@@ -132,3 +132,21 @@ def test_validate_judges_the_data_path_by_the_environment(monkeypatch: pytest.Mo
         f"{REVIEW}: not validated: the flow runner's policy cannot be read:"
         " WALDIEZ_MAX_TURNS='lots': a whole number, at least 1\n"
     )
+
+
+def test_the_policy_is_said_as_the_editor_takes_it() -> None:
+    # The editor's DEFAULT_POLICY (frontend/react/src/flow/refusals.ts) is this.
+    assert DataPathPolicy().as_json() == {
+        "actor_allowlist": [],
+        "model_allowlist": [],
+        "max_turns": 25,
+        "max_depth": 3,
+        "max_run_turns": 250,
+        "max_concurrency": 4,
+        "min_schedule_s": 300,
+    }
+    read = DataPathPolicy.from_env(
+        {"WALDIEZ_ALLOWED_ACTORS": "*", "WALDIEZ_ALLOWED_MODELS": "openai,anthropic"}
+    )
+    assert read.as_json()["actor_allowlist"] is None
+    assert read.as_json()["model_allowlist"] == ["anthropic", "openai"]

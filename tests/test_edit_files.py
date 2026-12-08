@@ -1,0 +1,90 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The folder `waldiez edit` opened: its flow files by name, and nothing outside it."""
+
+import os
+from pathlib import Path
+
+import pytest
+
+from waldiez.edit.files import Folder, FolderError, NameTakenError, NoSuchFileError
+
+
+def test_it_lists_its_own_flow_files_only(tmp_path: Path) -> None:
+    for name in ["b.waldiez", "a.waldiez", ".hidden.waldiez", "notes.txt"]:
+        _ = (tmp_path / name).write_text("{}", "utf-8")
+    (tmp_path / "dir.waldiez").mkdir()
+    outside = tmp_path / "elsewhere"
+    outside.mkdir()
+    _ = (outside / "x.waldiez").write_text("{}", "utf-8")
+    (tmp_path / "away.waldiez").symlink_to(outside / "x.waldiez")
+    (tmp_path / "here.waldiez").symlink_to(tmp_path / "a.waldiez")
+    assert Folder(tmp_path).names() == ["a.waldiez", "b.waldiez", "here.waldiez"]
+
+
+@pytest.mark.parametrize(
+    "name", ["../x.waldiez", "sub/x.waldiez", ".x.waldiez", "x.json", "x\n.waldiez", ".waldiez"]
+)
+def test_a_name_that_is_not_a_flow_files_in_the_folder_is_refused(
+    tmp_path: Path, name: str
+) -> None:
+    with pytest.raises(FolderError, match=r"is not a \.waldiez file's name in this folder"):
+        _ = Folder(tmp_path).read(name)
+
+
+def test_a_link_out_of_the_folder_is_refused(tmp_path: Path) -> None:
+    outside = tmp_path / "elsewhere"
+    outside.mkdir()
+    inside = tmp_path / "inside"
+    inside.mkdir()
+    (inside / "away.waldiez").symlink_to(outside / "x.waldiez")
+    with pytest.raises(FolderError, match="leads out of this folder"):
+        Folder(inside).write("away.waldiez", "{}")
+    assert not (outside / "x.waldiez").exists()
+
+
+def test_a_file_is_read_and_written_whole(tmp_path: Path) -> None:
+    folder = Folder(tmp_path)
+    folder.write("a.waldiez", '{"id": "a"}')
+    assert folder.read("a.waldiez") == '{"id": "a"}'
+    folder.write("a.waldiez", '{"id": "b"}')
+    assert folder.read("a.waldiez") == '{"id": "b"}'
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["a.waldiez"]
+
+
+def test_a_missing_file_is_said(tmp_path: Path) -> None:
+    with pytest.raises(NoSuchFileError, match=r"there is no 'a\.waldiez' in this folder"):
+        _ = Folder(tmp_path).read("a.waldiez")
+
+
+def test_text_that_is_not_json_is_not_written(tmp_path: Path) -> None:
+    folder = Folder(tmp_path)
+    folder.write("a.waldiez", "{}")
+    for text in ["{", '{"x": NaN}']:
+        with pytest.raises(FolderError, match="the text is not JSON"):
+            folder.write("a.waldiez", text)
+    assert folder.read("a.waldiez") == "{}"
+
+
+def test_a_new_file_never_replaces_one(tmp_path: Path) -> None:
+    folder = Folder(tmp_path)
+    folder.write("a.waldiez", "{}", new=True)
+    with pytest.raises(NameTakenError, match=r"'a\.waldiez' is already in this folder"):
+        folder.write("a.waldiez", "[]", new=True)
+    assert folder.read("a.waldiez") == "{}"
+
+
+def test_a_name_taken_while_writing_is_not_replaced(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = Folder(tmp_path)
+    real = os.link
+
+    def racing(source: str, target: Path) -> None:
+        _ = target.write_text("theirs", "utf-8")
+        real(source, target)
+
+    monkeypatch.setattr(os, "link", racing)
+    with pytest.raises(NameTakenError):
+        folder.write("a.waldiez", "{}", new=True)
+    assert folder.read("a.waldiez") == "theirs"
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["a.waldiez"]

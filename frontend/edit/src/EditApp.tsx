@@ -1,0 +1,337 @@
+/**
+ * SPDX-License-Identifier: Apache-2.0
+ */
+/**
+ * The page `waldiez edit` serves: the folder's flows, one open in the editor,
+ * New, and Save (or Ctrl+S) back into the folder. Leaving a flow with changes
+ * not saved, for another or a new one, asks first; so does closing the page.
+ * A flow runner's refusals are judged by this machine's `WALDIEZ_*` settings.
+ */
+import { Editor, type EditorHost, type JsonObject } from "@waldiez/react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactElement } from "react";
+
+import type { Api, FolderState } from "./api";
+import { openFile, openNew, said, type Opened } from "./opening";
+
+export interface EditAppProps {
+    readonly api: Api;
+}
+
+/** The flow on show, and how many openings there have been: each starts the editor afresh. */
+type Shown = Opened & { readonly openings: number };
+
+export function EditApp({ api }: EditAppProps): ReactElement {
+    const [folder, setFolder] = useState<FolderState>();
+    const [failure, setFailure] = useState<string>();
+    const [shown, setShown] = useState<Shown>();
+    const [dirty, setDirty] = useState(false);
+    const [status, setStatus] = useState("");
+    // What to do once the reader agrees to leave changes not saved.
+    const [leaving, setLeaving] = useState<{ readonly then: () => void }>();
+    const savedRef = useRef<JsonObject>(undefined);
+    const currentRef = useRef<JsonObject>(undefined);
+
+    const show = useCallback((opened: Opened) => {
+        const doc = "doc" in opened ? opened.doc : undefined;
+        savedRef.current = opened.written ? doc : undefined;
+        currentRef.current = doc;
+        setDirty(false);
+        setStatus("");
+        setShown(before => ({ ...opened, openings: (before?.openings ?? 0) + 1 }));
+    }, []);
+
+    useEffect(() => {
+        // An answer that comes after the page has let go of it (React's strict mode asks twice) is dropped.
+        let wanted = true;
+        api.state().then(
+            async state => {
+                const first = state.opened ?? state.files[0];
+                const opened = first === undefined ? undefined : await openFile(api, state.files, first);
+                if (!wanted) {
+                    return;
+                }
+                setFolder(state);
+                if (opened !== undefined) {
+                    show(opened);
+                }
+            },
+            (error: unknown) => {
+                if (wanted) {
+                    setFailure(said(error));
+                }
+            },
+        );
+        return () => {
+            wanted = false;
+        };
+    }, [api, show]);
+
+    const onChange = useCallback((doc: JsonObject) => {
+        if (doc !== currentRef.current) {
+            setStatus("");
+        }
+        currentRef.current = doc;
+        setDirty(doc !== savedRef.current);
+    }, []);
+
+    const save = useCallback(async () => {
+        const doc = currentRef.current;
+        // Ctrl+S with nothing to save: the folder still being read, no flow, or a file that is not one.
+        if (folder === undefined || shown === undefined || doc === undefined) {
+            return;
+        }
+        try {
+            await api.write(shown.name, `${JSON.stringify(doc, null, 2)}\n`, !shown.written);
+        } catch (error: unknown) {
+            setStatus(`Not saved: ${said(error)}`);
+            return;
+        }
+        savedRef.current = doc;
+        setDirty(currentRef.current !== doc);
+        setStatus(`Saved ${shown.name}`);
+        setShown({ ...shown, written: true });
+        setFolder(withFile(folder, shown.name));
+    }, [api, folder, shown]);
+
+    useSaveKey(save);
+    useLeaveGuard(dirty);
+
+    const guarded = (then: () => void): void => {
+        if (dirty) {
+            setLeaving({ then });
+        } else {
+            then();
+        }
+    };
+
+    if (failure !== undefined) {
+        return <Page message={`The folder cannot be read: ${failure}`} />;
+    }
+    if (folder === undefined) {
+        return <Page message="Reading the folder…" />;
+    }
+    const host: EditorHost = folder.policy === null ? {} : { policy: folder.policy };
+    return (
+        <main className="wz-edit" data-color-mode="system">
+            <Bar
+                folder={folder}
+                shown={shown}
+                canSave={savable(shown, dirty)}
+                status={statusOf(status, dirty)}
+                onOpen={name => {
+                    guarded(() => {
+                        void openFile(api, folder.files, name).then(show);
+                    });
+                }}
+                onNew={called => {
+                    guarded(() => {
+                        show(openNew(folder.files, called));
+                    });
+                }}
+                onSave={() => void save()}
+            />
+            {leaving !== undefined && (
+                <Leaving
+                    name={shown?.name}
+                    onLeave={() => {
+                        setLeaving(undefined);
+                        leaving.then();
+                    }}
+                    onStay={() => {
+                        setLeaving(undefined);
+                    }}
+                />
+            )}
+            <PolicyNote problems={folder.policy_problems} />
+            <Stage shown={shown} host={host} onChange={onChange} />
+        </main>
+    );
+}
+
+/** What the bar says: what last happened, until the next change; else whether there are changes to save. */
+function statusOf(status: string, dirty: boolean): string {
+    if (status !== "") {
+        return status;
+    }
+    return dirty ? "Changes not saved" : "";
+}
+
+/** Whether there is something to save: changes, or a flow not written yet. */
+function savable(shown: Shown | undefined, dirty: boolean): boolean {
+    return shown !== undefined && "doc" in shown && (dirty || !shown.written);
+}
+
+/** The page with nothing to edit yet: only what is happening, or what went wrong. */
+function Page({ message }: { readonly message: string }): ReactElement {
+    return (
+        <main className="wz-edit" data-color-mode="system">
+            <header className="wz-edit-bar">
+                <h1>Waldiez canvas</h1>
+            </header>
+            <p className="wz-edit-empty">{message}</p>
+        </main>
+    );
+}
+
+function Leaving({
+    name,
+    onLeave,
+    onStay,
+}: {
+    readonly name: string | undefined;
+    readonly onLeave: () => void;
+    readonly onStay: () => void;
+}): ReactElement {
+    return (
+        <div className="wz-edit-leaving" role="alert">
+            <span>{name} has changes not saved.</span>
+            <button type="button" onClick={onLeave}>
+                Discard them
+            </button>
+            <button type="button" onClick={onStay}>
+                Keep editing
+            </button>
+        </div>
+    );
+}
+
+/** Why this machine's settings were not read, when they were not: the defaults judge instead. */
+function PolicyNote({ problems }: { readonly problems: readonly string[] }): ReactElement | null {
+    if (problems.length === 0) {
+        return null;
+    }
+    const why = problems.join("; ");
+    return (
+        <p className="wz-edit-note">
+            {`This machine's WALDIEZ_* settings cannot be read (${why}), so a flow runner's defaults judge the flow.`}
+        </p>
+    );
+}
+
+interface BarProps {
+    readonly folder: FolderState;
+    readonly shown: Shown | undefined;
+    readonly canSave: boolean;
+    readonly status: string;
+    readonly onOpen: (name: string) => void;
+    readonly onNew: (called: string) => void;
+    readonly onSave: () => void;
+}
+
+function Bar({ folder, shown, canSave, status, onOpen, onNew, onSave }: BarProps): ReactElement {
+    const fileId = useId();
+    const [called, setCalled] = useState("");
+    const names = shown === undefined || shown.written ? folder.files : [...folder.files, shown.name].sort();
+    return (
+        <header className="wz-edit-bar">
+            <h1>Waldiez canvas</h1>
+            <span className="wz-edit-folder" title="The folder waldiez edit opened">
+                {folder.folder}/
+            </span>
+            <label htmlFor={fileId}>Flow</label>
+            <select
+                id={fileId}
+                value={shown?.name ?? ""}
+                disabled={names.length === 0}
+                onChange={event => {
+                    onOpen(event.target.value);
+                }}
+            >
+                {/* A folder with flows always has one open: only an empty one shows none. */}
+                {shown === undefined && (
+                    <option value="" disabled>
+                        none here yet
+                    </option>
+                )}
+                {names.map(name => (
+                    <option key={name} value={name}>
+                        {shown?.name === name && !shown.written ? `${name} (not saved yet)` : name}
+                    </option>
+                ))}
+            </select>
+            <form
+                className="wz-edit-new"
+                onSubmit={event => {
+                    event.preventDefault();
+                    onNew(called);
+                    setCalled("");
+                }}
+            >
+                <input
+                    aria-label="New flow's name"
+                    placeholder="New flow's name"
+                    value={called}
+                    onChange={event => {
+                        setCalled(event.target.value);
+                    }}
+                />
+                <button type="submit">New</button>
+            </form>
+            <button type="button" className="wz-edit-save" disabled={!canSave} onClick={onSave}>
+                Save
+            </button>
+            <span className="wz-edit-status" role="status">
+                {status}
+            </span>
+        </header>
+    );
+}
+
+function Stage({
+    shown,
+    host,
+    onChange,
+}: {
+    readonly shown: Shown | undefined;
+    readonly host: EditorHost;
+    readonly onChange: (doc: JsonObject) => void;
+}): ReactElement {
+    if (shown === undefined) {
+        return <p className="wz-edit-empty">No flows here yet: name one and press New.</p>;
+    }
+    if (!("doc" in shown)) {
+        return <p className="wz-edit-empty">{shown.problem}</p>;
+    }
+    return (
+        <div className="wz-edit-stage">
+            <Editor key={shown.openings} doc={shown.doc} host={host} onChange={onChange} />
+        </div>
+    );
+}
+
+/** ``state`` with ``name`` among its files, sorted, once. */
+function withFile(state: FolderState, name: string): FolderState {
+    return state.files.includes(name) ? state : { ...state, files: [...state.files, name].sort() };
+}
+
+/** Ctrl+S (Cmd+S) saves, wherever the focus is. */
+function useSaveKey(save: () => Promise<void>): void {
+    useEffect(() => {
+        const pressed = (event: KeyboardEvent): void => {
+            if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+                event.preventDefault();
+                void save();
+            }
+        };
+        window.addEventListener("keydown", pressed);
+        return () => {
+            window.removeEventListener("keydown", pressed);
+        };
+    }, [save]);
+}
+
+/** While there are changes not saved, closing or reloading the page asks first. */
+function useLeaveGuard(dirty: boolean): void {
+    useEffect(() => {
+        if (!dirty) {
+            return undefined;
+        }
+        const leaving = (event: BeforeUnloadEvent): void => {
+            event.preventDefault();
+        };
+        window.addEventListener("beforeunload", leaving);
+        return () => {
+            window.removeEventListener("beforeunload", leaving);
+        };
+    }, [dirty]);
+}

@@ -20,6 +20,18 @@ uv run waldiez validate tests/flows/review.waldiez
 
 It says whether the flow loads and, if anything in it cannot run yet, what.
 
+## Edit it in the browser
+
+```sh
+make build    # the editor's page, once, with bun (https://bun.sh)
+uv run waldiez edit tests/flows/review.waldiez
+```
+
+The editor opens in the browser, for the flows in the file's folder: open one, start
+a new one, and save back into the folder (Save, or Ctrl+S). It listens on this machine
+only, and its address carries a token: only a page opened from it reads or writes the
+folder's files. Ctrl-C stops it.
+
 ## Run it here
 
 ```sh

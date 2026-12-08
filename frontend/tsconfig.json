@@ -29,5 +29,14 @@
       "@waldiez/react": ["./react/src/index.ts"]
     }
   },
-  "include": ["react/src", "site/src", "panel/src", "scripts", "testing", "*.ts", "*/vite.config.ts"]
+  "include": [
+    "react/src",
+    "site/src",
+    "panel/src",
+    "edit/src",
+    "scripts",
+    "testing",
+    "*.ts",
+    "*/vite.config.ts"
+  ]
 }

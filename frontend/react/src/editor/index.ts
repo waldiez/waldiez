@@ -13,6 +13,7 @@ export {
     type Changed,
     type NewKind,
 } from "./changes";
+export { blankFlow } from "./blank";
 export { getIn, pathOf, setIn, type Path } from "./doc";
 export { download, fileName } from "./download";
 export { Editor, historyKey, type EditorProps } from "./Editor";

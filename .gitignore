@@ -33,3 +33,4 @@ htmlcov/
 
 # Built from frontend/panel (`make build`); shipped in the wheel as an artifact.
 waldiez/ext/panel.js
+waldiez/edit/static/

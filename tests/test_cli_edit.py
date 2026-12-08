@@ -1,0 +1,98 @@
+# SPDX-License-Identifier: Apache-2.0
+"""``waldiez edit``: the folder or file it is given, the address it says, and how it stops."""
+
+import asyncio
+import contextlib
+import webbrowser
+from collections.abc import Callable
+from http import HTTPStatus
+from pathlib import Path
+
+import pytest
+from aiohttp import ClientSession
+from typer.testing import CliRunner
+
+import waldiez.cli.edit
+from waldiez.cli import app
+from waldiez.edit import Editing, editing_of
+from waldiez.edit.server import TOKEN_HEADER
+
+
+def faked(monkeypatch: pytest.MonkeyPatch, ending: BaseException | None = None) -> list[Editing]:
+    """``serve`` replaced: it opens a made-up address, then ends with ``ending`` if any."""
+    served: list[Editing] = []
+
+    async def serve(editing: Editing, port: int, opener: Callable[[str], object]) -> None:
+        del port
+        served.append(editing)
+        _ = opener("http://127.0.0.1:1/?token=t")
+        if ending is not None:
+            raise ending
+
+    monkeypatch.setattr(waldiez.cli.edit, "serve", serve)
+    return served
+
+
+def test_a_folder_is_served_and_opened_in_the_browser(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    served = faked(monkeypatch)
+    opened: list[str] = []
+    monkeypatch.setattr(webbrowser, "open", opened.append)
+    result = CliRunner().invoke(app, ["edit", str(tmp_path)])
+    assert result.exit_code == 0, result.output
+    assert served[0].folder.root == tmp_path.resolve()
+    assert opened == ["http://127.0.0.1:1/?token=t"]
+
+
+def test_with_no_browser_nothing_opens(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    served = faked(monkeypatch)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(webbrowser, "open", pytest.fail)
+    result = CliRunner().invoke(app, ["edit", "--no-browser"])
+    assert result.exit_code == 0, result.output
+    assert served[0].folder.root == tmp_path.resolve()
+
+
+def test_a_path_it_cannot_edit_is_said(tmp_path: Path) -> None:
+    result = CliRunner().invoke(app, ["edit", str(tmp_path / "notes.txt")])
+    assert result.exit_code == 1
+    assert "waldiez edit: 'notes.txt' is not a .waldiez file's name in this folder" in result.output
+
+
+def test_a_port_it_cannot_listen_on_is_said(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _ = faked(monkeypatch, OSError("address already in use"))
+    result = CliRunner().invoke(app, ["edit", "--no-browser", str(tmp_path)])
+    assert result.exit_code == 1
+    assert "waldiez edit: address already in use" in result.output
+
+
+def test_ctrl_c_stops_it_in_a_line(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _ = faked(monkeypatch, KeyboardInterrupt())
+    result = CliRunner().invoke(app, ["edit", "--no-browser", str(tmp_path)])
+    assert result.exit_code == 0
+    assert "waldiez edit: stopped" in result.output
+
+
+async def test_it_serves_until_cancelled(tmp_path: Path) -> None:
+    editing = editing_of(tmp_path, "t", {})
+    urls: list[str] = []
+    up = asyncio.Event()
+
+    def opener(url: str) -> None:
+        urls.append(url)
+        up.set()
+
+    task = asyncio.create_task(waldiez.cli.edit.serve(editing, 0, opener))
+    _ = await up.wait()
+    base = urls[0].split("?")[0]
+    async with (
+        ClientSession() as session,
+        session.get(f"{base}api/state", headers={TOKEN_HEADER: "t"}) as got,
+    ):
+        assert got.status == HTTPStatus.OK
+    _ = task.cancel()
+    with contextlib.suppress(asyncio.CancelledError):
+        await task

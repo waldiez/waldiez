@@ -58,12 +58,13 @@ test("a flow that asks wactorz actors is not run here; one that asks none is", (
         ways("x.waldiez", flow).map(way => way.command ?? way.not);
     expect(commands(flowOf(example("support.waldiez")))).toEqual([
         `pip install "waldiez[mcp]" "wactorz[anthropic]"`,
+        "waldiez edit x.waldiez",
         "waldiez validate x.waldiez",
         "not for this flow: it asks wactorz actors (uptime), and a run here has none",
         "waldiez run --wactorz x.waldiez",
         "waldiez export x.waldiez",
     ]);
-    expect(commands(undefined)[2]).toBe("waldiez run x.waldiez");
+    expect(commands(undefined)[3]).toBe("waldiez run x.waldiez");
 });
 
 test("a flow with no models needs only the system's model set", () => {

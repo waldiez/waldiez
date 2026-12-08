@@ -7,7 +7,9 @@ A module per command, on the one app (`app`):
 - ``waldiez validate`` and ``waldiez export`` (`flows`): whether a flow loads and runs
   here, and the flow written out as an agent folder (`waldiez.export.export`);
 - ``waldiez run`` (`run`): the flow run once, here (`waldiez.local`), at the terminal
-  (`terminal`).
+  (`terminal`);
+- ``waldiez edit`` (`edit`): the editor on this machine, for one folder's flows
+  (`waldiez.edit`).
 
 Another package adds commands of its own through the entry-point group
 ``waldiez.cli``: each names a function that is given the app
@@ -26,7 +28,7 @@ from wactorz import installed
 
 from waldiez.tools.load import EntryPoints
 
-from . import flows, run, tools
+from . import edit, flows, run, tools
 from .app import app
 from .flows import validation
 from .tools import render
@@ -69,6 +71,7 @@ __all__ = [
     "PLUGIN_GROUP",
     "add_plugins",
     "app",
+    "edit",
     "flows",
     "main",
     "render",

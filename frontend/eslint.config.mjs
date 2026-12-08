@@ -109,7 +109,7 @@ export default defineConfig(
     {
         // The hosts reach the library through its public entry only, as an
         // embedder outside this repository would.
-        files: ["site/**", "panel/**"],
+        files: ["site/**", "panel/**", "edit/**"],
         rules: {
             "no-restricted-imports": [
                 "error",

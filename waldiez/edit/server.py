@@ -1,0 +1,180 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The web server ``waldiez edit`` starts: the page, and the folder's files behind a token.
+
+It answers only on a loopback address, and only to requests that name one as
+their host (so a site whose name is made to point at this machine is refused).
+The page is served to anyone who reaches it; every ``/api`` route also wants
+the token the address carries, sent back in the ``X-Waldiez-Token`` header,
+which a page from elsewhere cannot send without asking first, and nothing here
+answers that asking. A request that says where it comes from must come from
+this server's own page.
+
+Routes:
+
+- ``GET /``: the page (`STATIC`, built from ``frontend/edit``).
+- ``GET /api/state``: the folder's name, its flow files, the one opened (perhaps
+  not written yet), and the policy a flow runner here would judge by
+  (``WALDIEZ_*``, the defaults where unset), or why it cannot be read.
+- ``GET /api/files/{name}``: a file's text. ``PUT``: its text written, whole;
+  with ``?new=1`` only if no file has the name.
+"""
+
+import hmac
+import os
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from aiohttp import web
+
+from waldiez.flow.policy import DataPathPolicy, PolicyError
+
+from .files import Folder, FolderError, NameTakenError, NoSuchFileError
+
+#: The page, as ``make build`` writes it into the package.
+STATIC = Path(__file__).parent / "static"
+#: The header the token comes back in.
+TOKEN_HEADER = "X-Waldiez-Token"  # noqa: S105  # a header's name, not a secret
+#: The names a loopback address goes by.
+LOOPBACK = frozenset({"127.0.0.1", "localhost", "::1"})
+
+Handler = Callable[[web.Request], Awaitable[web.StreamResponse]]
+
+
+@dataclass(frozen=True)
+class Editing:
+    """What the server serves: the folder, the file opened in it, and how it is guarded."""
+
+    folder: Folder
+    #: The name of the file to open first, which may not be written yet; None: none.
+    opened: str | None
+    token: str
+    #: The settings a flow runner here reads (``WALDIEZ_*``).
+    environ: Mapping[str, str]
+    static: Path = STATIC
+
+
+EDITING = web.AppKey("editing", Editing)
+
+
+def make_app(editing: Editing) -> web.Application:
+    """The server's application for ``editing``."""
+    app = web.Application(middlewares=[_guard])
+    app[EDITING] = editing
+    _ = app.router.add_get("/", _page)
+    _ = app.router.add_get("/api/state", _state)
+    _ = app.router.add_get("/api/files/{name}", _read)
+    _ = app.router.add_put("/api/files/{name}", _write)
+    assets = editing.static / "assets"
+    if assets.is_dir():
+        _ = app.router.add_static("/assets", assets)
+    return app
+
+
+def _hostname(netloc: str) -> str:
+    hostname = urlsplit(f"//{netloc}").hostname
+    return "" if hostname is None else hostname.lower()
+
+
+@web.middleware
+async def _guard(request: web.Request, handler: Handler) -> web.StreamResponse:
+    if _hostname(request.host) not in LOOPBACK:
+        raise web.HTTPMisdirectedRequest(text="this server answers on a loopback address only")
+    origin = request.headers.get("Origin")
+    if origin is not None and urlsplit(origin).netloc.lower() != request.host.lower():
+        raise web.HTTPForbidden(text="only this server's own page may ask it")
+    if request.path.startswith("/api/"):
+        given = request.headers.get(TOKEN_HEADER, "")
+        if not hmac.compare_digest(given.encode(), request.app[EDITING].token.encode()):
+            raise web.HTTPForbidden(
+                text="the token is missing or wrong: open the address waldiez edit printed"
+            )
+        response = await handler(request)
+        response.headers["Cache-Control"] = "no-store"
+        return response
+    return await handler(request)
+
+
+async def _page(request: web.Request) -> web.StreamResponse:
+    index = request.app[EDITING].static / "index.html"
+    if not index.is_file():
+        raise web.HTTPServiceUnavailable(
+            text="the page is not built: run `make build` in the waldiez repository"
+        )
+    return web.FileResponse(index, headers={"Cache-Control": "no-store"})
+
+
+def policy_state(environ: Mapping[str, str]) -> dict[str, object]:
+    """The policy a flow runner here judges by, or the problems that keep it from being read."""
+    try:
+        return {"policy": DataPathPolicy.from_env(environ).as_json(), "policy_problems": []}
+    except PolicyError as error:
+        return {"policy": None, "policy_problems": error.problems}
+
+
+async def _state(request: web.Request) -> web.Response:
+    editing = request.app[EDITING]
+    folder = editing.folder
+    state = {
+        "folder": folder.root.name if folder.root.name != "" else str(folder.root),
+        "files": folder.names(),
+        "opened": editing.opened,
+        **policy_state(editing.environ),
+    }
+    return web.json_response(state)
+
+
+async def _read(request: web.Request) -> web.Response:
+    name = request.match_info["name"]
+    try:
+        text = request.app[EDITING].folder.read(name)
+    except FolderError as error:
+        raise _refused(error) from None
+    return web.Response(text=text, content_type="application/json")
+
+
+async def _write(request: web.Request) -> web.Response:
+    name = request.match_info["name"]
+    text = await request.text()
+    try:
+        request.app[EDITING].folder.write(name, text, new=request.query.get("new") == "1")
+    except FolderError as error:
+        raise _refused(error) from None
+    return web.Response(status=204)
+
+
+def _refused(error: FolderError) -> web.HTTPException:
+    if isinstance(error, NoSuchFileError):
+        return web.HTTPNotFound(text=str(error))
+    if isinstance(error, NameTakenError):
+        return web.HTTPConflict(text=str(error))
+    return web.HTTPBadRequest(text=str(error))
+
+
+def editing_of(path: Path, token: str, environ: Mapping[str, str] | None = None) -> Editing:
+    """What ``waldiez edit <path>`` serves: a folder, or a file (written or not) in its folder.
+
+    Raises `FolderError` for a path that is neither a folder nor a ``.waldiez``
+    file's name in one that exists.
+    """
+    environ = os.environ if environ is None else environ
+    if path.is_dir():
+        return Editing(Folder(path), None, token, environ)
+    if not path.parent.is_dir():
+        raise FolderError.no_folder(path.parent)
+    folder = Folder(path.parent)
+    _ = folder.path(path.name)  # refuses a name that is not a flow file's in the folder
+    return Editing(folder, path.name, token, environ)
+
+
+__all__ = [
+    "EDITING",
+    "LOOPBACK",
+    "STATIC",
+    "TOKEN_HEADER",
+    "Editing",
+    "editing_of",
+    "make_app",
+    "policy_state",
+]

@@ -10,7 +10,7 @@
  * where they are the field's own. Typing in one field is one step.
  */
 import { ReactFlowProvider } from "@xyflow/react";
-import { useCallback, useReducer, type KeyboardEvent, type ReactElement } from "react";
+import { useCallback, useEffect, useReducer, type KeyboardEvent, type ReactElement } from "react";
 
 import { FlowCanvas, ProblemList, Styles, type ColorScheme, type GraphEdge, type GraphNode } from "../canvas";
 import type { JsonObject, JsonValue, Problem } from "../flow";
@@ -42,12 +42,18 @@ export interface EditorProps {
     readonly colorMode?: ColorScheme;
     /** What the page the editor is on does for it: runs the flow, and knows the flow runner's settings. */
     readonly host?: EditorHost | undefined;
+    /** Told the document each time it changes (an undo back to the first is the first again). */
+    readonly onChange?: ((doc: JsonObject) => void) | undefined;
 }
 
-export function Editor({ doc, colorMode = "system", host }: EditorProps): ReactElement {
+export function Editor({ doc, colorMode = "system", host, onChange }: EditorProps): ReactElement {
     const [state, dispatch] = useReducer(editorReducer, doc, opened);
     const { selection, flow } = state;
     const { loaded, refused, judgedBy } = useJudging(state, host);
+    const current = state.doc;
+    useEffect(() => {
+        onChange?.(current);
+    }, [onChange, current]);
     const put = useCallback((path: Path, value: JsonValue | undefined) => {
         dispatch({ type: "edit", path, value });
     }, []);
@@ -73,7 +79,6 @@ export function Editor({ doc, colorMode = "system", host }: EditorProps): ReactE
         dispatch({ type: "place", node, at });
     }, []);
     const isPicked = useCallback((node: GraphNode) => isSelected(node, selection), [selection]);
-    const current = state.doc;
     const onPickEdge = useCallback(
         (edge: GraphEdge) => {
             select(selectionOfEdge(edge, current));
