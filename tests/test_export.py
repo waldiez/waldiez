@@ -194,6 +194,22 @@ def test_module_tools_go_with_it_a_file_or_a_package(tmp_path: Path) -> None:
     assert done.folder.resolve() == agent.FOLDER
 
 
+def test_a_document_is_exported_with_the_module_tools_of_the_folder_it_is_from(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    raw = read(REVIEW)
+    put(raw, "tools", {"count": {"kind": "module", "ref": "tools:count"}})
+    put(raw, "participants.writer.tools", ["count"])
+    origin = tmp_path / "flows"
+    origin.mkdir()
+    _ = (origin / "tools.py").write_text("def count(t: str) -> int:\n    return 1\n", "utf-8")
+    done = export(raw, tmp_path / "out", origin=origin)
+    assert done.written[-1] == "tools.py"
+    assert "`draft-review.waldiez`" in (done.folder / "README.md").read_text("utf-8")
+    monkeypatch.chdir(origin)  # with no origin, the working folder
+    assert export(raw, tmp_path / "again").written[-1] == "tools.py"
+
+
 def test_a_module_tool_that_is_not_there_or_named_as_the_agent_is_refused(
     tmp_path: Path,
 ) -> None:

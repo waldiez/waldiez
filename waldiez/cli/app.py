@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 """The ``waldiez`` command's app, and what its commands share."""
 
+import os
 from pathlib import Path
 from typing import Annotated
 
 import typer
+from dotenv import dotenv_values
 
 app = typer.Typer(
     name="waldiez",
@@ -33,4 +35,36 @@ ModelName = Annotated[
     str | None, typer.Option("--model", help="The system model (default: LLM_MODEL).")
 ]
 
-__all__ = ["FlowFile", "ModelName", "Provider", "app"]
+#: wactorz's settings, for the commands that start one.
+EnvFile = Annotated[
+    Path | None,
+    typer.Option(
+        "--env-file",
+        exists=True,
+        dir_okay=False,
+        help="wactorz's settings for a run on wactorz, under the environment's (default: ./.env).",
+    ),
+]
+
+
+def settings_folder(env_file: Path | None) -> Path | None:
+    """Where wactorz starts: the settings file's folder (None for ./.env: here)."""
+    return None if env_file is None else env_file.resolve().parent
+
+
+def settings_environ(env_file: Path | None) -> dict[str, str]:
+    """The environment, over the settings in ``env_file`` (or ./.env, if there is one)."""
+    path = env_file if env_file is not None else Path(".env")
+    read = dotenv_values(path) if path.is_file() else {}
+    return {**{k: v for k, v in read.items() if v is not None}, **os.environ}
+
+
+__all__ = [
+    "EnvFile",
+    "FlowFile",
+    "ModelName",
+    "Provider",
+    "app",
+    "settings_environ",
+    "settings_folder",
+]

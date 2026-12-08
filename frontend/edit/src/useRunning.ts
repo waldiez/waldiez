@@ -9,11 +9,11 @@ import type { JsonObject } from "@waldiez/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { Api, RunLink } from "./api";
-import { asked, heard, lost, NOTHING_RUN, type RunState } from "./runState";
+import { asked, heard, lost, NOTHING_RUN, type RunState, type Where } from "./runState";
 
 export interface Running {
     readonly state: RunState;
-    readonly start: (doc: JsonObject, input: string) => void;
+    readonly start: (doc: JsonObject, input: string, where: Where) => void;
     readonly answer: (id: string, answer: string) => void;
     readonly stop: () => void;
 }
@@ -45,9 +45,9 @@ export function useRunning(api: Api): Running {
         [],
     );
     const start = useCallback(
-        (doc: JsonObject, input: string) => {
-            setState(asked);
-            link().send({ type: "run", doc, input });
+        (doc: JsonObject, input: string, where: Where) => {
+            setState(before => asked(before, where));
+            link().send({ type: "run", doc, input, where });
         },
         [link],
     );

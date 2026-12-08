@@ -213,16 +213,19 @@ class Launch:
 
 
 @contextlib.asynccontextmanager
-async def launched(source: Path, how: Launch) -> AsyncGenerator[Launched]:
+async def launched(
+    source: Path | JsonObject, how: Launch, *, origin: Path | None = None
+) -> AsyncGenerator[Launched]:
     """The wactorz started with the flow in ``source`` exported, stopped when done.
 
-    Raises what `waldiez.export.export` does for a flow it cannot export, and
-    `LaunchError` when wactorz does not start with the agent.
+    ``source`` is a file or a document, whose module tools come from ``origin``
+    (`waldiez.export.export`). Raises what `export` does for a flow it cannot
+    export, and `LaunchError` when wactorz does not start with the agent.
     """
     agent = load(source).flow.agent.name
     with tempfile.TemporaryDirectory(prefix="waldiez-run-") as tmp:
         state = Path(tmp)
-        exported = export(source, state / "agent")
+        exported = export(source, state / "agent", origin=origin)
         port = free_port()
         command = wactorz_command(port, how) if how.command is None else how.command(port)
         env = wactorz_env(how, exported.folder, exported.module, state)

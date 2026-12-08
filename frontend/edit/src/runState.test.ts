@@ -23,7 +23,7 @@ const question = {
 };
 
 function after(...messages: unknown[]): RunState {
-    return messages.reduce<RunState>(heard, asked(NOTHING_RUN));
+    return messages.reduce<RunState>(heard, asked(NOTHING_RUN, "here"));
 }
 
 test("a run's events are followed, and its done ends it, with whatever it still asked", () => {
@@ -35,6 +35,14 @@ test("a run's events are followed, and its done ends it, with whatever it still 
     ]);
     const ended = heard(going, { type: "event", event: done });
     expect([ended.going, ended.questions]).toEqual([false, []]);
+});
+
+test("a run on wactorz is starting until it tells something, or is refused", () => {
+    const starting = asked(NOTHING_RUN, "wactorz");
+    expect(starting.starting).toBe(true);
+    expect(heard(starting, { type: "event", event: speaking }).starting).toBe(false);
+    expect(heard(starting, { type: "refused", message: "no" }).starting).toBe(false);
+    expect(lost(starting).starting).toBe(false);
 });
 
 test("a question no longer waiting goes; one in words has no options", () => {
@@ -54,7 +62,7 @@ test("a new run starts with nothing refused or asked, its runs kept", () => {
         { type: "event", event: speaking },
         { type: "refused", message: "no", problems: [] },
     );
-    const again = asked(before);
+    const again = asked(before, "here");
     expect([again.going, again.refused, again.runs.order]).toEqual([true, undefined, ["r1"]]);
 });
 
@@ -65,7 +73,7 @@ test.each([
     { type: "event", event: { event: "nope" } },
     { type: "question", id: 1 },
 ])("%j changes nothing", message => {
-    const state = asked(NOTHING_RUN);
+    const state = asked(NOTHING_RUN, "here");
     expect(heard(state, message)).toBe(state);
 });
 

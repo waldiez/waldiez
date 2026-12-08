@@ -29,8 +29,10 @@ uv run waldiez edit tests/flows/review.waldiez
 
 The editor opens in the browser, for the flows in the file's folder: open one, start
 a new one, and save back into the folder (Save, or Ctrl+S). Run runs the flow as it is
-in the editor, here, as `waldiez run` does (`--llm` and `--model` choose the model), and
-shows it live; a person in the flow answers in the page. It listens on this machine only,
+in the editor and shows it live; a person in the flow answers in the page. It runs here,
+as `waldiez run` does (`--llm` and `--model` choose the model), or on a wactorz started
+for the run, as `waldiez run --wactorz` does (with `--env-file` for its settings): a flow
+whose agent participants ask wactorz actors runs there. It listens on this machine only,
 and its address carries a token: only a page opened from it reads or writes the folder's
 files or runs them. Ctrl-C stops it.
 

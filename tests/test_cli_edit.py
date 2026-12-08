@@ -54,6 +54,22 @@ def test_with_no_browser_nothing_opens(tmp_path: Path, monkeypatch: pytest.Monke
     assert served[0].folder.root == tmp_path.resolve()
 
 
+def test_runs_take_the_model_and_wactorzs_settings_given(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    served = faked(monkeypatch)
+    settings = tmp_path / "conf" / "wactorz.env"
+    settings.parent.mkdir()
+    _ = settings.write_text("WALDIEZ_ALLOWED_ACTORS=uptime\n", "utf-8")
+    args = ["edit", str(tmp_path), "--no-browser", "--llm", "ollama", "--model", "qwen"]
+    result = CliRunner().invoke(app, [*args, "--env-file", str(settings)])
+    assert result.exit_code == 0, result.output
+    launch = served[0].launch
+    assert (launch.llm, launch.model, launch.cwd) == ("ollama", "qwen", settings.parent.resolve())
+    assert launch.environ["WALDIEZ_ALLOWED_ACTORS"] == "uptime"
+    assert served[0].environ["WALDIEZ_ALLOWED_ACTORS"] == "uptime"
+
+
 def test_a_path_it_cannot_edit_is_said(tmp_path: Path) -> None:
     result = CliRunner().invoke(app, ["edit", str(tmp_path / "notes.txt")])
     assert result.exit_code == 1

@@ -14,8 +14,9 @@ from typing import Annotated
 import typer
 
 from waldiez.edit import Editing, FolderError, editing_of, new_token, start
+from waldiez.launch import Launch
 
-from .app import ModelName, Provider, app
+from .app import EnvFile, ModelName, Provider, app, settings_environ, settings_folder
 
 Where = Annotated[
     Path | None,
@@ -33,20 +34,26 @@ NoBrowser = Annotated[
 
 
 @app.command()
-def edit(
+def edit(  # noqa: PLR0913, PLR0917  # each is one of the command's options, as typer reads them
     where: Where = None,
     port: Port = 0,
     no_browser: NoBrowser = False,  # noqa: FBT002  # typer reads an option's default here
     llm: Provider = None,
     model: ModelName = None,
+    env_file: EnvFile = None,
 ) -> None:
     """Design flows in the browser: the editor, on this machine, for one folder's flows.
 
     Its address carries a token: only a page opened from it reads or writes the
-    folder's files and runs flows, here, as ``waldiez run`` does. Ctrl-C stops it.
+    folder's files and runs flows: here, or on a wactorz started for the run, as
+    ``waldiez run`` and ``waldiez run --wactorz`` do. Ctrl-C stops it.
     """
+    environ = settings_environ(env_file)
+    launch = Launch(environ, llm, model, cwd=settings_folder(env_file))
     try:
-        editing = editing_of(Path() if where is None else where, new_token(), llm=llm, model=model)
+        editing = editing_of(
+            Path() if where is None else where, new_token(), environ, launch=launch
+        )
     except FolderError as refused:
         typer.echo(f"waldiez edit: {refused}", err=True)
         raise typer.Exit(1) from None

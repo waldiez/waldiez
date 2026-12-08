@@ -26,7 +26,7 @@ from pathlib import Path
 from waldiez._version import __version__
 from waldiez.engine.native import unsupported, uses_system_model
 from waldiez.flow import Flow, FlowError, load
-from waldiez.flow.model import McpTool, ModuleTool
+from waldiez.flow.model import JsonObject, McpTool, ModuleTool
 from waldiez.needs import env_needs
 
 from .texts import Folder, env_example, flow_text, module_text, readme, requirements
@@ -82,11 +82,18 @@ class Exported:
 
 
 def export(
-    source: Path, folder: Path | None = None, *, module: str | None = None, force: bool = False
+    source: Path | JsonObject,
+    folder: Path | None = None,
+    *,
+    module: str | None = None,
+    force: bool = False,
+    origin: Path | None = None,
 ) -> Exported:
-    """Export the flow in the file ``source`` to ``folder``; what was written.
+    """Export the flow in the file ``source``, or the document, to ``folder``; what was written.
 
-    ``folder`` is by default one named for the agent, in the working folder.
+    A document's module tools are copied from ``origin`` (by default the working
+    folder), a file's from its own folder; the texts name a document's file
+    for its agent. ``folder`` is by default one named for the agent, in the working folder.
     ``module`` names the agent's module (by default, the agent's name in
     snake case). Raises `FlowError` for a flow that does not load or that the
     native engine cannot run yet, and `ExportError` for one that cannot be
@@ -99,13 +106,17 @@ def export(
         raise FlowError(cannot, "this flow needs what the native engine does not run yet")
     name = module if module is not None else flow.agent.name.replace("-", "_")
     _check_module(name)
-    origin = source.resolve().parent
+    if isinstance(source, Path):
+        origin, source_name = source.resolve().parent, source.name
+    else:
+        origin = Path.cwd() if origin is None else origin
+        source_name = f"{flow.agent.name}.waldiez"
     copies = _tool_modules(flow, origin, name)
     made = Folder(
         flow=flow,
         text=flow_text(flow),
         module=name,
-        source=source.name,
+        source=source_name,
         version=__version__,
         system_model=uses_system_model(flow),
         needs=env_needs(flow, folder=origin),

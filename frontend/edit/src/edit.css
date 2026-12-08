@@ -177,6 +177,11 @@ body,
   margin: 0;
 }
 
+/* A failed start on wactorz says the end of its log, line by line. */
+.wz-run-refused p {
+  white-space: pre-wrap;
+}
+
 /* A question waiting on the person: what they answer, then their choices or their words. */
 .wz-run-question {
   padding: 10px 16px;

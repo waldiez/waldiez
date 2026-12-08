@@ -8,6 +8,9 @@
  */
 import { follow, NO_RUNS, readEvent, type Runs } from "@waldiez/react";
 
+/** Where a run goes: here, in `waldiez edit`'s process, or on a wactorz started for it. */
+export type Where = "here" | "wactorz";
+
 /** A question a person is asked: pick one of ``options``, or with none, answer in words. */
 export interface Asked {
     readonly id: string;
@@ -28,16 +31,18 @@ export interface RunState {
     readonly questions: readonly Asked[];
     /** Whether a run was asked for and has not ended (nor been refused). */
     readonly going: boolean;
+    /** A run on wactorz that has told nothing yet: wactorz is starting. */
+    readonly starting: boolean;
     readonly refused?: Refusal;
     /** What the server could not take, or that the socket is gone. */
     readonly trouble?: string;
 }
 
-export const NOTHING_RUN: RunState = { runs: NO_RUNS, questions: [], going: false };
+export const NOTHING_RUN: RunState = { runs: NO_RUNS, questions: [], going: false, starting: false };
 
-/** The state once a run is asked for: going, with nothing refused yet. */
-export function asked(state: RunState): RunState {
-    return { runs: state.runs, questions: [], going: true };
+/** The state once a run is asked for, ``where``: going, with nothing refused yet. */
+export function asked(state: RunState, where: Where): RunState {
+    return { runs: state.runs, questions: [], going: true, starting: where === "wactorz" };
 }
 
 /** The state after the socket said ``message``; anything it does not know leaves it as it was. */
@@ -54,7 +59,7 @@ export function heard(state: RunState, message: unknown): RunState {
         case "asked":
             return { ...state, questions: state.questions.filter(q => q.id !== said["id"]) };
         case "refused":
-            return { ...state, going: false, refused: refusalOf(said) };
+            return { ...state, going: false, starting: false, refused: refusalOf(said) };
         case "error":
             return { ...state, trouble: text(said["message"]) };
         default:
@@ -67,6 +72,7 @@ export function lost(state: RunState): RunState {
     return {
         ...state,
         going: false,
+        starting: false,
         questions: [],
         trouble: "The connection to waldiez edit was lost: is it still running?",
     };
@@ -78,7 +84,8 @@ function withEvent(state: RunState, payload: unknown): RunState {
         return state;
     }
     const runs = follow(state.runs, event);
-    return event.event === "done" ? { ...state, runs, going: false, questions: [] } : { ...state, runs };
+    const told = { ...state, runs, starting: false };
+    return event.event === "done" ? { ...told, going: false, questions: [] } : told;
 }
 
 function withQuestion(state: RunState, said: Readonly<Record<string, unknown>>): RunState {

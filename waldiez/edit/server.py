@@ -25,13 +25,14 @@ Routes:
 import hmac
 import os
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from aiohttp import web
 
 from waldiez.flow.policy import DataPathPolicy, PolicyError
+from waldiez.launch import Launch
 
 from .files import Folder, FolderError, NameTakenError, NoSuchFileError
 from .runs import run_socket
@@ -59,9 +60,8 @@ class Editing:
     #: The settings a flow runner here reads (``WALDIEZ_*``).
     environ: Mapping[str, str]
     static: Path = STATIC
-    #: The system model's provider and model for runs (None: wactorz's LLM_PROVIDER, LLM_MODEL).
-    llm: str | None = None
-    model: str | None = None
+    #: How runs start: its model for both, its settings for a wactorz started for one.
+    launch: Launch = field(default_factory=Launch)
 
 
 EDITING = web.AppKey("editing", Editing)
@@ -158,7 +158,7 @@ async def _write(request: web.Request) -> web.Response:
 
 async def _run(request: web.Request) -> web.StreamResponse:
     editing = request.app[EDITING]
-    return await run_socket(request, editing.folder.root, llm=editing.llm, model=editing.model)
+    return await run_socket(request, editing.folder.root, editing.launch)
 
 
 def _refused(error: FolderError) -> web.HTTPException:
@@ -174,8 +174,7 @@ def editing_of(
     token: str,
     environ: Mapping[str, str] | None = None,
     *,
-    llm: str | None = None,
-    model: str | None = None,
+    launch: Launch | None = None,
 ) -> Editing:
     """What ``waldiez edit <path>`` serves: a folder, or a file (written or not) in its folder.
 
@@ -183,13 +182,14 @@ def editing_of(
     file's name in one that exists.
     """
     environ = os.environ if environ is None else environ
+    launch = Launch(dict(environ)) if launch is None else launch
     if path.is_dir():
-        return Editing(Folder(path), None, token, environ, llm=llm, model=model)
+        return Editing(Folder(path), None, token, environ, launch=launch)
     if not path.parent.is_dir():
         raise FolderError.no_folder(path.parent)
     folder = Folder(path.parent)
     _ = folder.path(path.name)  # refuses a name that is not a flow file's in the folder
-    return Editing(folder, path.name, token, environ, llm=llm, model=model)
+    return Editing(folder, path.name, token, environ, launch=launch)
 
 
 __all__ = [

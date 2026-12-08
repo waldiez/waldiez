@@ -2,8 +2,10 @@
 """`waldiez edit`'s runs: the page's document run here over a WebSocket, people answered there."""
 
 import asyncio
+import contextlib
 import json
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
+from dataclasses import dataclass, field
 from http import HTTPStatus
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
@@ -11,6 +13,7 @@ from typing import TYPE_CHECKING, cast
 import pytest
 from aiohttp import ClientWebSocketResponse, WSServerHandshakeError, web
 from aiohttp.test_utils import TestClient, TestServer
+from wactorz.client import ClientError
 
 from tests.conftest import put, read
 from tests.test_agent import REVIEW
@@ -18,6 +21,7 @@ from waldiez.edit import Editing, Folder
 from waldiez.edit.runs import Session, given_input
 from waldiez.edit.server import make_app
 from waldiez.engine.native import Question
+from waldiez.launch import FollowError, Following, Launch, Launched
 
 if TYPE_CHECKING:
     from pydantic import JsonValue
@@ -39,7 +43,7 @@ def fake_model(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 async def client(tmp_path: Path) -> AsyncIterator[Client]:
-    editing = Editing(Folder(tmp_path), None, TOKEN, {}, llm="fake")
+    editing = Editing(Folder(tmp_path), None, TOKEN, {}, launch=Launch({}, llm="fake"))
     async with TestClient(TestServer(make_app(editing))) as c:
         yield c
 
@@ -128,7 +132,7 @@ async def test_what_cannot_run_is_refused_with_why(client: Client) -> None:
     assert "an agent participant asks another wactorz actor" in str(refused["message"])
     await ws.send_json({"type": "run", "doc": [], "input": ""})
     refused = (await until(ws, "refused"))[-1]
-    assert refused["message"] == "a run is a flow document and its input as text"
+    assert refused["message"] == "a run is a flow document, its input as text, and here or wactorz"
     await ws.send_json({"type": "run", "doc": read(REVIEW), "input": '{"id": "d1"}'})
     refused = (await until(ws, "refused"))[-1]
     assert str(refused["message"]).startswith("the input does not fit the flow:")
@@ -176,7 +180,7 @@ async def test_closing_the_socket_stops_its_run(tmp_path: Path) -> None:
         if message["type"] == "question":
             asked.set()
 
-    session = Session(send, tmp_path, llm="fake")
+    session = Session(send, tmp_path, Launch({}, llm="fake"))
     await session.take(json.dumps({"type": "run", "doc": with_editor(), "input": "hi"}))
     _ = await asked.wait()
     await session.close()
@@ -219,3 +223,143 @@ async def test_a_question_past_its_time_is_no_longer_waited_on(tmp_path: Path) -
 )
 def test_the_input_is_an_object_text_or_nothing(text: str, given: "JsonObject") -> None:
     assert given_input(text) == given
+
+
+# ── on a wactorz started for the run ─────────────────────────────────────────
+# `waldiez.launch` is tested against a stand-in wactorz (`test_launch`); here the
+# run's start and following are stood in for, to see what the page is told.
+
+ON_WACTORZ = "wactorz"
+
+
+def speaking(seq: int) -> "JsonObject":
+    return {"event": "speaking", "run": "w1", "seq": seq, "conversation": "review", "depth": 0}
+
+
+@dataclass
+class There:
+    """A wactorz run that tells one event, asks a question, and ends with its answer."""
+
+    started: list[tuple["JsonObject", Path | None]] = field(
+        default_factory=list[tuple["JsonObject", Path | None]]
+    )
+    #: Raised by the follow, once its first event is told.
+    raises: BaseException | None = None
+    #: The launch never gets as far as following.
+    hangs: bool = False
+    #: Set once a launch has begun.
+    launching: asyncio.Event = field(default_factory=asyncio.Event)
+
+    @contextlib.asynccontextmanager
+    async def launched(
+        self, doc: "JsonObject", _how: Launch, *, origin: Path | None = None
+    ) -> AsyncGenerator[Launched]:
+        self.started.append((doc, origin))
+        self.launching.set()
+        if self.hangs:
+            await asyncio.sleep(10)
+        yield Launched("http://127.0.0.1:1", "draft-review", Path("wactorz.log"))
+
+    async def follow(self, _running: Launched, given: "JsonObject", how: Following) -> "JsonObject":
+        await how.listener(speaking(1))
+        if self.raises is not None:
+            raise self.raises
+        answer = await how.operator.ask(Question("Approve?", ("yes", "no"), str(given["text"])))
+        done: JsonObject = {
+            "event": "done",
+            "run": "w1",
+            "seq": 2,
+            "outcome": "success",
+            "reason": answer,
+        }
+        await how.listener(done)
+        return done
+
+
+@pytest.fixture
+def there(monkeypatch: pytest.MonkeyPatch) -> There:
+    stand_in = There()
+    monkeypatch.setattr("waldiez.edit.runs.launched", stand_in.launched)
+    monkeypatch.setattr("waldiez.edit.runs.follow", stand_in.follow)
+    return stand_in
+
+
+async def test_a_run_on_wactorz_is_told_as_wactorz_tells_it(
+    client: Client, there: There, tmp_path: Path
+) -> None:
+    ws = await socket(client)
+    await ws.send_json({"type": "run", "doc": read(REVIEW), "input": "hi", "where": ON_WACTORZ})
+    heard = await until(ws, "question")
+    asked = heard[-1]
+    assert (asked["text"], asked["context"]) == ("Approve?", "hi")
+    await ws.send_json({"type": "answer", "id": asked["id"], "answer": "yes"})
+    told = events(heard + await until(ws, "event", "done"))
+    assert told == [
+        speaking(1),
+        {"event": "done", "run": "w1", "seq": 2, "outcome": "success", "reason": "yes"},
+    ]
+    assert there.started == [(read(REVIEW), tmp_path)]
+    _ = await ws.close()
+
+
+async def test_a_run_on_wactorz_stopped_ends_after_its_last_event(
+    client: Client, there: There
+) -> None:
+    ws = await socket(client)
+    await ws.send_json({"type": "run", "doc": read(REVIEW), "input": "hi", "where": ON_WACTORZ})
+    _ = await until(ws, "question")
+    await ws.send_json({"type": "stop"})
+    done = events(await until(ws, "event", "done"))[-1]
+    assert (done["run"], done["seq"], done["outcome"]) == ("w1", 2, "stopped")
+    there.hangs = True
+    there.launching.clear()
+    await ws.send_json({"type": "run", "doc": read(REVIEW), "input": "hi", "where": ON_WACTORZ})
+    _ = await there.launching.wait()
+    await ws.send_json({"type": "stop"})
+    done = events(await until(ws, "event", "done"))[-1]
+    assert (done["seq"], done["outcome"]) == (1, "stopped")
+    assert done["run"] != "w1"
+    _ = await ws.close()
+
+
+@pytest.mark.parametrize(
+    ("raised", "said"),
+    [(FollowError.lost(), "FollowError"), (RuntimeError("down"), "RuntimeError: down")],
+)
+async def test_a_run_on_wactorz_that_breaks_ends_with_why(
+    client: Client, there: There, raised: Exception, said: str
+) -> None:
+    there.raises = raised
+    ws = await socket(client)
+    await ws.send_json({"type": "run", "doc": read(REVIEW), "input": "hi", "where": ON_WACTORZ})
+    done = events(await until(ws, "event", "done"))[-1]
+    assert (done["run"], done["seq"], done["outcome"]) == ("w1", 2, "error")
+    assert str(done["reason"]).startswith(said)
+    _ = await ws.close()
+
+
+async def test_a_run_wactorz_refuses_is_refused_with_why(client: Client, there: There) -> None:
+    there.raises = ClientError("the input does not fit")
+    ws = await socket(client)
+    await ws.send_json({"type": "run", "doc": read(REVIEW), "input": "hi", "where": ON_WACTORZ})
+    refused = (await until(ws, "refused"))[-1]
+    assert refused["message"] == "cannot run on wactorz: the input does not fit"
+    _ = await ws.close()
+
+
+async def test_what_cannot_start_on_wactorz_is_refused_with_why(client: Client) -> None:
+    ws = await socket(client)
+    broken = read(REVIEW)
+    put(broken, "participants.writer.model", "missing")
+    await ws.send_json({"type": "run", "doc": broken, "input": "", "where": ON_WACTORZ})
+    assert (await until(ws, "refused"))[-1]["problems"] != []
+    # The client's launch names the fake provider, which wactorz does not take.
+    await ws.send_json({"type": "run", "doc": read(REVIEW), "input": "", "where": ON_WACTORZ})
+    refused = (await until(ws, "refused"))[-1]
+    assert str(refused["message"]).startswith("cannot run on wactorz: ")
+    assert "'fake'" in str(refused["message"])
+    await ws.send_json({"type": "run", "doc": read(REVIEW), "input": "", "where": "moon"})
+    assert (await until(ws, "refused"))[-1]["message"] == (
+        "a run is a flow document, its input as text, and here or wactorz"
+    )
+    _ = await ws.close()

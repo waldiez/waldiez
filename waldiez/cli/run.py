@@ -13,12 +13,10 @@ answered here. ``agent`` participants then ask the actors that wactorz runs.
 
 import asyncio
 import json
-import os
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, NoReturn, cast
 
 import typer
-from dotenv import dotenv_values
 from wactorz.client import ClientError
 
 from waldiez.agent import InvalidInputError, flow_input
@@ -31,7 +29,7 @@ from waldiez.flow.replies import reply_problems
 from waldiez.launch import FollowError, Following, Launch, LaunchError, follow, launched
 from waldiez.local import LocalRun, LocalRunError, prepare, run_local
 
-from .app import FlowFile, ModelName, Provider, app
+from .app import EnvFile, FlowFile, ModelName, Provider, app, settings_environ, settings_folder
 from .terminal import (
     NoInputError,
     StepPrompt,
@@ -70,15 +68,6 @@ OnWactorz = Annotated[
         "--wactorz", help="Run it exported, on a wactorz started for it, and follow it there."
     ),
 ]
-EnvFile = Annotated[
-    Path | None,
-    typer.Option(
-        "--env-file",
-        exists=True,
-        dir_okay=False,
-        help="wactorz's settings, under the environment's (--wactorz; default: ./.env if any).",
-    ),
-]
 
 
 @app.command()
@@ -103,7 +92,7 @@ def run(  # noqa: PLR0913, PLR0917  # each is one of the command's options, as t
         except FlowError as refused:
             typer.echo(f"{flow}: cannot run on wactorz: {refused}", err=True)
             raise typer.Exit(1) from None
-        how = Launch(_environ(env_file), llm, model, cwd=_settings_folder(env_file))
+        how = Launch(settings_environ(env_file), llm, model, cwd=settings_folder(env_file))
         _there(flow, _input(given, schema), how, as_json=as_json, step=step)
         return
     try:
@@ -124,18 +113,6 @@ def run(  # noqa: PLR0913, PLR0917  # each is one of the command's options, as t
         _interrupted(flow)
     if outcome is None or outcome.failure is not None:
         raise typer.Exit(1)
-
-
-def _settings_folder(env_file: Path | None) -> Path | None:
-    """Where wactorz starts: the settings file's folder (None for ./.env: here)."""
-    return None if env_file is None else env_file.resolve().parent
-
-
-def _environ(env_file: Path | None) -> dict[str, str]:
-    """The environment, over the settings in ``env_file`` (or ./.env, if there is one)."""
-    path = env_file if env_file is not None else Path(".env")
-    read = dotenv_values(path) if path.is_file() else {}
-    return {**{k: v for k, v in read.items() if v is not None}, **os.environ}
 
 
 def _there(flow: Path, given: JsonObject, how: Launch, *, as_json: bool, step: bool) -> None:

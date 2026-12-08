@@ -78,7 +78,9 @@ test("Run shows the run in the editor's place; Start sends the document and its 
     expect(screen.getByRole("textbox", { name: "Input" }).getAttribute("placeholder")).toBe("takes text");
     await user.type(screen.getByRole("textbox", { name: "Input" }), "hi");
     await user.click(screen.getByRole("button", { name: "Start" }));
-    expect(server.sent).toEqual([{ type: "run", doc: JSON.parse(review) as unknown, input: "hi" }]);
+    expect(server.sent).toEqual([
+        { type: "run", doc: JSON.parse(review) as unknown, input: "hi", where: "here" },
+    ]);
     expect(screen.getByText("Running…")).toBeDefined();
     expect(screen.getByRole("button", { name: "Back to editing" })).toHaveProperty("disabled", true);
     server.say(event({ event: "speaking", turn: 1, speaker: "writer" }, 1));
@@ -99,6 +101,7 @@ test("Run shows the run in the editor's place; Start sends the document and its 
         },
     });
     expect(screen.getByRole("button", { name: "Run again" })).toBeDefined();
+    expect(screen.getByRole("textbox", { name: "Input" })).toHaveProperty("value", "hi");
     await user.click(screen.getByRole("button", { name: "Back to editing" }));
     expect(screen.queryByRole("region", { name: "Running Draft review" })).toBeNull();
     expect(screen.getByRole("complementary", { name: "Inspector" })).toBeDefined();
@@ -166,4 +169,41 @@ test("a flow that takes no input says what it takes; leaving the page closes the
     await user.click(screen.getByRole("button", { name: "Start" }));
     unmount();
     expect(server.closed).toBe(1);
+});
+
+test("a flow that asks actors runs on wactorz, said starting until it tells something", async () => {
+    const server = new Server(exampleText("support.waldiez"));
+    const user = userEvent.setup();
+    render(<EditApp api={server} />);
+    await screen.findByRole("heading", { name: "Support desk" });
+    await user.click(screen.getByRole("button", { name: "Run" }));
+    const where = screen.getByRole("combobox", { name: "Run" });
+    expect(where).toHaveProperty("value", "wactorz");
+    expect(within(where).getByRole("option", { name: "here" })).toHaveProperty("disabled", true);
+    await user.click(screen.getByRole("button", { name: "Start" }));
+    expect(server.sent[0]).toMatchObject({ type: "run", input: "", where: "wactorz" });
+    expect(screen.getByText("Starting wactorz…")).toBeDefined();
+    server.say({
+        type: "event",
+        event: {
+            event: "speaking",
+            run: "w1",
+            seq: 1,
+            conversation: "triage",
+            depth: 0,
+            turn: 1,
+            speaker: "triage",
+        },
+    });
+    expect(screen.getByText("Running…")).toBeDefined();
+});
+
+test("a flow that asks no actors can be run on wactorz all the same", async () => {
+    const server = new Server(review);
+    const user = await opened(server);
+    await user.selectOptions(screen.getByRole("combobox", { name: "Run" }), "wactorz");
+    await user.click(screen.getByRole("button", { name: "Start" }));
+    expect(server.sent[0]).toMatchObject({ where: "wactorz" });
+    server.say({ type: "refused", message: "no broker", problems: [] });
+    expect(screen.getByRole("combobox", { name: "Run" })).toHaveProperty("value", "wactorz");
 });
