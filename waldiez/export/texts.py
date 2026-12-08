@@ -83,15 +83,19 @@ class Agent(waldiez.build(FLOW, folder=Path(__file__).resolve().parent)):
 '''
 
 
+def provider_extras(flow: Flow) -> list[str]:
+    """The wactorz extras ``flow``'s models need installed, sorted, each once."""
+    return sorted(
+        {PROVIDER_EXTRAS[m.provider] for m in flow.models.values() if m.provider in PROVIDER_EXTRAS}
+    )
+
+
 def requirements(folder: Folder) -> str:
     """``requirements.txt``: waldiez at this version, provider extras, the flow's packages."""
     flow = folder.flow
     lines = ["# What the exported flow needs installed (made by waldiez export)."]
     lines.append(requirement(flow))
-    extras = sorted(
-        {PROVIDER_EXTRAS[m.provider] for m in flow.models.values() if m.provider in PROVIDER_EXTRAS}
-    )
-    lines += [f"wactorz[{extra}]" for extra in extras]
+    lines += [f"wactorz[{extra}]" for extra in provider_extras(flow)]
     if folder.system_model:
         named = ", ".join(f"{p}: wactorz[{e}]" for p, e in PROVIDER_EXTRAS.items())
         lines.append(f"# and the extra of the provider wactorz runs with, if it has one ({named})")
@@ -181,6 +185,7 @@ __all__ = [
     "flow_literal",
     "flow_text",
     "module_text",
+    "provider_extras",
     "readme",
     "requirements",
 ]

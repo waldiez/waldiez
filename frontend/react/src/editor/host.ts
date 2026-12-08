@@ -1,0 +1,58 @@
+/**
+ * SPDX-License-Identifier: Apache-2.0
+ */
+/**
+ * What the page an editor is on does for it. The editor designs and checks a
+ * flow; its host runs it, and knows where: so the host's policy judges what a
+ * flow runner would refuse of it (`useJudging`).
+ */
+import { useMemo } from "react";
+
+import {
+    DEFAULT_POLICY,
+    refusals,
+    type DataPathPolicy,
+    type Flow,
+    type JsonObject,
+    type Problem,
+} from "../flow";
+import type { EditorState } from "./store";
+
+export interface EditorHost {
+    /**
+     * How the flow runner the flow is for is set (its deployment's `WALDIEZ_*`
+     * settings), when the host knows; else a flow runner's defaults judge it.
+     */
+    readonly policy?: DataPathPolicy;
+    /**
+     * Runs the flow as it is now, the host's way. Without it, Run says how to
+     * run the flow yourself, with the commands for its file.
+     */
+    readonly onRun?: (doc: JsonObject) => void;
+}
+
+/** A flow judged as its host would have it: the flow when it loads, and what a flow runner refuses of it. */
+export interface Judging {
+    /** The flow, when the document loads: the one drawn while the file has errors is an older one. */
+    readonly loaded: Flow | undefined;
+    /** What a flow runner refuses of the loaded flow, by the host's policy or the defaults. */
+    readonly refused: Problem[] | undefined;
+    /** Whose settings judged it, as the problem list and "Run this flow" say. */
+    readonly judgedBy: string;
+}
+
+/** The editor's flow judged by ``host``'s policy, or by a flow runner's defaults where it gives none. */
+export function useJudging(
+    state: Pick<EditorState, "flow" | "problems">,
+    host: EditorHost | undefined,
+): Judging {
+    const policy = host?.policy;
+    const { flow, problems } = state;
+    const loaded = problems.some(p => p.severity === "error") ? undefined : flow;
+    const refused = useMemo(
+        () => (loaded === undefined ? undefined : refusals(loaded, policy ?? DEFAULT_POLICY)),
+        [loaded, policy],
+    );
+    const judgedBy = policy === undefined ? "a flow runner's default settings" : "this deployment's settings";
+    return { loaded, refused, judgedBy };
+}

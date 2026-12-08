@@ -3,30 +3,26 @@
  */
 /**
  * A flow to edit: the canvas to pick from, the inspector for what is picked,
- * the problems the loader's checks find as it changes, undo and redo, and the
- * file to download.
+ * the problems the loader's checks find as it changes, undo and redo, the
+ * file to download, and Run: the host's, or "Run this flow" where it has none.
  *
  * Ctrl+Z undoes and Ctrl+Shift+Z (or Ctrl+Y) redoes, except in a text field,
  * where they are the field's own. Typing in one field is one step.
  */
 import { ReactFlowProvider } from "@xyflow/react";
-import { useCallback, useMemo, useReducer, type KeyboardEvent, type ReactElement } from "react";
+import { useCallback, useReducer, type KeyboardEvent, type ReactElement } from "react";
 
 import { FlowCanvas, ProblemList, Styles, type ColorScheme, type GraphEdge, type GraphNode } from "../canvas";
-import {
-    DEFAULT_POLICY,
-    refusals,
-    type DataPathPolicy,
-    type JsonObject,
-    type JsonValue,
-    type Problem,
-} from "../flow";
+import type { JsonObject, JsonValue, Problem } from "../flow";
 import type { Changed } from "./changes";
 import type { Path } from "./doc";
+import { download } from "./download";
+import { useJudging, type EditorHost } from "./host";
 import { Inspector } from "./Inspector";
 import { ProblemsAtFields } from "./marks";
 import { placeWords } from "./places";
 import { Library } from "./Library";
+import { RunButton } from "./RunThisFlow";
 import {
     FLOW,
     isEdgeSelected,
@@ -44,22 +40,14 @@ export interface EditorProps {
     readonly doc: JsonObject;
     /** Light, dark, or the reader's system setting (the default). */
     readonly colorMode?: ColorScheme;
-    /**
-     * How the flow runner the flow is for is set (its deployment's `WALDIEZ_*`
-     * settings), when the host knows; else a flow runner's defaults judge it.
-     */
-    readonly policy?: DataPathPolicy;
+    /** What the page the editor is on does for it: runs the flow, and knows the flow runner's settings. */
+    readonly host?: EditorHost | undefined;
 }
 
-export function Editor({ doc, colorMode = "system", policy }: EditorProps): ReactElement {
+export function Editor({ doc, colorMode = "system", host }: EditorProps): ReactElement {
     const [state, dispatch] = useReducer(editorReducer, doc, opened);
     const { selection, flow } = state;
-    // Judged only of a flow that loads: the one drawn while the file has errors is an older one.
-    const loads = flow !== undefined && !state.problems.some(p => p.severity === "error");
-    const refused = useMemo(
-        () => (loads ? refusals(flow, policy ?? DEFAULT_POLICY) : undefined),
-        [loads, flow, policy],
-    );
+    const { loaded, refused, judgedBy } = useJudging(state, host);
     const put = useCallback((path: Path, value: JsonValue | undefined) => {
         dispatch({ type: "edit", path, value });
     }, []);
@@ -163,6 +151,13 @@ export function Editor({ doc, colorMode = "system", policy }: EditorProps): Reac
                     >
                         Download
                     </button>
+                    <RunButton
+                        doc={state.doc}
+                        flow={loaded}
+                        refused={refused}
+                        judgedBy={judgedBy}
+                        host={host}
+                    />
                 </div>
             </header>
             <div className="wz-body">
@@ -200,9 +195,7 @@ export function Editor({ doc, colorMode = "system", policy }: EditorProps): Reac
             <ProblemList
                 problems={state.problems}
                 {...(refused === undefined ? {} : { refusals: refused })}
-                judgedBy={
-                    policy === undefined ? "a flow runner's default settings" : "this deployment's settings"
-                }
+                judgedBy={judgedBy}
                 onPick={onProblem}
                 place={place}
             />
@@ -224,16 +217,4 @@ export function historyKey(
         return "redo";
     }
     return key === "z" ? "undo" : undefined;
-}
-
-/** Saves ``doc`` as the reader's download, named for the flow's id. */
-function download(doc: JsonObject): void {
-    const blob = new Blob([`${JSON.stringify(doc, null, 2)}\n`], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    const id = doc["id"];
-    link.download = `${typeof id === "string" && id !== "" ? id : "flow"}.waldiez`;
-    link.click();
-    URL.revokeObjectURL(url);
 }

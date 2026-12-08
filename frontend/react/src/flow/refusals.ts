@@ -10,12 +10,13 @@
  * installed where the flow runner runs is not known here) and the topics the
  * flow agent refuses (`waldiez/agent/binding.py`).
  */
+import { modelRefs } from "./needs";
 import { escape } from "./templates";
 import type { Problem } from "./problems";
 import { quoted } from "./problems";
 import { maxTurns, modelFor, sequence } from "./rules";
 import type { Conversation, Flow, Id, JsonValue, Model, Schedule } from "./types";
-import { callsOf, schemasOf, targetsOf } from "./walk";
+import { callsOf, schemasOf } from "./walk";
 
 /** How a flow runner judges the flows it is handed (`DataPathPolicy` in Python; null: any). */
 export interface DataPathPolicy {
@@ -106,25 +107,6 @@ function* actorRefusals(flow: Flow, policy: DataPathPolicy): Generator<Refusal> 
             ];
         }
     }
-}
-
-/** Every model reference a run can follow, by pointer (`Flow.model_refs`; undefined: the default). */
-function modelRefs(flow: Flow): (Id | undefined)[] {
-    const refs: (Id | undefined)[] = Object.values(flow.participants).flatMap(p =>
-        p.kind === "llm" ? [p.model] : [],
-    );
-    for (const conv of Object.values(flow.conversations)) {
-        for (const [, tgt] of targetsOf(conv)) {
-            if (tgt.kind === "choose" && "model" in tgt.by) {
-                refs.push(tgt.by.model);
-            }
-        }
-        const summary = conv.result?.summary;
-        if (summary !== undefined) {
-            refs.push(summary.model);
-        }
-    }
-    return refs;
 }
 
 function* modelRefusals(flow: Flow, policy: DataPathPolicy): Generator<Refusal> {

@@ -3,6 +3,7 @@
  */
 export * from "./checks";
 export * from "./expressions";
+export * from "./needs";
 export * from "./parse";
 export * from "./references";
 export * from "./problems";

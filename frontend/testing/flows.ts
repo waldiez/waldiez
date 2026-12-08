@@ -102,12 +102,8 @@ export function drop(doc: Json, path: string): void {
     delete parent[path.slice(dot + 1)];
 }
 
-/**
- * One of the cases the Python loader and the editor both run: the checks'
- * (`tests/checks/cases.json`) or the flow runner's refusals (`refusals.json`,
- * each judged by its `policy`, Python's field names, else the default).
- */
-export interface CheckCase {
+/** What every shared case has: an example flow, and the edits made to it. */
+export interface Case {
     readonly name: string;
     readonly flow: string;
     readonly edits: readonly {
@@ -116,13 +112,28 @@ export interface CheckCase {
         readonly drop?: string;
         readonly value?: Json;
     }[];
+}
+
+/**
+ * One of the cases the Python loader and the editor both run: the checks'
+ * (`tests/checks/cases.json`) or the flow runner's refusals (`refusals.json`,
+ * each judged by its `policy`, Python's field names, else the default).
+ */
+export interface CheckCase extends Case {
     readonly problems: readonly string[];
     readonly policy?: Json;
 }
 
-/** The check cases, each with its flow edited as the case says. */
-export function checkCases(file = "cases.json"): [CheckCase, Json][] {
-    const cases = read(repo("tests", "checks", file)) as unknown as CheckCase[];
+/** A flow's needs, as both sides tell them (`needs.json`). */
+export interface NeedCase extends Case {
+    readonly needs: readonly string[];
+    readonly system_model: boolean;
+    readonly extras: readonly string[];
+}
+
+/** The cases in ``file`` (`tests/checks/`), each with its flow edited as the case says. */
+export function checkCases<T extends Case = CheckCase>(file = "cases.json"): [T, Json][] {
+    const cases = read(repo("tests", "checks", file)) as unknown as T[];
     return cases.map(each => {
         const doc = example(each.flow);
         for (const edit of each.edits) {

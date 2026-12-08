@@ -1,0 +1,98 @@
+[
+  {
+    "name": "review.waldiez: the system's model, and no key of its own",
+    "flow": "review.waldiez",
+    "edits": [],
+    "needs": [],
+    "system_model": true,
+    "extras": []
+  },
+  {
+    "name": "support.waldiez: an Anthropic model beside the system's",
+    "flow": "support.waldiez",
+    "edits": [],
+    "needs": [
+      "/models/fast/provider: ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN"
+    ],
+    "system_model": true,
+    "extras": ["anthropic"]
+  },
+  {
+    "name": "a default model of its own: no system's model",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "models.default",
+        "value": { "provider": "openai", "model": "gpt-5" }
+      }
+    ],
+    "needs": ["/models/default/provider: OPENAI_API_KEY"],
+    "system_model": false,
+    "extras": ["openai"]
+  },
+  {
+    "name": "no default model, and a participant naming none: the system's",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "models",
+        "value": { "smart": { "provider": "gemini", "model": "gemini-3-pro" } }
+      },
+      { "put": "participants.writer.model", "value": "smart" },
+      { "drop": "participants.critic.model" }
+    ],
+    "needs": ["/models/smart/provider: GEMINI_API_KEY or GOOGLE_API_KEY"],
+    "system_model": true,
+    "extras": ["google"]
+  },
+  {
+    "name": "every model's key, called or not; one extra for two providers; none for Ollama",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "models",
+        "value": {
+          "default": { "provider": "ollama", "model": "qwen2.5:7b" },
+          "nim": { "provider": "nim", "model": "meta/llama-4" },
+          "gpt": { "provider": "openai", "model": "gpt-5" }
+        }
+      }
+    ],
+    "needs": [
+      "/models/nim/provider: NIM_API_KEY or NVIDIA_API_KEY",
+      "/models/gpt/provider: OPENAI_API_KEY"
+    ],
+    "system_model": false,
+    "extras": ["openai"]
+  },
+  {
+    "name": "a summary by the system's model",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "models.default",
+        "value": { "provider": "ollama", "model": "qwen2.5:7b" }
+      },
+      { "put": "models.plain", "value": { "provider": "system" } },
+      {
+        "put": "conversations.review.result",
+        "value": { "from": "summary", "summary": { "model": "plain" } }
+      }
+    ],
+    "needs": [],
+    "system_model": true,
+    "extras": []
+  },
+  {
+    "name": "no models at all: the system's",
+    "flow": "review.waldiez",
+    "edits": [
+      { "drop": "models" },
+      { "drop": "participants.writer.model" },
+      { "drop": "participants.critic.model" }
+    ],
+    "needs": [],
+    "system_model": true,
+    "extras": []
+  }
+]

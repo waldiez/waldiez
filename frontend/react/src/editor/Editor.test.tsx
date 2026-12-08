@@ -202,7 +202,7 @@ test("what the flow runner refuses is listed as export only, judged by its defau
     render(
         <Editor
             doc={example("support.waldiez") as JsonObject}
-            policy={{ ...DEFAULT_POLICY, actor_allowlist: null, model_allowlist: null }}
+            host={{ policy: { ...DEFAULT_POLICY, actor_allowlist: null, model_allowlist: null } }}
         />,
     );
     expect(problemsHead()).toBe("no problems · export only: 2 refusals by the flow runner");

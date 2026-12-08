@@ -1157,3 +1157,101 @@
   margin-bottom: 4px;
   font-weight: 600;
 }
+
+/* ── "Run this flow": how to run a flow where the host runs none ─────────── */
+
+.waldiez .wz-run {
+  width: min(640px, calc(100vw - 32px));
+  max-height: calc(100vh - 64px);
+  overflow: auto;
+  padding: 16px 20px;
+  color: var(--wz-text);
+  background: var(--wz-surface);
+  border: 1px solid var(--wz-line);
+  border-radius: 10px;
+}
+
+.waldiez .wz-run::backdrop {
+  background: rgb(0 0 0 / 40%);
+}
+
+.waldiez .wz-run h2 {
+  margin: 0 0 8px;
+  font:
+    600 1.15rem/1.2 "Space Grotesk",
+    system-ui,
+    sans-serif;
+}
+
+.waldiez .wz-run h3 {
+  margin: 16px 0 6px;
+  font-size: 14px;
+}
+
+.waldiez .wz-run p {
+  margin: 6px 0;
+}
+
+.waldiez .wz-run button {
+  font: inherit;
+  font-size: 13px;
+  color: var(--wz-text);
+  background: var(--wz-bg);
+  border: 1px solid var(--wz-line);
+  border-radius: 6px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+
+.waldiez .wz-run-needs,
+.waldiez .wz-run-ways {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.waldiez .wz-run-ways > li + li {
+  margin-top: 10px;
+}
+
+.waldiez .wz-run-ways p {
+  margin: 0 0 4px;
+}
+
+/* A command on its line, selectable whole, its copy button at the end. */
+.waldiez .wz-run-command {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.waldiez .wz-run-command code {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  padding: 4px 8px;
+  white-space: pre;
+  user-select: all;
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+  background: var(--wz-bg);
+  border: 1px solid var(--wz-line);
+  border-radius: 6px;
+}
+
+.waldiez .wz-run-command button {
+  flex: none;
+}
+
+.waldiez .wz-run-not {
+  color: var(--wz-dim);
+}
+
+.waldiez .wz-run-warn {
+  color: var(--wz-warn);
+}
+
+.waldiez .wz-run-close {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
