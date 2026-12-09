@@ -721,6 +721,8 @@
   width: 320px;
   flex: none;
   overflow: auto;
+  /* Holds what is placed absolutely in it (the hidden labels), so its scrolling clips them: else they stretch the page. */
+  position: relative;
   border-left: 1px solid var(--wz-line);
   background: var(--wz-surface);
   padding: 12px 16px 20px;
@@ -827,6 +829,8 @@
   width: 220px;
   flex: none;
   overflow: auto;
+  /* Holds what is placed absolutely in it (the hidden labels), so its scrolling clips them: else they stretch the page. */
+  position: relative;
   border-right: 1px solid var(--wz-line);
   background: var(--wz-surface);
   padding: 8px 12px 16px;
@@ -1451,6 +1455,8 @@
 .waldiez .wz-questions {
   max-height: 60%;
   overflow-y: auto;
+  /* Holds what is placed absolutely in it (the hidden labels), so its scrolling clips them: else they stretch the page. */
+  position: relative;
   border-bottom: 1px solid var(--wz-line);
 }
 
