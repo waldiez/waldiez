@@ -54,6 +54,7 @@ test("frames are joined side to side in the sequence, and from the top by a call
                 maxTurns: 10,
                 chips: [],
                 width: 0,
+                facts: [],
             })),
         ],
         edges: [

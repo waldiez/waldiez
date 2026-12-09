@@ -35,6 +35,7 @@ import type {
     Target,
 } from "../flow";
 import { maxTurns, modelFor, own, sequence } from "../flow";
+import { frameFacts, participantFacts } from "./telling";
 
 /** A participant in one conversation's frame. */
 export interface ParticipantNode {
@@ -50,6 +51,10 @@ export interface ParticipantNode {
     readonly model?: string;
     /** Its place in the frame, from 0. */
     readonly index: number;
+    /** What its card says of it beyond name, kind and model (`telling.ts`): tools, options, wait… */
+    readonly facts: readonly string[];
+    /** Its turn in a conversation that takes turns in order (round robin), from 1. */
+    readonly turn?: number;
 }
 
 /** A conversation's frame. */
@@ -66,6 +71,8 @@ export interface FrameNode {
     readonly chips: readonly string[];
     /** How many participants it holds, which sizes it. */
     readonly width: number;
+    /** What its header says of it beyond name and turns (`telling.ts`): entry, time limit, result. */
+    readonly facts: readonly string[];
 }
 
 /** Where a conversation starts or ends. */
@@ -281,8 +288,15 @@ function drawParticipant(drawing: Drawing, pid: Id, data: Participant, index: nu
         canFinish: handoffs?.finish === true,
         ...(data.kind === "llm" ? { model: modelLabel(flow, data.model) } : {}),
         index,
+        facts: participantFacts(flow, data),
+        ...turnIn(flow, cid, index),
     });
     drawHandoffs(drawing, pid, handoffs?.to ?? []);
+}
+
+/** The turn of the participant at ``index``, from 1, when ``cid`` takes turns in order. */
+function turnIn(flow: Flow, cid: Id, index: number): { turn?: number } {
+    return own(flow.conversations, cid)?.routing?.default?.kind === "round_robin" ? { turn: index + 1 } : {};
 }
 
 /** The handoffs a participant may make: only `llm` and `human` ones make any. */
@@ -423,6 +437,7 @@ function frameHead(drawing: Drawing, conversation: Conversation, width: number):
             ...(step === -1 ? {} : { step: step + 1 }),
             chips: drawing.chips,
             width,
+            facts: frameFacts(flow, cid, conversation, step !== -1),
         },
         { type: "start", id: startId(cid), frame: id },
     ];

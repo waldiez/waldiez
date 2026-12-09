@@ -158,6 +158,11 @@ function Card({ data }: NodeProps<CardNode>): ReactElement {
     return (
         <div className={`wz-card wz-kind-${kind}`} data-mood={mood}>
             <Ends row />
+            {node.turn === undefined ? null : (
+                <span className="wz-card-turn" title={`Takes turn ${String(node.turn)} in order`}>
+                    {node.turn}
+                </span>
+            )}
             <img
                 className="wz-avatar"
                 src={avatarUrl(lookFor(character, mood))}
@@ -174,6 +179,11 @@ function Card({ data }: NodeProps<CardNode>): ReactElement {
                     {model === undefined ? null : <span className="wz-chip">{model}</span>}
                     {node.canFinish ? <span className="wz-chip wz-chip-finish">can finish</span> : null}
                 </div>
+                {node.facts.length === 0 ? null : (
+                    <div className="wz-card-facts" title={node.facts.join("\n")}>
+                        {node.facts.join(" · ")}
+                    </div>
+                )}
                 {MOOD_WORDS[mood] === "" ? null : <div className="wz-mood">{MOOD_WORDS[mood]}</div>}
             </div>
             {said === undefined ? null : <p className="wz-said">{said}</p>}
@@ -194,6 +204,11 @@ function Frame({ data }: NodeProps<FrameBoxNode>): ReactElement {
                         ? `max ${String(node.maxTurns)} turns`
                         : `turn ${String(live.turns)} of ${String(node.maxTurns)}`}
                 </span>
+                {node.facts.map(fact => (
+                    <span key={fact} className="wz-frame-fact">
+                        {fact}
+                    </span>
+                ))}
                 {live?.ended === undefined ? null : (
                     <span className="wz-frame-ended" data-outcome={live.ended.outcome}>
                         {ending(live.ended.outcome, live.ended.reason).words}

@@ -210,6 +210,31 @@
   color: var(--wz-dim);
 }
 
+/* Tools, options, waits: one line, cut short; the whole is its title. */
+.waldiez .wz-card-facts {
+  font-size: 11px;
+  color: var(--wz-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Its turn in a conversation taking turns in order, on the card's corner. */
+.waldiez .wz-card-turn {
+  position: absolute;
+  top: -8px;
+  left: -8px;
+  min-width: 18px;
+  height: 18px;
+  border-radius: 9px;
+  background: var(--wz-surface);
+  border: 1px solid var(--wz-line);
+  color: var(--wz-dim);
+  font-size: 11px;
+  line-height: 16px;
+  text-align: center;
+}
+
 .waldiez .wz-said {
   grid-column: 1 / -1;
   margin: 6px 0 0;
@@ -294,6 +319,7 @@
 }
 
 .waldiez .wz-frame-turns,
+.waldiez .wz-frame-fact,
 .waldiez .wz-frame-ended {
   color: var(--wz-dim);
   font-size: 12px;
