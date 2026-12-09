@@ -73,20 +73,35 @@ export function addConversation(doc: JsonObject): Changed {
     const cid = freeId(doc, ["conversations"], "conversation");
     const idle = keysAt(doc, ["participants"]).find(pid => !inAnyConversation(doc, pid));
     const pid = idle ?? freeId(doc, ["participants"], "llm");
-    const entry = getIn(doc, ["agent", "entry"]);
-    const first = typeof entry !== "string" || getIn(doc, ["conversations", entry]) === undefined;
     const conversation = {
         participants: [pid],
-        start: { speaker: pid, message: first ? FIRST_MESSAGE : NEXT_MESSAGE },
+        start: { speaker: pid, message: startsFrom(doc) },
         routing: { default: { kind: "round_robin" } },
         max_turns: 10,
     };
-    let next = idle === undefined ? setIn(doc, ["participants", pid], fresh("llm", pid)) : doc;
-    next = setIn(next, ["conversations", cid], conversation);
-    next = first
-        ? setIn(next, ["agent", "entry"], cid)
-        : setIn(next, ["agent", "then"], [...listAt(next, ["agent", "then"]), cid]);
-    return { doc: next, selection: { kind: "conversation", id: cid } };
+    const next = idle === undefined ? setIn(doc, ["participants", pid], fresh("llm", pid)) : doc;
+    return {
+        doc: runLast(setIn(next, ["conversations", cid], conversation), cid),
+        selection: { kind: "conversation", id: cid },
+    };
+}
+
+/** Whether a run of ``doc`` starts with none of its conversations yet (no entry, or one that is gone). */
+function startsWithNone(doc: JsonObject): boolean {
+    const entry = getIn(doc, ["agent", "entry"]);
+    return typeof entry !== "string" || getIn(doc, ["conversations", entry]) === undefined;
+}
+
+/** What a conversation run last in ``doc`` starts from: the run's input when it is the first, else the result before it. */
+export function startsFrom(doc: JsonObject): string {
+    return startsWithNone(doc) ? FIRST_MESSAGE : NEXT_MESSAGE;
+}
+
+/** ``cid`` run last: the one a run starts with when there is none, else at the end of `agent.then`. */
+export function runLast(doc: JsonObject, cid: Id): JsonObject {
+    return startsWithNone(doc)
+        ? setIn(doc, ["agent", "entry"], cid)
+        : setIn(doc, ["agent", "then"], [...listAt(doc, ["agent", "then"]), cid]);
 }
 
 /**

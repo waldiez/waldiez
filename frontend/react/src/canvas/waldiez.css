@@ -866,6 +866,24 @@
   cursor: pointer;
 }
 
+/* The flow's own settings head the Library, apart from what it lists. */
+.waldiez .wz-library-flow {
+  margin-bottom: 8px;
+  border: 1px solid var(--wz-line);
+}
+
+/* Patterns fold under "+ Conversation": seven ready-made ones. */
+.waldiez .wz-library-patterns {
+  margin: 6px 0 2px;
+}
+
+.waldiez .wz-library-patterns > summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--wz-dim);
+  margin-bottom: 6px;
+}
+
 .waldiez .wz-member {
   display: flex;
 }

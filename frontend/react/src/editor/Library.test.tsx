@@ -123,3 +123,15 @@ test("a model added is the system's, a tool of each kind is named by its own emp
     expect(getIn(mcp?.doc, ["tools", "mcp-1"])).toEqual({ kind: "mcp", url: "" });
     expect(mcp?.selection).toEqual({ kind: "tool", id: "mcp-1" });
 });
+
+test("a pattern, folded under the conversations, adds a conversation made ready to fill", async () => {
+    const user = userEvent.setup();
+    const shown = show(support(), { kind: "flow" });
+    await user.click(within(library()).getByText("Patterns"));
+    const reflection = within(library()).getByRole("button", { name: "+ Reflection loop" });
+    expect(reflection.title).toBe("A writer and a critic, back and forth, until the critic says APPROVED");
+    await user.click(reflection);
+    const made = shown.changes[0];
+    expect(made?.selection).toEqual({ kind: "conversation", id: "reflection" });
+    expect(made === undefined ? undefined : getIn(made.doc, ["participants", "critic", "kind"])).toBe("llm");
+});

@@ -2,8 +2,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 /**
- * What the flow has, to pick and to add to: its conversations, its
- * participants by kind, and its models and tools, each with a way to add one.
+ * What the flow has, to pick and to add to: its conversations (and patterns,
+ * conversations made ready to fill), its participants by kind, and its models
+ * and tools, each with a way to add one.
  * A participant added while a
  * conversation (or a participant in one) is selected goes into that
  * conversation.
@@ -22,6 +23,7 @@ import {
 } from "./changes";
 import { getIn, isObject } from "./doc";
 import { wordsFor, type Named } from "./names";
+import { insertPattern, PATTERNS } from "./patterns";
 import type { ToolCatalog } from "./catalog";
 import type { Selection } from "./selection";
 
@@ -132,6 +134,26 @@ export function Library({ doc, selection, select, change, catalog }: LibraryProp
             >
                 + Conversation
             </button>
+            <details className="wz-library-patterns">
+                <summary title="A conversation made for you, run after the others: fill in its prompts">
+                    Patterns
+                </summary>
+                <div className="wz-library-adds">
+                    {PATTERNS.map(([name, words, about]) => (
+                        <button
+                            key={name}
+                            type="button"
+                            className="wz-library-add"
+                            title={about}
+                            onClick={() => {
+                                change(d => insertPattern(d, name));
+                            }}
+                        >
+                            + {words}
+                        </button>
+                    ))}
+                </div>
+            </details>
             <h3 className="wz-library-head">Participants</h3>
             {list("participant", named(doc, "participants"))}
             <div className="wz-library-adds">
