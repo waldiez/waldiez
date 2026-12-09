@@ -8,8 +8,8 @@
  */
 import { useId, type ReactElement } from "react";
 
+import { fieldMarks, Said, useProblemsAt } from "./marks";
 import type { Path } from "./doc";
-import { fieldClass, Said, useProblemsAt } from "./marks";
 import { asIs } from "./names";
 
 export interface MembersProps {
@@ -47,7 +47,7 @@ export function Members({
     const id = useId();
     const problems = useProblemsAt(path);
     return (
-        <div className={fieldClass(problems)}>
+        <div {...fieldMarks(problems, path)}>
             <span className="wz-field-label">{label}</span>
             {ids.length === 0 ? <p className="wz-field-hint">None yet.</p> : null}
             <ul className="wz-places">

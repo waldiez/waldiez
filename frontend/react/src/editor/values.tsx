@@ -12,7 +12,7 @@ import { useId, useState, type ReactElement } from "react";
 import type { JsonObject, JsonValue } from "../flow";
 import { isObject, type Path } from "./doc";
 import type { Put } from "./fields";
-import { fieldClass, invalid, Said, useProblemsAt } from "./marks";
+import { fieldMarks, invalid, Said, useProblemsAt } from "./marks";
 
 export interface ListFieldProps {
     readonly label: string;
@@ -45,7 +45,7 @@ export function ListField({
         setTyped("");
     };
     return (
-        <div className={fieldClass(problems)}>
+        <div {...fieldMarks(problems, path)}>
             <label htmlFor={id}>{label}</label>
             <ul className="wz-places">
                 {values.map((value, index) => (
@@ -146,7 +146,7 @@ export function JsonField({
     const reading = read(text);
     const problems = useProblemsAt(path);
     return (
-        <div className={fieldClass(problems)}>
+        <div {...fieldMarks(problems, path)}>
             <label htmlFor={id}>{label}</label>
             <textarea
                 id={id}
@@ -209,7 +209,7 @@ export function LinesField({
     const id = useId();
     const problems = useProblemsAt(path);
     return (
-        <div className={fieldClass(problems)}>
+        <div {...fieldMarks(problems, path)}>
             <label htmlFor={id}>{label}</label>
             <textarea
                 id={id}

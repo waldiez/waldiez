@@ -74,7 +74,7 @@ test("an optional field left empty is removed; a required one keeps the empty te
         kind: "participant",
         id: "writer",
     });
-    await userEvent.clear(field("Writes"));
+    await userEvent.clear(field("Keeps its answer as"));
     await userEvent.clear(field("Name"));
     expect(shown.puts).toEqual([
         [["participants", "writer", "writes"], undefined],

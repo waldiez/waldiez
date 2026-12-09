@@ -203,10 +203,10 @@ function ParticipantFields({
             ) : null}
             <TextField
                 {...common}
-                label="Writes"
+                label="Keeps its answer as"
                 path={at("writes")}
                 value={text(doc, at("writes"))}
-                hint="The context key its turns write. Empty: none."
+                hint="A name its last answer is kept under, for later turns to read as {context.name}. Empty: not kept."
             />
             <Members
                 label="Takes part in"

@@ -15,20 +15,25 @@ from waldiez.flow.errors import Problem
 from waldiez.flow.loader import DeployPath
 from waldiez.flow.policy import DataPathPolicy, PolicyError
 
-from .app import FlowFile, app
+from .app import FlowFile, app, examples
 
 DataPath = Annotated[
     bool,
     typer.Option(
         "--data",
-        help="As the flow runner loads it: with its refusals, by the policy the WALDIEZ_*"
-        " variables set (the default where unset).",
+        help="As wactorz's flow runner loads it (a flow sent to a running wactorz as data):"
+        " with what it refuses by the WALDIEZ_* settings (their defaults where unset)."
+        " Without it, as an export (the flow made an agent of its own).",
     ),
 ]
 ProblemsAsJson = Annotated[bool, typer.Option("--json", help="Print the result as JSON.")]
 
 
-@app.command()
+@app.command(
+    epilog=examples(
+        "waldiez validate review.waldiez", "waldiez validate review.waldiez --data --json"
+    )
+)
 def validate(flow: FlowFile, data: DataPath = False, as_json: ProblemsAsJson = False) -> None:  # noqa: FBT002  # typer reads an option's default here
     """Whether a flow loads, and what in it the native engine cannot run yet.
 
@@ -50,12 +55,15 @@ def validate(flow: FlowFile, data: DataPath = False, as_json: ProblemsAsJson = F
     else:
         errors = sum(p.severity == "error" for p in problems)
         head = "valid" if ok else f"{errors} error{'' if errors == 1 else 's'}"
-        typer.echo(f"{flow}: {head} ({path} path)")
+        typer.echo(f"{flow}: {head} ({AS_WORDS[path]})")
         for problem in problems:
             typer.echo(f"  {problem.severity}: {problem}")
     if not ok:
         raise typer.Exit(1)
 
+
+#: How each way of loading a flow is said after the result.
+AS_WORDS: dict[DeployPath, str] = {"data": "on the flow runner", "export": "as an export"}
 
 ExportTo = Annotated[
     Path | None,
@@ -70,7 +78,12 @@ ModuleName = Annotated[
 Force = Annotated[bool, typer.Option("--force", help="Write over the folder's files.")]
 
 
-@app.command(name="export")
+@app.command(
+    name="export",
+    epilog=examples(
+        "waldiez export review.waldiez", "waldiez export review.waldiez -o agents/review --force"
+    ),
+)
 def export_command(
     flow: FlowFile,
     output: ExportTo = None,

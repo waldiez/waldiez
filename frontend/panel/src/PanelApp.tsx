@@ -226,8 +226,9 @@ function Shown({
     if (entry === undefined) {
         return asked === undefined ? (
             <p className="wz-panel-note">
-                No flow is running here. A flow runs as a wactorz agent: export it, or spawn the flow runner
-                with it. Make one in the Editor.
+                No flow runs on this wactorz yet. Make one in the Editor and download it; then run it here as
+                an agent of its own (<code>waldiez export</code>, then start that agent), or spawn the flow
+                runner with it, which runs a flow given as data. Each running flow gets a tab here.
             </p>
         ) : (
             <p className="wz-panel-note">No flow agent called {asked} runs here.</p>

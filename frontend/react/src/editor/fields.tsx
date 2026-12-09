@@ -10,8 +10,8 @@
 import { useId, useRef, type ReactElement } from "react";
 
 import type { Expression, JsonValue } from "../flow";
+import { fieldMarks, invalid, Said, useProblemsAt } from "./marks";
 import type { Path } from "./doc";
-import { fieldClass, invalid, Said, useProblemsAt } from "./marks";
 
 /** Puts a value at a path; undefined removes it. */
 export type Put = (path: Path, value: JsonValue | undefined) => void;
@@ -75,7 +75,7 @@ export function TextField({
         });
     };
     return (
-        <div className={fieldClass(problems)}>
+        <div {...fieldMarks(problems, path)}>
             <label htmlFor={id}>{label}</label>
             {lines === undefined ? (
                 <input
@@ -201,7 +201,7 @@ export function NumberField({
     const id = useId();
     const problems = useProblemsAt(path);
     return (
-        <div className={fieldClass(problems)}>
+        <div {...fieldMarks(problems, path)}>
             <label htmlFor={id}>{label}</label>
             <input
                 id={id}
@@ -241,7 +241,7 @@ export function Select({ label, value, options, onChange, unset, path }: SelectP
     const problems = useProblemsAt(path);
     const known = value === undefined || options.some(([option]) => option === value);
     return (
-        <div className={fieldClass(problems)}>
+        <div {...fieldMarks(problems, path)}>
             <label htmlFor={id}>{label}</label>
             <select
                 id={id}

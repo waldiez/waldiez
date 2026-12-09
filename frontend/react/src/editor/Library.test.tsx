@@ -112,7 +112,7 @@ test("sections that are missing, or not objects, list nothing; entries that are 
 test("a model added is the system's, a tool of each kind is named by its own empty field; each selected", async () => {
     const shown = show(support(), { kind: "flow" });
     await userEvent.click(within(library()).getByRole("button", { name: "+ Model" }));
-    for (const kind of ["registered", "module", "mcp"]) {
+    for (const kind of ["wactorz tool", "Python function", "MCP server"]) {
         await userEvent.click(within(library()).getByRole("button", { name: `+ ${kind}` }));
     }
     const [model, registered, module, mcp] = shown.changes.map(c => defined(c));

@@ -245,7 +245,9 @@ def test_a_person_answers_by_number_or_name(tmp_path: Path) -> None:
     assert "  1. approved\n  2. revise\n" in out
     assert "  one of 1 to 2, or an option's name\n" in out
     # Typed answers are not echoed here, so a prompt and the next line share one.
-    assert [line.removeprefix("? ") for line in out.splitlines() if "── " in line] == [
+    assert [
+        line.removeprefix("Pick 1 to 2, or a name: ") for line in out.splitlines() if "── " in line
+    ] == [
         "── writer (review, turn 1)",
         "── editor (review, turn 2)",
         "── writer (review, turn 3)",
@@ -416,7 +418,7 @@ def test_wactorz_that_cannot_run_it_says_why(
 def test_without_input_the_text_the_flow_needs_is_asked_for() -> None:
     code, out, _err = run(str(REVIEW), "--llm", "fake", given="hi\n")
     assert code == 0
-    assert out.startswith("text: hi\n── writer (review, turn 1)\n")
+    assert out.startswith("The run's input, text: hi\n── writer (review, turn 1)\n")
 
 
 def test_each_required_property_is_asked_as_its_type(tmp_path: Path) -> None:
@@ -435,14 +437,18 @@ def test_each_required_property_is_asked_as_its_type(tmp_path: Path) -> None:
     path = str(written(tmp_path, raw))
     code, out, err = run(path, "--llm", "fake", "--json", given="hi\n3\nnot json\n")
     assert code == 1  # 'not json' is no array: refused before it starts
-    assert out == "text (the draft): hi\ncount: 3\ntags: not json\n"
+    assert out == (
+        "The run's input, text (the draft): hi\n"
+        "The run's input, count: 3\n"
+        "The run's input, tags: not json\n"
+    )
     assert "'not json' is not of type 'array'" in err
     code, _out, _err = run(path, "--llm", "fake", "--json", given="hi\n3\n[1]\n")
     assert code == 0
     put(raw, "agent.input_schema", {"type": "object", "required": ["text"]})
     put(raw, "agent.output", {"text": "{result}"})
     code, out, _err = run(str(written(tmp_path, raw)), "--llm", "fake", given="hi\n")
-    assert (code, out.splitlines()[0]) == (0, "text: hi")
+    assert (code, out.splitlines()[0]) == (0, "The run's input, text: hi")
 
 
 def test_a_flow_that_needs_no_input_asks_for_none(tmp_path: Path) -> None:

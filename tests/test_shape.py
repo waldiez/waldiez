@@ -115,6 +115,11 @@ def test_a_07_file_is_recognised_and_refused() -> None:
         _ = waldiez.load(LEGACY_07)
     with pytest.raises(LegacyFlowError, match=r"this is a waldiez 0\.7 flow;"):
         _ = waldiez.load({"type": "flow"})
+    with pytest.raises(LegacyFlowError, match=r"this is a waldiez 0\.7 flow;"):
+        _ = waldiez.load({"data": {}})
+    with pytest.raises(FlowError, match=r"not a flow: it has no 'schema'") as caught:
+        _ = waldiez.load({})
+    assert not isinstance(caught.value, LegacyFlowError)
 
 
 @pytest.mark.parametrize("schema", [2, 0, "1", True])

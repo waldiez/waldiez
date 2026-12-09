@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, cast
 
 from typer.testing import CliRunner
 
+import waldiez
 from tests.conftest import obj, put, read
 from tests.test_agent import REVIEW
 from waldiez.cli import app
@@ -24,7 +25,7 @@ def written(tmp_path: Path, flow: object, name: str = "flow.waldiez") -> Path:
 def test_a_valid_flow_says_so() -> None:
     result = CliRunner().invoke(app, ["validate", str(REVIEW)])
     assert result.exit_code == 0
-    assert result.output == f"{REVIEW}: valid (export path)\n"
+    assert result.output == f"{REVIEW}: valid (as an export)\n"
 
 
 def test_every_error_is_said_with_where_it_is(tmp_path: Path) -> None:
@@ -34,7 +35,7 @@ def test_every_error_is_said_with_where_it_is(tmp_path: Path) -> None:
     result = CliRunner().invoke(app, ["validate", str(written(tmp_path, raw))])
     assert result.exit_code == 1
     [head, *lines] = result.output.splitlines()
-    assert head.endswith(": 2 errors (export path)")
+    assert head.endswith(": 2 errors (as an export)")
     assert [line.split(":")[0] for line in lines] == ["  error", "  error"]
     assert any("/conversations/review/max_turns" in line for line in lines)
 
@@ -43,7 +44,7 @@ def test_one_error_is_said_as_one(tmp_path: Path) -> None:
     raw = read(REVIEW)
     put(raw, "conversations.review.max_turns", 0)
     result = CliRunner().invoke(app, ["validate", str(written(tmp_path, raw))])
-    assert result.output.splitlines()[0].endswith(": 1 error (export path)")
+    assert result.output.splitlines()[0].endswith(": 1 error (as an export)")
 
 
 def test_the_data_path_adds_the_flow_runners_refusals(tmp_path: Path) -> None:
@@ -53,7 +54,7 @@ def test_the_data_path_adds_the_flow_runners_refusals(tmp_path: Path) -> None:
     assert CliRunner().invoke(app, ["validate", str(path)]).exit_code == 0
     refused = CliRunner().invoke(app, ["validate", "--data", str(path)])
     assert refused.exit_code == 1
-    assert "(data path)" in refused.output
+    assert "(on the flow runner)" in refused.output
     assert "/tools/lookup" in refused.output
 
 
@@ -97,3 +98,17 @@ def test_the_result_as_json(tmp_path: Path) -> None:
 def test_a_file_that_is_not_there_is_a_usage_error(tmp_path: Path) -> None:
     result = CliRunner().invoke(app, ["validate", str(tmp_path / "gone.waldiez")])
     assert result.exit_code == 2  # noqa: PLR2004  # click's usage error
+
+
+def test_the_version_is_said() -> None:
+    result = CliRunner().invoke(app, ["--version"])
+    assert (result.exit_code, result.output) == (0, f"waldiez {waldiez.__version__}\n")
+
+
+def test_each_commands_help_ends_with_examples_and_no_markup() -> None:
+    commands: list[list[str]] = [[], ["run"], ["validate"], ["export"], ["tools"], ["edit"]]
+    for command in commands:
+        said = CliRunner().invoke(app, [*command, "--help"], terminal_width=100).output
+        assert "Examples:" in said
+        assert "$ waldiez " in said
+        assert "``" not in said

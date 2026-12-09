@@ -11,12 +11,12 @@ from waldiez.tools.catalog import Catalog, Entry, catalog
 from waldiez.tools.load import ENTRY_POINT_GROUP
 from waldiez.tools.servers import ENV_VAR as SERVERS_ENV_VAR
 
-from .app import app
+from .app import app, examples
 
 AsJson = Annotated[bool, typer.Option("--json", help="Print the catalog as JSON.")]
 
 
-@app.command()
+@app.command(epilog=examples("waldiez tools", "waldiez tools --json"))
 def tools(as_json: AsJson = False) -> None:  # noqa: FBT002  # typer reads an option's default here
     """The tools flows can use here: registered tools and named MCP servers.
 

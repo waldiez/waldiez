@@ -488,6 +488,36 @@
   }
 }
 
+/* Why Run cannot be pressed, beside it. */
+.waldiez .wz-run-why {
+  align-self: center;
+  font-size: 12px;
+  color: var(--wz-dim);
+}
+
+/* What a finished run gave back, under its turns. */
+.waldiez .wz-output {
+  margin: 8px 12px 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--wz-line);
+  border-radius: 8px;
+  background: var(--wz-surface);
+}
+
+.waldiez .wz-output h4 {
+  margin: 0 0 4px;
+  font-size: 12px;
+  color: var(--wz-dim);
+}
+
+.waldiez .wz-output pre {
+  margin: 0;
+  max-height: 16em;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-size: 13px;
+}
+
 /* ── problems ─────────────────────────────────────────────────────────────── */
 
 .waldiez .wz-problems {
@@ -504,6 +534,37 @@
   font-size: 13px;
   font-weight: 600;
   color: var(--wz-dim);
+}
+
+/* The list folds under its count: the count is the line a click opens it on. */
+.waldiez .wz-problems-fold > summary {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.waldiez .wz-problems-fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.waldiez .wz-problems-fold > summary::before {
+  content: "▸";
+  color: var(--wz-dim);
+}
+
+.waldiez .wz-problems-fold[open] > summary::before {
+  content: "▾";
+}
+
+.waldiez .wz-problems-fold:not([open]) .wz-problems-head {
+  margin: 0;
+}
+
+.waldiez .wz-problems-fold > summary:focus-visible {
+  outline: 2px solid var(--wz-focus);
+  outline-offset: 2px;
 }
 
 .waldiez .wz-problems ul {

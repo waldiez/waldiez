@@ -233,7 +233,7 @@ test("a whole flow that is not one is said at its root", async () => {
 
 test("no flow running here says how one comes to run", async () => {
     render(<PanelApp host={new FakeHost(listing())} />);
-    expect(await screen.findByText(/No flow is running here/)).toBeDefined();
+    expect(await screen.findByText(/No flow runs on this wactorz yet/)).toBeDefined();
 });
 
 test("a list that cannot be read says why, and can be read again", async () => {

@@ -77,7 +77,7 @@ test("the last tool taken out removes the list", async () => {
 test("handoffs: each opens the participant; added, taken out, and finish turned off", async () => {
     const shown = show(doc("support.waldiez"), "billing");
     expect(finish().checked).toBe(true);
-    expect([...choice("Add a handoff").options].map(o => o.value)).toEqual([
+    expect([...choice("Add one to pass to").options].map(o => o.value)).toEqual([
         "",
         "triage",
         "tech",
@@ -85,7 +85,7 @@ test("handoffs: each opens the participant; added, taken out, and finish turned 
         "checker",
     ]);
     await userEvent.click(button("supervisor"));
-    await userEvent.selectOptions(choice("Add a handoff"), "tech");
+    await userEvent.selectOptions(choice("Add one to pass to"), "tech");
     await userEvent.click(button("Take supervisor out"));
     await userEvent.click(finish());
     expect(shown.picks).toEqual([{ kind: "participant", id: "supervisor" }]);
@@ -109,7 +109,7 @@ test("handoffs with neither a participant nor finish are removed; finish turned 
 test("a person hands off but has no tools", () => {
     show(doc("support.waldiez"), "supervisor");
     expect(screen.queryByText("Tools")).toBeNull();
-    expect(screen.getByText("Hands off to")).toBeTruthy();
+    expect(screen.getByText("Can pass the turn to")).toBeTruthy();
 });
 
 test("a handoff to one in no conversation with it is said to be never offered", () => {
@@ -128,9 +128,9 @@ test("one never offered is said in the singular; a list with what is not an id k
 test("a structured reply does not hand off: said, unless it has handoffs for the problem list", () => {
     show(doc("support.waldiez", ["participants.checker.response_schema", { type: "object" }]), "checker");
     expect(screen.getByText(/Its reply is structured/u)).toBeTruthy();
-    expect(screen.queryByText("Hands off to")).toBeNull();
+    expect(screen.queryByText("Can pass the turn to")).toBeNull();
     show(doc("support.waldiez", ["participants.tech.response_schema", { type: "object" }]), "tech");
-    expect(screen.getByText("Hands off to")).toBeTruthy();
+    expect(screen.getByText("Can pass the turn to")).toBeTruthy();
 });
 
 test("tools and handoffs that are not lists or objects show as none", () => {

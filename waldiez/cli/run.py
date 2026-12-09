@@ -29,7 +29,16 @@ from waldiez.flow.replies import reply_problems
 from waldiez.launch import FollowError, Following, Launch, LaunchError, follow, launched
 from waldiez.local import LocalRun, LocalRunError, prepare, run_local
 
-from .app import EnvFile, FlowFile, ModelName, Provider, app, settings_environ, settings_folder
+from .app import (
+    EnvFile,
+    FlowFile,
+    ModelName,
+    Provider,
+    app,
+    examples,
+    settings_environ,
+    settings_folder,
+)
 from .terminal import (
     NoInputError,
     StepPrompt,
@@ -70,7 +79,13 @@ OnWactorz = Annotated[
 ]
 
 
-@app.command()
+@app.command(
+    epilog=examples(
+        "waldiez run review.waldiez -i 'a draft'",
+        "waldiez run review.waldiez --llm fake -i 'a draft'   # no model or key",
+        "waldiez run review.waldiez --wactorz -i 'a draft'",
+    )
+)
 def run(  # noqa: PLR0913, PLR0917  # each is one of the command's options, as typer reads them
     flow: FlowFile,
     given: InputText = None,
@@ -175,9 +190,8 @@ def _asked(schema: JsonSchema) -> JsonObject:
     for name in names:  # the loader holds them to strings; the type checker cannot know
         prop = properties.get(name) if isinstance(properties, dict) else None
         about = prop.get("description") if isinstance(prop, dict) else None
-        line = cast(
-            "str", typer.prompt(name if not isinstance(about, str) else f"{name} ({about})")
-        )
+        asking = f"The run's input, {name}" + ("" if not isinstance(about, str) else f" ({about})")
+        line = cast("str", typer.prompt(asking))
         typed[name] = line if _is_text(prop) else _json_or_text(line)
     return typed
 

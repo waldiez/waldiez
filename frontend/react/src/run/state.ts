@@ -15,7 +15,7 @@
  * Run and conversation ids arrive from a broker, so they are kept in maps,
  * where no id can be mistaken for something every object has.
  */
-import type { Id, Outcome } from "../flow";
+import type { Id, JsonValue, Outcome } from "../flow";
 import type { DoneEvent, EndEvent, RunEvent, RunOutcome, SpeakingEvent, TurnEvent } from "./events";
 
 /** How many runs are kept; the oldest ended ones go first. */
@@ -39,6 +39,8 @@ export interface RunEnding {
     readonly conversation: Id | null;
     readonly reason: string;
     readonly outcome: RunOutcome;
+    /** What the run gave back (its last result, or its output fields); null for none. */
+    readonly output: JsonValue;
 }
 
 /** The turn being made: who is speaking, where, and the number the turn will have. */
@@ -159,7 +161,7 @@ function withEnd(run: Run, event: EndEvent): Run {
 }
 
 function withDone(run: Run, event: DoneEvent): Run {
-    const { conversation, reason, outcome, total_cost_usd: total } = event;
+    const { conversation, reason, outcome, output, total_cost_usd: total } = event;
     const cost = total ?? run.cost;
-    return { ...settled(run), cost, ended: { conversation, reason, outcome } };
+    return { ...settled(run), cost, ended: { conversation, reason, outcome, output } };
 }

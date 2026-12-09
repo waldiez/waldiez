@@ -72,7 +72,7 @@ test("a flow with problems lists each where it is", async () => {
     const broken = exampleText("review.waldiez").replace('"max_turns": 6', '"max_turns": 0');
     await user.upload(screen.getByLabelText("Open a file…"), file(broken, "broken.waldiez"));
     expect(await screen.findByText("/conversations/review/max_turns")).toBeDefined();
-    expect(screen.getByText(/0 is less than 1/)).toBeDefined();
+    expect(screen.getByText(/is below the least, 1/)).toBeDefined();
 });
 
 test("a choice that is no example opens nothing", () => {

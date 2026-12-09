@@ -27,7 +27,7 @@ test("mounting draws the tab with its style, and the function it returns takes b
         unmount = mount(root, host);
     });
     expect(root.querySelector("style")?.textContent).toBeDefined();
-    expect(await screen.findByText(/No flow is running here/)).toBeDefined();
+    expect(await screen.findByText(/No flow runs on this wactorz yet/)).toBeDefined();
     act(() => {
         unmount();
     });

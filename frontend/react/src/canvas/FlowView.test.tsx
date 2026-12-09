@@ -6,7 +6,7 @@ import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 
 import { defined, example, put, type Json } from "../../../testing/flows";
-import { parseFlow, type Flow } from "../flow";
+import { parseFlow, type Flow, type JsonValue } from "../flow";
 import { follow, NO_RUNS, type RunEvent, type RunOutcome, type Runs, type TurnEvent } from "../run";
 import { FlowView } from "./FlowView";
 import { ending, MAX_INDENT } from "./RunTimeline";
@@ -104,7 +104,7 @@ test("a run that ended says how, and a failed one marks everyone", () => {
     const { unmount } = render(<FlowView flow={REVIEW} runs={done} />);
     expect(within(screen.getByRole("region", { name: "Turns" })).getByText("done: approved")).toBeDefined();
     expect(within(node(/^Conversation Review/)).getByText("done: approved")).toBeDefined();
-    expect(node("writer, llm, waiting")).toBeDefined();
+    expect(node("writer, llm")).toBeDefined(); // over: nobody waits
     unmount();
     const failed = runsOf([
         turn("r1", 1, "writer", "v1"),
@@ -302,7 +302,7 @@ test("a run that has taken no turn has nobody speaking", () => {
     render(<FlowView flow={REVIEW} runs={runs} />);
     expect(screen.getByText("0 turns")).toBeDefined();
     expect(screen.queryByText(/spoke, turn/)).toBeNull();
-    expect(node("writer, llm, waiting")).toBeDefined();
+    expect(node("writer, llm")).toBeDefined(); // its conversation is over
 });
 
 test("a conversation the run has not reached shows no turns, and an avatar of a flow's own is drawn", () => {
@@ -335,7 +335,7 @@ test("a conversation the run has not reached shows no turns, and an avatar of a 
 test("one turn is said as one", () => {
     render(<FlowView flow={REVIEW} runs={runsOf([turn("r", 1, "writer", "v1")])} />);
     expect(screen.getByText("1 turn")).toBeDefined();
-    expect(screen.getByText("free")).toBeDefined();
+    expect(screen.getByText("$0.00")).toBeDefined();
 });
 
 test("nothing an accessibility check finds", async () => {
@@ -474,4 +474,22 @@ test("an end nobody chose is said as a warning", () => {
     );
     const said = screen.getByText("ended: nobody was chosen to speak next");
     expect(said.className).toBe("wz-ended wz-ended-unchosen");
+});
+
+test("a run's output is shown under its turns once it is done: text as it is, the rest as JSON", () => {
+    const ended = (output: JsonValue): Runs =>
+        runsOf([
+            turn("r1", 1, "writer", "v1"),
+            { ...doneEvent("r1", "success", "approved"), output } as RunEvent,
+        ]);
+    const { rerender } = render(<FlowView flow={REVIEW} runs={ended("the final draft")} />);
+    expect(screen.getByRole("region", { name: "Output" }).querySelector("pre")?.textContent).toBe(
+        "the final draft",
+    );
+    rerender(<FlowView flow={REVIEW} runs={ended({ score: 3 })} />);
+    expect(screen.getByRole("region", { name: "Output" }).querySelector("pre")?.textContent).toBe(
+        '{\n  "score": 3\n}',
+    );
+    rerender(<FlowView flow={REVIEW} runs={ended(null)} />);
+    expect(screen.queryByRole("region", { name: "Output" })).toBeNull();
 });

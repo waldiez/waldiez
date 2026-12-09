@@ -155,7 +155,9 @@ test("with no flow running, the tab says how to make one; with nothing to judge 
     const host = new Dashboard({ [FLOWS_ROUTE]: { ok: true, value: { flows: [] } } });
     const user = userEvent.setup();
     render(<PanelApp host={host} />);
-    expect(await screen.findByText(/No flow is running here.*Make one in the Editor\./)).toBeDefined();
+    expect(
+        await screen.findByText(/No flow runs on this wactorz yet\. Make one in the Editor/),
+    ).toBeDefined();
     await user.click(screen.getByRole("button", { name: "Editor" }));
     expect(await screen.findByDisplayValue("New flow")).toBeDefined();
     expect(host.asked).toEqual([FLOWS_ROUTE, POLICY_ROUTE, TOOLS_ROUTE]);

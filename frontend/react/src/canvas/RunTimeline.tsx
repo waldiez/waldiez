@@ -8,7 +8,7 @@
 import type { ReactElement, ReactNode } from "react";
 
 import { avatarUrl, lookFor } from "../avatars";
-import { own, type Flow } from "../flow";
+import { own, type Flow, type JsonValue } from "../flow";
 import type { Run, RunOutcome, Turn } from "../run";
 
 export interface RunTimelineProps {
@@ -56,7 +56,7 @@ function indent(depth: number): number {
 
 /** Dollars, as a timeline shows a cost. */
 export function dollars(amount: number): string {
-    return amount === 0 ? "free" : `$${amount < 0.01 ? amount.toFixed(4) : amount.toFixed(2)}`;
+    return `$${amount > 0 && amount < 0.01 ? amount.toFixed(4) : amount.toFixed(2)}`;
 }
 
 export function RunTimeline({ flow, run, children }: RunTimelineProps): ReactElement {
@@ -78,9 +78,22 @@ export function RunTimeline({ flow, run, children }: RunTimelineProps): ReactEle
                     <TurnItem key={turn.seq} flow={flow} turn={turn} />
                 ))}
             </ol>
+            {run.ended === undefined || run.ended.output === null ? null : (
+                <Output output={run.ended.output} />
+            )}
             <p className="wz-announce" aria-live="polite">
                 {last === undefined ? "" : `${speakerName(flow, last)} spoke, turn ${String(last.turn)}`}
             </p>
+        </section>
+    );
+}
+
+/** What a run gave back: text as it is, anything else as JSON. */
+function Output({ output }: { readonly output: JsonValue }): ReactElement {
+    return (
+        <section className="wz-output" aria-label="Output">
+            <h4>Output</h4>
+            <pre>{typeof output === "string" ? output : JSON.stringify(output, null, 2)}</pre>
         </section>
     );
 }

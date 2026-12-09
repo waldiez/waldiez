@@ -49,6 +49,14 @@ class FlowError(ValueError):
         return cls([Problem("", "a flow is a JSON object")], "not a flow")
 
     @classmethod
+    def no_schema(cls) -> "FlowError":
+        """The error for an object with no ``schema`` that is no 0.7 flow either."""
+        return cls(
+            [Problem("", "not a flow: it has no 'schema' (a flow file begins with \"schema\": 1)")],
+            "not a flow",
+        )
+
+    @classmethod
     def model_disagrees(cls, problems: list[Problem]) -> "FlowError":
         """The error for a flow the JSON Schema passed and the models refused (a waldiez bug)."""
         return cls(problems, "flow passed the schema but not its model (a waldiez bug)")

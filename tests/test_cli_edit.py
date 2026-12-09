@@ -3,6 +3,7 @@
 
 import asyncio
 import contextlib
+import errno
 import webbrowser
 from collections.abc import Callable
 from http import HTTPStatus
@@ -76,13 +77,28 @@ def test_a_path_it_cannot_edit_is_said(tmp_path: Path) -> None:
     assert "waldiez edit: 'notes.txt' is not a .waldiez file's name in this folder" in result.output
 
 
+@pytest.mark.parametrize(
+    ("refused", "said"),
+    [
+        (
+            OSError(errno.EADDRINUSE, "Address in use"),
+            "port 8080 is taken: another program listens",
+        ),
+        (
+            OSError(errno.EACCES, "Permission denied"),
+            "port 8080 is not one this user may listen on",
+        ),
+        (OSError(errno.EADDRNOTAVAIL, "Cannot assign"), "Cannot assign"),
+        (OSError("address already in use"), "address already in use"),
+    ],
+)
 def test_a_port_it_cannot_listen_on_is_said(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, refused: OSError, said: str
 ) -> None:
-    _ = faked(monkeypatch, OSError("address already in use"))
-    result = CliRunner().invoke(app, ["edit", "--no-browser", str(tmp_path)])
+    _ = faked(monkeypatch, refused)
+    result = CliRunner().invoke(app, ["edit", "--no-browser", "--port", "8080", str(tmp_path)])
     assert result.exit_code == 1
-    assert "waldiez edit: address already in use" in result.output
+    assert f"waldiez edit: {said}" in result.output
 
 
 def test_ctrl_c_stops_it_in_a_line(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

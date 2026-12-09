@@ -74,9 +74,12 @@ class TerminalOperator:
         typer.echo(question.text)
         for number, option in enumerate(question.options, start=1):
             typer.echo(f"  {number}. {option}")
+        prompt = (
+            "Your answer: " if question.words else f"Pick 1 to {len(question.options)}, or a name: "
+        )
         async with asyncio.timeout(question.timeout_s):
             while True:
-                line = await self.read("? ")
+                line = await self.read(prompt)
                 if line == "":
                     raise NoInputError
                 answer = self._answer(question, line.strip())

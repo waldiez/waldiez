@@ -102,6 +102,8 @@ def _shape(data: JsonValue) -> Flow:
     if not isinstance(data, dict):
         raise FlowError.not_an_object()
     if "schema" not in data:
+        if data.get("type") != "flow" and "data" not in data:  # what every 0.7 file has
+            raise FlowError.no_schema()
         version = data.get("version")
         raise LegacyFlowError(version if isinstance(version, str) else None)
     version = data["schema"]

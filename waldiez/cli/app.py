@@ -8,6 +8,15 @@ from typing import Annotated
 import typer
 from dotenv import dotenv_values
 
+from waldiez._version import __version__
+
+
+def examples(*commands: str) -> str:
+    """A command's help epilog: ``commands``, one a line, under "Examples"."""
+    # Rich joins an epilog's lines; a line of its own each takes an empty line between.
+    return "Examples:\n\n" + "\n\n".join(f"  $ {command}" for command in commands)
+
+
 app = typer.Typer(
     name="waldiez",
     no_args_is_help=True,
@@ -17,9 +26,32 @@ app = typer.Typer(
 )
 
 
-@app.callback()
-def _waldiez() -> None:
+def _show_version(asked: bool) -> None:  # noqa: FBT001  # typer passes the flag as it is
+    """Print the version and stop, when ``--version`` asked for it."""
+    if asked:
+        typer.echo(f"waldiez {__version__}")
+        raise typer.Exit
+
+
+Version = Annotated[
+    bool,
+    typer.Option(
+        "--version",
+        callback=_show_version,
+        is_eager=True,
+        help="Print the version and exit.",
+    ),
+]
+
+
+@app.callback(
+    epilog=examples(
+        "waldiez edit flows/", "waldiez run flows/review.waldiez --llm fake -i 'a draft'"
+    )
+)
+def _waldiez(version: Version = False) -> None:  # noqa: FBT002  # typer reads an option's default here
     """Design multi-agent flows and run them on wactorz."""
+    _ = version
 
 
 #: A flow file, as every command that reads one takes it.

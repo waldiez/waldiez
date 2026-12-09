@@ -8,6 +8,10 @@
  * flow to an export, or that it runs either way. Given `onPick`, each place is
  * a button: an editor shows what is there. Given `place`, a place is said in
  * words, its pointer in the tooltip.
+ *
+ * It takes one line under the canvas when nothing is wrong: the list folds
+ * under its count, opened while there are errors, closed while there are only
+ * warnings (a click opens it).
  */
 import type { ReactElement } from "react";
 
@@ -57,12 +61,51 @@ export function ProblemList({
         ...problems.filter(p => p.severity === "error"),
         ...problems.filter(p => p.severity === "warning"),
     ];
+    const head = (
+        <h3 className="wz-problems-head">
+            {problemCount(problems)}
+            <Runs refusals={refusals} />
+        </h3>
+    );
+    if (problems.length === 0 && refusals?.length === 0) {
+        return (
+            <section className="wz-problems" aria-label="Problems">
+                {head}
+            </section>
+        );
+    }
+    const hasErrors = ordered[0]?.severity === "error";
     return (
         <section className="wz-problems" aria-label="Problems">
-            <h3 className="wz-problems-head">
-                {problemCount(problems)}
-                <Runs refusals={refusals} />
-            </h3>
+            <details className="wz-problems-fold" open={hasErrors}>
+                <summary>{head}</summary>
+                <Listed
+                    ordered={ordered}
+                    refusals={refusals}
+                    judgedBy={judgedBy}
+                    onPick={onPick}
+                    place={place}
+                />
+            </details>
+        </section>
+    );
+}
+
+function Listed({
+    ordered,
+    refusals,
+    judgedBy,
+    onPick,
+    place,
+}: {
+    readonly ordered: readonly Problem[];
+    readonly refusals: readonly Problem[] | undefined;
+    readonly judgedBy: string | undefined;
+    readonly onPick: ((problem: Problem) => void) | undefined;
+    readonly place: ((pointer: string) => string) | undefined;
+}): ReactElement {
+    return (
+        <>
             <ul>
                 {ordered.map((problem, i) => (
                     // A flow can say the same thing twice at one place, so the place in the list keys it too.
@@ -79,8 +122,9 @@ export function ProblemList({
             {refusals === undefined || refusals.length === 0 ? null : (
                 <>
                     <p className="wz-problems-note">
-                        The flow runner refuses these; an export runs them
-                        {judgedBy === undefined ? "" : ` (judged by ${judgedBy})`}.
+                        wactorz&apos;s flow runner refuses these
+                        {judgedBy === undefined ? "" : ` (judged by ${judgedBy})`}; exported, the flow runs
+                        them.
                     </p>
                     <ul aria-label="Export only">
                         {refusals.map((refusal, i) => (
@@ -96,9 +140,15 @@ export function ProblemList({
                     </ul>
                 </>
             )}
-        </section>
+        </>
     );
 }
+
+/** The two ways a flow runs, for who wonders. */
+const TWO_WAYS =
+    "Two ways to run a flow. Sent as data to a running wactorz, its flow runner runs it within that " +
+    "wactorz's settings (no code, only the models and tools allowed). Exported, the flow becomes an agent " +
+    "of its own, which runs all of it.";
 
 /** Where the flow runs, after the count: either way, or as an export only. */
 function Runs({ refusals }: { readonly refusals: readonly Problem[] | undefined }): ReactElement | null {
@@ -106,10 +156,13 @@ function Runs({ refusals }: { readonly refusals: readonly Problem[] | undefined 
         return null;
     }
     return (
-        <span className={refusals.length === 0 ? "wz-runs wz-runs-both" : "wz-runs wz-runs-export"}>
+        <span
+            className={refusals.length === 0 ? "wz-runs wz-runs-both" : "wz-runs wz-runs-export"}
+            title={TWO_WAYS}
+        >
             {refusals.length === 0
-                ? " · runs on the flow runner and as an export"
-                : ` · export only: ${counted(refusals.length, "refusal")} by the flow runner`}
+                ? " · runs on wactorz's flow runner, and exported"
+                : ` · runs only exported: the flow runner refuses ${String(refusals.length)} ${refusals.length === 1 ? "thing" : "things"}`}
         </span>
     );
 }

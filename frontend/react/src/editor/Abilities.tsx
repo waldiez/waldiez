@@ -106,11 +106,11 @@ export function HandoffFields({ doc, id, put, settle, select }: AbilitiesProps):
     return (
         <>
             <Members
-                label="Hands off to"
+                label="Can pass the turn to"
                 path={at}
                 ids={to}
                 others={keysAt(doc, ["participants"]).filter(pid => pid !== id && !to.includes(pid))}
-                adding="Add a handoff"
+                adding="Add one to pass to"
                 words={words}
                 pick={pid => {
                     select({ kind: "participant", id: pid });

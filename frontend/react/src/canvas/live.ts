@@ -33,8 +33,9 @@ export const IDLE: Live = { moods: new Map(), frames: new Map() };
 /**
  * How ``run`` shows on ``graph``. While a turn is being made its speaker is
  * thinking; between turns the latest speaker is speaking. The rest of that
- * conversation is idle, the participants of every other conversation are
- * waiting, and when the run has ended other than in success, every one is failed.
+ * conversation is idle, as are those of a conversation that has ended; those of
+ * a conversation not reached yet are waiting. Once the run has ended, every one
+ * is idle, or failed when it ended other than in success.
  */
 export function liveOf(graph: Graph, run: Run | undefined): Live {
     if (run === undefined) {
@@ -72,10 +73,13 @@ function frameOf(conversation: Id, active: Id | undefined, run: Run): FrameLive 
 }
 
 function moodOf(conversation: Id, participant: Id, active: Id | undefined, run: Run): Mood {
-    if (run.ended !== undefined && run.ended.outcome !== "success") {
-        return "failed";
+    if (run.ended !== undefined) {
+        return run.ended.outcome === "success" ? "idle" : "failed"; // over: nobody waits
     }
-    if (active !== conversation || run.conversations.get(conversation)?.ended !== undefined) {
+    if (run.conversations.get(conversation)?.ended !== undefined) {
+        return "idle"; // its conversation is over
+    }
+    if (active !== conversation) {
         return "waiting";
     }
     if (run.speaking !== undefined) {

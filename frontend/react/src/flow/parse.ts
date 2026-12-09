@@ -16,6 +16,7 @@ import { Validator, type OutputUnit, type Schema } from "@cfworker/json-schema";
 
 import schema from "../../../../waldiez/flow/schema/flow-1.json";
 import type { Problem } from "./problems";
+import { inWords } from "./wording";
 import type { Flow } from "./types";
 
 /** The schema numbers this library reads. */
@@ -75,7 +76,7 @@ function parseWith(checker: Validator, data: unknown): Parsed {
         return refused("", "a flow is a JSON object");
     }
     if (!("schema" in data)) {
-        return refused("", "this is a waldiez 0.7 file (it has no `schema`): open it with waldiez 0.7");
+        return noSchema(data);
     }
     const version: unknown = data.schema;
     if (typeof version !== "number" || !SUPPORTED_SCHEMAS.includes(version)) {
@@ -90,6 +91,13 @@ function parseWith(checker: Validator, data: unknown): Parsed {
     }
     const explained = explain(result.errors).filter(e => !WRAPPERS.has(e.keyword));
     return { ok: false, problems: explained.map(problem) };
+}
+
+/** An object with no `schema`: a 0.7 file (what every one has: "type": "flow", or its "data"), or no flow. */
+function noSchema(data: object): Parsed {
+    return "data" in data || ("type" in data && data.type === "flow")
+        ? refused("", "this is a waldiez 0.7 file (it has no `schema`): open it with waldiez 0.7")
+        : refused("", 'not a flow: it has no "schema" (a flow file begins with "schema": 1)');
 }
 
 /** A file's text read as a flow: JSON first, then `parseFlow`. */
@@ -172,6 +180,6 @@ function refused(pointer: string, message: string): Parsed {
 }
 
 function problem(unit: OutputUnit): Problem {
-    const message = unit.keyword === "false" ? "is not allowed here" : unit.error;
+    const message = unit.keyword === "false" ? "is not allowed here" : inWords(unit.keyword, unit.error);
     return { pointer: unit.instanceLocation.replace(/^#/, ""), message, severity: "error" };
 }

@@ -153,9 +153,14 @@ test("a run ends when it says it is done, not when a conversation ends", () => {
     const middle = play([end("r1", "first", "failure")]).byId.get("r1");
     expect(middle?.ended).toBeUndefined();
     const over = play([end("r1", "second", "success"), done("r1", "success", "second")]).byId.get("r1");
-    expect(over?.ended).toEqual({ conversation: "second", reason: "success", outcome: "success" });
+    expect(over?.ended).toEqual({
+        conversation: "second",
+        reason: "success",
+        outcome: "success",
+        output: null,
+    });
     const broke = play([speaking("r1", "review", 1, "writer"), done("r1", "error", null)]).byId.get("r1");
-    expect(broke?.ended).toEqual({ conversation: null, reason: "error", outcome: "error" });
+    expect(broke?.ended).toEqual({ conversation: null, reason: "error", outcome: "error", output: null });
     expect(broke?.speaking).toBeUndefined();
 });
 

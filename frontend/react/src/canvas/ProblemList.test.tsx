@@ -46,13 +46,27 @@ test("refusals are listed after the problems as export only; with none the flow 
     const refusal = { pointer: "/tools/t", message: "a module tool is code", severity: "error" } as const;
     const { unmount } = render(<ProblemList problems={[]} refusals={[refusal]} />);
     expect(screen.getByRole("heading").textContent).toBe(
-        "no problems · export only: 1 refusal by the flow runner",
+        "no problems · runs only exported: the flow runner refuses 1 thing",
     );
-    expect(screen.getByText("The flow runner refuses these; an export runs them.")).toBeDefined();
+    expect(
+        screen.getByText("wactorz's flow runner refuses these; exported, the flow runs them."),
+    ).toBeDefined();
     expect(within(screen.getByRole("list", { name: "Export only" })).getByText("export only")).toBeDefined();
     unmount();
     render(<ProblemList problems={[]} refusals={[]} />);
     expect(screen.getByRole("heading").textContent).toBe(
-        "no problems · runs on the flow runner and as an export",
+        "no problems · runs on wactorz's flow runner, and exported",
     );
+});
+
+test("the list folds under its count: open with errors, closed with warnings alone, a line with nothing to list", () => {
+    const warning = { pointer: "/a", message: "m", severity: "warning" } as const;
+    const error = { pointer: "/b", message: "m", severity: "error" } as const;
+    const { container, rerender } = render(<ProblemList problems={[warning]} />);
+    expect(container.querySelector("details")?.open).toBe(false);
+    rerender(<ProblemList problems={[warning, error]} />);
+    expect(container.querySelector("details")?.open).toBe(true);
+    rerender(<ProblemList problems={[]} refusals={[]} />);
+    expect(container.querySelector("details")).toBeNull();
+    expect(container.textContent).toContain("no problems");
 });

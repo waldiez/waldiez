@@ -21,7 +21,7 @@ import {
     type NodeChangeset,
     type XYPosition,
 } from "@xyflow/react";
-import { useCallback, useEffect, useMemo, useState, type ReactElement } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 
 import { known, type Flow } from "../flow";
 import type { Run } from "../run";
@@ -156,16 +156,33 @@ export function useDragging(
     onMove: FlowCanvasProps["onMove"],
 ): Dragging {
     const [moving, setMoving] = useState<ReadonlyMap<string, XYPosition>>(NOT_MOVING);
-    const follow = useCallback((changes: NodeChangeset<CanvasNode>) => {
-        const moves = changes
-            .getByType("position")
-            .flatMap(({ id, position, dragging }) =>
+    // The nodes being dragged now: a drag's last change, not dragging, is its drop's (`drop`).
+    const draggedRef = useRef<ReadonlySet<string>>(new Set());
+    const follow = useCallback(
+        (changes: NodeChangeset<CanvasNode>) => {
+            const positions = changes.getByType("position");
+            const moves = positions.flatMap(({ id, position, dragging }) =>
                 dragging === true && position !== undefined ? [[id, position] as const] : [],
             );
-        if (moves.length > 0) {
-            setMoving(before => new Map([...before, ...moves]));
-        }
-    }, []);
+            if (moves.length > 0) {
+                draggedRef.current = new Set([...draggedRef.current, ...moves.map(([id]) => id)]);
+                setMoving(before => new Map([...before, ...moves]));
+            }
+            // An arrow key moves the picked node a step: placed at once, as a drop is.
+            for (const { id, position, dragging } of positions) {
+                const node = byId.get(id);
+                if (
+                    node !== undefined &&
+                    dragging !== true &&
+                    position !== undefined &&
+                    !draggedRef.current.has(id)
+                ) {
+                    onMove?.(node, { x: Math.round(position.x), y: Math.round(position.y) });
+                }
+            }
+        },
+        [byId, onMove],
+    );
     const drop = useCallback(
         (_event: unknown, node: CanvasNode) => {
             // Only a node of the graph is drawn, so only one can be dropped.
@@ -174,6 +191,7 @@ export function useDragging(
                 y: Math.round(node.position.y),
             });
             setMoving(NOT_MOVING);
+            draggedRef.current = new Set();
         },
         [byId, onMove],
     );

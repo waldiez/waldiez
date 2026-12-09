@@ -19,7 +19,9 @@ import type { Path } from "./doc";
 import { download } from "./download";
 import { useJudging, type EditorHost } from "./host";
 import { CatalogAtFields } from "./catalog";
+import { useFocusOnPick } from "./focus";
 import { Inspector } from "./Inspector";
+import { deletion, selectionKey, typing } from "./keys";
 import { ProblemsAtFields } from "./marks";
 import { placeWords } from "./places";
 import { Library } from "./Library";
@@ -101,18 +103,28 @@ export function Editor({ doc, colorMode = "system", host, onChange }: EditorProp
         [pickedConversation, pickedId],
     );
     const place = useCallback((pointer: string) => placeWords(current, pointer), [current]);
+    const [fieldsRef, focusAt] = useFocusOnPick<HTMLDivElement>();
     const onProblem = useCallback(
         (problem: Problem) => {
             select(selectionOfPointer(problem.pointer));
+            focusAt(problem.pointer);
         },
-        [select],
+        [select, focusAt],
     );
     const onKeyDown = (event: KeyboardEvent): void => {
         const step = historyKey(event);
+        const asked = selectionKey(event);
+        const deleting = asked === "delete" ? deletion(selection) : undefined;
         if (step !== undefined) {
-            event.preventDefault();
             dispatch({ type: step });
+        } else if (asked === "flow") {
+            select(FLOW);
+        } else if (deleting === undefined) {
+            return;
+        } else {
+            change(deleting);
         }
+        event.preventDefault();
     };
     return (
         // The keys are the toolbar's buttons' too; this only listens for them, for those who type.
@@ -168,7 +180,7 @@ export function Editor({ doc, colorMode = "system", host, onChange }: EditorProp
                     />
                 </div>
             </header>
-            <div className="wz-body">
+            <div className="wz-body" ref={fieldsRef}>
                 <Library
                     doc={state.doc}
                     selection={selection}
@@ -228,9 +240,7 @@ export function Editor({ doc, colorMode = "system", host, onChange }: EditorProp
 export function historyKey(
     event: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "shiftKey" | "target">,
 ): "undo" | "redo" | undefined {
-    const target = event.target as Partial<HTMLElement>;
-    const typing = target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT";
-    if (typing || !(event.ctrlKey || event.metaKey)) {
+    if (typing(event.target) || !(event.ctrlKey || event.metaKey)) {
         return undefined;
     }
     const key = event.key.toLowerCase();

@@ -136,5 +136,6 @@ test("a host that runs flows is handed the document, once it loads", async () =>
     render(<Editor doc={flow("review.waldiez", ["participants.writer.name", ""])} host={host} />);
     const run = screen.getByRole("button", { name: "Run" });
     expect((run as HTMLButtonElement).disabled).toBe(true);
-    expect(run.title).toBe("Fix the problems first");
+    const why = run.getAttribute("aria-describedby") ?? "";
+    expect(document.getElementById(why)?.textContent).toBe("Fix the errors under Problems to run it");
 });

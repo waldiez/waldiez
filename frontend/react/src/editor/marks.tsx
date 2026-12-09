@@ -36,6 +36,15 @@ export function fieldClass(problems: readonly Problem[]): string {
     return problems.length > 0 ? "wz-field wz-field-warned" : "wz-field";
 }
 
+/** A field's class, and the pointer it is at (`data-at`), for a picked problem to focus it (`focus.ts`). */
+export function fieldMarks(
+    problems: readonly Problem[],
+    path: Path | undefined,
+): { readonly className: string; readonly "data-at"?: string } {
+    const className = fieldClass(problems);
+    return path === undefined ? { className } : { className, "data-at": pointerOf(path) };
+}
+
 /** Whether a box with ``problems`` is wrong, for assistive technology. */
 export function invalid(problems: readonly Problem[]): { "aria-invalid"?: true } {
     return problems.some(p => p.severity === "error") ? { "aria-invalid": true } : {};

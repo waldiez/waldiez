@@ -67,7 +67,7 @@ export function FlowFields({ doc, put, settle, select, change }: FlowFieldsProps
             />
             <h4 className="wz-inspector-sub wz-inspector-head">
                 <AgentPortrait doc={doc} />
-                Its agent
+                On wactorz
             </h4>
             <SaidOf path={["agent"]} />
             <AgentAvatar doc={doc} {...common} />

@@ -67,6 +67,16 @@ function into(selection: Selection): Id | undefined {
 const KINDS: readonly NewKind[] = ["llm", "human"];
 const TOOLS: readonly NewTool[] = ["registered", "module", "mcp"];
 
+/** What each kind of tool is added as, and what it is. */
+const TOOL_WORDS: Readonly<Record<NewTool, readonly [string, string]>> = {
+    registered: ["wactorz tool", "A tool the wactorz the flow runs on has, by its name"],
+    module: ["Python function", "A function of a Python file in the flow's folder (runs only exported)"],
+    mcp: [
+        "MCP server",
+        "The tools of an MCP server: at an address, by a server's name, or a command started",
+    ],
+};
+
 /** Why a kind of tool cannot be added: a registered one when the host's catalog has none. */
 function cannotAdd(kind: NewTool, catalog: ToolCatalog | undefined): string | undefined {
     return kind === "registered" && catalog?.tools.length === 0
@@ -100,6 +110,17 @@ export function Library({ doc, selection, select, change, catalog }: LibraryProp
     );
     return (
         <nav className="wz-library" aria-label="Library">
+            <button
+                type="button"
+                className="wz-library-item wz-library-flow"
+                aria-current={selection.kind === "flow" ? "true" : undefined}
+                title="The flow's name, its agent on wactorz, and what a run goes through (Escape)"
+                onClick={() => {
+                    select({ kind: "flow" });
+                }}
+            >
+                Flow settings
+            </button>
             <h3 className="wz-library-head">Conversations</h3>
             {list("conversation", named(doc, "conversations"))}
             <button
@@ -154,12 +175,12 @@ export function Library({ doc, selection, select, change, catalog }: LibraryProp
                             type="button"
                             className="wz-library-add"
                             disabled={why !== undefined}
-                            title={why}
+                            title={why ?? TOOL_WORDS[kind][1]}
                             onClick={() => {
                                 change(d => addTool(d, kind));
                             }}
                         >
-                            + {kind}
+                            + {TOOL_WORDS[kind][0]}
                         </button>
                     );
                 })}

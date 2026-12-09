@@ -29,7 +29,7 @@ test("a flow opens with its own fields in the inspector, and nothing to undo", (
     expect(heading()).toBe("Flow");
     expect(button("Undo").disabled).toBe(true);
     expect(button("Redo").disabled).toBe(true);
-    expect(problemsHead()).toBe("no problems · runs on the flow runner and as an export");
+    expect(problemsHead()).toBe("no problems · runs on wactorz's flow runner, and exported");
 });
 
 test("picking a card shows the participant, and an edit there is drawn, checked and undone", async () => {
@@ -44,12 +44,19 @@ test("picking a card shows the participant, and an edit there is drawn, checked 
             .textContent,
     ).toBe("writer → name");
     expect(name.getAttribute("aria-invalid")).toBe("true");
-    await user.type(name, "Scribe");
+    // Picked in the problems panel, from the flow: the field takes the focus.
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    await user.click(screen.getByRole("button", { name: "writer → name" }));
+    expect(document.activeElement).toBe(within(inspector()).getByLabelText("Name"));
+    await user.keyboard("Scribe");
     await user.tab();
     expect(node("Scribe, llm")).toBeDefined();
-    expect(problemsHead()).toBe("no problems · runs on the flow runner and as an export");
+    expect(problemsHead()).toBe("no problems · runs on wactorz's flow runner, and exported");
+    // Clearing and typing, with the flow picked between: two steps back.
+    await user.click(button("Undo"));
     await user.click(button("Undo"));
     expect(node("writer, llm")).toBeDefined();
+    await user.click(button("Redo"));
     await user.click(button("Redo"));
     expect(node("Scribe, llm")).toBeDefined();
 });
@@ -86,7 +93,7 @@ test("a new conversation's and a new registered tool's ids follow their names", 
     await user.type(within(inspector()).getByLabelText("Name"), "Polish");
     await user.tab();
     expect(within(inspector()).getByLabelText<HTMLInputElement>("Id").value).toBe("polish");
-    await user.click(button("+ registered"));
+    await user.click(button("+ wactorz tool"));
     await user.type(within(inspector()).getByLabelText("Name"), "web.search");
     await user.tab();
     expect(within(inspector()).getByLabelText<HTMLInputElement>("Id").value).toBe("web-search");
@@ -95,12 +102,12 @@ test("a new conversation's and a new registered tool's ids follow their names", 
 test("a host whose catalog registers no tools offers none to add, and says why", () => {
     const empty = { tools: [], servers: [] };
     const { rerender } = render(<Editor doc={review()} host={{ policy: DEFAULT_POLICY, catalog: empty }} />);
-    expect(button("+ registered").disabled).toBe(true);
-    expect(button("+ registered").title).toMatch(/registers no tools: add a module or an MCP server/u);
-    expect(button("+ module").disabled).toBe(false);
+    expect(button("+ wactorz tool").disabled).toBe(true);
+    expect(button("+ wactorz tool").title).toMatch(/registers no tools: add a module or an MCP server/u);
+    expect(button("+ Python function").disabled).toBe(false);
     const some = { tools: [{ name: "web.search", tools: [], needs: [] }], servers: [] };
     rerender(<Editor doc={review()} host={{ policy: DEFAULT_POLICY, catalog: some }} />);
-    expect(button("+ registered").disabled).toBe(false);
+    expect(button("+ wactorz tool").disabled).toBe(false);
 });
 
 test("picking a frame shows its conversation; picking the canvas around it, the flow", () => {
@@ -204,7 +211,7 @@ test("a conversation added from the library is drawn and shown; deleting it and 
 
 test("what the flow runner refuses is listed as export only, judged by its defaults or the host's policy", () => {
     const { unmount } = render(<Editor doc={example("support.waldiez") as JsonObject} />);
-    expect(problemsHead()).toBe("no problems · export only: 4 refusals by the flow runner");
+    expect(problemsHead()).toBe("no problems · runs only exported: the flow runner refuses 4 things");
     expect(screen.getByText(/judged by a flow runner's default settings/)).toBeDefined();
     const exportOnly = screen.getByRole("list", { name: "Export only" });
     fireEvent.click(within(exportOnly).getByRole("button", { name: "service status → actor" }));
@@ -216,7 +223,7 @@ test("what the flow runner refuses is listed as export only, judged by its defau
             host={{ policy: { ...DEFAULT_POLICY, actor_allowlist: null, model_allowlist: null } }}
         />,
     );
-    expect(problemsHead()).toBe("no problems · export only: 2 refusals by the flow runner");
+    expect(problemsHead()).toBe("no problems · runs only exported: the flow runner refuses 2 things");
     expect(screen.getByText(/judged by this deployment's settings/)).toBeDefined();
 });
 
@@ -226,4 +233,42 @@ test("a file with errors is not judged: the flow drawn then is an older one", as
     fireEvent.click(node("writer, llm"));
     await user.clear(within(inspector()).getByLabelText("Name"));
     expect(problemsHead()).toBe("1 error");
+});
+
+test("Escape goes back to the flow; Delete deletes what is selected, and Undo brings it back; not while typing", async () => {
+    const user = userEvent.setup();
+    render(<Editor doc={review()} />);
+    fireEvent.click(node("writer, llm"));
+    expect(heading()).toBe("writerllm");
+    // In a field, the keys are the field's.
+    fireEvent.keyDown(within(inspector()).getByLabelText("Name"), { key: "Escape" });
+    fireEvent.keyDown(within(inspector()).getByLabelText("Name"), { key: "Delete" });
+    expect(heading()).toBe("writerllm");
+    fireEvent.keyDown(node("writer, llm"), { key: "Escape" });
+    expect(heading()).toBe("Flow");
+    fireEvent.keyDown(node("writer, llm"), { key: "Delete" }); // the flow: nothing to delete
+    expect(screen.queryByRole("group", { name: "writer, llm" })).not.toBeNull();
+    fireEvent.click(node("writer, llm"));
+    fireEvent.keyDown(node("writer, llm"), { key: "Delete" });
+    expect(screen.queryByRole("group", { name: "writer, llm" })).toBeNull();
+    expect(heading()).toBe("Flow");
+    await user.click(button("Undo"));
+    expect(screen.getByRole("group", { name: "writer, llm" })).toBeDefined();
+    fireEvent.keyDown(node("writer, llm"), { key: "a" });
+    expect(screen.getByRole("group", { name: "writer, llm" })).toBeDefined();
+});
+
+test("the Library's first entry goes back to the flow's own settings", async () => {
+    const user = userEvent.setup();
+    render(<Editor doc={review()} />);
+    const library = screen.getByRole("navigation", { name: "Library" });
+    expect(within(library).getByRole("button", { name: "Flow settings" }).getAttribute("aria-current")).toBe(
+        "true",
+    );
+    fireEvent.click(node("writer, llm"));
+    expect(
+        within(library).getByRole("button", { name: "Flow settings" }).getAttribute("aria-current"),
+    ).toBeNull();
+    await user.click(within(library).getByRole("button", { name: "Flow settings" }));
+    expect(heading()).toBe("Flow");
 });

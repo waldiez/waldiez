@@ -6,6 +6,7 @@ unless ``--no-browser`` says otherwise.
 """
 
 import asyncio
+import errno
 import webbrowser
 from collections.abc import Callable
 from pathlib import Path
@@ -16,7 +17,7 @@ import typer
 from waldiez.edit import Editing, FolderError, editing_of, new_token, start
 from waldiez.launch import Launch
 
-from .app import EnvFile, ModelName, Provider, app, settings_environ, settings_folder
+from .app import EnvFile, ModelName, Provider, app, examples, settings_environ, settings_folder
 
 Where = Annotated[
     Path | None,
@@ -33,7 +34,9 @@ NoBrowser = Annotated[
 ]
 
 
-@app.command()
+@app.command(
+    epilog=examples("waldiez edit", "waldiez edit flows/", "waldiez edit new.waldiez --llm fake")
+)
 def edit(  # noqa: PLR0913, PLR0917  # each is one of the command's options, as typer reads them
     where: Where = None,
     port: Port = 0,
@@ -46,7 +49,7 @@ def edit(  # noqa: PLR0913, PLR0917  # each is one of the command's options, as 
 
     Its address carries a token: only a page opened from it reads or writes the
     folder's files and runs flows: here, or on a wactorz started for the run, as
-    ``waldiez run`` and ``waldiez run --wactorz`` do. Ctrl-C stops it.
+    'waldiez run' and 'waldiez run --wactorz' do. Ctrl-C stops it.
     """
     environ = settings_environ(env_file)
     launch = Launch(environ, llm, model, cwd=settings_folder(env_file))
@@ -61,7 +64,7 @@ def edit(  # noqa: PLR0913, PLR0917  # each is one of the command's options, as 
     try:
         asyncio.run(serve(editing, port, opener))
     except OSError as refused:  # the port is taken, or not ours to listen on
-        typer.echo(f"waldiez edit: {refused}", err=True)
+        typer.echo(f"waldiez edit: {_listen_refused(refused, port)}", err=True)
         raise typer.Exit(1) from None
     except KeyboardInterrupt:
         typer.echo("\nwaldiez edit: stopped", err=True)
@@ -77,6 +80,18 @@ async def serve(editing: Editing, port: int, opener: Callable[[str], object]) ->
         _ = await asyncio.Event().wait()
     finally:
         await started.runner.cleanup()
+
+
+def _listen_refused(refused: OSError, port: int) -> str:
+    """Why the server could not listen, said for the person who asked for ``port``."""
+    if refused.errno == errno.EADDRINUSE:
+        return (
+            f"port {port} is taken: another program listens on it; pick another with"
+            " --port, or leave --port out for any free one"
+        )
+    if refused.errno == errno.EACCES:
+        return f"port {port} is not one this user may listen on: pick one above 1023 with --port"
+    return str(refused) if refused.strerror is None else refused.strerror
 
 
 def _say(url: str) -> None:

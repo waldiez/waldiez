@@ -36,6 +36,9 @@ test.each([[null], [[]], ["flow"], [3]])("%j is not a flow", data => {
 test("a file without a schema is a 0.7 one", () => {
     const [problem] = problems(parseFlow({ type: "flow", version: "0.7.1" }));
     expect(problem?.message).toMatch(/waldiez 0\.7 file/);
+    expect(problems(parseFlow({ data: {} }))[0]?.message).toMatch(/waldiez 0\.7 file/);
+    expect(problems(parseFlow({ type: "other" }))[0]?.message).toMatch(/^not a flow: it has no "schema"/);
+    expect(problems(parseFlow({}))[0]?.message).toMatch(/^not a flow: it has no "schema"/);
 });
 
 test.each([[2], ["1"], [true]])("schema %j is not one this version reads", version => {
@@ -58,7 +61,7 @@ test("a tagged object is explained by the branch its kind picks", () => {
         { pointer: "/participants/critic/colour", message: "is not allowed here" },
         {
             pointer: "/conversations/review/routing/transitions/0/then/outcome",
-            message: 'Instance does not match any of ["success","failure"].',
+            message: 'should be one of "success", "failure"',
         },
     ]);
 });
@@ -75,11 +78,11 @@ test("a kind no branch has is said once, with the kinds there are", () => {
     expect(pointers).toEqual([
         {
             pointer: "/participants/writer",
-            message: "Instance does not match exactly one subschema (0 matches).",
+            message: "is none of the forms this takes",
         },
         {
             pointer: "/participants/writer/kind",
-            message: 'Instance does not match any of ["llm","human","function","agent"].',
+            message: 'should be one of "llm", "human", "function", "agent"',
         },
     ]);
 });
@@ -89,7 +92,7 @@ test("a union without a kind keeps its own error", () => {
     expect(problems(parsed)).toEqual([
         {
             pointer: "/participants/writer/prompt",
-            message: "Instance does not match exactly one subschema (0 matches).",
+            message: "is none of the forms this takes",
         },
     ]);
 });
@@ -113,7 +116,7 @@ test("plain problems are reported where they are", () => {
     );
     expect(problems(parsed)).toEqual([
         { pointer: "/models/default/base_url", message: "is not allowed here" },
-        { pointer: "/conversations/review/max_turns", message: "0 is less than 1." },
+        { pointer: "/conversations/review/max_turns", message: "is below the least, 1" },
     ]);
 });
 

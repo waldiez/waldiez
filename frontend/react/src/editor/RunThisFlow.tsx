@@ -23,6 +23,7 @@ export interface RunButtonProps extends Omit<RunThisFlowProps, "onClose" | "refu
 /** Run: the host's, given a flow that loads; else "Run this flow", whatever the document is. */
 export function RunButton({ host, refused, ...shown }: RunButtonProps): ReactElement {
     const [explaining, setExplaining] = useState(false);
+    const whyId = useId();
     const onRun = host?.onRun;
     const { doc, flow } = shown;
     // The host's run takes a flow that loads; with no host run, the button explains instead.
@@ -34,11 +35,16 @@ export function RunButton({ host, refused, ...shown }: RunButtonProps): ReactEle
             <button
                 type="button"
                 disabled={act === undefined}
-                title={act === undefined ? "Fix the problems first" : undefined}
+                aria-describedby={act === undefined ? whyId : undefined}
                 onClick={act}
             >
                 Run
             </button>
+            {act === undefined && (
+                <span id={whyId} className="wz-run-why">
+                    Fix the errors under Problems to run it
+                </span>
+            )}
             {explaining && (
                 <RunThisFlow
                     {...shown}

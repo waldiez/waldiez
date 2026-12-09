@@ -52,3 +52,35 @@ test("without anyone to tell, a drop only ends the drag", () => {
     });
     expect(result.current.moving.size).toBe(0);
 });
+
+test("an arrow key's step is placed at once; a drag's own last step is left to its drop", () => {
+    const moves: [GraphNode, { x: number; y: number }][] = [];
+    const { result } = renderHook(() =>
+        useDragging(byId, (node, at) => {
+            moves.push([node, at]);
+        }),
+    );
+    act(() => {
+        result.current.follow(
+            changes({ type: "position", id: START.id, position: { x: 5.2, y: 0 }, dragging: false }),
+        );
+    });
+    expect(moves).toEqual([[START, { x: 5, y: 0 }]]);
+    act(() => {
+        result.current.follow(
+            changes({ type: "position", id: START.id, position: { x: 7, y: 7 }, dragging: true }),
+        );
+        result.current.follow(
+            changes({ type: "position", id: START.id, position: { x: 8, y: 8 }, dragging: false }),
+        );
+        result.current.follow(changes({ type: "position", id: START.id }));
+    });
+    expect(moves).toHaveLength(1);
+    act(() => {
+        result.current.drop(undefined, { id: START.id, position: { x: 8, y: 8 } } as CanvasNode);
+    });
+    expect(moves).toEqual([
+        [START, { x: 5, y: 0 }],
+        [START, { x: 8, y: 8 }],
+    ]);
+});
