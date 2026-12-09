@@ -177,3 +177,36 @@ test("a place that is not one, or of what is not there, is passed over", () => {
     );
     expect([...placed.values()]).toEqual([...auto.values()]);
 });
+
+test("a long sequence goes on in the next row, what a row calls beneath it", () => {
+    const step = (then?: Json): Json => ({
+        participants: ["writer"],
+        start: { speaker: "writer", message: "{previous.result}" },
+        ...(then === undefined
+            ? {}
+            : { routing: { transitions: [{ id: "call", when: { kind: "always" }, then }] } }),
+    });
+    const placed = placedOf(
+        load(
+            "incident.waldiez",
+            ["conversations.fourth", step()],
+            ["conversations.fifth", step({ kind: "conversation", conversation: "late" })],
+            ["conversations.late", step()],
+            ["agent.then", ["rootcause", "postmortem", "fourth", "fifth"]],
+        ),
+    );
+    const [investigate, fourth, fifth, status, late] = [
+        "investigate",
+        "fourth",
+        "fifth",
+        "status-check",
+        "late",
+    ].map(c => at(placed, `frame:${c}`));
+    expect(defined(fourth).y).toBe(0); // four to a row
+    expect(defined(fifth).x).toBe(0);
+    // The first row's call sits beneath it, and the second row beneath that.
+    expect(defined(status).x).toBe(defined(investigate).x);
+    expect(defined(fifth).y).toBeGreaterThan(defined(status).y + defined(status).height);
+    expect(defined(late)).toMatchObject({ x: 0 });
+    expect(defined(late).y).toBeGreaterThan(defined(fifth).y + defined(fifth).height);
+});

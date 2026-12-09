@@ -47,33 +47,79 @@ export type Placements = Readonly<Record<Id, FramePlacement>>;
 
 const NO_PLACEMENTS: Placements = {};
 
+/** How many frames of the agent's sequence a row holds: a longer sequence goes on in the next row. */
+export const ROW_FRAMES = 4;
+
 /**
  * Every node of ``graph``, placed. Frames come before what they hold, as the
- * canvas needs. The agent's sequence is the top row, left to right; a
- * conversation run only from others goes in the row beneath, under the first
- * frame of the sequence that calls it (or past the end, when none does).
+ * canvas needs. The agent's sequence goes left to right, ``ROW_FRAMES`` to a
+ * row, and on in the row after, as text does. A conversation run only from
+ * others goes beneath the row that calls it, under the first frame there that
+ * does (or, when none of the sequence does, past the end of its last row).
  */
 export function layout(graph: Graph, placements: Placements = NO_PLACEMENTS): Placed[] {
     const frames = graph.nodes
         .filter((n): n is FrameNode => n.type === "frame")
         .map(frame => measure(graph, frame, own(placements, frame.conversation)));
     const top = frames.filter(f => f.frame.step !== undefined);
+    const called = frames.filter(f => f.frame.step === undefined);
+    // One row at least: with no sequence to draw, what is called alone goes in the first.
+    const rows: Measured[][] = [top.slice(0, ROW_FRAMES)];
+    for (let at = ROW_FRAMES; at < top.length; at += ROW_FRAMES) {
+        rows.push(top.slice(at, at + ROW_FRAMES));
+    }
+    const lefts = leftsIn(rows);
+    const rowOf = (measured: Measured): number => {
+        const index = rows.findIndex(row => callerLeft(graph, measured.frame.id, row, lefts) !== undefined);
+        return index === -1 ? rows.length - 1 : index;
+    };
     const placed: Placed[] = [];
+    let y = 0;
+    rows.forEach((row, index) => {
+        // Beneath this row: what it calls; beneath the last, too, what the sequence does not.
+        const beneath = called.filter(measured => rowOf(measured) === index);
+        y = placeRow(graph, { row, beneath, lefts, y }, placed);
+    });
+    return placed;
+}
+
+/** Where each frame of the sequence starts in its row. */
+function leftsIn(rows: readonly (readonly Measured[])[]): ReadonlyMap<string, number> {
     const lefts = new Map<string, number>();
+    for (const row of rows) {
+        let left = 0;
+        for (const measured of row) {
+            lefts.set(measured.frame.id, left);
+            left += measured.width + FRAME_GAP;
+        }
+    }
+    return lefts;
+}
+
+/** One row of the sequence at ``y``, and beneath it what it calls. */
+interface SequenceRow {
+    readonly row: readonly Measured[];
+    readonly beneath: readonly Measured[];
+    readonly lefts: ReadonlyMap<string, number>;
+    readonly y: number;
+}
+
+/** Places ``at``'s row and what goes beneath it into ``placed``; where the next row starts. */
+function placeRow(graph: Graph, at: SequenceRow, placed: Placed[]): number {
+    const { row, beneath, lefts, y } = at;
     let left = 0;
-    for (const measured of top) {
-        lefts.set(measured.frame.id, left);
-        placed.push(...placeFrame(measured, left, 0));
+    for (const measured of row) {
+        placed.push(...placeFrame(measured, left, y));
         left += measured.width + FRAME_GAP;
     }
-    const below = top.length === 0 ? 0 : Math.max(...top.map(f => f.height)) + FRAME_GAP;
+    const below = row.length === 0 ? y : y + Math.max(...row.map(f => f.height)) + FRAME_GAP;
     let next = 0;
-    for (const measured of frames.filter(f => f.frame.step === undefined)) {
-        const x = Math.max(next, callerLeft(graph, measured.frame.id, top, lefts) ?? left);
+    for (const measured of beneath) {
+        const x = Math.max(next, callerLeft(graph, measured.frame.id, row, lefts) ?? left);
         placed.push(...placeFrame(measured, x, below));
         next = x + measured.width + FRAME_GAP;
     }
-    return placed;
+    return beneath.length === 0 ? below : below + Math.max(...beneath.map(f => f.height)) + FRAME_GAP;
 }
 
 /**
@@ -156,15 +202,15 @@ function placeFrame(measured: Measured, x: number, y: number): Placed[] {
     ];
 }
 
-/** Where the first frame of the top row with an edge into ``frame`` starts, if one has. */
+/** Where the first frame of ``row`` with an edge into ``frame`` starts (by ``lefts``), if one has. */
 function callerLeft(
     graph: Graph,
     frame: string,
-    top: readonly Measured[],
+    row: readonly Measured[],
     lefts: ReadonlyMap<string, number>,
 ): number | undefined {
     const into = new Set(graph.edges.filter(e => e.target === frame).map(e => e.source));
-    const caller = top.find(m => into.has(m.frame.id) || m.inside.some(p => into.has(p.node.id)));
+    const caller = row.find(m => into.has(m.frame.id) || m.inside.some(p => into.has(p.node.id)));
     return caller === undefined ? undefined : lefts.get(caller.frame.id);
 }
 

@@ -207,19 +207,46 @@ export function useDragging(
 const NOT_MOVING: ReadonlyMap<string, XYPosition> = new Map();
 
 /**
- * Keeps the whole flow in view: when another flow is opened, when a run's
- * timeline opens beside it, or when the page around it is resized. A run's
- * turns leave the flow's shape alone, so they do not move the view.
+ * Keeps the flow in view: the whole of it when another flow is opened, when a
+ * run's timeline opens beside it, or when the page around it is resized; what
+ * was just added, when something was (a conversation inserted far along the
+ * sequence would be out of sight, or too small to read). A run's turns leave
+ * the flow's shape alone, so they do not move the view.
  */
 function FitToFlow({ nodes }: { readonly nodes: readonly CanvasNode[] }): null {
     const { fitView } = useReactFlow();
     const width = useViewportStore(state => state.width);
     const height = useViewportStore(state => state.height);
-    const shape = nodes.map(node => node.id).join("\n");
+    // Each node and the frame it is in (itself, for a frame): what of the nodes counts here.
+    const shape = nodes.map(node => `${node.id}\t${node.parentId ?? node.id}`).join("\n");
+    const shownRef = useRef<ReadonlySet<string> | undefined>(undefined);
     useEffect(() => {
-        void fitView();
+        const lines = shape.split("\n").map(line => {
+            const tab = line.indexOf("\t");
+            return [line.slice(0, tab), line.slice(tab + 1)] as const;
+        });
+        const added = addedFrames(shownRef.current, lines);
+        shownRef.current = new Set(lines.map(([id]) => id));
+        void fitView(added.length === 0 ? undefined : { nodes: added.map(id => ({ id })), maxZoom: 1 });
     }, [fitView, width, height, shape]);
     return null;
+}
+
+/**
+ * The frames of what is in ``nodes`` (each an id and its frame's) and was not
+ * ``before``: none when there
+ * was nothing before (a flow just opened), or when everything is new (another
+ * flow), or when nothing is (a deletion): then the whole flow is fitted.
+ */
+export function addedFrames(
+    before: ReadonlySet<string> | undefined,
+    nodes: readonly (readonly [string, string])[],
+): string[] {
+    if (before === undefined) {
+        return [];
+    }
+    const added = nodes.filter(([id]) => !before.has(id));
+    return added.length === nodes.length ? [] : [...new Set(added.map(([, frame]) => frame))];
 }
 
 /** A participant's card: its mood, and what it said while it is the one speaking. */
