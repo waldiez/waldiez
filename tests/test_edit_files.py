@@ -88,3 +88,30 @@ def test_a_name_taken_while_writing_is_not_replaced(
         folder.write("a.waldiez", "{}", new=True)
     assert folder.read("a.waldiez") == "theirs"
     assert sorted(p.name for p in tmp_path.iterdir()) == ["a.waldiez"]
+
+
+GROUP_READS = 0o640
+
+
+def test_a_file_keeps_its_permissions_and_a_new_one_gets_a_new_files(tmp_path: Path) -> None:
+    folder = Folder(tmp_path)
+    shared = tmp_path / "shared.waldiez"
+    _ = shared.write_text("{}")
+    shared.chmod(GROUP_READS)
+    folder.write("shared.waldiez", '{"id": "s"}')
+    assert shared.stat().st_mode & 0o777 == GROUP_READS
+    umask = os.umask(0o027)
+    try:
+        folder.write("new.waldiez", "{}", new=True)
+    finally:
+        _ = os.umask(umask)
+    assert (tmp_path / "new.waldiez").stat().st_mode & 0o777 == GROUP_READS
+
+
+def test_a_link_in_the_folder_stays_one_and_its_file_is_written(tmp_path: Path) -> None:
+    folder = Folder(tmp_path)
+    _ = (tmp_path / "real.waldiez").write_text("{}")
+    (tmp_path / "alias.waldiez").symlink_to("real.waldiez")
+    folder.write("alias.waldiez", '{"id": "a"}')
+    assert (tmp_path / "alias.waldiez").is_symlink()
+    assert folder.read("real.waldiez") == '{"id": "a"}'

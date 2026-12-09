@@ -38,7 +38,7 @@ import time
 from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import cast
+from typing import NoReturn, cast
 from urllib.parse import quote
 
 from pydantic import JsonValue
@@ -328,6 +328,12 @@ async def _stop(process: asyncio.subprocess.Process) -> None:
     except TimeoutError:
         process.kill()
         _ = await process.wait()
+    except asyncio.CancelledError:
+        # Told to stop again while stopping (a second Stop, a second Ctrl-C): it is
+        # killed rather than left running, its folder about to be deleted.
+        with contextlib.suppress(ProcessLookupError):
+            process.kill()
+        raise
 
 
 #: Told each of the run's events, as the agent publishes it.
@@ -362,13 +368,17 @@ async def follow(launched: Launched, given: JsonObject, how: Following) -> JsonO
         route = f"{base}/debug" if how.at_pause is not None else f"{base}/runs"
         started = cast("JsonObject", await client.request("POST", route, json={"input": given}))
         run = str(started["run"])
+        following = asyncio.create_task(_events(client, frames, run, launched, how))
         asking = asyncio.create_task(_answer(client, run, how))
         try:
-            return await _events(client, frames, run, launched, how)
+            # The relay only ends by failing (the person's side raised): then so does this.
+            done, _ = await asyncio.wait({following, asking}, return_when=asyncio.FIRST_COMPLETED)
+            return following.result() if following in done else asking.result()
         finally:
-            _ = asking.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await asking
+            for task in (following, asking):
+                _ = task.cancel()
+            # Each ended or cancelled: what either raised is already said above, or moot.
+            _ = await asyncio.gather(following, asking, return_exceptions=True)
 
 
 async def _events(
@@ -401,17 +411,54 @@ async def _events(
             return payload
 
 
-async def _answer(client: Client, run: str, how: Following) -> None:
-    """Put each of the run's questions to the person as it is asked, and send the answer."""
+async def _answer(client: Client, run: str, how: Following) -> NoReturn:
+    """Put each of the run's questions to the person as it is asked, and send the answer.
+
+    Ends only by raising what the person's side (``how.operator``) raised. A
+    dashboard that does not answer is asked again on the next round; a question
+    that is no longer open (answered in the dashboard, or given up on by the
+    run) is withdrawn from the person, and an answer too late for its question
+    is dropped: the run goes on without it.
+    """
     asked: set[str] = set()
     while True:
-        for question in await client.questions.open():
-            if question.id in asked or run_of(question.id) != run:
+        listed = await _open(client, run)
+        for question in () if listed is None else tuple(listed):
+            if question.id in asked:
                 continue
             asked.add(question.id)
-            answer = await how.operator.ask(_question(question))
-            await _send(client, question, answer)
+            answer = await _while_open(client, run, question, how)
+            if answer is not None:
+                with contextlib.suppress(ClientError):
+                    await _send(client, question, answer)
         await asyncio.sleep(how.questions_every_s)
+
+
+async def _open(client: Client, run: str) -> list[AskedQuestion] | None:
+    """The run's open questions; None when the dashboard could not say."""
+    try:
+        listed = await client.questions.open()
+    except ClientError:
+        return None
+    return [question for question in listed if run_of(question.id) == run]
+
+
+async def _while_open(
+    client: Client, run: str, question: AskedQuestion, how: Following
+) -> str | None:
+    """The person's answer to ``question``; None once it is no longer open."""
+    answering = asyncio.create_task(how.operator.ask(_question(question)))
+    try:
+        while True:
+            done, _ = await asyncio.wait({answering}, timeout=how.questions_every_s)
+            if answering in done:
+                return answering.result()
+            still = await _open(client, run)
+            if still is not None and all(open_.id != question.id for open_ in still):
+                return None
+    finally:
+        _ = answering.cancel()  # withdrawn from the person, if still asked
+        _ = await asyncio.gather(answering, return_exceptions=True)
 
 
 def _question(asked: AskedQuestion) -> Question:

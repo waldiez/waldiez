@@ -29,7 +29,7 @@ from waldiez.flow.errors import FlowError, Problem
 from waldiez.flow.model import Flow, McpTool
 from waldiez.flow.needs import Need
 
-from .load import EntryPoints, _Deployment, _load, _Registry, unnamed_server  # pyright: ignore[reportPrivateUsage]
+from .load import EntryPoints, _Deployment, _load, _Modules, _Registry, unnamed_server  # pyright: ignore[reportPrivateUsage]
 from .servers import Server, ServerFileError
 
 #: The attribute `needs` sets: a tuple of tuples of variable names.
@@ -96,13 +96,14 @@ def tool_needs(
     problems: list[Problem] = []
     registry = _Registry(entry_points)
     deployment = _Deployment(named)
+    modules = None if folder is None else _Modules(folder)
     for tid, tool in flow.tools.items():
         at = f"/tools/{tid}"
         if isinstance(tool, McpTool):
             got = _mcp(at, tool, deployment)
         else:
             try:
-                function = _load(tool, at, folder, registry)
+                function = _load(tool, at, modules, registry)
                 got = function if isinstance(function, Problem) else _function(at, function)
             except Exception as problem:  # noqa: BLE001  # importing runs the tool's own code
                 got = Problem(at, f"cannot be loaded: {type(problem).__name__}: {problem}")

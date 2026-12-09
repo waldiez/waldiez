@@ -10,6 +10,7 @@ half-written flow.
 
 import os
 import re
+import stat
 import tempfile
 from pathlib import Path
 
@@ -86,6 +87,8 @@ class Folder:
     def write(self, name: str, text: str, *, new: bool = False) -> None:
         """Write ``text``, JSON, as the file ``name``: the whole of it or nothing.
 
+        The file keeps its permissions (a new one gets those the process gives a
+        new file), and a link in the folder stays one: its file is written.
         With ``new``, a file already there is not written over. Raises
         `FolderError` for a name the folder refuses, text that is not JSON, or
         (with ``new``) a file already there.
@@ -97,15 +100,17 @@ class Folder:
             raise FolderError.not_json(name, str(why)) from None
         if new and path.exists():
             raise FolderError.exists(name)
+        target = path.resolve()  # in the folder (`path` checks), through any link
         handle, temporary = tempfile.mkstemp(dir=self.root, prefix=".waldiez-", suffix=".tmp")
         try:
             with os.fdopen(handle, "w", encoding="utf-8") as out:
                 _ = out.write(text)
+            Path(temporary).chmod(_mode_of(target))
             if new:
                 # Linked in only if nothing took the name since: a link never replaces.
                 os.link(temporary, path)
             else:
-                _ = Path(temporary).replace(path)
+                _ = Path(temporary).replace(target)
         except FileExistsError:
             raise FolderError.exists(name) from None
         finally:
@@ -123,6 +128,16 @@ class Folder:
     def _inside(self, path: Path) -> bool:
         """Whether ``path``, followed through any link, is directly in the folder."""
         return path.resolve().parent == self.root
+
+
+def _mode_of(path: Path) -> int:
+    """The permissions of the file at ``path``; for none there, those of a new file."""
+    try:
+        return stat.S_IMODE(path.stat().st_mode)
+    except FileNotFoundError:
+        umask = os.umask(0)  # read by setting it: there is no other way to ask
+        _ = os.umask(umask)
+        return 0o666 & ~umask
 
 
 __all__ = ["NAME", "Folder", "FolderError", "NameTakenError", "NoSuchFileError"]

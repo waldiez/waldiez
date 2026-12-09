@@ -46,10 +46,10 @@ test("the keys to set: one per provider, naming its models, then the system's mo
 });
 
 test("the install command adds MCP's client and the providers' wactorz extras", () => {
-    expect(install(undefined)).toBe("pip install waldiez");
-    expect(install(flowOf(example("review.waldiez")))).toBe("pip install waldiez");
+    expect(install(undefined)).toBe(`pip install "waldiez>=0.8.0a0"`);
+    expect(install(flowOf(example("review.waldiez")))).toBe(`pip install "waldiez>=0.8.0a0"`);
     expect(install(flowOf(example("support.waldiez")))).toBe(
-        `pip install "waldiez[mcp]" "wactorz[anthropic]"`,
+        `pip install "waldiez[mcp]>=0.8.0a0" "wactorz[anthropic]"`,
     );
 });
 
@@ -57,7 +57,7 @@ test("a flow that asks wactorz actors is not run here; one that asks none is", (
     const commands = (flow: Flow | undefined): (string | undefined)[] =>
         ways("x.waldiez", flow).map(way => way.command ?? way.not);
     expect(commands(flowOf(example("support.waldiez")))).toEqual([
-        `pip install "waldiez[mcp]" "wactorz[anthropic]"`,
+        `pip install "waldiez[mcp]>=0.8.0a0" "wactorz[anthropic]"`,
         "waldiez edit x.waldiez",
         "waldiez validate x.waldiez",
         "not for this flow: it asks wactorz actors (uptime), and a run here has none",

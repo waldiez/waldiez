@@ -201,6 +201,12 @@ class Dashboard:
     actions: list[str] = field(default_factory=list)
     started: list[tuple[str, "JsonValue"]] = field(default_factory=list)
     socket: bool = True
+    #: How many listings of the questions fail before one answers.
+    failed_listings: int = 0
+    #: The status an answer gets (a question closed meanwhile: 404).
+    answered_status: int = 200
+    #: Told each listing of the questions, before it is answered.
+    on_listed: Callable[[], None] = lambda: None
 
     def event(self, run: str, event: "JsonObject", topic: str = TOPIC) -> None:
         self.frames.put_nowait(
@@ -247,13 +253,17 @@ class Dashboard:
         return web.json_response({})
 
     async def listed(self, _request: web.Request) -> web.Response:
+        if self.failed_listings > 0:
+            self.failed_listings -= 1
+            return web.json_response({"error": "busy"}, status=503)
+        self.on_listed()
         return web.json_response({"open": self.questions, "answered": []})
 
     async def answer(self, request: web.Request) -> web.Response:
         self.answers.append(cast("JsonValue", await request.json()))
         if len(self.answers) == len(self.questions) - 1:  # all but the other run's
             self.event("r1", {"event": "done", "outcome": "success"})
-        return web.json_response({"answer": {}})
+        return web.json_response({"answer": {}}, status=self.answered_status)
 
 
 @pytest.fixture
@@ -363,3 +373,20 @@ async def test_a_socket_that_never_opens_says_so() -> None:
         running = Launched(str(server.make_url("")).rstrip("/"), AGENT, Path("log"))
         with pytest.raises(NotOfferedError, match="/ws"):
             _ = await follow(running, {}, heard()[1])
+
+
+async def test_wactorz_told_to_stop_again_while_stopping_is_killed() -> None:
+    deaf = "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN)"
+    deaf += "; print(flush=True); time.sleep(30)"
+    process = await asyncio.create_subprocess_exec(
+        sys.executable, "-c", deaf, stdout=asyncio.subprocess.PIPE
+    )
+    assert process.stdout is not None
+    _ = await process.stdout.readline()  # it ignores SIGTERM from here on
+    stop = waldiez.launch._stop  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
+    stopping = asyncio.create_task(stop(process))
+    await asyncio.sleep(0.2)  # told to stop, and still running
+    _ = stopping.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await stopping
+    assert await asyncio.wait_for(process.wait(), 5) == -signal.SIGKILL

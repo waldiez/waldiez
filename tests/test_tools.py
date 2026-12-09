@@ -268,7 +268,11 @@ async def test_a_module_tool_is_imported_from_the_flow_folder(tmp_path: Path) ->
         {
             "tools.py": "def lookup(order: str) -> dict:\n    return {'order': order}\n",
             "pkg/__init__.py": "def ping() -> str:\n    return 'pong'\n",
-            "pkg/deep.py": "async def twice(n: int) -> int:\n    return n * 2\n",
+            "pkg/deep.py": (
+                "from .half import half\n\nasync def twice(n: int) -> int:\n"
+                "    return half(n) * 4\n"
+            ),
+            "pkg/half.py": "def half(n: int) -> int:\n    return n // 2\n",
         },
     )
     flow = with_tools(
@@ -282,21 +286,30 @@ async def test_a_module_tool_is_imported_from_the_flow_folder(tmp_path: Path) ->
     assert await made["lookup"].call("lookup", {"order": "A1"}) == {"order": "A1"}
     assert await made["ping"].call("ping", {}) == "pong"
     assert await made["twice"].call("twice", {"n": 4}) == 4 * 2
-    # imported once per folder, under a name of its own
-    again = resolve(flow, folder=folder)
-    assert isinstance(again["lookup"], FunctionTool)
-    assert isinstance(made["lookup"], FunctionTool)
-    assert again["lookup"].function is made["lookup"].function
     assert "tools" not in sys.modules or sys.modules["tools"].__file__ != str(folder / "tools.py")
+    # Read afresh by each resolve (a run after an edit runs the edit); a tool made keeps its own.
+    _ = write(folder, {"pkg/half.py": "def half(n: int) -> int:\n    return n\n"})
+    again = resolve(flow, folder=folder)
+    assert await again["twice"].call("twice", {"n": 4}) == 4 * 4
+    assert await made["twice"].call("twice", {"n": 4}) == 4 * 2
 
 
 def test_a_module_that_cannot_be_imported_is_named(tmp_path: Path) -> None:
-    folder = write(tmp_path, {"bad.py": "raise RuntimeError('boom')\n", "ok.py": "x = 1\n"})
+    folder = write(
+        tmp_path,
+        {
+            "bad.py": "raise RuntimeError('boom')\n",
+            "ok.py": "x = 1\n",
+            "needs.py": "import not_installed_here\n",
+        },
+    )
     flow = with_tools(
         {
             "gone": {"kind": "module", "ref": "nowhere:fn"},
             "bad": {"kind": "module", "ref": "bad:fn"},
             "attr": {"kind": "module", "ref": "ok:fn"},
+            "deep": {"kind": "module", "ref": "nowhere.deep:fn"},
+            "needs": {"kind": "module", "ref": "needs:fn"},
         }
     )
     with pytest.raises(FlowError) as caught:
@@ -304,6 +317,12 @@ def test_a_module_that_cannot_be_imported_is_named(tmp_path: Path) -> None:
     found = problems(caught)
     assert (
         found[0] == f"/tools/gone: cannot be loaded: ImportError: no module 'nowhere' in {folder}"
+    )
+    assert found[3] == (
+        f"/tools/deep: cannot be loaded: ImportError: no module 'nowhere.deep' in {folder}"
+    )
+    assert found[4] == (
+        "/tools/needs: cannot be loaded: ModuleNotFoundError: No module named 'not_installed_here'"
     )
     assert found[1] == "/tools/bad: cannot be loaded: RuntimeError: boom"
     assert found[2].startswith("/tools/attr: cannot be loaded: AttributeError:")

@@ -68,7 +68,8 @@ body,
   gap: 6px;
 }
 
-.wz-edit :is(select, input, button) {
+/* Not the canvas's zoom buttons: React Flow sizes those, and padding squeezes their icons. */
+.wz-edit :is(select, input, button):not(.react-flow__controls-button) {
   font: inherit;
   font-size: 13px;
   color: var(--edit-text);

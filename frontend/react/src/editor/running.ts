@@ -65,11 +65,18 @@ export function actorsAsked(flow: Flow): string[] {
     return [...new Set(actors)];
 }
 
+/**
+ * The waldiez that reads these flows: 0.8 or later. A bound that names a
+ * pre-release lets pip install one (0.8 is one until released); a bare
+ * `waldiez` would install the last release, 0.7, which reads none of them.
+ */
+export const WALDIEZ_SINCE = ">=0.8.0a0";
+
 /** The install command: waldiez (with MCP's client when a tool is an MCP server) and the providers' wactorz extras. */
 export function install(flow: Flow | undefined): string {
     const mcp = flow !== undefined && Object.values(flow.tools ?? {}).some(t => t.kind === "mcp");
     const extras = flow === undefined ? [] : providerExtras(flow).map(e => `"wactorz[${e}]"`);
-    return ["pip install", mcp ? `"waldiez[mcp]"` : "waldiez", ...extras].join(" ");
+    return ["pip install", `"waldiez${mcp ? "[mcp]" : ""}${WALDIEZ_SINCE}"`, ...extras].join(" ");
 }
 
 /** The ways to check and run the flow saved as ``file``, in the order to try them. */

@@ -23,6 +23,8 @@ twice, or one the engine keeps for itself, refuses the flow (`clashes`).
 
 import asyncio
 import hashlib
+import importlib
+import importlib.machinery
 import importlib.util
 import sys
 from collections.abc import Callable, Iterable, Mapping
@@ -85,6 +87,7 @@ def resolve(
     made: dict[str, Toolset] = {}
     registry = _Registry(entry_points)
     deployment = _Deployment(named)
+    modules = None if folder is None else _Modules(folder)
     for tid, tool in flow.tools.items():
         at = f"/tools/{tid}"
         if isinstance(tool, McpTool):
@@ -95,7 +98,7 @@ def resolve(
                 made[tid] = toolset
             continue
         try:
-            function = _load(tool, at, folder, registry)
+            function = _load(tool, at, modules, registry)
         except Exception as problem:  # noqa: BLE001  # importing runs the tool's own code
             function = Problem(at, f"cannot be loaded: {type(problem).__name__}: {problem}")
         if isinstance(function, Problem):
@@ -127,7 +130,7 @@ class _Registry:
 
 
 def _load(
-    tool: RegisteredTool | ModuleTool, at: str, folder: Path | None, registry: _Registry
+    tool: RegisteredTool | ModuleTool, at: str, modules: "_Modules | None", registry: _Registry
 ) -> object:
     """What ``tool`` names, imported; a `Problem` when it cannot be."""
     if isinstance(tool, RegisteredTool):
@@ -135,10 +138,10 @@ def _load(
         if found is None:
             return Problem(f"{at}/name", _not_registered(tool.name))
         return found.load()
-    if folder is None:
+    if modules is None:
         return Problem(f"{at}/ref", "a module tool needs the flow's folder to import from")
     module_name, _, attribute = tool.ref.partition(":")
-    return cast("object", getattr(_module(folder, module_name), attribute))
+    return cast("object", getattr(modules.get(module_name), attribute))
 
 
 class _Deployment:
@@ -245,29 +248,44 @@ def _not_registered(name: str) -> str:
     )
 
 
-def _module(folder: Path, dotted: str) -> ModuleType:
-    """``dotted`` imported from ``folder``, under a name of its own (one per folder)."""
-    root = folder.resolve()
-    unique = f"_waldiez_flow_{hashlib.sha256(str(root).encode()).hexdigest()[:12]}.{dotted}"
-    loaded: ModuleType | None = sys.modules.get(unique)
-    if loaded is not None:
-        return loaded
-    base = root.joinpath(*dotted.split("."))
-    file = base.with_suffix(".py")
-    if not file.is_file():
-        file = base / "__init__.py"
-    spec = importlib.util.spec_from_file_location(unique, file)
-    if spec is None or spec.loader is None or not file.is_file():
-        msg = f"no module {dotted!r} in {root}"
-        raise ImportError(msg)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[unique] = module
-    try:
-        spec.loader.exec_module(module)
-    except BaseException:
-        del sys.modules[unique]
-        raise
-    return module
+class _Modules:
+    """The flow folder's modules as one `resolve` imports them: read afresh, once each.
+
+    They are imported as a package of their own (``_waldiez_flow_`` and a hash
+    of the folder), so a module's relative imports work and nothing the process
+    imported is shadowed. The first import of a `resolve` forgets what an
+    earlier one read, so a module changed since (between two runs in
+    `waldiez edit`) is read as it is now; a tool already made keeps its own.
+    """
+
+    def __init__(self, folder: Path) -> None:
+        self._root: Path = folder.resolve()
+        digest = hashlib.sha256(str(self._root).encode()).hexdigest()[:12]
+        self._package: str = f"_waldiez_flow_{digest}"
+        self._fresh: bool = False
+
+    def get(self, dotted: str) -> ModuleType:
+        if not self._fresh:
+            self._forget()
+            self._fresh = True
+        name = f"{self._package}.{dotted}"
+        try:
+            return importlib.import_module(name)
+        except ModuleNotFoundError as missing:
+            # The module named, or a package on its way: not in the folder. Anything
+            # else missing is the module's own import, said as it is.
+            if missing.name is not None and f"{name}.".startswith(f"{missing.name}."):
+                msg = f"no module {dotted!r} in {self._root}"
+                raise ImportError(msg) from None
+            raise
+
+    def _forget(self) -> None:
+        for key in [k for k in sys.modules if k.partition(".")[0] == self._package]:
+            del sys.modules[key]
+        spec = importlib.machinery.ModuleSpec(self._package, None, is_package=True)
+        spec.submodule_search_locations = [str(self._root)]
+        sys.modules[self._package] = importlib.util.module_from_spec(spec)
+        importlib.invalidate_caches()  # files added since are found
 
 
 __all__ = [
