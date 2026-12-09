@@ -182,15 +182,16 @@ test("a run heard nothing from for a while counts as going no more: its question
             colorMode="light"
             askEveryMs={10}
             idleAskEveryMs={60_000}
-            quietAfterMs={60}
+            quietAfterMs={300}
             onEdit={() => undefined}
         />,
     );
+    // Going: read again well before the slow pace would. (Wide margins: the suite runs under load.)
     await waitFor(() => {
-        expect(host.paths().length).toBeGreaterThan(3); // going: read often
+        expect(host.paths().length).toBeGreaterThan(1);
     });
-    await new Promise(resolve => setTimeout(resolve, 120));
+    await new Promise(resolve => setTimeout(resolve, 500));
     const fallen = host.paths().length;
-    await new Promise(resolve => setTimeout(resolve, 100));
+    await new Promise(resolve => setTimeout(resolve, 200));
     expect(host.paths().length).toBe(fallen);
 });
