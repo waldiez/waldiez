@@ -2,8 +2,10 @@
 """``waldiez export``: a flow written out as an agent folder that wactorz starts and moves."""
 
 import ast
+import asyncio
 import importlib
 import json
+import shutil
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
@@ -19,8 +21,9 @@ from waldiez.agent import FlowAgent
 from waldiez.cli import app
 from waldiez.export import ExportError, export
 from waldiez.export.texts import flow_literal
-from waldiez.flow import FlowError
+from waldiez.flow import FlowError, load
 from waldiez.flow.model import JsonObject
+from waldiez.tools.load import resolve
 
 if TYPE_CHECKING:
     from pydantic import JsonValue
@@ -183,15 +186,28 @@ def test_module_tools_go_with_it_a_file_or_a_package(tmp_path: Path) -> None:
     package = tmp_path / "helpers"
     (package / "__pycache__").mkdir(parents=True)
     _ = (package / "__init__.py").write_text("", "utf-8")
-    _ = (package / "text.py").write_text("def shout(t: str) -> str:\n    return t\n", "utf-8")
+    # A relative import, which the exported folder's agent resolves too.
+    _ = (package / "case.py").write_text(
+        "def upper(t: str) -> str:\n    return t.upper()\n", "utf-8"
+    )
+    _ = (package / "text.py").write_text(
+        "from .case import upper\n\ndef shout(t: str) -> str:\n    return upper(t)\n", "utf-8"
+    )
     _ = (package / "__pycache__" / "text.cpython-311.pyc").write_bytes(b"")
     done = export(flow_file(tmp_path, raw), tmp_path / "out")
     assert done.written[-2:] == ["tools.py", "helpers"]
-    assert sorted(p.name for p in (done.folder / "helpers").iterdir()) == ["__init__.py", "text.py"]
+    assert sorted(p.name for p in (done.folder / "helpers").iterdir()) == [
+        "__init__.py",
+        "case.py",
+        "text.py",
+    ]
     readme = (done.folder / "README.md").read_text("utf-8")
     assert "Copied with it, for its module tools: `tools.py`, `helpers`." in readme
     agent = exported_agent(done.folder)
     assert done.folder.resolve() == agent.FOLDER
+    shutil.rmtree(package)  # the copy is what is read
+    tools = resolve(load(raw).flow, folder=agent.FOLDER)
+    assert asyncio.run(tools["shout"].call("shout", {"t": "hi"})) == "HI"
 
 
 def test_a_document_is_exported_with_the_module_tools_of_the_folder_it_is_from(
