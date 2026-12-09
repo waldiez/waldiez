@@ -46,6 +46,19 @@ class HearsItselfError(ValueError):
         )
 
 
+class BusyError(RuntimeError):
+    """A run started from outside (the runs route) while as many as the flow allows are going."""
+
+    def __init__(self, actor_name: str, most: int) -> None:
+        """The error for actor ``actor_name``, which runs at most ``most`` such at once."""
+        super().__init__(
+            f"{actor_name}: {most} run{'' if most == 1 else 's'} started this way"
+            f" {'is' if most == 1 else 'are'} going (its agent.concurrency);"
+            " start another when one ends"
+        )
+        self.most: int = most
+
+
 class InvalidInputError(ValueError):
     """A run's input that breaks the flow's ``agent.input_schema``; nothing ran."""
 

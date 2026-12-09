@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, cast
 
 from tests.conftest import Published, obj
 from tests.test_ext_debug import BASE, DRAFT, Client, body_of
-from waldiez.agent import FlowAgent
+from waldiez.agent import BusyError, FlowAgent
 
 if TYPE_CHECKING:
     from pydantic import JsonValue
@@ -64,3 +64,28 @@ async def test_a_stop_cancels_a_started_run_and_keeps_it(agent: FlowAgent) -> No
     await agent.on_stop()
     assert agent.detached == ()
     assert run in agent.book.runs()
+
+
+async def test_runs_started_this_way_go_no_more_than_the_flow_allows_at_once(
+    client: Client, agent: FlowAgent
+) -> None:
+    most = agent.flow.agent.concurrency
+    for _ in range(most):
+        _ = agent.start_run(cast("dict[str, JsonValue]", DRAFT))
+    busy = await client.post(f"{BASE}/runs", json={"input": DRAFT})
+    assert busy.status == HTTPStatus.TOO_MANY_REQUESTS
+    said = str((await body_of(busy))["error"])
+    assert f"{most} run" in said
+    assert "start another when one ends" in said
+    assert len(agent.detached) == most
+    await until_done(agent)
+    again = await client.post(f"{BASE}/runs", json={"input": DRAFT})
+    assert again.status == HTTPStatus.ACCEPTED
+    await until_done(agent)
+
+
+def test_how_many_are_going_is_said_as_one_or_as_many() -> None:
+    assert str(BusyError("draft-review", 1)).startswith(
+        "draft-review: 1 run started this way is going"
+    )
+    assert "2 runs started this way are going" in str(BusyError("draft-review", 2))

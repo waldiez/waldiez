@@ -79,6 +79,7 @@ from .binding import binding, events_topic, redacted, topic_refusals
 from .debug import DebugRun, DebugRuns
 from .errors import (
     AskSelfError,
+    BusyError,
     DebugLimitError,
     FlowOptionError,
     HearsItselfError,
@@ -197,6 +198,8 @@ class FlowAgent(FunctionAgent):
         #: The runs going that nothing waits on (resumed, or started by `start_run`), so a
         #: stop cancels them (and keeps their records).
         self._detached: set[asyncio.Task[JsonValue]] = set()
+        #: How many of those may go at once before `start_run` refuses another.
+        self._most: int = max(1, bound.concurrency)
         #: Its runs as its state keeps them.
         self.book: RunBook = RunBook(self.recall, self.persist)
         #: The debug runs going, by run id.
@@ -288,8 +291,13 @@ class FlowAgent(FunctionAgent):
         For a caller that follows the run by its events (``waldiez run --wactorz``,
         the runs route): it goes as a topic message's run does, kept to resume and
         its output published, but nothing waits on it, and it is not one of the
-        ``concurrency`` wactorz holds messages to. Refused as `run` refuses.
+        ``concurrency`` wactorz holds messages to. Refused as `run` refuses, and
+        with `BusyError` while ``concurrency`` runs nothing waits on are going
+        (resumed ones too): what a caller can start is bounded, and so is what
+        each event of a run rewrites of the unfinished runs' records.
         """
+        if len(self._detached) >= self._most:
+            raise BusyError(self.name, self._most)
         run_id = uuid.uuid4().hex
         self._detach(run_id, self._fresh(given))
         return run_id

@@ -127,8 +127,9 @@ class RunBook:
     def keep(self, run_id: str, record: JsonObject) -> None:
         """Keep (or update) the unfinished run ``run_id``."""
         # All runs under one key: wactorz cannot delete a key, so a key per run
-        # would outlive every run. What is rewritten is the unfinished runs, at
-        # most ``concurrency`` of them.
+        # would outlive every run. What is rewritten is the unfinished runs: at
+        # most ``concurrency`` that wactorz feeds, and as many started from
+        # outside (`FlowAgent.start_run` refuses more).
         self.persist(RUNS_KEY, {**self.runs(), run_id: dict(record)})
 
     def forget(self, run_id: str) -> None:
