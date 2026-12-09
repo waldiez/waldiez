@@ -1508,3 +1508,61 @@
   outline: 2px solid var(--wz-focus);
   outline-offset: 1px;
 }
+
+/*
+ * Narrow (audits-2026-12-08 D3). By the editor's own width, not the window's:
+ * it is embedded (the wactorz tab, Jupyter), where the window says nothing of it.
+ * Narrower panels first; then one column, the whole scrolled: the canvas first,
+ * then the Inspector (what was picked on it), then the Library.
+ */
+.waldiez.wz-editor {
+  container: wz-editor / inline-size;
+}
+
+@container wz-editor (max-width: 1100px) {
+  .waldiez .wz-library {
+    width: 180px;
+  }
+
+  .waldiez .wz-inspector {
+    width: 270px;
+  }
+}
+
+@container wz-editor (max-width: 760px) {
+  .waldiez .wz-body {
+    flex-direction: column;
+    overflow-y: auto;
+  }
+
+  .waldiez .wz-library,
+  .waldiez .wz-inspector {
+    width: auto;
+    overflow: visible;
+    border: none;
+    border-bottom: 1px solid var(--wz-line);
+  }
+
+  .waldiez .wz-library .wz-library-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .waldiez .wz-library .wz-library-item {
+    width: auto;
+    border: 1px solid var(--wz-line);
+  }
+
+  .waldiez .wz-stage {
+    order: -2;
+    flex: none;
+    height: 60svh;
+    min-height: 320px;
+  }
+
+  .waldiez .wz-inspector {
+    order: -1;
+    border-top: 1px solid var(--wz-line);
+  }
+}
