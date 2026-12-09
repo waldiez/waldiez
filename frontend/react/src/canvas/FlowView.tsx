@@ -3,8 +3,9 @@
  */
 /**
  * A flow and its runs, ready to embed: the canvas, the run it follows, the
- * turns of that run, a picker when there are several, and the questions a run
- * waits on a person for, when its host gives them.
+ * turns of that run, a picker when there are several, and over its turns the
+ * questions it waits on a person for, when its host gives them (another run's
+ * are one click away).
  *
  * It styles itself (its stylesheet goes in the page once, however many views
  * there are), so an embedder imports nothing but the component, and it works
@@ -14,13 +15,81 @@ import { ReactFlowProvider } from "@xyflow/react";
 import { useState, type ReactElement } from "react";
 
 import type { Flow, Problem } from "../flow";
-import { NO_RUNS, type Runs } from "../run";
+import { NO_RUNS, type Run, type Runs } from "../run";
 import { FlowCanvas, type ColorScheme } from "./FlowCanvas";
 import { ProblemList } from "./ProblemList";
 import { Questions, type Asked } from "./Questions";
 import { RunPicker } from "./RunPicker";
 import { RunTimeline } from "./RunTimeline";
 import { Styles } from "./Styles";
+
+/** The run's turns and what it asks a person; questions no run shown asks, on their own. */
+function Side({
+    flow,
+    runs,
+    run,
+    questions = NO_QUESTIONS,
+    onAnswer,
+    onPick,
+}: {
+    readonly flow: Flow;
+    readonly runs: Runs;
+    readonly run: Run | undefined;
+    readonly questions: readonly Asked[] | undefined;
+    readonly onAnswer: ((id: string, answer: string) => void) | undefined;
+    readonly onPick: (run: string) => void;
+}): ReactElement | null {
+    // A run not kept here (begun before the page was opened) is answered with the one shown.
+    const asked = questions.filter(q => q.run === undefined || q.run === run?.id || !runs.byId.has(q.run));
+    const waiting = onAnswer === undefined ? [] : elsewhere(runs, questions, run);
+    const shown = (
+        <>
+            <Questions questions={asked} onAnswer={onAnswer} />
+            {waiting.length === 0 ? null : (
+                <p className="wz-waiting-elsewhere">
+                    Also waiting for an answer:{" "}
+                    {waiting.map(other => (
+                        <button
+                            key={other.id}
+                            type="button"
+                            onClick={() => {
+                                onPick(other.id);
+                            }}
+                        >
+                            run #{other.number}
+                        </button>
+                    ))}
+                </p>
+            )}
+        </>
+    );
+    if (run !== undefined) {
+        return (
+            <RunTimeline flow={flow} run={run}>
+                {shown}
+            </RunTimeline>
+        );
+    }
+    return questions.length === 0 || onAnswer === undefined ? null : (
+        <section className="wz-timeline" aria-label="Questions">
+            {shown}
+        </section>
+    );
+}
+
+/** The runs other than the one shown that ask a question, as they started. */
+function elsewhere(runs: Runs, questions: readonly Asked[], shown: Run | undefined): Run[] {
+    const asking = new Set(
+        questions.flatMap(q => (q.run === undefined || q.run === shown?.id ? [] : [q.run])),
+    );
+    return runs.order.flatMap(id => {
+        const other = runs.byId.get(id);
+        return other !== undefined && asking.has(id) ? [other] : [];
+    });
+}
+
+/** No run asks anything. */
+const NO_QUESTIONS: readonly Asked[] = [];
 
 /** A flow with nothing said about it. */
 const NO_PROBLEMS: readonly Problem[] = [];
@@ -60,14 +129,20 @@ export function FlowView({
                     <RunPicker runs={runs} selected={picked} onSelect={setPicked} />
                 ) : null}
             </header>
-            <Questions questions={questions} onAnswer={onAnswer} />
             <div className="wz-body">
                 <div className="wz-stage">
                     <ReactFlowProvider>
                         <FlowCanvas flow={flow} run={run} colorMode={colorMode} />
                     </ReactFlowProvider>
                 </div>
-                {run === undefined ? null : <RunTimeline flow={flow} run={run} />}
+                <Side
+                    flow={flow}
+                    runs={runs}
+                    run={run}
+                    questions={questions}
+                    onAnswer={onAnswer}
+                    onPick={setPicked}
+                />
             </div>
             <ProblemList problems={problems} />
         </div>

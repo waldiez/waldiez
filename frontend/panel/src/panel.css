@@ -1,7 +1,13 @@
 /*
  * SPDX-License-Identifier: Apache-2.0
  */
-/* The tab fills what the dashboard gives it; its text and font are the dashboard's. */
+/*
+ * The tab in the dashboard's own look. Its text and font are the dashboard's,
+ * and so are its colours: the dashboard's theme variables (`--af-*`, which every
+ * theme sets) stand in for the canvas's, so the tab follows the theme picked.
+ * Each has a fallback, for a dashboard that does not set it.
+ */
+
 /*
  * The tab is as tall as the window less the dashboard's own bar above it and
  * its message field below (about 150px between them), since the dashboard
@@ -15,6 +21,36 @@
   min-height: 420px;
 }
 
+/* The canvas's colours, the dashboard's. Kinds of participant keep their own. */
+.wz-panel-root .waldiez[data-color-mode] {
+  --wz-text: var(--af-text, #e0e8ff);
+  --wz-dim: var(--af-text-dim, #9aa4c0);
+  --wz-ink: var(--af-text-strong, var(--af-text, #e0e8ff));
+  --wz-bg: var(--af-surface-solid, #070c18);
+  --wz-surface: var(--af-surface-raised, #0d1a38);
+  --wz-line: var(--af-line, rgb(255 255 255 / 12%));
+  --wz-dot: var(--af-line-faint, rgb(255 255 255 / 7%));
+  --wz-focus: var(--af-focus, #38bdf8);
+  --wz-ok: var(--af-success, #34d399);
+  --wz-fail: var(--af-danger, #f87171);
+  --wz-warn: var(--af-warning, #fbbf24);
+  --wz-frame: var(--af-info, #60a5fa);
+
+  border: 1px solid var(--af-line, rgb(255 255 255 / 12%));
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+/* A question's answer is the one action that moves a run on: the dashboard's primary. */
+.wz-panel-root .waldiez .wz-question-answers button[type="submit"]:not(:disabled) {
+  color: var(--af-text-on-accent, #fff);
+  background: var(--af-info-emphasis, #2563eb);
+  border-color: var(--af-info-emphasis, #2563eb);
+  font-weight: 600;
+}
+
+/* ── The row of flow agents ─────────────────────────────────────────────── */
+
 .wz-panel-tabs {
   display: flex;
   flex-wrap: wrap;
@@ -22,25 +58,79 @@
   padding: 0 0 10px;
 }
 
-.wz-panel-tabs button {
+/* ── Buttons and fields, as the dashboard's ──────────────────────────────── */
+
+.wz-panel-tabs button,
+.wz-panel-start :is(button, textarea),
+.wz-panel-file-label {
+  box-sizing: border-box;
+  min-height: 34px;
   font: inherit;
-  color: inherit;
-  background: transparent;
-  border: 1px solid var(--af-text-dim, #888);
-  border-radius: 999px;
-  padding: 3px 12px;
+  font-size: 13px;
+  color: var(--af-text, inherit);
+  background: var(--af-fill, rgb(255 255 255 / 7%));
+  border: 1px solid var(--af-line, rgb(255 255 255 / 12%));
+  border-radius: 8px;
+  padding: 6px 14px;
+}
+
+.wz-panel-tabs button,
+.wz-panel-start button,
+.wz-panel-file-label {
   cursor: pointer;
 }
 
-.wz-panel-tabs button[aria-current="page"] {
-  border-color: #ed8a34;
-  background: color-mix(in srgb, #ed8a34 14%, transparent);
+.wz-panel-tabs button:hover,
+.wz-panel-start button:hover,
+.wz-panel-file-label:hover {
+  background: var(--af-fill-strong, rgb(255 255 255 / 12%));
 }
 
-.wz-panel-tabs button:focus-visible {
-  outline: 2px solid var(--af-focus, #2563eb);
+.wz-panel-tabs button[aria-current="page"] {
+  color: var(--af-info-strong, var(--af-text, inherit));
+  background: var(--af-info-muted, rgb(37 99 235 / 30%));
+  border-color: var(--af-info-line-strong, rgb(37 99 235 / 55%));
+}
+
+/* Editing is not a flow agent: set apart at the end of the row. */
+.wz-panel-tabs .wz-panel-edit {
+  margin-left: auto;
+}
+
+.wz-panel-start .wz-panel-primary {
+  color: var(--af-text-on-accent, #fff);
+  background: var(--af-info-emphasis, #2563eb);
+  border-color: var(--af-info-emphasis, #2563eb);
+  font-weight: 600;
+}
+
+.wz-panel-start .wz-panel-primary:hover {
+  background: var(--af-info-emphasis-hover, #1d4ed8);
+}
+
+.wz-panel-start textarea {
+  width: min(480px, 60vw);
+  background: var(--af-fill-faint, rgb(255 255 255 / 4%));
+  border-color: var(--af-field-line, rgb(255 255 255 / 40%));
+  resize: vertical;
+}
+
+.wz-panel-tabs button:focus-visible,
+.wz-panel-start :is(textarea, button):focus-visible,
+.wz-panel-file:focus-visible + .wz-panel-file-label {
+  outline: 2px solid var(--af-focus, #38bdf8);
   outline-offset: 2px;
 }
+
+/* The browser's file chooser, hidden but kept in reach of the keyboard: its label is the button. */
+.wz-panel-file {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+/* ── What surrounds the canvas ───────────────────────────────────────────── */
 
 .wz-panel-stage {
   flex: 1;
@@ -49,10 +139,12 @@
 
 .wz-panel-note {
   max-width: 72ch;
+  color: var(--af-text-soft, inherit);
 }
 
-/* One flow agent: a run started on what is typed, above it drawn live. */
-.wz-panel-running {
+/* One flow agent: a run started on what is typed, under it drawn live. */
+.wz-panel-running,
+.wz-panel-editing {
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -67,53 +159,11 @@
   padding: 0 0 10px;
 }
 
-.wz-panel-start textarea,
-.wz-panel-start button {
-  font: inherit;
-  color: inherit;
-  background: transparent;
-  border: 1px solid var(--af-text-dim, #888);
-  border-radius: 6px;
-  padding: 3px 10px;
-}
-
-.wz-panel-start textarea {
-  width: min(480px, 60vw);
-  resize: vertical;
-}
-
-.wz-panel-start button {
-  cursor: pointer;
-}
-
-.wz-panel-start :is(textarea, button):focus-visible {
-  outline: 2px solid var(--af-focus, #2563eb);
-  outline-offset: 2px;
-}
-
 .wz-panel-trouble {
-  color: #c0392b;
-}
-
-/* The editor in the tab: what to open, above it the editor. */
-.wz-panel-editing {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-height: 0;
-}
-
-.wz-panel-start input[type="file"] {
-  font: inherit;
-  color: inherit;
+  color: var(--af-danger, #f87171);
 }
 
 .wz-panel-hint {
+  font-size: 13px;
   color: var(--af-text-dim, #888);
-}
-
-/* Editing is not a flow agent: set apart at the end of the row. */
-.wz-panel-tabs .wz-panel-edit {
-  margin-left: auto;
-  border-style: dashed;
 }

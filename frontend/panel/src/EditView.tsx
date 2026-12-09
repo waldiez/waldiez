@@ -72,9 +72,9 @@ export function EditView({ host, edited, onOpen, onChange, colorMode }: EditView
                 >
                     New
                 </button>
-                <label htmlFor={fileId}>Open a file</label>
                 <input
                     id={fileId}
+                    className="wz-panel-file"
                     type="file"
                     accept=".waldiez,.json,application/json"
                     onChange={event => {
@@ -85,6 +85,9 @@ export function EditView({ host, edited, onOpen, onChange, colorMode }: EditView
                         }
                     }}
                 />
+                <label htmlFor={fileId} className="wz-panel-file-label">
+                    Open a file…
+                </label>
                 <span className="wz-panel-hint">Kept in this tab while it is open: Download keeps it.</span>
                 {unreadable === undefined ? null : (
                     <span className="wz-panel-trouble">

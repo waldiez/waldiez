@@ -5,7 +5,7 @@
  * A run's turns in order, newest last, with a polite announcement of each new
  * one for a screen reader.
  */
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 
 import { avatarUrl, lookFor } from "../avatars";
 import { own, type Flow } from "../flow";
@@ -14,6 +14,8 @@ import type { Run, RunOutcome, Turn } from "../run";
 export interface RunTimelineProps {
     readonly flow: Flow;
     readonly run: Run;
+    /** Over its turns: what the run waits on a person for. */
+    readonly children?: ReactNode;
 }
 
 /** How a run that has ended is labelled. */
@@ -37,7 +39,7 @@ export function dollars(amount: number): string {
     return amount === 0 ? "free" : `$${amount < 0.01 ? amount.toFixed(4) : amount.toFixed(2)}`;
 }
 
-export function RunTimeline({ flow, run }: RunTimelineProps): ReactElement {
+export function RunTimeline({ flow, run, children }: RunTimelineProps): ReactElement {
     const last = run.turns.at(-1);
     return (
         <section className="wz-timeline" aria-label="Turns">
@@ -52,6 +54,7 @@ export function RunTimeline({ flow, run }: RunTimelineProps): ReactElement {
                     </span>
                 )}
             </header>
+            {children}
             <ol className="wz-turns">
                 {run.turns.map(turn => (
                     <TurnItem key={turn.seq} flow={flow} turn={turn} />

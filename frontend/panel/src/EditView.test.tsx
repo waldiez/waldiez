@@ -105,7 +105,7 @@ test("New starts again, and a file from this computer opens when it is a flow's"
         </StrictMode>,
     );
     expect((await screen.findByRole("textbox", { name: "Name" })).getAttribute("value")).toBe("New flow");
-    const file = screen.getByLabelText("Open a file");
+    const file = screen.getByLabelText("Open a file…");
     await user.upload(file, new File([JSON.stringify(example("support.waldiez"))], "support.waldiez"));
     expect(await screen.findByDisplayValue("Support desk")).toBeDefined();
     await user.upload(file, new File(["not json"], "notes.waldiez"));

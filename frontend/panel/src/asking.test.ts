@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { defined } from "../../testing/flows";
-import { answerOf, posted, readOpen, runsRoute } from "./asking";
+import { answerOf, posted, readOpen, runOf, runsRoute } from "./asking";
 
 const asked = {
     id: "waldiez-r1-3",
@@ -31,12 +31,24 @@ test("the open questions of the agent's runs are read, the rest left out", () =>
         {
             id: "waldiez-r1-3",
             agentId: "a-1",
+            run: "r1",
             text: "Your turn as editor.",
             options: ["APPROVED", "revise"],
             context: "writer: A draft.",
         },
-        { id: "waldiez-r1-4", agentId: "a-1", text: "", options: [], context: "" },
+        { id: "waldiez-r1-4", agentId: "a-1", run: "r1", text: "", options: [], context: "" },
     ]);
+    expect(readOpen({ open: [{ ...asked, id: "waldiez-odd" }] }, "draft-review")[0]?.run).toBeUndefined();
+});
+
+test.each([
+    ["waldiez-r1-3", "r1"],
+    ["waldiez-a-b-12", "a-b"],
+    ["waldiez-r1-x", undefined],
+    ["waldiez--3", undefined],
+    ["waldiez-r1", undefined],
+])("the question %s is asked by run %s", (id, run) => {
+    expect(runOf(id)).toBe(run);
 });
 
 test.each([null, {}, { open: "none" }])("%j has no open question", value => {

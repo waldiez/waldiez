@@ -39,8 +39,17 @@ export function readOpen(value: unknown, agent: string): Open[] {
             return [];
         }
         const picks = Array.isArray(options) ? options.filter((o): o is string => typeof o === "string") : [];
-        return [{ id, agentId, text: words(text), options: picks, context: words(context) }];
+        const asked = { id, agentId, text: words(text), options: picks, context: words(context) };
+        const run = runOf(id);
+        return [run === undefined ? asked : { ...asked, run }];
     });
+}
+
+/** The run that asks the question ``id`` (`run_of` in `waldiez/agent/runs.py`). */
+export function runOf(id: string): string | undefined {
+    const rest = id.slice(QUESTION_PREFIX.length);
+    const cut = rest.lastIndexOf("-");
+    return cut > 0 && /^\d+$/.test(rest.slice(cut + 1)) ? rest.slice(0, cut) : undefined;
 }
 
 /** How ``question`` is answered: the route, and a pick of an option or, with none, the words. */

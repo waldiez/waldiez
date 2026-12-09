@@ -1,7 +1,7 @@
 /**
  * SPDX-License-Identifier: Apache-2.0
  */
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 
@@ -371,7 +371,7 @@ test("what is wrong with a flow is listed under it", () => {
     expect(within(list).getByText("something")).toBeDefined();
 });
 
-test("what a run waits on a person for is shown above it, and answered by pick or in words", async () => {
+test("what a run waits on a person for is shown by it, and answered by pick or in words", async () => {
     const answers: [string, string][] = [];
     const questions = [
         { id: "q1", text: "Approve?", options: ["yes", "no"], context: "writer: A draft." },
@@ -408,4 +408,50 @@ test("questions with nothing to answer them, or none, show nothing", () => {
     unmount();
     render(<FlowView flow={REVIEW} questions={[]} onAnswer={() => undefined} />);
     expect(screen.queryByRole("form")).toBeNull();
+});
+
+test("words are sent with Enter, never empty, a new line with Shift+Enter; the first asked has the focus", async () => {
+    const answers: [string, string][] = [];
+    const user = userEvent.setup();
+    render(
+        <FlowView
+            flow={REVIEW}
+            questions={[{ id: "q1", text: "Say why.", options: [], context: "" }]}
+            onAnswer={(id, answer) => answers.push([id, answer])}
+        />,
+    );
+    const box = screen.getByLabelText<HTMLTextAreaElement>("Your answer");
+    expect(document.activeElement).toBe(box);
+    await user.keyboard("  {Enter}");
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Answer" }).disabled).toBe(true);
+    await user.type(box, "too{Shift>}{Enter}{/Shift}long");
+    fireEvent.keyDown(box, { key: "Enter", isComposing: true }); // choosing a character, not sending
+    expect(answers).toEqual([]);
+    await user.keyboard("{Enter}");
+    expect(answers).toEqual([["q1", "  too\nlong"]]);
+});
+
+test("the run shown has its questions by its turns; another run that asks is a click away", async () => {
+    const user = userEvent.setup();
+    const runs = runsOf([turn("first-run", 1, "writer", "old"), turn("second-run", 1, "writer", "new")]);
+    const asked = (id: string, run: string, text: string) => ({
+        id,
+        run,
+        text,
+        options: ["yes"],
+        context: "",
+    });
+    const questions = [
+        asked("q1", "first-run", "Old?"),
+        asked("q2", "second-run", "New?"),
+        asked("q3", "gone-run", "Gone?"), // a run not kept: answered with the one shown
+    ];
+    render(<FlowView flow={REVIEW} runs={runs} questions={questions} onAnswer={() => undefined} />);
+    const turns = (): HTMLElement => screen.getByRole("region", { name: "Turns" });
+    expect(within(turns()).getByRole("form", { name: "New?" })).toBeDefined();
+    expect(within(turns()).getByRole("form", { name: "Gone?" })).toBeDefined();
+    expect(screen.queryByRole("form", { name: "Old?" })).toBeNull();
+    await user.click(within(turns()).getByRole("button", { name: "run #1" }));
+    expect(within(turns()).getByRole("form", { name: "Old?" })).toBeDefined();
+    expect(within(turns()).getByRole("button", { name: "run #2" })).toBeDefined();
 });

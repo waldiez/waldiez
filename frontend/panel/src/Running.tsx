@@ -3,8 +3,10 @@
  */
 /**
  * One flow agent, drawn with its runs live: a run started here on what is
- * typed, and the questions its runs wait on a person for, answered here. While
- * a run of it is going, its questions are read every `ASK_EVERY_MS`.
+ * typed, and the questions its runs wait on a person for, answered here. Its
+ * questions are read every `ASK_EVERY_MS` while a run of it seen here is going,
+ * and every `IDLE_ASK_EVERY_MS` otherwise: a run this tab did not see start (it
+ * was opened, or reloaded, since) may be waiting on a person all the same.
  */
 import { FlowView, givenInput, inputHint, type ColorScheme, type Flow, type Runs } from "@waldiez/react";
 import { useEffect, useId, useState, type ReactElement } from "react";
@@ -12,10 +14,10 @@ import { useEffect, useId, useState, type ReactElement } from "react";
 import { answerOf, posted, QUESTIONS_ROUTE, readOpen, runsRoute, type Open } from "./asking";
 import type { PanelHost } from "./host";
 
-const NONE: readonly Open[] = [];
-
 /** How often the questions are read while a run is going. */
 export const ASK_EVERY_MS = 1500;
+/** How often they are read while no run seen here is. */
+export const IDLE_ASK_EVERY_MS = 10_000;
 
 export interface RunningProps {
     readonly host: PanelHost;
@@ -25,6 +27,8 @@ export interface RunningProps {
     readonly colorMode: ColorScheme;
     /** How often the questions are read while a run is going. */
     readonly askEveryMs?: number;
+    /** How often they are read otherwise. */
+    readonly idleAskEveryMs?: number;
     /** Opens a copy of the agent's flow in the editor. */
     readonly onEdit: () => void;
 }
@@ -36,6 +40,7 @@ export function Running({
     runs,
     colorMode,
     askEveryMs = ASK_EVERY_MS,
+    idleAskEveryMs = IDLE_ASK_EVERY_MS,
     onEdit,
 }: RunningProps): ReactElement {
     const inputId = useId();
@@ -44,10 +49,8 @@ export function Running({
     const [open, setOpen] = useState<readonly Open[]>([]);
     const going = runs !== undefined && [...runs.byId.values()].some(run => run.ended === undefined);
 
+    const every = going ? askEveryMs : idleAskEveryMs;
     useEffect(() => {
-        if (!going) {
-            return undefined;
-        }
         const read = (): void => {
             void host.request(QUESTIONS_ROUTE).then(answer => {
                 if (answer.ok) {
@@ -56,11 +59,11 @@ export function Running({
             });
         };
         read();
-        const every = setInterval(read, askEveryMs);
+        const reading = setInterval(read, every);
         return () => {
-            clearInterval(every);
+            clearInterval(reading);
         };
-    }, [going, host, agent, askEveryMs]);
+    }, [every, host, agent]);
 
     const start = async (): Promise<void> => {
         setTrouble(undefined);
@@ -103,7 +106,9 @@ export function Running({
                         setInput(event.target.value);
                     }}
                 />
-                <button type="submit">Run</button>
+                <button type="submit" className="wz-panel-primary">
+                    Run
+                </button>
                 <button type="button" onClick={onEdit}>
                     Edit a copy
                 </button>
@@ -118,7 +123,7 @@ export function Running({
                     flow={flow}
                     colorMode={colorMode}
                     {...(runs === undefined ? {} : { runs })}
-                    questions={going ? open : NONE}
+                    questions={open}
                     onAnswer={(id, given) => void reply(id, given)}
                 />
             </div>

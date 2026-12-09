@@ -104,7 +104,9 @@ test("Run starts a run of the agent on what is typed, and says why one is refuse
     expect(screen.getByRole("textbox", { name: "Input" }).getAttribute("placeholder")).toBe("takes text");
     await user.type(screen.getByRole("textbox", { name: "Input" }), "hi");
     await user.click(screen.getByRole("button", { name: "Run" }));
-    expect(host.asked).toEqual([["/api/waldiez/flows/draft-review/runs", '{"input":{"text":"hi"}}']]);
+    expect(host.asked.filter(([path]) => path !== "/api/questions")).toEqual([
+        ["/api/waldiez/flows/draft-review/runs", '{"input":{"text":"hi"}}'],
+    ]);
     expect((await screen.findByRole("alert")).textContent).toBe("Not run: the input does not fit");
     expect(screen.queryByRole("form", { name: "Approve?" })).toBeNull(); // nothing going: none asked for
     await user.clear(screen.getByRole("textbox", { name: "Input" }));
@@ -119,7 +121,8 @@ test("Run starts a run of the agent on what is typed, and says why one is refuse
 
 test("while a run goes, its questions are read again and answered here", async () => {
     let answering: Answer<unknown> = { ok: false, error: "already answered" };
-    const host = new Routed(path => (path === "/api/questions" ? OPEN : answering));
+    let open: Answer<unknown> = OPEN;
+    const host = new Routed(path => (path === "/api/questions" ? open : answering));
     const user = userEvent.setup();
     const { rerender } = show(host, GOING);
     const picking = await screen.findByRole("form", { name: "Approve?" });
@@ -142,10 +145,21 @@ test("while a run goes, its questions are read again and answered here", async (
             runs={ENDED}
             colorMode="light"
             askEveryMs={20}
+            idleAskEveryMs={30}
             onEdit={() => undefined}
         />,
     );
-    expect(screen.queryByRole("form")).toBeNull();
+    // Ended, still read (more slowly): what is no longer open goes.
+    open = { ok: true, value: { open: [] } };
+    await waitFor(() => {
+        expect(screen.queryByRole("form")).toBeNull();
+    });
+});
+
+test("a run not seen here that waits on a person is found and answered all the same", async () => {
+    const host = new Routed(path => (path === "/api/questions" ? OPEN : { ok: true, value: {} }));
+    show(host, undefined);
+    expect(await screen.findByRole("form", { name: "Approve?" })).toBeDefined();
 });
 
 test("questions that cannot be read leave none shown", async () => {

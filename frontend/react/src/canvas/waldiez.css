@@ -114,6 +114,8 @@
 
 .waldiez .wz-canvas {
   background: var(--wz-bg);
+  /* React Flow paints its own over it in dark mode. */
+  --xy-background-color: var(--wz-bg);
   --xy-background-pattern-dots-color-default: var(--wz-dot);
   --xy-controls-button-background-color: var(--wz-surface);
   --xy-controls-button-background-color-hover: color-mix(in srgb, var(--wz-frame) 12%, var(--wz-surface));
@@ -1275,10 +1277,22 @@
 
 /* ── what a run waits on a person for ───────────────────────────────────── */
 
-.waldiez .wz-question {
-  padding: 10px 16px;
+/*
+ * Over the run's turns, where a host's own notices (a dashboard's toasts, at
+ * the bottom) do not cover them: the turns scroll, the questions stay in view.
+ */
+.waldiez .wz-questions {
+  max-height: 60%;
+  overflow-y: auto;
   border-bottom: 1px solid var(--wz-line);
-  background: var(--wz-surface);
+}
+
+.waldiez .wz-question {
+  padding: 10px 14px;
+}
+
+.waldiez .wz-question + .wz-question {
+  border-top: 1px solid var(--wz-line);
 }
 
 .waldiez .wz-question-text {
@@ -1316,9 +1330,37 @@
   cursor: pointer;
 }
 
+.waldiez .wz-question-answers button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
 .waldiez .wz-question-answers textarea {
-  flex: 1;
-  min-width: 240px;
+  flex: 1 1 100%;
+  min-width: 0;
+  resize: vertical;
+}
+
+.waldiez .wz-question-answers button[type="submit"] {
+  margin-left: auto;
+}
+
+.waldiez .wz-waiting-elsewhere {
+  margin: 0;
+  padding: 8px 14px;
+  font-size: 13px;
+  color: var(--wz-dim);
+  border-bottom: 1px solid var(--wz-line);
+}
+
+.waldiez .wz-waiting-elsewhere button {
+  font: inherit;
+  color: var(--wz-focus);
+  background: none;
+  border: 0;
+  padding: 0 4px;
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 .waldiez .wz-question-answers :is(button, textarea):focus-visible {

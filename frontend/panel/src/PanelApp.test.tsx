@@ -38,8 +38,16 @@ class FakeHost implements PanelHost {
         }
     }
 
+    /** The listings of the flows read, in order. */
+    listings(): string[] {
+        return this.requests.filter(path => path !== "/api/questions");
+    }
+
     async request(path: string): Promise<Answer<unknown>> {
         this.requests.push(path);
+        if (path === "/api/questions") {
+            return Promise.resolve({ ok: true, value: { open: [] } }); // none waits on a person
+        }
         const answer = this.answers.length > 1 ? this.answers.shift() : this.answers[0];
         return Promise.resolve(answer ?? { ok: false, error: "no answer" });
     }
@@ -83,7 +91,7 @@ test("the flows running here are listed, and the first is shown", async () => {
         "page",
     );
     expect(screen.getByRole("heading", { name: "Draft review" })).toBeDefined();
-    expect(host.requests).toEqual(["/api/waldiez/flows"]);
+    expect(host.listings()).toEqual(["/api/waldiez/flows"]);
     expect(host.subscribed).toEqual(["waldiez/+/turns"]);
 });
 
@@ -152,7 +160,7 @@ test("what is not an event, or not a flow agent's, is left alone", async () => {
     host.send("waldiez/draft-review/turns", { hello: "there" });
     host.send("agents/main/heartbeat", {});
     expect(screen.queryByRole("region", { name: "Turns" })).toBeNull();
-    expect(host.requests).toHaveLength(1);
+    expect(host.listings()).toHaveLength(1);
 });
 
 test("an event from an agent started since the list was read reads the list again", async () => {
@@ -173,7 +181,7 @@ test("an event from an agent started since the list was read reads the list agai
         cost_usd: 0,
     });
     expect(await screen.findByRole("button", { name: "desk" })).toBeDefined();
-    expect(host.requests).toHaveLength(2);
+    expect(host.listings()).toHaveLength(2);
     await userEvent.setup().click(screen.getByRole("button", { name: "desk" }));
     expect(within(screen.getByRole("region", { name: "Turns" })).getByText("1 turn")).toBeDefined();
 });
@@ -197,7 +205,7 @@ test("an agent that publishes without running reads the list once a gap, not onc
     await act(async () => {
         await Promise.resolve();
     });
-    expect(host.requests).toHaveLength(2); // the first, and one for the ghost
+    expect(host.listings()).toHaveLength(2); // the first, and one for the ghost
     expect(screen.queryByRole("button", { name: "ghost" })).toBeNull();
     unmount(); // the reading waiting out the gap is cancelled
 });
