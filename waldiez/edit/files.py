@@ -6,8 +6,12 @@ no folder part, nothing hidden, and never a link that leads out of it. A file
 is written whole or not at all (written beside it, then moved over it), and
 only as JSON text (strict: no ``NaN``), so a request can neither reach a file elsewhere nor leave a
 half-written flow.
+
+Each text has a version (`version_of`), which a write can be made over: a file
+changed since its version was read is not written over.
 """
 
+import hashlib
 import os
 import re
 import stat
@@ -15,6 +19,9 @@ import tempfile
 from pathlib import Path
 
 from waldiez.flow.values import strict_json
+
+#: The version a write over whatever is there names (HTTP's ``If-Match: *``).
+ANY_VERSION = "*"
 
 #: A flow file's name: not hidden, no folder part, ending in ``.waldiez``.
 NAME = re.compile(r"^(?![.])[^/\\\x00-\x1f]{1,200}\.waldiez$")
@@ -49,6 +56,11 @@ class FolderError(ValueError):
         return NameTakenError(f"{name!r} is already in this folder")
 
     @classmethod
+    def changed(cls, name: str) -> "ChangedError":
+        """A file that is not the version a write was made over."""
+        return ChangedError(f"{name} was changed outside this page since it was opened")
+
+    @classmethod
     def not_json(cls, name: str, why: str) -> "FolderError":
         """Text to write that is not JSON."""
         return cls(f"{name!r} is not written: the text is not JSON ({why})")
@@ -60,6 +72,15 @@ class NoSuchFileError(FolderError):
 
 class NameTakenError(FolderError):
     """A new file's name that a file in the folder already has."""
+
+
+class ChangedError(FolderError):
+    """A file changed (or gone) since the version a write was made over."""
+
+
+def version_of(data: bytes) -> str:
+    """The version of a file's bytes: what they hash to."""
+    return hashlib.sha256(data).hexdigest()
 
 
 class Folder:
@@ -82,16 +103,19 @@ class Folder:
         path = self.path(name)
         if not path.is_file():
             raise FolderError.missing(name)
-        return path.read_text("utf-8")
+        return path.read_bytes().decode("utf-8")  # as it is: its version is of these bytes
 
-    def write(self, name: str, text: str, *, new: bool = False) -> None:
+    def write(self, name: str, text: str, *, new: bool = False, over: str | None = None) -> None:
         """Write ``text``, JSON, as the file ``name``: the whole of it or nothing.
 
         The file keeps its permissions (a new one gets those the process gives a
         new file), and a link in the folder stays one: its file is written.
-        With ``new``, a file already there is not written over. Raises
-        `FolderError` for a name the folder refuses, text that is not JSON, or
-        (with ``new``) a file already there.
+        With ``new``, a file already there is not written over; with ``over``, a
+        version, only that version is (`ANY_VERSION`: whatever is there). The
+        version is checked just before the write: this guards against an editor
+        elsewhere, not against a race. Raises `FolderError` for a name the folder
+        refuses, text that is not JSON, (with ``new``) a file already there, or
+        (with ``over``) a file changed or gone.
         """
         path = self.path(name)
         try:
@@ -100,6 +124,8 @@ class Folder:
             raise FolderError.not_json(name, str(why)) from None
         if new and path.exists():
             raise FolderError.exists(name)
+        if over not in {None, ANY_VERSION} and self._version(path) != over:
+            raise FolderError.changed(name)
         target = path.resolve()  # in the folder (`path` checks), through any link
         handle, temporary = tempfile.mkstemp(dir=self.root, prefix=".waldiez-", suffix=".tmp")
         try:
@@ -115,6 +141,14 @@ class Folder:
             raise FolderError.exists(name) from None
         finally:
             Path(temporary).unlink(missing_ok=True)
+
+    @staticmethod
+    def _version(path: Path) -> str | None:
+        """The version of the file at ``path``; None when it is not there."""
+        try:
+            return version_of(path.read_bytes())
+        except FileNotFoundError:
+            return None
 
     def path(self, name: str) -> Path:
         """Where the file ``name`` is; a name the folder refuses raises `FolderError`."""

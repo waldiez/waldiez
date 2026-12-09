@@ -38,7 +38,14 @@ from waldiez.flow.policy import policy_state
 from waldiez.launch import Launch
 from waldiez.tools.catalog import CachedCatalog, catalog
 
-from .files import Folder, FolderError, NameTakenError, NoSuchFileError
+from .files import (
+    ChangedError,
+    Folder,
+    FolderError,
+    NameTakenError,
+    NoSuchFileError,
+    version_of,
+)
 from .runs import run_socket
 
 #: The page, as ``make build`` writes it into the package.
@@ -147,17 +154,27 @@ async def _read(request: web.Request) -> web.Response:
         text = request.app[EDITING].folder.read(name)
     except FolderError as error:
         raise _refused(error) from None
-    return web.Response(text=text, content_type="application/json")
+    etag = _etag(version_of(text.encode("utf-8")))
+    return web.Response(text=text, content_type="application/json", headers={"ETag": etag})
 
 
 async def _write(request: web.Request) -> web.Response:
     name = request.match_info["name"]
     text = await request.text()
+    new = request.query.get("new") == "1"
+    over = request.headers.get("If-Match")
     try:
-        request.app[EDITING].folder.write(name, text, new=request.query.get("new") == "1")
+        request.app[EDITING].folder.write(
+            name, text, new=new, over=None if over is None else over.strip().strip('"')
+        )
     except FolderError as error:
         raise _refused(error) from None
-    return web.Response(status=204)
+    return web.Response(status=204, headers={"ETag": _etag(version_of(text.encode("utf-8")))})
+
+
+def _etag(version: str) -> str:
+    """A version as an ``ETag`` header says it: quoted."""
+    return f'"{version}"'
 
 
 async def _tools(request: web.Request) -> web.Response:
@@ -175,6 +192,8 @@ def _refused(error: FolderError) -> web.HTTPException:
         return web.HTTPNotFound(text=str(error))
     if isinstance(error, NameTakenError):
         return web.HTTPConflict(text=str(error))
+    if isinstance(error, ChangedError):
+        return web.HTTPPreconditionFailed(text=str(error))
     return web.HTTPBadRequest(text=str(error))
 
 

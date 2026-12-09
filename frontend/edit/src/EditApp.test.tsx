@@ -7,12 +7,23 @@ import axe from "axe-core";
 import { StrictMode } from "react";
 
 import { example, exampleText, put } from "../../testing/flows";
-import { ApiError, type Api, type FolderState, type RunLink, type RunListener } from "./api";
+import {
+    ANY_VERSION,
+    ApiError,
+    type Api,
+    type FileRead,
+    type FolderState,
+    type RunLink,
+    type RunListener,
+} from "./api";
 import { EditApp } from "./EditApp";
 
 /** A folder held in memory, as the server would answer for it. */
 class Memory implements Api {
     readonly written = new Map<string, string>();
+    /** Each file's version: a new one at each write. */
+    readonly versions = new Map<string, string>();
+    private writes = 0;
     refuseWrites: string | undefined;
     /** What the page sent over the run socket, and the socket's listener, once it is opened. */
     readonly sent: Readonly<Record<string, unknown>>[] = [];
@@ -25,7 +36,7 @@ class Memory implements Api {
         private readonly extra: Partial<FolderState> = {},
     ) {
         for (const [name, text] of Object.entries(files)) {
-            this.written.set(name, text);
+            this.put(name, text);
         }
     }
 
@@ -34,17 +45,32 @@ class Memory implements Api {
 
     readonly tools = async (): Promise<unknown> => Promise.resolve(this.catalog);
 
-    readonly state = async (): Promise<FolderState> =>
-        Promise.resolve({
-            folder: "flows",
-            files: [...this.written.keys()].sort(),
-            opened: null,
-            policy: null,
-            policy_problems: [],
-            ...this.extra,
-        });
+    /** Whether the folder cannot be read now. */
+    unreadable = false;
 
-    readonly read = async (name: string): Promise<string> => Promise.resolve(this.written.get(name) ?? "");
+    readonly state = async (): Promise<FolderState> =>
+        this.unreadable
+            ? Promise.reject(new ApiError("the server cannot be reached"))
+            : Promise.resolve({
+                  folder: "flows",
+                  files: [...this.written.keys()].sort(),
+                  opened: null,
+                  policy: null,
+                  policy_problems: [],
+                  ...this.extra,
+              });
+
+    readonly read = async (name: string): Promise<FileRead> =>
+        Promise.resolve({ text: this.written.get(name) ?? "", version: this.versions.get(name) ?? "" });
+
+    /** The file ``name`` written, here or elsewhere: its version is new. */
+    put(name: string, text: string): string {
+        this.writes += 1;
+        const version = `v${String(this.writes)}`;
+        this.written.set(name, text);
+        this.versions.set(name, version);
+        return version;
+    }
 
     readonly runs = (listener: RunListener): RunLink => {
         this.listener = listener;
@@ -66,15 +92,19 @@ class Memory implements Api {
         });
     }
 
-    readonly write = async (name: string, text: string, isNew: boolean): Promise<void> => {
+    readonly write = async (name: string, text: string, over: string | null): Promise<string> => {
         if (this.refuseWrites !== undefined) {
             return Promise.reject(new ApiError(this.refuseWrites));
         }
-        if (isNew && this.written.has(name)) {
+        if (over === null && this.written.has(name)) {
             return Promise.reject(new ApiError(`'${name}' is already in this folder`));
         }
-        this.written.set(name, text);
-        return Promise.resolve();
+        if (over !== null && over !== ANY_VERSION && this.versions.get(name) !== over) {
+            return Promise.reject(
+                new ApiError(`${name} was changed outside this page since it was opened`, true),
+            );
+        }
+        return Promise.resolve(this.put(name, text));
     };
 }
 
@@ -210,6 +240,62 @@ test("a new flow is named, opened unsaved, and its file named for it", async () 
     expect(api.written.has("other.waldiez")).toBe(true);
 });
 
+test("a file changed elsewhere since it was opened is not saved over unasked", async () => {
+    const user = userEvent.setup();
+    const api = new Memory({ "review.waldiez": review });
+    render(<EditApp api={api} />);
+    expect(await screen.findByRole("heading", { name: "Draft review" })).toBeDefined();
+    await renameFlow(user, "Mine");
+    api.put("review.waldiez", review.replace("Draft review", "Theirs"));
+    await user.click(save());
+    expect(status()).toBe("Not saved");
+    expect(screen.getByRole("alert").textContent).toContain(
+        "review.waldiez was changed outside this page since it was opened.",
+    );
+    expect(api.written.get("review.waldiez")).toContain("Theirs");
+    // Opened again as it is now: theirs, and nothing to save.
+    await user.click(screen.getByRole("button", { name: "Open it as it is now" }));
+    expect(await screen.findByRole("heading", { name: "Theirs" })).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Save over it" })).toBeNull();
+    // Changed again elsewhere, and saved over it when asked.
+    await renameFlow(user, "Mine");
+    api.put("review.waldiez", review);
+    await user.click(save());
+    await user.click(screen.getByRole("button", { name: "Save over it" }));
+    expect(status()).toBe("Saved review.waldiez");
+    expect(api.written.get("review.waldiez")).toContain('"name": "Mine"');
+    expect(screen.queryByRole("alert")).toBeNull();
+    // Saved again: over the version it wrote.
+    await renameFlow(user, "Mine again");
+    await user.click(save());
+    expect(status()).toBe("Saved review.waldiez");
+});
+
+test("Ctrl+S twice on a new flow saves it once, and the folder read again on coming back shows files made elsewhere", async () => {
+    const user = userEvent.setup();
+    const api = new Memory({});
+    render(<EditApp api={api} />);
+    await user.type(await screen.findByLabelText("New flow's name"), "Team chat");
+    await user.click(screen.getByRole("button", { name: "New" }));
+    await user.keyboard("{Control>}s{/Control}{Control>}s{/Control}");
+    expect(await screen.findByText("Saved team-chat.waldiez")).toBeDefined();
+    api.put("elsewhere.waldiez", review);
+    expect([...flowPicker().options].map(o => o.value)).toEqual(["team-chat.waldiez"]);
+    await act(async () => {
+        window.dispatchEvent(new Event("focus"));
+        await Promise.resolve();
+    });
+    expect([...flowPicker().options].map(o => o.value)).toEqual(["elsewhere.waldiez", "team-chat.waldiez"]);
+    // A folder that cannot be read on coming back leaves the list as it was.
+    api.unreadable = true;
+    api.put("third.waldiez", review);
+    await act(async () => {
+        window.dispatchEvent(new Event("focus"));
+        await Promise.resolve();
+    });
+    expect(flowPicker().options).toHaveLength(2);
+});
+
 test("a file that is not a flow says so; closing with changes not saved asks", async () => {
     const user = userEvent.setup();
     render(<EditApp api={new Memory({ "a.waldiez": "[]", "review.waldiez": review })} />);
@@ -282,6 +368,38 @@ test("while the folder is read, the page says so", () => {
     };
     render(<EditApp api={waiting} />);
     expect(screen.getByText("Reading the folder…")).toBeDefined();
+});
+
+test("coming back while the folder is still read waits for it", async () => {
+    const api = new Memory({ "review.waldiez": review });
+    let first: (() => void) | undefined;
+    const slow: Api = {
+        state: async () => {
+            const state = api.state();
+            if (first !== undefined) {
+                return state;
+            }
+            return new Promise<FolderState>(resolve => {
+                first = () => {
+                    resolve(state);
+                };
+            });
+        },
+        read: api.read,
+        write: api.write,
+        runs: api.runs,
+        tools: api.tools,
+    };
+    render(<EditApp api={slow} />);
+    await act(async () => {
+        window.dispatchEvent(new Event("focus"));
+        await Promise.resolve();
+    });
+    expect(screen.getByText("Reading the folder…")).toBeDefined();
+    act(() => {
+        first?.();
+    });
+    expect(await screen.findByRole("heading", { name: "Draft review" })).toBeDefined();
 });
 
 test("Ctrl+S with nothing to save writes nothing", async () => {

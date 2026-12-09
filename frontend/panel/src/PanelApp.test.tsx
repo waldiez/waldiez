@@ -9,6 +9,10 @@ import { example, put, type Json } from "../../testing/flows";
 import type { Answer, PanelHost } from "./host";
 import { PanelApp } from "./PanelApp";
 
+beforeEach(() => {
+    sessionStorage.clear(); // the tab keeps its flow there
+});
+
 /** A dashboard as the panel sees it, which a test drives. */
 class FakeHost implements PanelHost {
     readonly apiVersion = 1;
@@ -86,7 +90,7 @@ test("the flows running here are listed, and the first is shown", async () => {
         within(tabs)
             .getAllByRole("button")
             .map(b => b.textContent),
-    ).toEqual(["draft-review", "desk", "Edit a flow"]);
+    ).toEqual(["draft-review", "desk", "Editor"]);
     expect(within(tabs).getByRole("button", { name: "draft-review" }).getAttribute("aria-current")).toBe(
         "page",
     );
@@ -242,6 +246,25 @@ test("a list that cannot be read says why, and can be read again", async () => {
     expect((await screen.findByRole("alert")).textContent).toContain("the server is restarting");
     await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByRole("heading", { name: "Draft review" })).toBeDefined();
+});
+
+test("a list read again that cannot be read keeps the one shown, said to be as last read", async () => {
+    const user = userEvent.setup();
+    const host = new FakeHost(
+        listing(["draft-review", REVIEW]),
+        { ok: false, error: "the server is restarting" },
+        listing(["draft-review", REVIEW], ["desk", SUPPORT]),
+    );
+    render(<PanelApp host={host} />);
+    expect(await screen.findByRole("heading", { name: "Draft review" })).toBeDefined();
+    host.send("waldiez/desk/turns", {}); // an agent not listed: read again, and refused
+    expect((await screen.findByRole("alert")).textContent).toBe(
+        "The flows could not be read again (the server is restarting): these are as last read. Try again",
+    );
+    expect(screen.getByRole("heading", { name: "Draft review" })).toBeDefined();
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("button", { name: "desk" })).toBeDefined();
+    expect(screen.queryByRole("alert")).toBeNull();
 });
 
 test("leaving the tab stops listening", async () => {

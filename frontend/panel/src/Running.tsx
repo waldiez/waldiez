@@ -6,7 +6,9 @@
  * typed, and the questions its runs wait on a person for, answered here. Its
  * questions are read every `ASK_EVERY_MS` while a run of it seen here is going,
  * and every `IDLE_ASK_EVERY_MS` otherwise: a run this tab did not see start (it
- * was opened, or reloaded, since) may be waiting on a person all the same.
+ * was opened, or reloaded, since) may be waiting on a person all the same. A run
+ * not heard from for `QUIET_AFTER_MS` counts as going no more: its end may have
+ * been missed (the tab was asleep), or it waits on a person, whose question is shown.
  */
 import { FlowView, givenInput, inputHint, type ColorScheme, type Flow, type Runs } from "@waldiez/react";
 import { useEffect, useId, useState, type ReactElement } from "react";
@@ -18,6 +20,8 @@ import type { PanelHost } from "./host";
 export const ASK_EVERY_MS = 1500;
 /** How often they are read while no run seen here is. */
 export const IDLE_ASK_EVERY_MS = 10_000;
+/** How long a run is heard nothing from before it counts as going no more. */
+export const QUIET_AFTER_MS = 60_000;
 
 export interface RunningProps {
     readonly host: PanelHost;
@@ -29,6 +33,8 @@ export interface RunningProps {
     readonly askEveryMs?: number;
     /** How often they are read otherwise. */
     readonly idleAskEveryMs?: number;
+    /** How long the runs are heard nothing from before none counts as going. */
+    readonly quietAfterMs?: number;
     /** Opens a copy of the agent's flow in the editor. */
     readonly onEdit: () => void;
 }
@@ -41,13 +47,25 @@ export function Running({
     colorMode,
     askEveryMs = ASK_EVERY_MS,
     idleAskEveryMs = IDLE_ASK_EVERY_MS,
+    quietAfterMs = QUIET_AFTER_MS,
     onEdit,
 }: RunningProps): ReactElement {
     const inputId = useId();
     const [input, setInput] = useState("");
     const [trouble, setTrouble] = useState<string>();
     const [open, setOpen] = useState<readonly Open[]>([]);
-    const going = runs !== undefined && [...runs.byId.values()].some(run => run.ended === undefined);
+    // The runs as they were when they fell quiet: each event makes new ones.
+    const [quiet, setQuiet] = useState<Runs>();
+    useEffect(() => {
+        const falling = setTimeout(() => {
+            setQuiet(runs);
+        }, quietAfterMs);
+        return () => {
+            clearTimeout(falling);
+        };
+    }, [runs, quietAfterMs]);
+    const going =
+        runs !== undefined && runs !== quiet && [...runs.byId.values()].some(run => run.ended === undefined);
 
     const every = going ? askEveryMs : idleAskEveryMs;
     useEffect(() => {
@@ -109,8 +127,12 @@ export function Running({
                 <button type="submit" className="wz-panel-primary">
                     Run
                 </button>
-                <button type="button" onClick={onEdit}>
-                    Edit a copy
+                <button
+                    type="button"
+                    title="Opens this flow in the Editor, to change and download; what runs here stays as it is"
+                    onClick={onEdit}
+                >
+                    Open a copy in the editor
                 </button>
                 {trouble === undefined ? null : (
                     <span className="wz-panel-trouble" role="alert">

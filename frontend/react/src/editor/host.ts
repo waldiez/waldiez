@@ -37,6 +37,8 @@ export interface EditorHost {
      * each needs, or that a name is not there.
      */
     readonly catalog?: ToolCatalog;
+    /** Told the document each time Download saves it as a file. */
+    readonly onDownload?: (doc: JsonObject) => void;
 }
 
 /** A flow judged as its host would have it: the flow when it loads, and what a flow runner refuses of it. */

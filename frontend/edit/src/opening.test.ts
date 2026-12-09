@@ -8,8 +8,9 @@ function reading(text: string | Error): Api {
     return {
         state: async () => Promise.reject(new Error("not asked")),
         tools: async () => Promise.reject(new Error("not asked")),
-        read: async () => (text instanceof Error ? Promise.reject(text) : Promise.resolve(text)),
-        write: async () => Promise.resolve(),
+        read: async () =>
+            text instanceof Error ? Promise.reject(text) : Promise.resolve({ text, version: "v1" }),
+        write: async () => Promise.resolve("v2"),
         runs: () => {
             throw new Error("not asked");
         },
@@ -21,6 +22,7 @@ test("a written file is read as a document", async () => {
         name: "a.waldiez",
         written: true,
         doc: { id: "a" },
+        version: "v1",
     });
 });
 

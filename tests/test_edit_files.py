@@ -6,7 +6,15 @@ from pathlib import Path
 
 import pytest
 
-from waldiez.edit.files import Folder, FolderError, NameTakenError, NoSuchFileError
+from waldiez.edit.files import (
+    ANY_VERSION,
+    ChangedError,
+    Folder,
+    FolderError,
+    NameTakenError,
+    NoSuchFileError,
+    version_of,
+)
 
 
 def test_it_lists_its_own_flow_files_only(tmp_path: Path) -> None:
@@ -115,3 +123,24 @@ def test_a_link_in_the_folder_stays_one_and_its_file_is_written(tmp_path: Path) 
     folder.write("alias.waldiez", '{"id": "a"}')
     assert (tmp_path / "alias.waldiez").is_symlink()
     assert folder.read("real.waldiez") == '{"id": "a"}'
+
+
+def test_a_write_over_a_version_is_refused_once_the_file_changed(tmp_path: Path) -> None:
+    folder = Folder(tmp_path)
+    folder.write("a.waldiez", '{"id": "a"}')
+    read = version_of(folder.read("a.waldiez").encode())
+    folder.write("a.waldiez", '{"id": "b"}', over=read)
+    _ = (tmp_path / "a.waldiez").write_text('{"id": "elsewhere"}')
+    with pytest.raises(ChangedError, match=r"a\.waldiez was changed outside this page"):
+        folder.write("a.waldiez", '{"id": "c"}', over=version_of(b'{"id": "b"}'))
+    assert folder.read("a.waldiez") == '{"id": "elsewhere"}'
+    folder.write("a.waldiez", '{"id": "c"}', over=ANY_VERSION)
+    assert folder.read("a.waldiez") == '{"id": "c"}'
+    (tmp_path / "a.waldiez").unlink()
+    with pytest.raises(ChangedError):
+        folder.write("a.waldiez", "{}", over=read)
+
+
+def test_a_file_is_read_as_it_is_its_version_of_its_bytes(tmp_path: Path) -> None:
+    _ = (tmp_path / "a.waldiez").write_bytes(b'{\r\n"id": "a"}')
+    assert Folder(tmp_path).read("a.waldiez") == '{\r\n"id": "a"}'

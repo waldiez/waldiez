@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { defined } from "../../testing/flows";
-import { ApiError, connect, runsAddress, TOKEN_HEADER, tokenOf } from "./api";
+import { ANY_VERSION, ApiError, connect, runsAddress, TOKEN_HEADER, tokenOf } from "./api";
 
 test.each([
     ["?token=abc", "abc"],
@@ -21,24 +21,39 @@ function recording(answers: Response[]): { fetchFn: typeof fetch; asked: [string
     return { fetchFn, asked };
 }
 
-test("each request carries the token; files are named in the path, new ones asked as new", async () => {
+test("each request carries the token; files are named in the path, new ones asked as new, others over a version", async () => {
     const state = { folder: "f", files: [], opened: null, policy: null, policy_problems: [] };
+    const tagged = (status: number, tag?: string): Response =>
+        new Response(status === 204 ? null : "{}", {
+            status,
+            headers: tag === undefined ? {} : { ETag: tag },
+        });
     const { fetchFn, asked } = recording([
         Response.json(state),
-        new Response("{}"),
-        new Response(null, { status: 204 }),
-        new Response(null, { status: 204 }),
+        tagged(200, '"v1"'),
+        tagged(204, '"v2"'),
+        tagged(204, '"v3"'),
+        tagged(204),
     ]);
     const api = connect("t", fetchFn);
     expect(await api.state()).toEqual(state);
-    expect(await api.read("my flow.waldiez")).toBe("{}");
-    await api.write("a.waldiez", "{}", false);
-    await api.write("b.waldiez", "[]", true);
-    expect(asked.map(([path, init]) => [path, init.method ?? "GET", init.body ?? null])).toEqual([
-        ["./api/state", "GET", null],
-        ["./api/files/my%20flow.waldiez", "GET", null],
-        ["./api/files/a.waldiez", "PUT", "{}"],
-        ["./api/files/b.waldiez?new=1", "PUT", "[]"],
+    expect(await api.read("my flow.waldiez")).toEqual({ text: "{}", version: "v1" });
+    expect(await api.write("a.waldiez", "{}", "v1")).toBe("v2");
+    expect(await api.write("b.waldiez", "[]", null)).toBe("v3");
+    expect(await api.write("a.waldiez", "{}", ANY_VERSION)).toBe("");
+    expect(
+        asked.map(([path, init]) => [
+            path,
+            init.method ?? "GET",
+            init.body ?? null,
+            (init.headers as Record<string, string>)["If-Match"] ?? null,
+        ]),
+    ).toEqual([
+        ["./api/state", "GET", null, null],
+        ["./api/files/my%20flow.waldiez", "GET", null, null],
+        ["./api/files/a.waldiez", "PUT", "{}", '"v1"'],
+        ["./api/files/b.waldiez?new=1", "PUT", "[]", null],
+        ["./api/files/a.waldiez", "PUT", "{}", "*"],
     ]);
     expect(asked.every(([, init]) => (init.headers as Record<string, string>)[TOKEN_HEADER] === "t")).toBe(
         true,
@@ -49,12 +64,16 @@ test("a refusal is said in the server's words, or by its status when it says non
     const { fetchFn } = recording([
         new Response("'a.waldiez' is already in this folder", { status: 409 }),
         new Response("", { status: 500 }),
+        new Response("a.waldiez was changed outside this page", { status: 412 }),
     ]);
     const api = connect("t", fetchFn);
-    await expect(api.write("a.waldiez", "{}", true)).rejects.toEqual(
+    await expect(api.write("a.waldiez", "{}", null)).rejects.toEqual(
         new ApiError("'a.waldiez' is already in this folder"),
     );
     await expect(api.read("a.waldiez")).rejects.toEqual(new ApiError("the server answered 500"));
+    const changed = await api.write("a.waldiez", "{}", "v1").catch((error: unknown) => error);
+    expect(changed).toEqual(new ApiError("a.waldiez was changed outside this page", true));
+    expect((changed as ApiError).changed).toBe(true);
 });
 
 test("a server that cannot be reached is said so", async () => {

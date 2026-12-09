@@ -8,14 +8,15 @@
  * editor, a name no flow agent can have.
  */
 import { eventsTopic, follow, NO_RUNS, readEvent, type JsonObject, type Runs } from "@waldiez/react";
-import { useCallback, useEffect, useMemo, useReducer, useState, type ReactElement } from "react";
+import { useEffect, useMemo, useReducer, useState, type ReactElement } from "react";
 
-import { EditView, firstEdited, type Edited } from "./EditView";
+import { EditView } from "./EditView";
 import { agentOf, FLOWS_ROUTE, readListing, type Listed } from "./flows";
 import type { PanelHost } from "./host";
 import { Relister } from "./relist";
 import { Running } from "./Running";
 import { useHostScheme } from "./scheme";
+import { useEdited } from "./useEdited";
 
 /** The editor's place in the tab's address. */
 export const EDIT = "_edit";
@@ -23,7 +24,12 @@ export const EDIT = "_edit";
 type Loading =
     | { readonly state: "loading" }
     | { readonly state: "failed"; readonly error: string }
-    | { readonly state: "listed"; readonly flows: readonly Listed[] };
+    | {
+          readonly state: "listed";
+          readonly flows: readonly Listed[];
+          /** Why the latest reading failed, when it did: the flows shown are the reading before. */
+          readonly unread?: string;
+      };
 
 /** Every flow agent's runs, by agent. */
 type AllRuns = ReadonlyMap<string, Runs>;
@@ -47,13 +53,7 @@ export function PanelApp({ host }: { readonly host: PanelHost }): ReactElement {
     const [loading, setLoading] = useState<Loading>({ state: "loading" });
     const [route, setRoute] = useState<readonly string[]>(() => host.route());
     const [runs, dispatch] = useReducer(changed, new Map<string, Runs>());
-    const [edited, setEdited] = useState<Edited>(firstEdited);
-    const openDoc = useCallback((doc: JsonObject) => {
-        setEdited(before => ({ doc, openings: before.openings + 1 }));
-    }, []);
-    const keepDoc = useCallback((doc: JsonObject) => {
-        setEdited(before => (before.doc === doc ? before : { ...before, doc }));
-    }, []);
+    const editing = useEdited();
     const scheme = useHostScheme();
 
     const relister = useMemo(
@@ -62,7 +62,12 @@ export function PanelApp({ host }: { readonly host: PanelHost }): ReactElement {
                 read: async () => {
                     const answer = await host.request(FLOWS_ROUTE);
                     if (!answer.ok) {
-                        setLoading({ state: "failed", error: answer.error });
+                        // A listing already shown stays, said to be out of date; only the first read blanks the tab.
+                        setLoading(before =>
+                            before.state === "listed"
+                                ? { ...before, unread: answer.error }
+                                : { state: "failed", error: answer.error },
+                        );
                         return undefined;
                     }
                     const flows = readListing(answer.value);
@@ -113,12 +118,31 @@ export function PanelApp({ host }: { readonly host: PanelHost }): ReactElement {
             </div>
         );
     }
-    const { flows } = loading;
+    const { flows, unread } = loading;
     const asked = route[0];
-    const editing = asked === EDIT;
-    const shown = editing ? undefined : pick(flows, asked);
+    const inEditor = asked === EDIT;
+    const shown = inEditor ? undefined : pick(flows, asked);
     return (
         <div className="wz-panel">
+            {unread === undefined ? null : (
+                <p className="wz-panel-unread" role="alert">
+                    <span>The flows could not be read again ({unread}): these are as last read.</span>{" "}
+                    <button type="button" onClick={() => void relister.readNow()}>
+                        Try again
+                    </button>
+                </p>
+            )}
+            {editing.asking ? (
+                <div className="wz-panel-asking" role="alert">
+                    <span>The flow in the editor has changes not downloaded.</span>{" "}
+                    <button type="button" onClick={editing.discard}>
+                        Discard them
+                    </button>{" "}
+                    <button type="button" onClick={editing.stay}>
+                        Keep editing
+                    </button>
+                </div>
+            ) : null}
             <nav className="wz-panel-tabs" aria-label="Flow agents">
                 {flows.map(entry => (
                     <button
@@ -136,20 +160,30 @@ export function PanelApp({ host }: { readonly host: PanelHost }): ReactElement {
                 <button
                     type="button"
                     className="wz-panel-edit"
-                    aria-current={editing ? "page" : undefined}
+                    aria-current={inEditor ? "page" : undefined}
+                    title="Make a flow, or change one: a file, or a copy of a flow running here"
                     onClick={() => {
                         host.navigate([EDIT]);
                     }}
                 >
-                    Edit a flow
+                    Editor
+                    {editing.unkept ? (
+                        <span className="wz-panel-unkept" aria-hidden="true" title="Changes not downloaded">
+                            {" "}
+                            •
+                        </span>
+                    ) : null}
                 </button>
             </nav>
-            {editing ? (
+            {inEditor ? (
                 <EditView
                     host={host}
-                    edited={edited}
-                    onOpen={openDoc}
-                    onChange={keepDoc}
+                    edited={editing.edited}
+                    onOpen={doc => {
+                        editing.open(doc);
+                    }}
+                    onChange={editing.change}
+                    onDownload={editing.downloaded}
                     colorMode={scheme}
                 />
             ) : (
@@ -159,8 +193,9 @@ export function PanelApp({ host }: { readonly host: PanelHost }): ReactElement {
                     asked={asked}
                     runs={shown === undefined ? undefined : runs.get(shown.agent)}
                     onEdit={doc => {
-                        openDoc(doc);
-                        host.navigate([EDIT]);
+                        editing.open(doc, () => {
+                            host.navigate([EDIT]);
+                        });
                     }}
                 />
             )}
@@ -192,7 +227,7 @@ function Shown({
         return asked === undefined ? (
             <p className="wz-panel-note">
                 No flow is running here. A flow runs as a wactorz agent: export it, or spawn the flow runner
-                with it. Edit a flow to make one.
+                with it. Make one in the Editor.
             </p>
         ) : (
             <p className="wz-panel-note">No flow agent called {asked} runs here.</p>

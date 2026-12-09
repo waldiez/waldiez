@@ -12,7 +12,7 @@
 import { Editor, type EditorHost, type Flow, type JsonObject } from "@waldiez/react";
 import { useCallback, useEffect, useId, useRef, useState, type ReactElement } from "react";
 
-import type { Api, FolderState } from "./api";
+import { ANY_VERSION, ApiError, type Api, type FolderState } from "./api";
 import { openFile, openNew, said, type Opened } from "./opening";
 import { RunView } from "./RunView";
 import { useRunning } from "./useRunning";
@@ -39,14 +39,21 @@ export function EditApp({ api }: EditAppProps): ReactElement {
     const catalog = useTools(api);
     const savedRef = useRef<JsonObject>(undefined);
     const currentRef = useRef<JsonObject>(undefined);
+    // The version of the file a save goes over (null: a file not written yet), and whether one is under way.
+    const overRef = useRef<string | null>(null);
+    const savingRef = useRef(false);
+    // A save refused: the file was changed outside the page since it was opened.
+    const [changedOutside, setChangedOutside] = useState(false);
 
     const show = useCallback((opened: Opened) => {
         const doc = "doc" in opened ? opened.doc : undefined;
         // What changes are measured from; a new flow untouched has none to lose (Save still writes it).
         savedRef.current = doc;
         currentRef.current = doc;
+        overRef.current = "version" in opened ? opened.version : null;
         setDirty(false);
         setStatus("");
+        setChangedOutside(false);
         setShown(before => ({ ...opened, openings: (before?.openings ?? 0) + 1 }));
     }, []);
 
@@ -84,27 +91,49 @@ export function EditApp({ api }: EditAppProps): ReactElement {
         setDirty(doc !== savedRef.current);
     }, []);
 
-    const save = useCallback(async () => {
-        const doc = currentRef.current;
-        // Ctrl+S with nothing to save: the folder still being read, no flow, or a file that is not one.
-        if (folder === undefined || shown === undefined || doc === undefined) {
-            return;
-        }
-        try {
-            await api.write(shown.name, `${JSON.stringify(doc, null, 2)}\n`, !shown.written);
-        } catch (error: unknown) {
-            setStatus(`Not saved: ${said(error)}`);
-            return;
-        }
-        savedRef.current = doc;
-        setDirty(currentRef.current !== doc);
-        setStatus(`Saved ${shown.name}`);
-        setShown({ ...shown, written: true });
-        setFolder(withFile(folder, shown.name));
-    }, [api, folder, shown]);
+    const save = useCallback(
+        async (over?: string) => {
+            const doc = currentRef.current;
+            // Ctrl+S with nothing to save (the folder still being read, no flow, a file that is not one), or again while saving.
+            if (
+                folder === undefined ||
+                shown === undefined ||
+                !("doc" in shown) ||
+                doc === undefined ||
+                savingRef.current
+            ) {
+                return;
+            }
+            savingRef.current = true;
+            let version: string;
+            try {
+                version = await api.write(
+                    shown.name,
+                    `${JSON.stringify(doc, null, 2)}\n`,
+                    over ?? overRef.current,
+                );
+            } catch (error: unknown) {
+                const changed = error instanceof ApiError && error.changed;
+                setStatus(changed ? "Not saved" : `Not saved: ${said(error)}`); // a change elsewhere: said below the bar
+                setChangedOutside(changed);
+                return;
+            } finally {
+                savingRef.current = false;
+            }
+            overRef.current = version;
+            savedRef.current = doc;
+            setDirty(currentRef.current !== doc);
+            setStatus(`Saved ${shown.name}`);
+            setChangedOutside(false);
+            setShown({ ...shown, written: true, version });
+            setFolder(withFile(folder, shown.name));
+        },
+        [api, folder, shown],
+    );
 
     useSaveKey(save);
     useLeaveGuard(dirty);
+    useFilesOnReturn(api, setFolder);
 
     const guarded = (then: () => void): void => {
         if (dirty) {
@@ -146,6 +175,15 @@ export function EditApp({ api }: EditAppProps): ReactElement {
                 }}
                 onSave={() => void save()}
             />
+            {changedOutside && shown !== undefined && (
+                <ChangedOutside
+                    name={shown.name}
+                    onOverwrite={() => void save(ANY_VERSION)}
+                    onReopen={() => {
+                        void openFile(api, folder.files, shown.name).then(show);
+                    }}
+                />
+            )}
             {leaving !== undefined && (
                 <Leaving
                     name={shown?.name}
@@ -202,6 +240,28 @@ function Page({ message }: { readonly message: string }): ReactElement {
             </header>
             <p className="wz-edit-empty">{message}</p>
         </main>
+    );
+}
+
+function ChangedOutside({
+    name,
+    onOverwrite,
+    onReopen,
+}: {
+    readonly name: string;
+    readonly onOverwrite: () => void;
+    readonly onReopen: () => void;
+}): ReactElement {
+    return (
+        <div className="wz-edit-leaving" role="alert">
+            <span>{name} was changed outside this page since it was opened.</span>
+            <button type="button" onClick={onOverwrite}>
+                Save over it
+            </button>
+            <button type="button" onClick={onReopen}>
+                Open it as it is now
+            </button>
+        </div>
     );
 }
 
@@ -348,6 +408,27 @@ function useSaveKey(save: () => Promise<void>): void {
             window.removeEventListener("keydown", pressed);
         };
     }, [save]);
+}
+
+/** Coming back to the page reads the folder's files again: one made or deleted elsewhere shows. */
+function useFilesOnReturn(
+    api: Api,
+    setFolder: (change: (folder: FolderState | undefined) => FolderState | undefined) => void,
+): void {
+    useEffect(() => {
+        const returned = (): void => {
+            api.state().then(
+                state => {
+                    setFolder(folder => (folder === undefined ? folder : { ...folder, files: state.files }));
+                },
+                () => undefined, // the next return asks again; a save says what is wrong
+            );
+        };
+        window.addEventListener("focus", returned);
+        return () => {
+            window.removeEventListener("focus", returned);
+        };
+    }, [api, setFolder]);
 }
 
 /** While there are changes not saved, closing or reloading the page asks first. */

@@ -62,6 +62,7 @@
 
 .wz-panel-tabs button,
 .wz-panel-start :is(button, textarea),
+.wz-panel-root :is(.wz-panel-asking, .wz-panel-unread, .wz-panel-note) button,
 .wz-panel-file-label {
   box-sizing: border-box;
   min-height: 34px;
@@ -76,12 +77,14 @@
 
 .wz-panel-tabs button,
 .wz-panel-start button,
+.wz-panel-root :is(.wz-panel-asking, .wz-panel-unread, .wz-panel-note) button,
 .wz-panel-file-label {
   cursor: pointer;
 }
 
 .wz-panel-tabs button:hover,
 .wz-panel-start button:hover,
+.wz-panel-root :is(.wz-panel-asking, .wz-panel-unread, .wz-panel-note) button:hover,
 .wz-panel-file-label:hover {
   background: var(--af-fill-strong, rgb(255 255 255 / 12%));
 }
@@ -117,6 +120,7 @@
 
 .wz-panel-tabs button:focus-visible,
 .wz-panel-start :is(textarea, button):focus-visible,
+.wz-panel-root :is(.wz-panel-asking, .wz-panel-unread, .wz-panel-note) button:focus-visible,
 .wz-panel-file:focus-visible + .wz-panel-file-label {
   outline: 2px solid var(--af-focus, #38bdf8);
   outline-offset: 2px;
@@ -161,6 +165,29 @@
 
 .wz-panel-trouble {
   color: var(--af-danger, #f87171);
+}
+
+/* Above the tabs: the list out of date, or changes about to be replaced. */
+.wz-panel-unread,
+.wz-panel-asking {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--af-line, #444);
+  border-radius: 6px;
+}
+
+.wz-panel-asking > span,
+.wz-panel-unread > span {
+  color: var(--af-warning, #f59e0b);
+}
+
+/* The Editor tab's mark while its flow has changes not downloaded. */
+.wz-panel-unkept {
+  color: var(--af-warning, #f59e0b);
 }
 
 .wz-panel-hint {

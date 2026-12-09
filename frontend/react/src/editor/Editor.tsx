@@ -154,6 +154,7 @@ export function Editor({ doc, colorMode = "system", host, onChange }: EditorProp
                         type="button"
                         onClick={() => {
                             download(state.doc);
+                            host?.onDownload?.(state.doc);
                         }}
                     >
                         Download

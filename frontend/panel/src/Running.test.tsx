@@ -170,3 +170,27 @@ test("questions that cannot be read leave none shown", async () => {
     });
     expect(screen.queryByRole("form")).toBeNull();
 });
+
+test("a run heard nothing from for a while counts as going no more: its questions are read slowly", async () => {
+    const host = new Routed(() => ({ ok: true, value: { open: [] } }));
+    render(
+        <Running
+            host={host}
+            agent="draft-review"
+            flow={FLOW}
+            runs={GOING}
+            colorMode="light"
+            askEveryMs={10}
+            idleAskEveryMs={60_000}
+            quietAfterMs={60}
+            onEdit={() => undefined}
+        />,
+    );
+    await waitFor(() => {
+        expect(host.paths().length).toBeGreaterThan(3); // going: read often
+    });
+    await new Promise(resolve => setTimeout(resolve, 120));
+    const fallen = host.paths().length;
+    await new Promise(resolve => setTimeout(resolve, 100));
+    expect(host.paths().length).toBe(fallen);
+});

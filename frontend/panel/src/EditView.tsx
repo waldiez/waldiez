@@ -20,22 +20,12 @@ import {
 import { useEffect, useId, useState, type ReactElement } from "react";
 
 import type { PanelHost } from "./host";
+import type { Edited } from "./useEdited";
 
 /** Where the tab reads how the flow runner here is set (`waldiez/ext`). */
 export const POLICY_ROUTE = "/api/waldiez/policy";
 /** Where the tab reads the tools this wactorz offers. */
 export const TOOLS_ROUTE = "/api/waldiez/tools";
-
-/** The flow being edited, and how many times one was opened (each opening a fresh editor). */
-export interface Edited {
-    readonly doc: JsonObject;
-    readonly openings: number;
-}
-
-/** What the tab edits before anything is opened. */
-export function firstEdited(): Edited {
-    return { doc: blankFlow("New flow"), openings: 0 };
-}
 
 export interface EditViewProps {
     readonly host: PanelHost;
@@ -44,13 +34,23 @@ export interface EditViewProps {
     readonly onOpen: (doc: JsonObject) => void;
     /** Told the document as it changes, so it is kept while the tab shows something else. */
     readonly onChange: (doc: JsonObject) => void;
+    /** Told the document each time it is downloaded. */
+    readonly onDownload: (doc: JsonObject) => void;
     readonly colorMode: ColorScheme;
 }
 
-export function EditView({ host, edited, onOpen, onChange, colorMode }: EditViewProps): ReactElement {
+export function EditView({
+    host,
+    edited,
+    onOpen,
+    onChange,
+    onDownload,
+    colorMode,
+}: EditViewProps): ReactElement {
     const fileId = useId();
     const [trouble, setTrouble] = useState<string>();
     const { judging, unreadable } = useJudgedHere(host);
+    const editorHost: EditorHost = { ...judging, onDownload };
     const open = async (file: File): Promise<void> => {
         const read = docOf(file.name, await file.text());
         if (typeof read === "string") {
@@ -88,7 +88,9 @@ export function EditView({ host, edited, onOpen, onChange, colorMode }: EditView
                 <label htmlFor={fileId} className="wz-panel-file-label">
                     Open a file…
                 </label>
-                <span className="wz-panel-hint">Kept in this tab while it is open: Download keeps it.</span>
+                <span className="wz-panel-hint">
+                    Kept in this browser tab, not on wactorz: Download keeps it.
+                </span>
                 {unreadable === undefined ? null : (
                     <span className="wz-panel-trouble">
                         This wactorz's WALDIEZ_* settings cannot be read ({unreadable}), so a flow runner's
@@ -105,7 +107,7 @@ export function EditView({ host, edited, onOpen, onChange, colorMode }: EditView
                 <Editor
                     key={edited.openings}
                     doc={edited.doc}
-                    host={judging}
+                    host={editorHost}
                     colorMode={colorMode}
                     onChange={onChange}
                 />

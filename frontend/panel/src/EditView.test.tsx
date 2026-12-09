@@ -1,7 +1,7 @@
 /**
  * SPDX-License-Identifier: Apache-2.0
  */
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
 
@@ -10,6 +10,11 @@ import { docOf, POLICY_ROUTE, TOOLS_ROUTE } from "./EditView";
 import { FLOWS_ROUTE } from "./flows";
 import type { Answer, PanelHost } from "./host";
 import { EDIT, PanelApp } from "./PanelApp";
+import { KEPT_KEY, sessionStore, useEdited } from "./useEdited";
+
+beforeEach(() => {
+    sessionStorage.clear(); // the tab keeps its flow there
+});
 
 const POLICY = {
     actor_allowlist: null,
@@ -74,13 +79,13 @@ const HERE: Readonly<Record<string, Answer<unknown>>> = {
 
 const flowName = (): HTMLInputElement => screen.getByRole("textbox", { name: "Name" });
 
-test("Edit a copy opens the running flow in the editor, kept while the tab shows another", async () => {
+test("Open a copy opens the running flow in the editor, kept while the tab shows another", async () => {
     const host = new Dashboard(HERE);
     const user = userEvent.setup();
     render(<PanelApp host={host} />);
-    await user.click(await screen.findByRole("button", { name: "Edit a copy" }));
+    await user.click(await screen.findByRole("button", { name: "Open a copy in the editor" }));
     expect(host.path).toEqual([EDIT]);
-    expect(screen.getByRole("button", { name: "Edit a flow" }).getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("button", { name: "Editor" }).getAttribute("aria-current")).toBe("page");
     expect(await screen.findByText(/judged by this deployment's settings/)).toBeDefined();
     expect(host.asked).toEqual(expect.arrayContaining([POLICY_ROUTE, TOOLS_ROUTE]));
     await user.clear(flowName());
@@ -89,7 +94,7 @@ test("Edit a copy opens the running flow in the editor, kept while the tab shows
         host.navigate(["desk"]);
     });
     expect(screen.getByRole("button", { name: "Run" })).toBeDefined();
-    await user.click(screen.getByRole("button", { name: "Edit a flow" }));
+    await user.click(screen.getByRole("button", { name: "Editor" }));
     expect(flowName().value).toBe("Support desk, again");
     // Run here says how to run it: a flow is run on this wactorz once deployed.
     await user.click(within(screen.getByRole("toolbar")).getByRole("button", { name: "Run" }));
@@ -142,7 +147,7 @@ test("settings that cannot be read are said; with none read, a flow runner's def
     const bare = new Dashboard({ [FLOWS_ROUTE]: LISTED, [POLICY_ROUTE]: { ok: true, value: "?" } });
     const user = userEvent.setup();
     render(<PanelApp host={bare} />);
-    await user.click(await screen.findByRole("button", { name: "Edit a copy" }));
+    await user.click(await screen.findByRole("button", { name: "Open a copy in the editor" }));
     expect(await screen.findByText(/judged by a flow runner's default settings/)).toBeDefined();
 });
 
@@ -150,8 +155,8 @@ test("with no flow running, the tab says how to make one; with nothing to judge 
     const host = new Dashboard({ [FLOWS_ROUTE]: { ok: true, value: { flows: [] } } });
     const user = userEvent.setup();
     render(<PanelApp host={host} />);
-    expect(await screen.findByText(/No flow is running here.*Edit a flow to make one\./)).toBeDefined();
-    await user.click(screen.getByRole("button", { name: "Edit a flow" }));
+    expect(await screen.findByText(/No flow is running here.*Make one in the Editor\./)).toBeDefined();
+    await user.click(screen.getByRole("button", { name: "Editor" }));
     expect(await screen.findByDisplayValue("New flow")).toBeDefined();
     expect(host.asked).toEqual([FLOWS_ROUTE, POLICY_ROUTE, TOOLS_ROUTE]);
 });
@@ -162,4 +167,75 @@ test.each([
 ])("%s is no flow to open", (text, said) => {
     expect(docOf("a.waldiez", text)).toBe(said);
     expect(docOf("a.waldiez", "{}")).toEqual({});
+});
+
+async function rename(user: ReturnType<typeof userEvent.setup>, name: string): Promise<void> {
+    await user.clear(flowName());
+    await user.type(flowName(), name);
+    await user.tab();
+}
+
+test("changes not downloaded: replacing them asks, Download keeps them, a reload keeps them", async () => {
+    const host = new Dashboard(HERE, [EDIT]);
+    const user = userEvent.setup();
+    URL.createObjectURL = (): string => "blob:flow";
+    URL.revokeObjectURL = (): void => undefined;
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    const { unmount } = render(<PanelApp host={host} />);
+    await screen.findByRole("textbox", { name: "Name" });
+    expect(document.querySelector(".wz-panel-unkept")).toBeNull();
+    await rename(user, "Mine");
+    expect(document.querySelector(".wz-panel-unkept")).not.toBeNull();
+    const leaving = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(leaving);
+    expect(leaving.defaultPrevented).toBe(true);
+    // New asks; staying keeps them.
+    await user.click(screen.getByRole("button", { name: "New" }));
+    expect(screen.getByRole("alert").textContent).toContain("has changes not downloaded");
+    await user.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect(flowName().value).toBe("Mine");
+    // A reload: still there, still not kept.
+    unmount();
+    render(<PanelApp host={host} />);
+    expect((await screen.findByRole("textbox", { name: "Name" })).getAttribute("value")).toBe("Mine");
+    expect(document.querySelector(".wz-panel-unkept")).not.toBeNull();
+    // A copy of a running flow asks too; discarding opens it.
+    await user.click(screen.getByRole("button", { name: "desk" }));
+    await user.click(await screen.findByRole("button", { name: "Open a copy in the editor" }));
+    expect(host.path).toEqual(["desk"]);
+    await user.click(screen.getByRole("button", { name: "Discard them" }));
+    expect(host.path).toEqual([EDIT]);
+    expect(await screen.findByDisplayValue("Support desk")).toBeDefined();
+    // Downloaded: nothing to lose, New asks nothing.
+    await rename(user, "Theirs");
+    await user.click(screen.getByRole("button", { name: "Download" }));
+    expect(document.querySelector(".wz-panel-unkept")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "New" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(flowName().value).toBe("New flow");
+    click.mockRestore();
+});
+
+test("a flow kept that cannot be read, or storage that refuses, starts a new flow", () => {
+    sessionStorage.setItem(KEPT_KEY, "{not json");
+    expect(renderHook(() => useEdited()).result.current.edited.doc["name"]).toBe("New flow");
+    sessionStorage.setItem(KEPT_KEY, JSON.stringify({ doc: [] }));
+    expect(renderHook(() => useEdited()).result.current.unkept).toBe(false);
+    sessionStorage.setItem(KEPT_KEY, JSON.stringify({ doc: { name: "Kept" }, unkept: false }));
+    const kept = renderHook(() => useEdited()).result.current;
+    expect([kept.edited.doc["name"], kept.unkept]).toEqual(["Kept", false]);
+    const refusing = {
+        getItem: () => null,
+        setItem: () => {
+            throw new Error("full");
+        },
+    } as unknown as Storage;
+    expect(renderHook(() => useEdited(refusing)).result.current.unkept).toBe(false);
+    expect(renderHook(() => useEdited(null)).result.current.unkept).toBe(false);
+    const blocked = vi.spyOn(window, "sessionStorage", "get").mockImplementation(() => {
+        throw new DOMException("blocked", "SecurityError");
+    });
+    expect(sessionStore()).toBeNull();
+    blocked.mockRestore();
+    expect(sessionStore()).toBe(sessionStorage);
 });

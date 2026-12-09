@@ -6,7 +6,7 @@ import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 
 import { example, exampleText, put } from "../../testing/flows";
-import type { Api, FolderState, RunLink, RunListener } from "./api";
+import type { Api, FileRead, FolderState, RunLink, RunListener } from "./api";
 import { EditApp } from "./EditApp";
 
 /** One flow file, and a run socket a test speaks for. */
@@ -28,8 +28,8 @@ class Server implements Api {
         });
 
     readonly tools = async (): Promise<unknown> => Promise.reject(new Error("no catalog here"));
-    readonly read = async (): Promise<string> => Promise.resolve(this.text);
-    readonly write = async (): Promise<void> => Promise.resolve();
+    readonly read = async (): Promise<FileRead> => Promise.resolve({ text: this.text, version: "v1" });
+    readonly write = async (): Promise<string> => Promise.resolve("v2");
 
     readonly runs = (listener: RunListener): RunLink => {
         this.listener = listener;

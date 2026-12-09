@@ -11,6 +11,7 @@ from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
 from waldiez.edit import Editing, Folder, FolderError, editing_of, start
+from waldiez.edit.files import version_of
 from waldiez.edit.server import TOKEN_HEADER, make_app
 from waldiez.tools.catalog import CachedCatalog, Catalog, Entry
 
@@ -72,6 +73,21 @@ async def test_files_are_read_written_and_made_new(client: Client) -> None:
         HTTPStatus.CONFLICT,
         "'new.waldiez' is already in this folder",
     )
+    # A version: the file's, when read and when written; a write over another is refused.
+    versioned = await client.get("/api/files/review.waldiez", headers=KEY)
+    assert versioned.headers["ETag"] == '"' + version_of(b'{"id": "r"}') + '"'
+    over = {**KEY, "If-Match": versioned.headers["ETag"]}
+    put = await client.put("/api/files/review.waldiez", data='{"id": 1}', headers=over)
+    assert put.headers["ETag"] == '"' + version_of(b'{"id": 1}') + '"'
+    stale = await client.put("/api/files/review.waldiez", data='{"id": 2}', headers=over)
+    assert (stale.status, await stale.text()) == (
+        HTTPStatus.PRECONDITION_FAILED,
+        "review.waldiez was changed outside this page since it was opened",
+    )
+    anyway = await client.put(
+        "/api/files/review.waldiez", data='{"id": 2}', headers={**KEY, "If-Match": "*"}
+    )
+    assert anyway.status == HTTPStatus.NO_CONTENT
     missing = await client.get("/api/files/gone.waldiez", headers=KEY)
     assert missing.status == HTTPStatus.NOT_FOUND
     bad = await client.put("/api/files/x.json", data="{}", headers=KEY)

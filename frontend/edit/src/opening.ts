@@ -8,11 +8,12 @@
  */
 import { blankFlow, fileName, type JsonObject } from "@waldiez/react";
 
-import { ApiError, type Api } from "./api";
+import { ApiError, type Api, type FileRead } from "./api";
 
 /** A flow opened: its file's name, whether that is written, and the document, or why there is none. */
 export type Opened =
-    | { readonly name: string; readonly written: boolean; readonly doc: JsonObject }
+    | { readonly name: string; readonly written: false; readonly doc: JsonObject }
+    | { readonly name: string; readonly written: true; readonly doc: JsonObject; readonly version: string }
     | { readonly name: string; readonly written: true; readonly problem: string };
 
 /** The file ``name`` of the folder whose files are ``files``: read if written, else a new flow named for it. */
@@ -20,16 +21,16 @@ export async function openFile(api: Api, files: readonly string[], name: string)
     if (!files.includes(name)) {
         return { name, written: false, doc: blankFlow(name.replace(/\.waldiez$/u, "")) };
     }
-    let text: string;
+    let read: FileRead;
     try {
-        text = await api.read(name);
+        read = await api.read(name);
     } catch (error: unknown) {
         return { name, written: true, problem: said(error) };
     }
-    const doc = objectOf(text);
+    const doc = objectOf(read.text);
     return doc === undefined
         ? { name, written: true, problem: `${name} is not a JSON object, so not a flow to edit` }
-        : { name, written: true, doc };
+        : { name, written: true, doc, version: read.version };
 }
 
 /** A new flow called ``called``, in a file named for its id that no file in ``files`` has. */

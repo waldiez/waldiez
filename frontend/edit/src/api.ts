@@ -25,7 +25,24 @@ export interface FolderState {
 /** A request the server refused, or could not be reached for: said for the reader. */
 export class ApiError extends Error {
     override readonly name = "ApiError";
+
+    /** ``changed``: a save refused because the file changed since the version it was made over. */
+    constructor(
+        message: string,
+        readonly changed = false,
+    ) {
+        super(message);
+    }
 }
+
+/** A file's text, and its version: what a save over it names. */
+export interface FileRead {
+    readonly text: string;
+    readonly version: string;
+}
+
+/** The version a save over whatever the file now is names. */
+export const ANY_VERSION = "*";
 
 /** The page's end of the run socket (`waldiez/edit/runs.py`). */
 export interface RunLink {
@@ -46,9 +63,13 @@ export interface Api {
     readonly tools: () => Promise<unknown>;
     /** Opens the run socket, telling ``listener`` what it says. */
     readonly runs: (listener: RunListener) => RunLink;
-    readonly read: (name: string) => Promise<string>;
-    /** Writes ``text`` as the file ``name``; with ``isNew``, only if no file has the name. */
-    readonly write: (name: string, text: string, isNew: boolean) => Promise<void>;
+    readonly read: (name: string) => Promise<FileRead>;
+    /**
+     * Writes ``text`` as the file ``name`` over the version ``over`` (`ANY_VERSION`:
+     * whatever is there), or with null only if no file has the name; resolves to
+     * the version written. A file changed since is refused (`ApiError.changed`).
+     */
+    readonly write: (name: string, text: string, over: string | null) => Promise<string>;
 }
 
 /** The header the token goes back in (`TOKEN_HEADER`). */
@@ -73,16 +94,23 @@ export function connect(
     socket: SocketMaker = url => new WebSocket(url),
     base: string = window.location.href,
 ): Api {
-    const ask = async (path: string, init: RequestInit = {}): Promise<Response> => {
+    const ask = async (
+        path: string,
+        init: RequestInit = {},
+        headers: Readonly<Record<string, string>> = {},
+    ): Promise<Response> => {
         let response: Response;
         try {
-            response = await fetchFn(path, { ...init, headers: { [TOKEN_HEADER]: token } });
+            response = await fetchFn(path, { ...init, headers: { ...headers, [TOKEN_HEADER]: token } });
         } catch {
             throw new ApiError("the server cannot be reached: is waldiez edit still running?");
         }
         if (!response.ok) {
             const said = await response.text();
-            throw new ApiError(said === "" ? `the server answered ${String(response.status)}` : said);
+            throw new ApiError(
+                said === "" ? `the server answered ${String(response.status)}` : said,
+                response.status === PRECONDITION_FAILED,
+            );
         }
         return response;
     };
@@ -90,12 +118,30 @@ export function connect(
     return {
         state: async () => (await (await ask("./api/state")).json()) as FolderState,
         tools: async () => (await (await ask("./api/tools")).json()) as unknown,
-        read: async name => (await ask(file(name))).text(),
-        write: async (name, text, isNew) => {
-            await ask(`${file(name)}${isNew ? "?new=1" : ""}`, { method: "PUT", body: text });
+        read: async name => {
+            const response = await ask(file(name));
+            return { text: await response.text(), version: versionOf(response) };
+        },
+        write: async (name, text, over) => {
+            const headers: Record<string, string> = over === null ? {} : { "If-Match": quoted(over) };
+            const path = `${file(name)}${over === null ? "?new=1" : ""}`;
+            return versionOf(await ask(path, { method: "PUT", body: text }, headers));
         },
         runs: listener => openRuns(runsAddress(base, token), socket, listener),
     };
+}
+
+/** The status a save over a version the file no longer is gets. */
+const PRECONDITION_FAILED = 412;
+
+/** The version a response names in its ``ETag``, unquoted; empty when it names none. */
+function versionOf(response: Response): string {
+    return (response.headers.get("ETag") ?? "").replace(/^"|"$/gu, "");
+}
+
+/** A version as ``If-Match`` names it: quoted, but for `ANY_VERSION`. */
+function quoted(version: string): string {
+    return version === ANY_VERSION ? version : `"${version}"`;
 }
 
 /** The run socket's address: this page's server, ``ws:`` for ``http:``; a WebSocket takes no header, so the token is in it. */
