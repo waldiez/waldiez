@@ -26,6 +26,26 @@ export const OUTCOME_LABELS: Readonly<Record<RunOutcome, string>> = {
     stopped: "stopped",
 };
 
+/**
+ * Endings that are successes to the runner (nothing failed) but that nobody
+ * chose: said in words, as a warning, not as "done".
+ */
+const UNCHOSEN_ENDINGS: Readonly<Record<string, string>> = {
+    no_route: "ended: nobody was chosen to speak next",
+    max_turns: "ended: it reached its most turns",
+};
+
+/** How a run's end is said, and the class that colours it. */
+export function ending(
+    outcome: RunOutcome,
+    reason: string,
+): { readonly words: string; readonly tone: string } {
+    const unchosen = outcome === "success" ? UNCHOSEN_ENDINGS[reason] : undefined;
+    return unchosen === undefined
+        ? { words: `${OUTCOME_LABELS[outcome]}: ${reason}`, tone: outcome }
+        : { words: unchosen, tone: "unchosen" };
+}
+
 /** How many levels of sub-conversation a turn is indented by, at most. */
 export const MAX_INDENT = 6;
 
@@ -49,9 +69,7 @@ export function RunTimeline({ flow, run, children }: RunTimelineProps): ReactEle
                 {run.ended === undefined ? (
                     <span className="wz-running">running</span>
                 ) : (
-                    <span className={`wz-ended wz-ended-${run.ended.outcome}`}>
-                        {OUTCOME_LABELS[run.ended.outcome]}: {run.ended.reason}
-                    </span>
+                    <Ending outcome={run.ended.outcome} reason={run.ended.reason} />
                 )}
             </header>
             {children}
@@ -65,6 +83,17 @@ export function RunTimeline({ flow, run, children }: RunTimelineProps): ReactEle
             </p>
         </section>
     );
+}
+
+function Ending({
+    outcome,
+    reason,
+}: {
+    readonly outcome: RunOutcome;
+    readonly reason: string;
+}): ReactElement {
+    const { words, tone } = ending(outcome, reason);
+    return <span className={`wz-ended wz-ended-${tone}`}>{words}</span>;
 }
 
 function TurnItem({ flow, turn }: { readonly flow: Flow; readonly turn: Turn }): ReactElement {

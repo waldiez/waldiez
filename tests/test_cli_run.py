@@ -190,6 +190,21 @@ def test_a_provider_that_gives_no_model_is_said() -> None:
         _ = prepare(REVIEW, llm="none")
 
 
+def test_a_provider_not_installed_says_what_to_install_and_how_to_choose_another(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def missing(_provider: str, _model: str | None) -> object:
+        raise ImportError
+
+    monkeypatch.setattr(waldiez.local, "create_provider", missing)
+    with pytest.raises(LocalRunError) as caught:
+        _ = prepare(REVIEW, llm="anthropic")
+    said = str(caught.value)
+    assert 'its package is not installed (pip install "wactorz[anthropic]")' in said
+    assert said.endswith(waldiez.local.CHOOSING_A_MODEL)
+    assert "--llm fake" in said
+
+
 def test_the_flows_other_models_are_made_or_said(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

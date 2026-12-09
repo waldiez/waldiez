@@ -8,12 +8,13 @@
  *
  * The document is plain JSON and may be wrong while it is edited (a name
  * cleared before it is typed again). What is wrong is said beside it
- * (`problems`); the canvas draws the last document that was a flow, so it
- * does not vanish while a field is half typed.
+ * (`problems`); the canvas draws as much of it as is a flow (`drawableFlow`:
+ * the parts with errors left out), so it shows the document as it is now.
  */
 import { placeName, type GraphNode } from "../canvas";
 import {
     checkFlow,
+    drawableFlow,
     parseFlow,
     type Flow,
     type JsonObject,
@@ -44,8 +45,10 @@ export interface EditorState {
     /** The steps undone, the next one to redo last. */
     readonly future: readonly Step[];
     readonly selection: Selection;
-    /** The last document that was a flow, which the canvas draws. */
+    /** What the canvas draws: the document, less any parts with errors (`drawableFlow`). */
     readonly flow: Flow | undefined;
+    /** Whether parts with errors are left out of ``flow`` (or it is an earlier version of it). */
+    readonly partial: boolean;
     /** What is wrong with the document now, or worth saying. */
     readonly problems: readonly Problem[];
     /**
@@ -196,12 +199,22 @@ function redone(state: EditorState): EditorState {
     };
 }
 
-/** What is said about ``doc``, and the flow to draw: it, when it is one, else the last that was. */
-function judged(doc: JsonObject, drawn: Flow | undefined): Pick<EditorState, "flow" | "problems"> {
+/**
+ * What is said about ``doc``, and the flow to draw: it, when it is one; else as
+ * much of it as is; else (nothing of it is) the last drawn.
+ */
+function judged(
+    doc: JsonObject,
+    drawn: Flow | undefined,
+): Pick<EditorState, "flow" | "partial" | "problems"> {
     const parsed = parseFlow(doc);
-    return parsed.ok
-        ? { flow: parsed.flow, problems: checkFlow(parsed.flow) }
-        : { flow: drawn, problems: parsed.problems };
+    if (parsed.ok) {
+        return { flow: parsed.flow, partial: false, problems: checkFlow(parsed.flow) };
+    }
+    const drawable = drawableFlow(doc, drawn);
+    return drawable === undefined
+        ? { flow: drawn, partial: drawn !== undefined, problems: parsed.problems }
+        : { flow: drawable.flow, partial: drawable.partial, problems: parsed.problems };
 }
 
 /** Whether there is a step to undo, or to redo. */

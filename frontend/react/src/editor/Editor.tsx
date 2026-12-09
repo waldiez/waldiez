@@ -51,6 +51,7 @@ export function Editor({ doc, colorMode = "system", host, onChange }: EditorProp
     const [state, dispatch] = useReducer(editorReducer, doc, opened);
     const { selection, flow } = state;
     const { loaded, refused, judgedBy } = useJudging(state, host);
+    const catalog = host?.catalog;
     const current = state.doc;
     useEffect(() => {
         onChange?.(current);
@@ -167,8 +168,19 @@ export function Editor({ doc, colorMode = "system", host, onChange }: EditorProp
                 </div>
             </header>
             <div className="wz-body">
-                <Library doc={state.doc} selection={selection} select={select} change={change} />
+                <Library
+                    doc={state.doc}
+                    selection={selection}
+                    select={select}
+                    change={change}
+                    catalog={catalog}
+                />
                 <div className="wz-stage">
+                    {state.partial ? (
+                        <p className="wz-stage-partial" role="status">
+                            Parts with errors are left out of the drawing until they are fixed.
+                        </p>
+                    ) : null}
                     {flow === undefined ? (
                         <p className="wz-stage-empty">Nothing to draw until the document is a flow.</p>
                     ) : (
@@ -186,7 +198,7 @@ export function Editor({ doc, colorMode = "system", host, onChange }: EditorProp
                     )}
                 </div>
                 <ProblemsAtFields value={state.problems}>
-                    <CatalogAtFields value={host?.catalog}>
+                    <CatalogAtFields value={catalog}>
                         <Inspector
                             doc={state.doc}
                             flow={flow}

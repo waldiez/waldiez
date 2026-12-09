@@ -55,13 +55,19 @@ from wactorz.client import (
 from wactorz.core.mqtt_tls import tls_enabled
 
 from waldiez.agent import events_topic, run_of
-from waldiez.engine.native import Operator, Question
+from waldiez.engine.native import Operator, Question, uses_system_model
 from waldiez.export import export
 from waldiez.flow import load
 from waldiez.flow.model import JsonObject
 
+#: How long a broker is given to answer before wactorz is started (`broker_answers`).
+BROKER_ANSWERS_S = 3.0
 #: The providers wactorz's ``--llm`` takes.
 WACTORZ_LLMS = ("anthropic", "openai", "ollama", "nim", "gemini")
+#: Providers only a run here has (scripted replies, to try a flow with no model or
+#: key): wactorz is started with no model for them, which a flow that never calls
+#: the system's model does not miss.
+HERE_ONLY_LLMS = ("fake",)
 #: The flag that names a provider's model, where wactorz has one (else ``LLM_MODEL``).
 MODEL_FLAGS = {"ollama": "--ollama-model", "nim": "--nim-model", "gemini": "--gemini-model"}
 #: How long wactorz has to start and list the flow's agent.
@@ -100,6 +106,23 @@ class LaunchError(RuntimeError):
         )
 
     @classmethod
+    def no_broker_at(cls, host: str, port: int) -> "LaunchError":
+        """Nothing answers where wactorz would reach its broker."""
+        return cls(
+            f"no MQTT broker answers at {host}:{port}: start one (on this machine, for one:"
+            f" mosquitto -p {port}), or point MQTT_HOST and MQTT_PORT at yours"
+        )
+
+    @classmethod
+    def here_only(cls, llm: str) -> "LaunchError":
+        """A flow that calls the system's model, with a provider only a run here has."""
+        return cls(
+            f"the flow calls the system's model, and wactorz has no {llm!r} provider: try the"
+            " flow here (waldiez run), or choose a provider wactorz has"
+            f" ({', '.join(WACTORZ_LLMS)})"
+        )
+
+    @classmethod
     def no_ca(cls) -> "LaunchError":
         """TLS on, and no CA named to verify the broker with."""
         return cls(
@@ -111,7 +134,8 @@ class LaunchError(RuntimeError):
     @classmethod
     def unknown_llm(cls, llm: str) -> "LaunchError":
         """A provider wactorz's ``--llm`` does not take."""
-        return cls(f"wactorz starts with one of {', '.join(WACTORZ_LLMS)}, not {llm!r}")
+        known = ", ".join((*WACTORZ_LLMS, *HERE_ONLY_LLMS))
+        return cls(f"wactorz starts with one of {known}, not {llm!r}")
 
 
 class FollowError(RuntimeError):
@@ -145,7 +169,7 @@ def wactorz_command(port: int, how: "Launch") -> list[str]:
     llm, model = how.llm, how.model
     command = [sys.executable, "-m", "wactorz", "--minimal", "--interface", "rest"]
     command += ["--port", "0", "--monitor-port", str(port)]
-    if llm is not None:
+    if llm is not None and llm not in HERE_ONLY_LLMS:
         if llm not in WACTORZ_LLMS:
             raise LaunchError.unknown_llm(llm)
         command += ["--llm", llm]
@@ -177,7 +201,7 @@ def wactorz_env(how: "Launch", folder: Path, module: str, state: Path) -> dict[s
         "WACTORZ_STATE_DIR": str(state),
         "WACTORZ_MINIMAL": "1",
     }
-    if llm is not None:
+    if llm is not None and llm not in HERE_ONLY_LLMS:
         env["LLM_PROVIDER"] = llm
     if model is not None:
         env["LLM_MODEL"] = model
@@ -222,7 +246,10 @@ async def launched(
     (`waldiez.export.export`). Raises what `export` does for a flow it cannot
     export, and `LaunchError` when wactorz does not start with the agent.
     """
-    agent = load(source).flow.agent.name
+    flow = load(source).flow
+    if how.llm in HERE_ONLY_LLMS and uses_system_model(flow):
+        raise LaunchError.here_only(how.llm)
+    agent = flow.agent.name
     with tempfile.TemporaryDirectory(prefix="waldiez-run-") as tmp:
         state = Path(tmp)
         exported = export(source, state / "agent", origin=origin)
@@ -230,6 +257,8 @@ async def launched(
         command = wactorz_command(port, how) if how.command is None else how.command(port)
         env = wactorz_env(how, exported.folder, exported.module, state)
         log = state / "wactorz.log"
+        if how.command is None:  # wactorz itself: it would wait on a broker that is not there
+            await broker_answers(how.environ)
         with log.open("wb") as out:
             process = await asyncio.create_subprocess_exec(
                 *command,
@@ -245,6 +274,33 @@ async def launched(
                 yield Launched(url, agent, log)
             finally:
                 await _stop(process)
+
+
+async def broker_answers(environ: Mapping[str, str]) -> None:
+    """Whether a broker listens where wactorz started with ``environ`` would reach it.
+
+    Raises `LaunchError` at once when none does, rather than after wactorz has
+    waited for one. Only that something listens: the login and TLS are wactorz's.
+    """
+    named = environ.get("MQTT_HOST", "").strip()
+    host = named if named != "" else "localhost"
+    plain, tls = _port(environ, "MQTT_PORT", 1883), _port(environ, "MQTT_TLS_PORT", 8883)
+    port = tls if tls_enabled(environ.get("MQTT_TLS", "")) else plain
+    try:
+        async with asyncio.timeout(BROKER_ANSWERS_S):
+            _, writer = await asyncio.open_connection(host, port)
+    except OSError:  # refused, unreachable, or no answer in time (a TimeoutError)
+        raise LaunchError.no_broker_at(host, port) from None
+    writer.close()
+    await writer.wait_closed()
+
+
+def _port(environ: Mapping[str, str], name: str, default: int) -> int:
+    """The port ``name`` sets, as wactorz reads it: its default when it is not a number."""
+    try:
+        return int(environ.get(name, ""))
+    except ValueError:
+        return default
 
 
 async def _ready(
@@ -482,6 +538,7 @@ __all__ = [
     "LaunchError",
     "Launched",
     "PauseHandler",
+    "broker_answers",
     "follow",
     "free_port",
     "launched",

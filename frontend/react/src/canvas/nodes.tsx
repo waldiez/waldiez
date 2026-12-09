@@ -14,6 +14,7 @@ import { memo, type ReactElement } from "react";
 import { avatarUrl, lookFor, type CharacterKind, type Mood } from "../avatars";
 import type { ChooseNode, FrameNode, ParticipantNode, RouterNode, StopNode } from "./graph";
 import type { FrameLive } from "./live";
+import { ending } from "./RunTimeline";
 
 // Node data is a record to the canvas library, which an interface becomes by extending one.
 export interface CardData extends Record<string, unknown> {
@@ -195,7 +196,7 @@ function Frame({ data }: NodeProps<FrameBoxNode>): ReactElement {
                 </span>
                 {live?.ended === undefined ? null : (
                     <span className="wz-frame-ended" data-outcome={live.ended.outcome}>
-                        {live.ended.outcome === "failure" ? "failed" : "ended"}: {live.ended.reason}
+                        {ending(live.ended.outcome, live.ended.reason).words}
                     </span>
                 )}
             </div>

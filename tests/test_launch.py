@@ -10,7 +10,7 @@ import re
 import signal
 import sys
 from collections.abc import AsyncIterator, Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
@@ -20,6 +20,7 @@ from aiohttp.test_utils import TestServer
 from wactorz.client import NotOfferedError, RejectedError
 
 import waldiez.launch
+from tests.conftest import put, read
 from tests.test_agent import REVIEW
 from waldiez.agent import events_topic, question_id
 from waldiez.engine.native import Question
@@ -29,7 +30,9 @@ from waldiez.launch import (
     Launch,
     Launched,
     LaunchError,
+    broker_answers,
     follow,
+    free_port,
     launched,
     wactorz_command,
     wactorz_env,
@@ -85,8 +88,10 @@ def test_wactorz_is_started_minimal_with_the_model_named() -> None:
     ]
     assert wactorz_command(1, Launch(llm="anthropic", model="m"))[-2:] == ["--llm", "anthropic"]
     assert "--llm" not in wactorz_command(1, Launch())
-    with pytest.raises(LaunchError, match="not 'fake'"):
-        _ = wactorz_command(1, Launch(llm="fake"))
+    # Scripted replies: wactorz has none, and is started with no model.
+    assert "--llm" not in wactorz_command(1, Launch(llm="fake"))
+    with pytest.raises(LaunchError, match="nim, gemini, fake, not 'nope'"):
+        _ = wactorz_command(1, Launch(llm="nope"))
 
 
 def test_wactorz_gets_the_agent_and_no_key(tmp_path: Path) -> None:
@@ -390,3 +395,62 @@ async def test_wactorz_told_to_stop_again_while_stopping_is_killed() -> None:
     with pytest.raises(asyncio.CancelledError):
         await stopping
     assert await asyncio.wait_for(process.wait(), 5) == -signal.SIGKILL
+
+
+async def test_with_no_broker_listening_wactorz_is_not_started_to_wait_for_one() -> None:
+    nowhere = {"MQTT_HOST": "127.0.0.1", "MQTT_PORT": str(free_port())}
+    with pytest.raises(LaunchError, match=r"no MQTT broker answers at 127\.0\.0\.1:\d+: start one"):
+        async with launched(REVIEW, Launch(environ=nowhere)):
+            pass
+
+
+async def test_a_broker_listening_where_wactorz_dials_answers() -> None:
+    async def hang_up(_reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        writer.close()
+
+    server = await asyncio.start_server(hang_up, "127.0.0.1", 0)
+    port = cast("tuple[str, int]", server.sockets[0].getsockname())[1]
+    async with server:
+        await broker_answers({"MQTT_HOST": "127.0.0.1", "MQTT_PORT": str(port)})
+
+
+@pytest.mark.parametrize(
+    ("environ", "dialled"),
+    [
+        ({}, ("localhost", 1883)),
+        ({"MQTT_HOST": " broker ", "MQTT_PORT": "1884"}, ("broker", 1884)),
+        ({"MQTT_PORT": "plain"}, ("localhost", 1883)),
+        ({"MQTT_TLS": "1", "MQTT_PORT": "1884"}, ("localhost", 8883)),
+        ({"MQTT_TLS": "on", "MQTT_TLS_PORT": "8884"}, ("localhost", 8884)),
+    ],
+)
+async def test_the_broker_is_looked_for_where_wactorz_would_dial_it(
+    monkeypatch: pytest.MonkeyPatch, environ: dict[str, str], dialled: tuple[str, int]
+) -> None:
+    tried: list[tuple[str, int]] = []
+
+    async def refused(host: str, port: int) -> object:
+        tried.append((host, port))
+        raise ConnectionRefusedError
+
+    monkeypatch.setattr(asyncio, "open_connection", refused)
+    with pytest.raises(LaunchError, match=f"mosquitto -p {dialled[1]}"):
+        await broker_answers(environ)
+    assert tried == [dialled]
+
+
+async def test_a_flow_that_calls_the_system_model_is_not_launched_on_fake_replies() -> None:
+    with pytest.raises(LaunchError, match="wactorz has no 'fake' provider: try the flow here"):
+        async with launched(REVIEW, Launch(llm="fake")):
+            pass
+
+
+async def test_a_flow_that_never_calls_the_system_model_runs_on_wactorz_with_fake() -> None:
+    raw = read(REVIEW)
+    put(raw, "models.other", {"provider": "ollama", "model": "small"})
+    for pid in ("writer", "critic"):
+        put(raw, f"participants.{pid}.model", "other")
+    how = replace(stand_in(), llm="fake")
+    async with launched(raw, how) as running:
+        assert running.agent == AGENT
+    assert "LLM_PROVIDER" not in wactorz_env(how, Path(), "m", Path("state"))

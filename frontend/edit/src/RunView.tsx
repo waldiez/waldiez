@@ -57,7 +57,7 @@ export function RunView({ flow, state, onStart, onAnswer, onStop, onBack }: RunV
             </div>
             {state.refused === undefined ? null : (
                 <div className="wz-run-refused" role="alert">
-                    <p>Not run: {state.refused.message}</p>
+                    <Said prefix="Not run: " message={state.refused.message} />
                     {state.refused.problems.length === 0 ? null : (
                         <ul>
                             {state.refused.problems.map(problem => (
@@ -83,6 +83,25 @@ export function RunView({ flow, state, onStart, onAnswer, onStop, onBack }: RunV
 interface Chosen {
     readonly input: string;
     readonly where: Where;
+}
+
+/** A message's first line; what follows it (wactorz's log, when it did not start) folded away. */
+function Said({ prefix, message }: { readonly prefix: string; readonly message: string }): ReactElement {
+    const [first = "", ...rest] = message.split("\n");
+    return (
+        <>
+            <p>
+                {prefix}
+                {first}
+            </p>
+            {rest.length === 0 ? null : (
+                <details className="wz-run-details">
+                    <summary>Details</summary>
+                    <pre>{rest.join("\n")}</pre>
+                </details>
+            )}
+        </>
+    );
 }
 
 function StartForm({

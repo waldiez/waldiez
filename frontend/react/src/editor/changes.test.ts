@@ -9,9 +9,11 @@ import {
     deleteConversation,
     deleteParticipant,
     duplicateParticipant,
+    FIRST_MESSAGE,
     freeId,
     join,
     leave,
+    startWith,
 } from "./changes";
 import { getIn } from "./doc";
 
@@ -51,17 +53,50 @@ test("a new person, in no conversation, is said to be unused", () => {
     expect(said(doc).some(line => line.startsWith("/participants/human-1"))).toBe(true);
 });
 
-test("a new conversation holds a new llm who starts it, and runs last", () => {
+test("a new conversation takes turns, its new llm starting it with the result before, and runs last", () => {
     const { doc, selection } = addConversation(review());
     expect(getIn(doc, ["conversations", "conversation-1"])).toEqual({
         participants: ["llm-1"],
         start: { speaker: "llm-1", message: "{previous.result}" },
+        routing: { default: { kind: "round_robin" } },
+        max_turns: 10,
     });
     expect(getIn(doc, ["agent", "then"])).toEqual(["conversation-1"]);
     expect(selection).toEqual({ kind: "conversation", id: "conversation-1" });
     expect(said(doc)).toEqual([EMPTY("llm-1")]);
     const second = addConversation(doc).doc;
     expect(getIn(second, ["agent", "then"])).toEqual(["conversation-1", "conversation-2"]);
+});
+
+test("a new conversation is started by one in no conversation yet, when there is one", () => {
+    const idle = addParticipant(review(), "human").doc;
+    const { doc } = addConversation(idle);
+    expect(getIn(doc, ["conversations", "conversation-1", "participants"])).toEqual(["human-1"]);
+    expect(getIn(doc, ["participants", "llm-1"])).toBeUndefined();
+});
+
+test("with no conversation to start with, a new one is it, given the run's input", () => {
+    const none = deleteConversation(review(), "review").doc;
+    const { doc } = addConversation(none);
+    expect(getIn(doc, ["agent", "entry"])).toBe("conversation-1");
+    expect(getIn(doc, ["conversations", "conversation-1", "start", "message"])).toBe(FIRST_MESSAGE);
+    expect(getIn(doc, ["agent", "then"])).toBeUndefined();
+    const { then: _then, entry: _entry, ...agent } = getIn(review(), ["agent"]) as JsonObject;
+    expect(getIn(addConversation({ ...review(), agent }).doc, ["agent", "entry"])).toBe("conversation-1");
+});
+
+test("the one a run starts with leaves the sequence, and waits for no result before it", () => {
+    const two = addConversation(review()).doc;
+    const started = startWith(two, "conversation-1").doc;
+    expect(getIn(started, ["agent", "entry"])).toBe("conversation-1");
+    expect(getIn(started, ["agent", "then"])).toBeUndefined();
+    expect(getIn(started, ["conversations", "conversation-1", "start", "message"])).toBe(FIRST_MESSAGE);
+    // What it was told to start from otherwise is kept.
+    const kept = startWith(two, "review").doc;
+    expect(getIn(kept, ["conversations", "review", "start", "message"])).toBe(
+        getIn(review(), ["conversations", "review", "start", "message"]),
+    );
+    expect(getIn(kept, ["agent", "then"])).toEqual(["conversation-1"]);
 });
 
 test("joining twice changes nothing; leaving forgets the place in that frame", () => {
@@ -85,15 +120,20 @@ test("a deleted participant goes with its memberships and looks; what else names
     ]);
 });
 
-test("a deleted conversation goes from the sequence and the canvas; the entry is left to the checks", () => {
+test("a deleted conversation goes from the sequence and the canvas; the next starts a run in its place", () => {
     const added = addConversation(review()).doc;
     const gone = deleteConversation(added, "conversation-1").doc;
     expect(getIn(gone, ["conversations", "conversation-1"])).toBeUndefined();
     expect(getIn(gone, ["agent", "then"])).toEqual([]);
-    const entry = deleteConversation(review(), "review");
-    expect(getIn(entry.doc, ["ui", "conversations", "review"])).toBeUndefined();
-    expect(getIn(entry.doc, ["agent", "entry"])).toBe("review");
-    expect(getIn(entry.doc, ["agent", "then"])).toBeUndefined();
+    const first = deleteConversation(added, "review").doc;
+    expect(getIn(first, ["ui", "conversations", "review"])).toBeUndefined();
+    expect(getIn(first, ["agent", "entry"])).toBe("conversation-1");
+    expect(getIn(first, ["agent", "then"])).toBeUndefined();
+    // Not in the sequence, the first conversation left starts it all the same.
+    const unscheduled = { ...added, agent: { ...(getIn(added, ["agent"]) as JsonObject), then: [] } };
+    expect(getIn(deleteConversation(unscheduled, "review").doc, ["agent", "entry"])).toBe("conversation-1");
+    // None left: the entry is left to the checks, and to the next one added.
+    expect(getIn(deleteConversation(review(), "review").doc, ["agent", "entry"])).toBe("review");
 });
 
 test("a duplicate says all its original says, under a new id, its name marked, in the frame it was picked in", () => {

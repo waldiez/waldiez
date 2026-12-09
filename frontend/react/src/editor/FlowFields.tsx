@@ -10,6 +10,7 @@
 import type { ReactElement } from "react";
 
 import type { Id, JsonObject, JsonValue } from "../flow";
+import { startWith, type Changed } from "./changes";
 import { getIn, isObject, type Path } from "./doc";
 import { NumberField, Select, TextField, type Put } from "./fields";
 import { AgentAvatar, AgentPortrait } from "./Look";
@@ -25,6 +26,8 @@ export interface FlowFieldsProps {
     readonly put: Put;
     readonly settle: () => void;
     readonly select: (selection: Selection) => void;
+    /** Makes a change larger than one field, one step to undo. */
+    readonly change: (change: (doc: JsonObject) => Changed) => void;
 }
 
 function text(doc: JsonObject, path: Path): string | undefined {
@@ -48,7 +51,7 @@ function strings(doc: JsonObject, path: Path): readonly string[] {
         : [];
 }
 
-export function FlowFields({ doc, put, settle, select }: FlowFieldsProps): ReactElement {
+export function FlowFields({ doc, put, settle, select, change }: FlowFieldsProps): ReactElement {
     const common = { put, settle };
     return (
         <>
@@ -102,7 +105,7 @@ export function FlowFields({ doc, put, settle, select }: FlowFieldsProps): React
                     empty="no cap"
                 />
             </div>
-            <Sequence doc={doc} put={put} settle={settle} select={select} />
+            <Sequence doc={doc} put={put} settle={settle} select={select} change={change} />
             <h4 className="wz-inspector-sub">Topics</h4>
             <ListField
                 label="Listens on"
@@ -174,7 +177,7 @@ export function FlowFields({ doc, put, settle, select }: FlowFieldsProps): React
 }
 
 /** Which conversation a run starts with, and those run after it, in order. */
-function Sequence({ doc, put, settle, select }: FlowFieldsProps): ReactElement {
+function Sequence({ doc, put, settle, select, change }: FlowFieldsProps): ReactElement {
     const conversations = getIn(doc, ["conversations"]);
     const all: readonly Id[] = isObject(conversations) ? Object.keys(conversations) : [];
     const entry = text(doc, ["agent", "entry"]);
@@ -192,17 +195,8 @@ function Sequence({ doc, put, settle, select }: FlowFieldsProps): ReactElement {
                 value={entry}
                 options={choicesOf(all, words)}
                 onChange={chosen => {
-                    // The whole agent at once, so choosing is one step to undo: the entry comes
-                    // out of `then` when it was there.
-                    const agent = getIn(doc, ["agent"]);
-                    const { then: _then, ...rest } = isObject(agent) ? agent : {};
-                    const after = then.filter(cid => cid !== chosen);
-                    put(["agent"], {
-                        ...rest,
-                        entry: chosen,
-                        ...(after.length === 0 ? {} : { then: after }),
-                    });
-                    settle();
+                    // One step to undo: out of `then`, and given the run's input (`startWith`).
+                    change(now => startWith(now, chosen));
                 }}
             />
             <Members

@@ -42,7 +42,8 @@ export function EditApp({ api }: EditAppProps): ReactElement {
 
     const show = useCallback((opened: Opened) => {
         const doc = "doc" in opened ? opened.doc : undefined;
-        savedRef.current = opened.written ? doc : undefined;
+        // What changes are measured from; a new flow untouched has none to lose (Save still writes it).
+        savedRef.current = doc;
         currentRef.current = doc;
         setDirty(false);
         setStatus("");
@@ -296,7 +297,9 @@ function Bar({ folder, shown, canSave, status, onOpen, onNew, onSave }: BarProps
                         setCalled(event.target.value);
                     }}
                 />
-                <button type="submit">New</button>
+                <button type="submit" disabled={called.trim() === ""}>
+                    New
+                </button>
             </form>
             <button type="button" className="wz-edit-save" disabled={!canSave} onClick={onSave}>
                 Save

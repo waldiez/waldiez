@@ -6,7 +6,7 @@ import userEvent from "@testing-library/user-event";
 
 import { example, put, type Json } from "../../../testing/flows";
 import type { JsonObject, JsonValue } from "../flow";
-import type { Path } from "./doc";
+import { getIn, type Path } from "./doc";
 import { Inspector } from "./Inspector";
 import type { Selection } from "./selection";
 
@@ -21,10 +21,12 @@ function doc(name: string, ...edits: [string, Json][]): JsonObject {
 interface Shown {
     readonly puts: [Path, JsonValue | undefined][];
     readonly picks: Selection[];
+    /** What each change larger than a field made of the document. */
+    readonly changed: JsonObject[];
 }
 
 function show(flow: JsonObject): Shown {
-    const shown: Shown = { puts: [], picks: [] };
+    const shown: Shown = { puts: [], picks: [], changed: [] };
     render(
         <Inspector
             settleWith={() => undefined}
@@ -38,7 +40,9 @@ function show(flow: JsonObject): Shown {
             select={next => {
                 shown.picks.push(next);
             }}
-            change={() => undefined}
+            change={made => {
+                shown.changed.push(made(flow).doc);
+            }}
         />,
     );
     return shown;
@@ -55,7 +59,7 @@ test("its agent: what it does, runs at once and most turns", async () => {
 });
 
 test("what a run goes through: the entry, then the others in order", async () => {
-    const { puts, picks } = show(doc("incident.waldiez"));
+    const { puts, picks, changed } = show(doc("incident.waldiez"));
     expect(choice("Starts with").value).toBe("investigate");
     expect([...choice("Run after them").options].map(o => o.value)).toEqual(["", "status-check"]);
     expect([...choice("Starts with").options].map(o => o.text)).toContain("Root cause");
@@ -71,15 +75,17 @@ test("what a run goes through: the entry, then the others in order", async () =>
             ["rootcause", "postmortem", "status-check"],
         ],
         [["agent", "then"], ["postmortem"]],
-        [["agent"], expect.objectContaining({ entry: "rootcause", then: ["postmortem"] })],
-        [["agent"], expect.objectContaining({ entry: "status-check", then: ["rootcause", "postmortem"] })],
+    ]);
+    expect(changed.map(made => getIn(made, ["agent"]))).toEqual([
+        expect.objectContaining({ entry: "rootcause", then: ["postmortem"] }),
+        expect.objectContaining({ entry: "status-check", then: ["rootcause", "postmortem"] }),
     ]);
 });
 
 test("the only one in then chosen to start with leaves then out", async () => {
-    const { puts } = show(doc("incident.waldiez", ["agent.then", ["rootcause"]]));
+    const { changed } = show(doc("incident.waldiez", ["agent.then", ["rootcause"]]));
     await userEvent.selectOptions(choice("Starts with"), "rootcause");
-    const agent = puts[0]?.[1] as Record<string, unknown>;
+    const agent = getIn(changed[0] ?? {}, ["agent"]) as Record<string, unknown>;
     expect(agent["entry"]).toBe("rootcause");
     expect(Object.hasOwn(agent, "then")).toBe(false);
     expect(agent["name"]).toBe("incident-desk");
@@ -174,7 +180,7 @@ test("a topic named twice: × takes out the one it is beside", async () => {
 });
 
 test("an agent that is not an object yet, given an entry, is one", async () => {
-    const { puts } = show(doc("chat.waldiez", ["agent", 3]));
+    const { changed } = show(doc("chat.waldiez", ["agent", 3]));
     await userEvent.selectOptions(choice("Starts with"), "chat");
-    expect(puts).toEqual([[["agent"], { entry: "chat" }]]);
+    expect(getIn(changed[0] ?? {}, ["agent"])).toEqual({ entry: "chat" });
 });

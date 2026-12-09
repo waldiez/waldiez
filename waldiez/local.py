@@ -53,10 +53,25 @@ class LocalRunError(ValueError):
 
     @classmethod
     def no_system_model(cls, provider: str, why: str = "it is none") -> "LocalRunError":
-        """No system model: the provider named builds none, for ``why``."""
+        """No system model: the provider named builds none, for ``why``; and what to do."""
         return cls(
-            f"the flow calls the system's model, and provider {provider!r} gives none: {why}"
+            f"the flow calls the system's model, and provider {provider!r} gives none: {why}."
+            f" {CHOOSING_A_MODEL}"
         )
+
+    @classmethod
+    def provider_not_installed(cls, provider: str) -> "LocalRunError":
+        """The provider's package is not installed here."""
+        return cls.no_system_model(
+            provider, f'its package is not installed (pip install "wactorz[{provider}]")'
+        )
+
+
+#: How the system's model is chosen, said with every refusal for want of one.
+CHOOSING_A_MODEL = (
+    "Choose it with --llm and --model, or LLM_PROVIDER and LLM_MODEL (in the environment or"
+    " .env); to try a flow with no model or key, --llm fake answers every turn itself"
+)
 
 
 @dataclass
@@ -102,14 +117,7 @@ def prepare(
         folder = source.resolve().parent if isinstance(source, Path) else Path.cwd()
     run = LocalRun(flow, folder, None, warnings=loaded.warnings)
     if uses_system_model(flow):
-        provider = CONFIG.llm_provider if llm is None else llm
-        try:
-            system = create_provider(provider, model)  # no model: wactorz's LLM_MODEL
-        except (ValueError, ImportError) as why:  # an unknown name, a missing SDK or key
-            raise LocalRunError.no_system_model(provider, str(why)) from None
-        if system is None:
-            raise LocalRunError.no_system_model(provider)
-        run.system = system
+        run.system = _system_model(CONFIG.llm_provider if llm is None else llm, model)
     problems: list[Problem] = []
     for mid, used in {mid: used for _at, mid, used in other_models_used(flow)}.items():
         try:
@@ -154,6 +162,19 @@ async def run_local(
         return await engine.run(given)
     finally:
         await close_tools(tools)
+
+
+def _system_model(provider: str, model: str | None) -> Completer:
+    """The system's model from ``provider`` (no ``model``: wactorz's LLM_MODEL), or why not."""
+    try:
+        system = create_provider(provider, model)
+    except ImportError:  # the provider's SDK
+        raise LocalRunError.provider_not_installed(provider) from None
+    except ValueError as why:  # an unknown name, a missing key
+        raise LocalRunError.no_system_model(provider, str(why)) from None
+    if system is None:
+        raise LocalRunError.no_system_model(provider)
+    return system
 
 
 __all__ = ["LocalRun", "LocalRunError", "prepare", "run_local"]

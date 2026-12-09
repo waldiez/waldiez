@@ -22,6 +22,7 @@ import {
 } from "./changes";
 import { getIn, isObject } from "./doc";
 import { wordsFor, type Named } from "./names";
+import type { ToolCatalog } from "./catalog";
 import type { Selection } from "./selection";
 
 export interface LibraryProps {
@@ -29,6 +30,8 @@ export interface LibraryProps {
     readonly selection: Selection;
     readonly select: (selection: Selection) => void;
     readonly change: (change: (doc: JsonObject) => Changed) => void;
+    /** The host's catalog, if it gave one: with no registered tools in it, none is offered. */
+    readonly catalog?: ToolCatalog | undefined;
 }
 
 /** One entry of a section: its id, the words it is shown as, and the id beside them, if shown. */
@@ -64,7 +67,14 @@ function into(selection: Selection): Id | undefined {
 const KINDS: readonly NewKind[] = ["llm", "human"];
 const TOOLS: readonly NewTool[] = ["registered", "module", "mcp"];
 
-export function Library({ doc, selection, select, change }: LibraryProps): ReactElement {
+/** Why a kind of tool cannot be added: a registered one when the host's catalog has none. */
+function cannotAdd(kind: NewTool, catalog: ToolCatalog | undefined): string | undefined {
+    return kind === "registered" && catalog?.tools.length === 0
+        ? "The wactorz this flow runs on registers no tools: add a module or an MCP server instead."
+        : undefined;
+}
+
+export function Library({ doc, selection, select, change, catalog }: LibraryProps): ReactElement {
     const target = into(selection);
     const isPicked = (kind: Selection["kind"], id: Id): boolean =>
         selection.kind === kind && "id" in selection && selection.id === id;
@@ -136,18 +146,23 @@ export function Library({ doc, selection, select, change }: LibraryProps): React
             <h3 className="wz-library-head">Tools</h3>
             {list("tool", byId(doc, "tools"))}
             <div className="wz-library-adds">
-                {TOOLS.map(kind => (
-                    <button
-                        key={kind}
-                        type="button"
-                        className="wz-library-add"
-                        onClick={() => {
-                            change(d => addTool(d, kind));
-                        }}
-                    >
-                        + {kind}
-                    </button>
-                ))}
+                {TOOLS.map(kind => {
+                    const why = cannotAdd(kind, catalog);
+                    return (
+                        <button
+                            key={kind}
+                            type="button"
+                            className="wz-library-add"
+                            disabled={why !== undefined}
+                            title={why}
+                            onClick={() => {
+                                change(d => addTool(d, kind));
+                            }}
+                        >
+                            + {kind}
+                        </button>
+                    );
+                })}
             </div>
         </nav>
     );

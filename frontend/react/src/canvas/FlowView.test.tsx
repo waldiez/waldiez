@@ -9,7 +9,7 @@ import { defined, example, put, type Json } from "../../../testing/flows";
 import { parseFlow, type Flow } from "../flow";
 import { follow, NO_RUNS, type RunEvent, type RunOutcome, type Runs, type TurnEvent } from "../run";
 import { FlowView } from "./FlowView";
-import { MAX_INDENT } from "./RunTimeline";
+import { ending, MAX_INDENT } from "./RunTimeline";
 
 function flowOf(name: string, ...edits: [string, Json][]): Flow {
     const data = example(name);
@@ -102,8 +102,8 @@ test("a run that ended says how, and a failed one marks everyone", () => {
         doneEvent("r1", "success", "approved"),
     ]);
     const { unmount } = render(<FlowView flow={REVIEW} runs={done} />);
-    expect(screen.getByText("done: approved")).toBeDefined();
-    expect(within(node(/^Conversation Review/)).getByText("ended: approved")).toBeDefined();
+    expect(within(screen.getByRole("region", { name: "Turns" })).getByText("done: approved")).toBeDefined();
+    expect(within(node(/^Conversation Review/)).getByText("done: approved")).toBeDefined();
     expect(node("writer, llm, waiting")).toBeDefined();
     unmount();
     const failed = runsOf([
@@ -454,4 +454,24 @@ test("the run shown has its questions by its turns; another run that asks is a c
     await user.click(within(turns()).getByRole("button", { name: "run #1" }));
     expect(within(turns()).getByRole("form", { name: "Old?" })).toBeDefined();
     expect(within(turns()).getByRole("button", { name: "run #2" })).toBeDefined();
+});
+
+test.each([
+    ["success", "no_route", "ended: nobody was chosen to speak next", "unchosen"],
+    ["success", "max_turns", "ended: it reached its most turns", "unchosen"],
+    ["success", "approved", "done: approved", "success"],
+    ["failure", "no_route", "failed: no_route", "failure"],
+] as const)("a run ended in %s (%s) is said as %j", (outcome, reason, words, tone) => {
+    expect(ending(outcome, reason)).toEqual({ words, tone });
+});
+
+test("an end nobody chose is said as a warning", () => {
+    render(
+        <FlowView
+            flow={REVIEW}
+            runs={runsOf([turn("r1", 1, "writer", "x"), doneEvent("r1", "success", "no_route")])}
+        />,
+    );
+    const said = screen.getByText("ended: nobody was chosen to speak next");
+    expect(said.className).toBe("wz-ended wz-ended-unchosen");
 });

@@ -57,19 +57,57 @@ export function addParticipant(doc: JsonObject, kind: NewKind, conversation?: Id
     };
 }
 
+/** What a conversation a run starts with starts from, unless it says otherwise: the run's input. */
+export const FIRST_MESSAGE = "{input}";
+/** What one run after another starts from: what the one before it ended with. */
+export const NEXT_MESSAGE = "{previous.result}";
+
 /**
- * A new conversation (decisions.md, a new conversation): one new llm, who
- * starts it, given the result of the conversation before; run last, at the end
- * of `agent.then`. It is selected.
+ * A new conversation (decisions.md, a new conversation), taking turns (round
+ * robin, as a new flow's does) for at most 10. Its participant, who starts it,
+ * is the first one in no conversation, or else a new llm. It is the one a run
+ * starts with when the flow has none (given the run's input), else run last,
+ * at the end of `agent.then` (given the result of the one before). It is selected.
  */
 export function addConversation(doc: JsonObject): Changed {
     const cid = freeId(doc, ["conversations"], "conversation");
-    const pid = freeId(doc, ["participants"], "llm");
-    const conversation = { participants: [pid], start: { speaker: pid, message: "{previous.result}" } };
-    let next = setIn(doc, ["participants", pid], fresh("llm", pid));
+    const idle = keysAt(doc, ["participants"]).find(pid => !inAnyConversation(doc, pid));
+    const pid = idle ?? freeId(doc, ["participants"], "llm");
+    const entry = getIn(doc, ["agent", "entry"]);
+    const first = typeof entry !== "string" || getIn(doc, ["conversations", entry]) === undefined;
+    const conversation = {
+        participants: [pid],
+        start: { speaker: pid, message: first ? FIRST_MESSAGE : NEXT_MESSAGE },
+        routing: { default: { kind: "round_robin" } },
+        max_turns: 10,
+    };
+    let next = idle === undefined ? setIn(doc, ["participants", pid], fresh("llm", pid)) : doc;
     next = setIn(next, ["conversations", cid], conversation);
-    next = setIn(next, ["agent", "then"], [...listAt(next, ["agent", "then"]), cid]);
+    next = first
+        ? setIn(next, ["agent", "entry"], cid)
+        : setIn(next, ["agent", "then"], [...listAt(next, ["agent", "then"]), cid]);
     return { doc: next, selection: { kind: "conversation", id: cid } };
+}
+
+/**
+ * ``cid`` the conversation a run starts with: out of `agent.then` if it was
+ * there, and given the run's input when it was waiting for a result before it.
+ */
+export function startWith(doc: JsonObject, cid: Id): Changed {
+    const then = listAt(doc, ["agent", "then"]).filter(c => c !== cid);
+    let next = setIn(doc, ["agent", "entry"], cid);
+    next = setIn(next, ["agent", "then"], then.length === 0 ? undefined : then);
+    const message = ["conversations", cid, "start", "message"];
+    if (getIn(next, message) === NEXT_MESSAGE) {
+        next = setIn(next, message, FIRST_MESSAGE);
+    }
+    return { doc: next, selection: { kind: "flow" } };
+}
+
+function inAnyConversation(doc: JsonObject, pid: Id): boolean {
+    return keysAt(doc, ["conversations"]).some(cid =>
+        listAt(doc, ["conversations", cid, "participants"]).includes(pid),
+    );
 }
 
 /**
@@ -126,7 +164,11 @@ export function deleteParticipant(doc: JsonObject, pid: Id): Changed {
     return { doc: next, selection: { kind: "flow" } };
 }
 
-/** ``cid`` deleted, out of `agent.then`, its frame's places forgotten. */
+/**
+ * ``cid`` deleted, out of `agent.then`, its frame's places forgotten. When a
+ * run started with it, one starts with the next in `agent.then`, or else with
+ * the first conversation left (`startWith`).
+ */
 export function deleteConversation(doc: JsonObject, cid: Id): Changed {
     let next = setIn(doc, ["conversations", cid], undefined);
     const then = listAt(next, ["agent", "then"]);
@@ -136,6 +178,12 @@ export function deleteConversation(doc: JsonObject, cid: Id): Changed {
             ["agent", "then"],
             then.filter(c => c !== cid),
         );
+    }
+    const following =
+        listAt(next, ["agent", "then"]).find(c => typeof c === "string") ??
+        keysAt(next, ["conversations"])[0];
+    if (getIn(next, ["agent", "entry"]) === cid && typeof following === "string") {
+        next = startWith(next, following).doc;
     }
     next = forget(next, ["ui", "conversations", cid]);
     return { doc: next, selection: { kind: "flow" } };

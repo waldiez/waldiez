@@ -150,6 +150,20 @@ test("a run refused says why; a socket lost says so, and the next run opens anot
     await user.click(screen.getByRole("button", { name: "Start" }));
     server.say({ type: "refused", message: "the input does not fit the flow", problems: [] });
     expect(screen.queryByRole("listitem")).toBeNull();
+    expect(screen.queryByText("Details")).toBeNull();
+    // wactorz's log, when it did not start: folded under the first line.
+    await user.click(screen.getByRole("button", { name: "Start" }));
+    server.say({
+        type: "refused",
+        message: "cannot run on wactorz: exited (1)\nline one\nline two",
+        problems: [],
+    });
+    expect(screen.getByRole("alert").querySelector("p")?.textContent).toBe(
+        "Not run: cannot run on wactorz: exited (1)",
+    );
+    expect(screen.getByText("Details").closest("details")?.querySelector("pre")?.textContent).toBe(
+        "line one\nline two",
+    );
     server.lose();
     expect(screen.getByText("The connection to waldiez edit was lost: is it still running?")).toBeDefined();
     await user.click(screen.getByRole("button", { name: "Start" }));

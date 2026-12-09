@@ -2,6 +2,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 export * from "./checks";
+export * from "./drawable";
 export * from "./expressions";
 export * from "./needs";
 export * from "./parse";

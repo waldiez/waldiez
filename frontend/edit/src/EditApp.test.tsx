@@ -194,13 +194,20 @@ test("a new flow is named, opened unsaved, and its file named for it", async () 
     expect(await screen.findByText("No flows here yet: name one and press New.")).toBeDefined();
     expect(flowPicker().disabled).toBe(true);
     expect(flowPicker().options[0]?.textContent).toBe("none here yet");
+    const make = (): HTMLButtonElement => screen.getByRole("button", { name: "New" });
+    expect(make().disabled).toBe(true); // a name first
     await user.type(screen.getByLabelText("New flow's name"), "Team chat");
-    await user.click(screen.getByRole("button", { name: "New" }));
+    await user.click(make());
     expect(screen.getByRole("heading", { name: "Team chat" })).toBeDefined();
     expect(flowPicker().value).toBe("team-chat.waldiez");
     expect(screen.getByLabelText<HTMLInputElement>("New flow's name").value).toBe("");
+    // Untouched, it has nothing to lose: another new one opens without asking.
+    await user.type(screen.getByLabelText("New flow's name"), "Other");
+    await user.click(make());
+    expect(screen.queryByText(/has changes not saved/)).toBeNull();
+    expect(screen.getByRole("heading", { name: "Other" })).toBeDefined();
     await user.click(save());
-    expect(api.written.has("team-chat.waldiez")).toBe(true);
+    expect(api.written.has("other.waldiez")).toBe(true);
 });
 
 test("a file that is not a flow says so; closing with changes not saved asks", async () => {

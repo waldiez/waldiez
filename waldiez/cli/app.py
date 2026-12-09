@@ -29,7 +29,15 @@ FlowFile = Annotated[
 
 #: The system model, for the commands that run a flow.
 Provider = Annotated[
-    str | None, typer.Option("--llm", help="The system model's provider (default: LLM_PROVIDER).")
+    str | None,
+    typer.Option(
+        "--llm",
+        help=(
+            "The system model's provider (default: LLM_PROVIDER): anthropic, openai, ollama,"
+            " nim, gemini, or fake, which answers each turn itself, to try a flow here with"
+            " no model or key."
+        ),
+    ),
 ]
 ModelName = Annotated[
     str | None, typer.Option("--model", help="The system model (default: LLM_MODEL).")

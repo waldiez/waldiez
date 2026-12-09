@@ -353,11 +353,11 @@ async def test_what_cannot_start_on_wactorz_is_refused_with_why(client: Client) 
     put(broken, "participants.writer.model", "missing")
     await ws.send_json({"type": "run", "doc": broken, "input": "", "where": ON_WACTORZ})
     assert (await until(ws, "refused"))[-1]["problems"] != []
-    # The client's launch names the fake provider, which wactorz does not take.
+    # The client's launch names fake replies, which wactorz has not: refused before one starts.
     await ws.send_json({"type": "run", "doc": read(REVIEW), "input": "", "where": ON_WACTORZ})
     refused = (await until(ws, "refused"))[-1]
     assert str(refused["message"]).startswith("cannot run on wactorz: ")
-    assert "'fake'" in str(refused["message"])
+    assert "wactorz has no 'fake' provider" in str(refused["message"])
     await ws.send_json({"type": "run", "doc": read(REVIEW), "input": "", "where": "moon"})
     assert (await until(ws, "refused"))[-1]["message"] == (
         "a run is a flow document, its input as text, and here or wactorz"

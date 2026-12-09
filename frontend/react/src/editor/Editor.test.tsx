@@ -92,6 +92,17 @@ test("a new conversation's and a new registered tool's ids follow their names", 
     expect(within(inspector()).getByLabelText<HTMLInputElement>("Id").value).toBe("web-search");
 });
 
+test("a host whose catalog registers no tools offers none to add, and says why", () => {
+    const empty = { tools: [], servers: [] };
+    const { rerender } = render(<Editor doc={review()} host={{ policy: DEFAULT_POLICY, catalog: empty }} />);
+    expect(button("+ registered").disabled).toBe(true);
+    expect(button("+ registered").title).toMatch(/registers no tools: add a module or an MCP server/u);
+    expect(button("+ module").disabled).toBe(false);
+    const some = { tools: [{ name: "web.search", tools: [], needs: [] }], servers: [] };
+    rerender(<Editor doc={review()} host={{ policy: DEFAULT_POLICY, catalog: some }} />);
+    expect(button("+ registered").disabled).toBe(false);
+});
+
 test("picking a frame shows its conversation; picking the canvas around it, the flow", () => {
     const { container } = render(<Editor doc={review()} />);
     fireEvent.click(node("Conversation review"));

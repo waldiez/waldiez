@@ -77,6 +77,20 @@ test("a document that is not a flow is said to be wrong, and the last flow is st
     expect(opened({ schema: 1 }).flow).toBeUndefined();
 });
 
+test("the canvas draws the document as it is now: what is deleted goes, though the flow is not whole", () => {
+    const emptied = after(
+        opened(review()),
+        { type: "edit", path: ["conversations"], value: {} },
+        { type: "edit", path: ["participants"], value: {} },
+    );
+    expect(emptied.flow?.conversations).toEqual({});
+    expect(emptied.flow?.participants).toEqual({});
+    expect(emptied.partial).toBe(false); // nothing left out: there is nothing
+    expect(emptied.problems.map(p => p.pointer)).toEqual(["/participants", "/conversations"]);
+    const cleared = after(opened(review()), name(""));
+    expect(cleared.partial).toBe(true); // the name as it was drawn, until it is typed again
+});
+
 test("what the checks find is said as the document changes", () => {
     const state = after(opened(review()), {
         type: "edit",

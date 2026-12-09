@@ -44,9 +44,33 @@ const WRAPPERS: ReadonlySet<string> = new Set([
 ]);
 
 let validator: Validator | undefined;
+let lenient: Validator | undefined;
 
 /** The flow in ``data`` (parsed JSON), or every problem the schema finds in it. */
 export function parseFlow(data: unknown): Parsed {
+    validator ??= new Validator(schema as Schema, "2020-12", false);
+    return parseWith(validator, data);
+}
+
+/**
+ * As `parseFlow`, but with no participant or no conversation allowed: a flow
+ * being made, which a canvas can draw (`drawableFlow`), though no runner runs it.
+ */
+export function parseFlowBeingMade(data: unknown): Parsed {
+    lenient ??= new Validator(withEmptyCollections(schema as Schema), "2020-12", false);
+    return parseWith(lenient, data);
+}
+
+/** The schema, with ``participants`` and ``conversations`` allowed to be empty. */
+function withEmptyCollections(strict: Schema): Schema {
+    const copy = structuredClone(strict) as Schema & { properties: Record<string, Record<string, unknown>> };
+    for (const key of ["participants", "conversations"]) {
+        delete copy.properties[key]?.minProperties;
+    }
+    return copy;
+}
+
+function parseWith(checker: Validator, data: unknown): Parsed {
     if (typeof data !== "object" || data === null || Array.isArray(data)) {
         return refused("", "a flow is a JSON object");
     }
@@ -60,8 +84,7 @@ export function parseFlow(data: unknown): Parsed {
             `schema ${JSON.stringify(version)} is not one this version reads (${SUPPORTED_SCHEMAS.join(", ")})`,
         );
     }
-    validator ??= new Validator(schema as Schema, "2020-12", false);
-    const result = validator.validate(data);
+    const result = checker.validate(data);
     if (result.valid) {
         return { ok: true, flow: data as Flow };
     }
