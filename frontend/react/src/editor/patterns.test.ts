@@ -3,8 +3,8 @@
  */
 import { checkFlow, parseFlow, type JsonObject } from "../flow";
 import { blankFlow } from "./blank";
-import { getIn } from "./doc";
-import { insertPattern, PATTERNS, type PatternName } from "./patterns";
+import { getIn, setIn } from "./doc";
+import { insertPattern, PATTERNS, reroute, type PatternName } from "./patterns";
 
 const NAMES = PATTERNS.map(([name]) => name);
 
@@ -106,4 +106,56 @@ test("handoffs: the triage passes to the specialists, who finish; nobody taking 
     });
     expect(getIn(doc, ["participants", "specialist-2", "handoffs"])).toEqual({ finish: true });
     expect(getIn(doc, ["conversations", "handoffs", "routing", "default", "outcome"])).toBe("failure");
+});
+
+describe("a pattern dropped on a conversation", () => {
+    const review = (): JsonObject => insertPattern(EMPTY, "reflection").doc; // writer, critic
+    const routing = (doc: JsonObject | undefined): unknown =>
+        getIn(doc ?? {}, ["conversations", "reflection", "routing"]);
+
+    test("takes over its routing, its participants as they are, in turn order", () => {
+        const chat = reroute(review(), "reflection", "chat");
+        expect(chat?.selection).toEqual({ kind: "conversation", id: "reflection" });
+        expect(getIn(routing(chat?.doc) as JsonObject, ["transitions", 0, "when", "of", 0])).toEqual({
+            kind: "from",
+            participant: "writer",
+        });
+        const approved = reroute(insertPattern(EMPTY, "chat").doc, "chat", "reflection");
+        expect(
+            getIn(approved?.doc ?? {}, [
+                "conversations",
+                "chat",
+                "routing",
+                "transitions",
+                0,
+                "when",
+                "of",
+                0,
+            ]),
+        ).toEqual({
+            kind: "from",
+            participant: "assistant",
+        });
+        const chosen = reroute(review(), "reflection", "choose");
+        expect(getIn(routing(chosen?.doc) as JsonObject, ["transitions", 0, "then"])).toEqual({
+            kind: "choose",
+            among: ["critic"],
+            by: { model: "default" },
+        });
+        expect(routing(reroute(review(), "reflection", "group_chat")?.doc)).toEqual({
+            default: { kind: "round_robin" },
+        });
+    });
+
+    test("is no routing for too few participants, for a pattern that is more than one, or for no conversation", () => {
+        const one = insertPattern(EMPTY, "sequence").doc; // step-1, step-2: one each
+        expect(reroute(one, "step-1", "reflection")).toBeUndefined();
+        expect(reroute(one, "step-1", "choose")).toBeUndefined();
+        expect(reroute(EMPTY, "step-1", "chat")).toBeUndefined();
+        expect(
+            reroute(setIn(one, ["conversations", "step-1", "participants"], []), "step-1", "chat"),
+        ).toBeUndefined();
+        expect(reroute(review(), "reflection", "handoffs")).toBeUndefined();
+        expect(reroute(review(), "gone", "group_chat")).toBeUndefined();
+    });
 });

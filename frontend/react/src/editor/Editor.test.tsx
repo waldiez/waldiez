@@ -272,3 +272,51 @@ test("the Library's first entry goes back to the flow's own settings", async () 
     await user.click(within(library).getByRole("button", { name: "Flow settings" }));
     expect(heading()).toBe("Flow");
 });
+
+/** A drop on ``target`` of what the Library's ``source`` carries, as a browser would deliver it. */
+function dragOnto(source: HTMLElement, target: HTMLElement): void {
+    const carried = new Map<string, string>();
+    const dataTransfer = {
+        get types() {
+            return [...carried.keys()];
+        },
+        setData: (type: string, text: string) => carried.set(type, text),
+        getData: (type: string) => carried.get(type) ?? "",
+        effectAllowed: "",
+        dropEffect: "",
+    };
+    fireEvent.dragStart(source, { dataTransfer });
+    fireEvent.dragOver(target, { dataTransfer });
+    fireEvent.drop(target, { dataTransfer });
+}
+
+test("a participant added to no conversation is shown apart, and dragged onto a frame joins it", async () => {
+    const user = userEvent.setup();
+    render(<Editor doc={review()} />);
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    const library = screen.getByRole("navigation", { name: "Library" });
+    await user.click(within(library).getByRole("button", { name: "+ human" }));
+    const apart = screen.getByRole("group", { name: "In no conversation" });
+    const loose = within(apart).getByRole("button", { name: "human-1" });
+    expect(loose.getAttribute("aria-current")).toBe("true");
+    await user.click(within(library).getByRole("button", { name: "writer" }));
+    await user.click(loose);
+    expect(heading()).toContain("human-1");
+    dragOnto(loose, within(node(/^Conversation review/u)).getByText("review"));
+    expect(screen.queryByRole("group", { name: "In no conversation" })).toBeNull();
+    expect(node("human-1, human")).toBeDefined();
+});
+
+test("a kind or a pattern dragged from the Library onto a frame lands in it", () => {
+    render(<Editor doc={review()} />);
+    const library = screen.getByRole("navigation", { name: "Library" });
+    dragOnto(within(library).getByRole("button", { name: "+ llm" }), node("writer, llm"));
+    expect(node("llm-1, llm")).toBeDefined();
+    dragOnto(within(library).getByRole("button", { name: "+ Group chat" }), node(/^Conversation review/u));
+    expect(within(node(/^Conversation review/u)).getByText("then: round robin")).toBeDefined();
+    // Something else dropped there changes nothing.
+    fireEvent.drop(node("writer, llm"), {
+        dataTransfer: { types: ["application/x-waldiez"], getData: () => "junk" },
+    });
+    expect(screen.getAllByRole("group", { name: /, llm$/u })).toHaveLength(3); // writer, critic, llm-1
+});

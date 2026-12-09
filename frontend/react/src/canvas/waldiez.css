@@ -866,6 +866,47 @@
   cursor: pointer;
 }
 
+/* Participants in no conversation, over the canvas: drag one onto a frame. */
+.waldiez .wz-unplaced {
+  position: absolute;
+  bottom: 8px;
+  /* Clear of the zoom buttons on the left, and the library's credit on the right. */
+  left: 56px;
+  right: 80px;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 1px dashed var(--wz-line);
+  border-radius: 8px;
+  background: var(--wz-surface);
+  font-size: 12px;
+}
+
+.waldiez .wz-unplaced-head {
+  color: var(--wz-dim);
+}
+
+.waldiez .wz-unplaced-item {
+  font: inherit;
+  color: var(--wz-text);
+  background: var(--wz-bg);
+  border: 1px solid var(--wz-line);
+  border-radius: 6px;
+  padding: 2px 8px;
+  cursor: grab;
+}
+
+.waldiez .wz-unplaced-item[aria-current="true"] {
+  outline: 1.5px solid var(--wz-focus);
+}
+
+.waldiez .wz-library [draggable="true"] {
+  cursor: grab;
+}
+
 /* The flow's own settings head the Library, apart from what it lists. */
 .waldiez .wz-library-flow {
   margin-bottom: 8px;

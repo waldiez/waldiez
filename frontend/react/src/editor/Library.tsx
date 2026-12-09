@@ -22,6 +22,7 @@ import {
     type NewTool,
 } from "./changes";
 import { getIn, isObject } from "./doc";
+import { carrying } from "./dragged";
 import { wordsFor, type Named } from "./names";
 import { insertPattern, PATTERNS } from "./patterns";
 import type { ToolCatalog } from "./catalog";
@@ -99,6 +100,8 @@ export function Library({ doc, selection, select, change, catalog }: LibraryProp
                         className="wz-library-item"
                         title={words === id ? undefined : `id: ${id}`}
                         aria-current={isPicked(kind, id) ? "true" : undefined}
+                        // A participant is dragged onto a frame to join its conversation.
+                        {...(kind === "participant" ? carrying({ what: "participant", id }) : {})}
                         onClick={() => {
                             select({ kind, id });
                         }}
@@ -144,7 +147,8 @@ export function Library({ doc, selection, select, change, catalog }: LibraryProp
                             key={name}
                             type="button"
                             className="wz-library-add"
-                            title={about}
+                            title={`${about}. Or drag it: onto a conversation, it takes the turns this way.`}
+                            {...carrying({ what: "pattern", pattern: name })}
                             onClick={() => {
                                 change(d => insertPattern(d, name));
                             }}
@@ -162,6 +166,8 @@ export function Library({ doc, selection, select, change, catalog }: LibraryProp
                         key={kind}
                         type="button"
                         className="wz-library-add"
+                        title="Or drag it onto a conversation"
+                        {...carrying({ what: "kind", kind })}
                         onClick={() => {
                             change(d => addParticipant(d, kind, target));
                         }}

@@ -13,14 +13,16 @@ import { ReactFlowProvider } from "@xyflow/react";
 import { useCallback, useEffect, useReducer, type KeyboardEvent, type ReactElement } from "react";
 
 import { FlowCanvas, ProblemList, Styles, type ColorScheme, type GraphEdge, type GraphNode } from "../canvas";
-import type { JsonObject, JsonValue, Problem } from "../flow";
+import type { Id, JsonObject, JsonValue, Problem } from "../flow";
 import type { Changed } from "./changes";
 import type { Path } from "./doc";
 import { download } from "./download";
 import { useJudging, type EditorHost } from "./host";
 import { CatalogAtFields } from "./catalog";
+import { dropped, readDragged } from "./dragged";
 import { useFocusOnPick } from "./focus";
 import { Inspector } from "./Inspector";
+import { Unplaced } from "./Unplaced";
 import { deletion, selectionKey, typing } from "./keys";
 import { ProblemsAtFields } from "./marks";
 import { placeWords } from "./places";
@@ -79,6 +81,16 @@ export function Editor({ doc, colorMode = "system", host, onChange }: EditorProp
     const change = useCallback((made: (doc: JsonObject) => Changed) => {
         dispatch({ type: "change", change: made });
     }, []);
+    const onDrop = useCallback(
+        (text: string, conversation: Id | undefined) => {
+            const item = readDragged(text);
+            const made = item === undefined ? undefined : dropped(state.doc, item, conversation);
+            if (made !== undefined) {
+                change(() => made);
+            }
+        },
+        [state.doc, change],
+    );
     const onMove = useCallback((node: GraphNode, at: { readonly x: number; readonly y: number }) => {
         dispatch({ type: "place", node, at });
     }, []);
@@ -194,6 +206,7 @@ export function Editor({ doc, colorMode = "system", host, onChange }: EditorProp
                             Parts with errors are left out of the drawing until they are fixed.
                         </p>
                     ) : null}
+                    <Unplaced doc={state.doc} selection={selection} select={select} />
                     {flow === undefined ? (
                         <p className="wz-stage-empty">Nothing to draw until the document is a flow.</p>
                     ) : (
@@ -206,6 +219,7 @@ export function Editor({ doc, colorMode = "system", host, onChange }: EditorProp
                                 isEdgePicked={isEdgePicked}
                                 onPickEdge={onPickEdge}
                                 onMove={onMove}
+                                onDrop={onDrop}
                             />
                         </ReactFlowProvider>
                     )}

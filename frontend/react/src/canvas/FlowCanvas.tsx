@@ -25,6 +25,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } 
 
 import { known, type Flow } from "../flow";
 import type { Run } from "../run";
+import { dropping, type OnDrop } from "./dropping";
 import { flowGraph, type Graph, type GraphEdge, type GraphNode, type ParticipantNode } from "./graph";
 import { layout, type Placements } from "./layout";
 import { liveOf, type Live } from "./live";
@@ -49,6 +50,8 @@ export interface FlowCanvasProps {
     readonly onPickEdge?: (edge: GraphEdge) => void;
     /** Makes nodes draggable: told of the node dropped, and where (in its frame, for one inside a frame). */
     readonly onMove?: (node: GraphNode, at: { readonly x: number; readonly y: number }) => void;
+    /** Takes things dragged onto it from outside (`DROP_TYPE`): told what, and on which conversation's frame. */
+    readonly onDrop?: OnDrop;
 }
 
 const NOTHING_PICKED = (): boolean => false;
@@ -62,6 +65,7 @@ export function FlowCanvas({
     isEdgePicked = NOTHING_PICKED,
     onPickEdge,
     onMove,
+    onDrop,
 }: FlowCanvasProps): ReactElement {
     const graph = useMemo(() => flowGraph(flow), [flow]);
     const live = useMemo(() => liveOf(graph, run), [graph, run]);
@@ -91,6 +95,7 @@ export function FlowCanvas({
         },
         [byId, onPick, dragging],
     );
+    const drops = useMemo(() => (onDrop === undefined ? {} : dropping(byId, onDrop)), [byId, onDrop]);
     const pickNothing = useCallback(() => {
         onPick?.(undefined);
     }, [onPick]);
@@ -115,6 +120,7 @@ export function FlowCanvas({
             {...(onPick === undefined ? {} : { onPaneClick: pickNothing })}
             {...(onPickEdge === undefined ? {} : { onEdgeClick: pickEdge })}
             deleteKeyCode={null}
+            {...drops}
             fitView
             minZoom={0.2}
             aria-label={`Flow ${flow.name}`}

@@ -98,21 +98,51 @@ function conversationOf(
     return { participants, start: { speaker, message: startsFrom(doc) }, ...rest };
 }
 
-function chat(doc: JsonObject): Changed {
-    const d = draft(doc);
-    const you = d.add("you", "human");
-    const assistant = d.add("assistant");
+// ── routing: what a pattern makes of a conversation's turns ──────────────────
+
+/** Taking turns, until ``you`` says bye, quit or exit. */
+function byeRouting(you: Id): JsonObject {
     const words = ["bye", "quit", "exit"].map(text => ({ kind: "text_equals", text }));
     const bye = {
         id: "bye",
         when: { kind: "all", of: [from(you), { kind: "any", of: words }] },
         then: { kind: "terminate", reason: "bye" },
     };
+    return { transitions: [bye], default: ROUND_ROBIN };
+}
+
+/** Taking turns, until ``critic`` says APPROVED. */
+function approvedRouting(critic: Id): JsonObject {
+    const approved = {
+        id: "approved",
+        priority: 10,
+        when: { kind: "all", of: [from(critic), { kind: "text_contains", text: "APPROVED" }] },
+        then: { kind: "terminate", reason: "approved" },
+    };
+    return { transitions: [approved], default: ROUND_ROBIN };
+}
+
+/** After ``dispatcher``, ``model`` picks one of ``experts``; after that one, the end. */
+function dispatchRouting(dispatcher: Id, experts: readonly Id[], model: Id): JsonObject {
+    const dispatch = {
+        id: "dispatch",
+        when: from(dispatcher),
+        then: { kind: "choose", among: experts, by: { model } },
+    };
+    return { transitions: [dispatch], default: { kind: "terminate", reason: "answered" } };
+}
+
+// ── inserting ────────────────────────────────────────────────────────────────
+
+function chat(doc: JsonObject): Changed {
+    const d = draft(doc);
+    const you = d.add("you", "human");
+    const assistant = d.add("assistant");
     return inserted(
         d.doc(),
         "chat",
         conversationOf(doc, you, [you, assistant], {
-            routing: { transitions: [bye], default: ROUND_ROBIN },
+            routing: byeRouting(you),
             max_turns: 20,
             result: { from: "participant", participant: assistant },
         }),
@@ -131,17 +161,11 @@ function reflection(doc: JsonObject): Changed {
     const d = draft(doc);
     const writer = d.add("writer");
     const critic = d.add("critic");
-    const approved = {
-        id: "approved",
-        priority: 10,
-        when: { kind: "all", of: [from(critic), { kind: "text_contains", text: "APPROVED" }] },
-        then: { kind: "terminate", reason: "approved" },
-    };
     return inserted(
         d.doc(),
         "reflection",
         conversationOf(doc, writer, [writer, critic], {
-            routing: { transitions: [approved], default: ROUND_ROBIN },
+            routing: approvedRouting(critic),
             max_turns: 6,
             result: { from: "participant", participant: writer },
         }),
@@ -207,16 +231,11 @@ function choose(doc: JsonObject): Changed {
     const model = pickingModel(d);
     const dispatcher = d.add("dispatcher");
     const experts = [d.add("expert", "llm", true), d.add("expert", "llm", true)];
-    const dispatch = {
-        id: "dispatch",
-        when: from(dispatcher),
-        then: { kind: "choose", among: experts, by: { model } },
-    };
     return inserted(
         d.doc(),
         "choose",
         conversationOf(doc, dispatcher, [dispatcher, ...experts], {
-            routing: { transitions: [dispatch], default: { kind: "terminate", reason: "answered" } },
+            routing: dispatchRouting(dispatcher, experts, model),
             max_turns: 4,
         }),
     );
@@ -246,4 +265,44 @@ const INSERTS: Readonly<Record<PatternName, (doc: JsonObject) => Changed>> = {
 /** ``doc`` with ``pattern`` inserted, run after its other conversations; the new conversation is selected. */
 export function insertPattern(doc: JsonObject, pattern: PatternName): Changed {
     return INSERTS[pattern](doc);
+}
+
+// ── a pattern dropped on a conversation ──────────────────────────────────────
+
+/**
+ * What each pattern that can makes of a conversation's routing, from its
+ * participants in turn order: none for one with too few of them. The others
+ * (handoffs, nested chat, sequence) are more than a routing: they are inserted.
+ */
+const REROUTES: Partial<Record<PatternName, (members: readonly Id[], d: Draft) => JsonObject | undefined>> = {
+    group_chat: () => ({ default: ROUND_ROBIN }),
+    chat: ([first]) => (first === undefined ? undefined : byeRouting(first)),
+    reflection: ([, second]) => (second === undefined ? undefined : approvedRouting(second)),
+    choose: ([first, ...rest], d) =>
+        first === undefined || rest.length === 0 ? undefined : dispatchRouting(first, rest, pickingModel(d)),
+};
+
+/**
+ * ``doc`` with the routing of ``cid`` made over as ``pattern`` makes one, its
+ * participants and everything else kept (editor.md, Patterns: dropped on an
+ * existing frame); undefined when the pattern is more than a routing, or the
+ * conversation has too few participants for it. The conversation is selected.
+ */
+export function reroute(doc: JsonObject, cid: Id, pattern: PatternName): Changed | undefined {
+    const members = getIn(doc, ["conversations", cid, "participants"]);
+    const reroutes = REROUTES[pattern];
+    if (reroutes === undefined || !Array.isArray(members)) {
+        return undefined;
+    }
+    const d = draft(doc);
+    const routing = reroutes(
+        members.filter(m => typeof m === "string"),
+        d,
+    );
+    return routing === undefined
+        ? undefined
+        : {
+              doc: setIn(d.doc(), ["conversations", cid, "routing"], routing),
+              selection: { kind: "conversation", id: cid },
+          };
 }

@@ -119,7 +119,8 @@ export function startWith(doc: JsonObject, cid: Id): Changed {
     return { doc: next, selection: { kind: "flow" } };
 }
 
-function inAnyConversation(doc: JsonObject, pid: Id): boolean {
+/** Whether ``pid`` is in any of the conversations of ``doc``. */
+export function inAnyConversation(doc: JsonObject, pid: Id): boolean {
     return keysAt(doc, ["conversations"]).some(cid =>
         listAt(doc, ["conversations", cid, "participants"]).includes(pid),
     );

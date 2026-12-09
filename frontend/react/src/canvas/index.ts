@@ -2,6 +2,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 export { FlowCanvas, type ColorScheme, type FlowCanvasProps } from "./FlowCanvas";
+export { DROP_TYPE, type OnDrop } from "./dropping";
 export { FlowView, type FlowViewProps } from "./FlowView";
 export { ProblemList, problemCount, type ProblemListProps } from "./ProblemList";
 export { Questions, type Asked, type QuestionsProps } from "./Questions";

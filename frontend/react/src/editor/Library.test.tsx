@@ -129,7 +129,9 @@ test("a pattern, folded under the conversations, adds a conversation made ready 
     const shown = show(support(), { kind: "flow" });
     await user.click(within(library()).getByText("Patterns"));
     const reflection = within(library()).getByRole("button", { name: "+ Reflection loop" });
-    expect(reflection.title).toBe("A writer and a critic, back and forth, until the critic says APPROVED");
+    expect(reflection.title).toMatch(
+        /^A writer and a critic, back and forth, until the critic says APPROVED\. Or drag it/u,
+    );
     await user.click(reflection);
     const made = shown.changes[0];
     expect(made?.selection).toEqual({ kind: "conversation", id: "reflection" });
