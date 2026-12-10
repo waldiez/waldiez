@@ -10,6 +10,7 @@ export {
     freeId,
     join,
     leave,
+    NEW_KINDS,
     type Changed,
     type NewKind,
 } from "./changes";

@@ -11,6 +11,7 @@ const text = (item: Dragged): string => JSON.stringify(item);
 
 test("what a drag carries is read back; anything else is nothing", () => {
     expect(readDragged(text({ what: "kind", kind: "human" }))).toEqual({ what: "kind", kind: "human" });
+    expect(readDragged(text({ what: "kind", kind: "agent" }))).toEqual({ what: "kind", kind: "agent" });
     expect(readDragged(text({ what: "participant", id: "writer" }))).toEqual({
         what: "participant",
         id: "writer",
@@ -23,7 +24,8 @@ test("what a drag carries is read back; anything else is nothing", () => {
         "not json",
         "null",
         "3",
-        '{"what":"kind","kind":"agent"}',
+        '{"what":"kind","kind":"robot"}',
+        '{"what":"kind","kind":3}',
         '{"what":"participant"}',
         '{"what":"pattern","pattern":"swarm"}',
         '{"what":"pattern"}',
@@ -101,4 +103,8 @@ test("a pattern dropped on a frame says what it took away and what it added", ()
     expect(dropped(capped, { what: "pattern", pattern: "chat" }, "talk")?.notice).toBe(
         "Talk now takes turns as a chat: max turns raised to 20.",
     );
+});
+
+test("a function dragged onto a flow with no tool to call adds nothing", () => {
+    expect(dropped(review(), { what: "kind", kind: "function" }, "review")).toBeUndefined();
 });

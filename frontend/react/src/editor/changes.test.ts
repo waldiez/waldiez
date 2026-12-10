@@ -6,6 +6,7 @@ import { checkFlow, parseFlow, type JsonObject } from "../flow";
 import {
     addConversation,
     addParticipant,
+    cannotAddKind,
     deleteConversation,
     deleteParticipant,
     duplicateParticipant,
@@ -15,7 +16,7 @@ import {
     leave,
     startWith,
 } from "./changes";
-import { getIn } from "./doc";
+import { getIn, setIn } from "./doc";
 
 const review = (): JsonObject => example("review.waldiez") as JsonObject;
 
@@ -51,6 +52,31 @@ test("a new person, in no conversation, is said to be unused", () => {
     expect(getIn(doc, ["participants", "human-1"])).toEqual({ kind: "human", name: "human-1" });
     expect(selection).toEqual({ kind: "participant", id: "human-1" });
     expect(said(doc).some(line => line.startsWith("/participants/human-1"))).toBe(true);
+});
+
+test("a new function calls the flow's first tool, or has one to pick; a new agent has its actor to name", () => {
+    const withTools = setIn(review(), ["tools"], {
+        kb: { kind: "registered", name: "kb" },
+        web: { kind: "registered", name: "web" },
+    });
+    expect(getIn(addParticipant(withTools, "function").doc, ["participants", "function-1"])).toEqual({
+        kind: "function",
+        name: "function-1",
+        tool: "kb",
+    });
+    expect(cannotAddKind(withTools, "function")).toBeUndefined();
+    // With no tool to call it cannot be added; made anyway, it has one to pick.
+    expect(cannotAddKind(review(), "function")).toBe(
+        "A function calls one of the flow's tools: add a tool first.",
+    );
+    expect(cannotAddKind(review(), "agent")).toBeUndefined();
+    const bare = addParticipant(review(), "function").doc;
+    expect(getIn(bare, ["participants", "function-1"])).toEqual({ kind: "function", name: "function-1" });
+    const agent = addParticipant(review(), "agent", "review").doc;
+    expect(getIn(agent, ["participants", "agent-1"])).toEqual({ kind: "agent", name: "agent-1" });
+    // Its actor is left to name: the loader says so, at it.
+    const parsed = parseFlow(agent);
+    expect(parsed.ok ? [] : parsed.problems.map(p => p.message)).toEqual(["needs “actor”"]);
 });
 
 test("a new conversation takes turns, its new llm starting it with the result before, and runs last", () => {

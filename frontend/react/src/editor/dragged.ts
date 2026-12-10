@@ -20,7 +20,7 @@ import type { DragEvent } from "react";
 
 import { DROP_TYPE } from "../canvas";
 import type { Id, JsonObject } from "../flow";
-import { addParticipant, join, type Changed, type NewKind } from "./changes";
+import { addParticipant, cannotAddKind, join, NEW_KINDS, type Changed, type NewKind } from "./changes";
 import { getIn } from "./doc";
 import { wordsFor } from "./names";
 import { insertPattern, PATTERNS, reroute, type PatternName, type Rerouted } from "./patterns";
@@ -59,8 +59,8 @@ function objectIn(text: string): Record<string, unknown> | undefined {
 /** The item ``text`` carries; undefined for text that is none of them. */
 export function readDragged(text: string): Dragged | undefined {
     const { what, kind, id, pattern } = objectIn(text) ?? {};
-    if (what === "kind" && (kind === "llm" || kind === "human")) {
-        return { what, kind };
+    if (what === "kind" && typeof kind === "string" && (NEW_KINDS as readonly string[]).includes(kind)) {
+        return { what, kind: kind as NewKind };
     }
     if (what === "participant" && typeof id === "string") {
         return { what, id };
@@ -105,7 +105,9 @@ function rerouteNotice(doc: JsonObject, cid: Id, pattern: PatternName, made: Rer
 export function dropped(doc: JsonObject, item: Dragged, conversation: Id | undefined): Dropped | undefined {
     switch (item.what) {
         case "kind":
-            return addParticipant(doc, item.kind, conversation);
+            return cannotAddKind(doc, item.kind) === undefined
+                ? addParticipant(doc, item.kind, conversation)
+                : undefined;
         case "participant":
             return conversation === undefined || getIn(doc, ["participants", item.id]) === undefined
                 ? undefined

@@ -1,13 +1,13 @@
 /**
  * SPDX-License-Identifier: Apache-2.0
  */
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { defined, example, put } from "../../../testing/flows";
 import type { JsonObject } from "../flow";
 import type { Changed } from "./changes";
-import { getIn } from "./doc";
+import { getIn, setIn } from "./doc";
 import { Library } from "./Library";
 import type { Selection } from "./selection";
 
@@ -95,6 +95,24 @@ test("with nothing that holds participants selected, one is added to no conversa
     expect(screen.getByText("Added to no conversation yet.")).toBeDefined();
     await userEvent.click(screen.getByRole("button", { name: "+ human" }));
     expect(shown.changes[0]?.selection).toEqual({ kind: "participant", id: "human-1" });
+});
+
+test("every kind of participant is offered; a function only when the flow has a tool to call", async () => {
+    const shown = show(support(), { kind: "flow" });
+    const fn = screen.getByRole("button", { name: "+ function" });
+    expect(fn.title).toBe(
+        "One of the flow's tools, called with its arguments: no model. Or drag it onto a conversation.",
+    );
+    await userEvent.click(fn);
+    expect(getIn(shown.changes[0]?.doc, ["participants", "function-1", "kind"])).toBe("function");
+    await userEvent.click(screen.getByRole("button", { name: "+ wactorz agent" }));
+    expect(getIn(shown.changes[1]?.doc, ["participants", "agent-1", "kind"])).toBe("agent");
+    cleanup();
+    show(setIn(support(), ["tools"], undefined), { kind: "flow" });
+    const none = screen.getByRole<HTMLButtonElement>("button", { name: "+ function" });
+    expect(none.disabled).toBe(true);
+    expect(none.title).toBe("A function calls one of the flow's tools: add a tool first.");
+    expect(none.getAttribute("draggable")).toBeNull();
 });
 
 test("a conversation is added, and run last", async () => {

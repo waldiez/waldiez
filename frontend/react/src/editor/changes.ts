@@ -19,8 +19,11 @@ export interface Changed {
     readonly selection: Selection;
 }
 
-/** The kinds of participant the editor can add; a function or agent participant needs a tool or actor first. */
-export type NewKind = "llm" | "human";
+/** The kinds of participant the editor can add: every kind the format has. */
+export type NewKind = "llm" | "human" | "function" | "agent";
+
+/** Every kind of participant, in the order the Library offers them. */
+export const NEW_KINDS: readonly NewKind[] = ["llm", "human", "function", "agent"];
 
 /** The first of ``base``-1, ``base``-2… that is not a key of the object at ``path``. */
 export function freeId(doc: JsonObject, path: Path, base: string): Id {
@@ -42,15 +45,36 @@ function listAt(doc: JsonObject, path: Path): readonly JsonValue[] {
     return Array.isArray(value) ? (value as readonly JsonValue[]) : [];
 }
 
-/** A new participant of ``kind``, named for its id: an llm with an empty prompt to fill. */
-function fresh(kind: NewKind, id: Id): JsonObject {
-    return kind === "llm" ? { kind, name: id, prompt: "" } : { kind, name: id };
+/** Why a participant of ``kind`` cannot be added to ``doc``: a function, to a flow with no tool to call. */
+export function cannotAddKind(doc: JsonObject, kind: NewKind): string | undefined {
+    return kind === "function" && keysAt(doc, ["tools"]).length === 0
+        ? "A function calls one of the flow's tools: add a tool first."
+        : undefined;
 }
 
-/** A new participant, in ``conversation`` when one is given; it is selected. */
+/**
+ * A new participant of ``kind``, named for its id, with what it needs left to
+ * fill, for the problem list to say so: an llm's prompt, an agent's actor. A
+ * function calls the flow's first tool (with none, `cannotAddKind`, it would have one to pick).
+ */
+function fresh(doc: JsonObject, kind: NewKind, id: Id): JsonObject {
+    switch (kind) {
+        case "llm":
+            return { kind, name: id, prompt: "" };
+        case "function": {
+            const [tool] = keysAt(doc, ["tools"]);
+            return tool === undefined ? { kind, name: id } : { kind, name: id, tool };
+        }
+        case "human":
+        case "agent":
+            return { kind, name: id };
+    }
+}
+
+/** A new participant, in ``conversation`` when one is given; it is selected. Check `cannotAddKind` first. */
 export function addParticipant(doc: JsonObject, kind: NewKind, conversation?: Id): Changed {
     const id = freeId(doc, ["participants"], kind);
-    const added = setIn(doc, ["participants", id], fresh(kind, id));
+    const added = setIn(doc, ["participants", id], fresh(doc, kind, id));
     return {
         doc: conversation === undefined ? added : join(added, id, conversation),
         selection: { kind: "participant", id, ...(conversation === undefined ? {} : { conversation }) },
@@ -79,7 +103,7 @@ export function addConversation(doc: JsonObject): Changed {
         routing: { default: { kind: "round_robin" } },
         max_turns: 10,
     };
-    const next = idle === undefined ? setIn(doc, ["participants", pid], fresh("llm", pid)) : doc;
+    const next = idle === undefined ? setIn(doc, ["participants", pid], fresh(doc, "llm", pid)) : doc;
     return {
         doc: runLast(setIn(next, ["conversations", cid], conversation), cid),
         selection: { kind: "conversation", id: cid },

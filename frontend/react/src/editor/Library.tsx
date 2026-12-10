@@ -17,6 +17,8 @@ import {
     addModel,
     addParticipant,
     addTool,
+    cannotAddKind,
+    NEW_KINDS,
     type Changed,
     type NewKind,
     type NewTool,
@@ -67,7 +69,13 @@ function into(selection: Selection): Id | undefined {
     return selection.kind === "participant" ? selection.conversation : undefined;
 }
 
-const KINDS: readonly NewKind[] = ["llm", "human"];
+/** What each kind of participant is added as, and what it is. */
+const KIND_WORDS: Readonly<Record<NewKind, readonly [string, string]>> = {
+    llm: ["llm", "A model's turns, from its prompt"],
+    human: ["human", "A person's turns: an answer in their words, or one of its options"],
+    function: ["function", "One of the flow's tools, called with its arguments: no model"],
+    agent: ["wactorz agent", "A wactorz actor, asked with the last turn's text: its answer is the turn"],
+};
 const TOOLS: readonly NewTool[] = ["registered", "module", "mcp"];
 
 /** What each kind of tool is added as, and what it is. */
@@ -161,20 +169,24 @@ export function Library({ doc, selection, select, change, catalog }: LibraryProp
             <h3 className="wz-library-head">Participants</h3>
             {list("participant", named(doc, "participants"))}
             <div className="wz-library-adds">
-                {KINDS.map(kind => (
-                    <button
-                        key={kind}
-                        type="button"
-                        className="wz-library-add"
-                        title="Or drag it onto a conversation"
-                        {...carrying({ what: "kind", kind })}
-                        onClick={() => {
-                            change(d => addParticipant(d, kind, target));
-                        }}
-                    >
-                        + {kind}
-                    </button>
-                ))}
+                {NEW_KINDS.map(kind => {
+                    const why = cannotAddKind(doc, kind);
+                    return (
+                        <button
+                            key={kind}
+                            type="button"
+                            className="wz-library-add"
+                            disabled={why !== undefined}
+                            title={why ?? `${KIND_WORDS[kind][1]}. Or drag it onto a conversation.`}
+                            {...(why === undefined ? carrying({ what: "kind", kind }) : {})}
+                            onClick={() => {
+                                change(d => addParticipant(d, kind, target));
+                            }}
+                        >
+                            + {KIND_WORDS[kind][0]}
+                        </button>
+                    );
+                })}
             </div>
             <p className="wz-field-hint">
                 {target === undefined
