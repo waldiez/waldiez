@@ -47,6 +47,11 @@ test("a flow is drawn with its name, its frame and its participants", () => {
     render(<FlowView flow={REVIEW} />);
     expect(screen.getByRole("heading", { name: "Draft review" })).toBeDefined();
     expect(screen.getByText(/A writer improves a draft/)).toBeDefined();
+    expect(
+        within(screen.getByRole("list", { name: "About this flow" }))
+            .getAllByRole("listitem")
+            .map(chip => chip.textContent),
+    ).toEqual(["schema 1", "engine · wactorz", "agent · draft-review", "concurrency ×2"]);
     expect(node("Conversation Review")).toBeDefined();
     expect(within(node("Conversation Review")).getByText("max 6 turns")).toBeDefined();
     expect(within(node("writer, llm")).getByText("writer")).toBeDefined();

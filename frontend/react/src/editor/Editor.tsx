@@ -12,7 +12,15 @@
 import { ReactFlowProvider } from "@xyflow/react";
 import { useCallback, useEffect, useReducer, useState, type KeyboardEvent, type ReactElement } from "react";
 
-import { FlowCanvas, ProblemList, Styles, type ColorScheme, type GraphEdge, type GraphNode } from "../canvas";
+import {
+    FlowCanvas,
+    FlowChips,
+    ProblemList,
+    Styles,
+    type ColorScheme,
+    type GraphEdge,
+    type GraphNode,
+} from "../canvas";
 import type { Id, JsonObject, JsonValue, Problem } from "../flow";
 import type { Changed } from "./changes";
 import type { Path } from "./doc";
@@ -155,6 +163,7 @@ export function Editor({ doc, colorMode = "system", host, onChange }: EditorProp
             <Styles />
             <header className="wz-bar">
                 <h2 className="wz-title">{flow?.name ?? "Untitled flow"}</h2>
+                <FlowChips flow={flow} />
                 <div className="wz-tools" role="toolbar" aria-label="Edit">
                     <button
                         type="button"

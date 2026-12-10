@@ -10,6 +10,7 @@ export { layout, placeName, type Placed, type Placements } from "./layout";
 export { RunPicker, type RunPickerProps } from "./RunPicker";
 export { RunTimeline, type RunTimelineProps } from "./RunTimeline";
 export { Styles } from "./Styles";
+export { FlowChips, flowChips } from "./FlowChips";
 export {
     flowGraph,
     isFramed,

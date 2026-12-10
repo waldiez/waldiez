@@ -16,6 +16,7 @@ import { useState, type ReactElement } from "react";
 
 import type { Flow, Problem } from "../flow";
 import { NO_RUNS, type Run, type Runs } from "../run";
+import { FlowChips } from "./FlowChips";
 import { FlowCanvas, type ColorScheme } from "./FlowCanvas";
 import { ProblemList } from "./ProblemList";
 import { Questions, type Asked } from "./Questions";
@@ -124,6 +125,7 @@ export function FlowView({
             <Styles />
             <header className="wz-bar">
                 <h2 className="wz-title">{flow.name}</h2>
+                <FlowChips flow={flow} />
                 {flow.description === undefined ? null : <p className="wz-description">{flow.description}</p>}
                 {runs.order.length > 1 ? (
                     <RunPicker runs={runs} selected={picked} onSelect={setPicked} />
