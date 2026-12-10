@@ -10,7 +10,7 @@
  * panel lists what is left to fill. Each insert is one step to undo, and the
  * new conversation is selected.
  */
-import type { Id, JsonObject, JsonValue } from "../flow";
+import { DEFAULT_MAX_TURNS, type Id, type JsonObject, type JsonValue } from "../flow";
 import { freeId, runLast, startsFrom, type Changed } from "./changes";
 import { getIn, isObject, setIn } from "./doc";
 
@@ -274,8 +274,10 @@ type Role = readonly [base: string, kind: Kind, numbered: boolean];
 
 /**
  * What each pattern that can makes of a conversation's routing, from its
- * participants in turn order, and the roles it needs filled first: a
- * conversation with fewer participants gets placeholders for the rest. The
+ * participants in turn order, the roles it needs filled first (a
+ * conversation with fewer participants gets placeholders for the rest), and
+ * the turns it needs (its insert's `max_turns`: a conversation capped lower is
+ * raised to it, as a reflection on a one-turn step could never go back). The
  * others (handoffs, nested chat, sequence) are more than a routing: they are
  * inserted.
  */
@@ -284,17 +286,19 @@ const REROUTES: Partial<
         PatternName,
         {
             readonly roles: readonly Role[];
+            readonly turns: number;
             readonly routing: (members: readonly Id[], d: Draft) => JsonObject;
         }
     >
 > = {
-    group_chat: { roles: [], routing: () => ({ default: ROUND_ROBIN }) },
-    chat: { roles: [["you", "human", false]], routing: ([you = ""]) => byeRouting(you) },
+    group_chat: { roles: [], turns: 6, routing: () => ({ default: ROUND_ROBIN }) },
+    chat: { roles: [["you", "human", false]], turns: 20, routing: ([you = ""]) => byeRouting(you) },
     reflection: {
         roles: [
             ["writer", "llm", false],
             ["critic", "llm", false],
         ],
+        turns: 6,
         routing: ([, critic = ""]) => approvedRouting(critic),
     },
     choose: {
@@ -302,6 +306,7 @@ const REROUTES: Partial<
             ["dispatcher", "llm", false],
             ["expert", "llm", true],
         ],
+        turns: 4,
         routing: ([dispatcher = "", ...experts], d) => dispatchRouting(dispatcher, experts, pickingModel(d)),
     },
 };
@@ -312,12 +317,14 @@ export interface Rerouted extends Changed {
     readonly added: readonly Id[];
     /** Whether the conversation had a routing of its own, which is gone. */
     readonly replaced: boolean;
+    /** The `max_turns` it was raised to, when it was capped lower than the pattern needs. */
+    readonly raised?: number;
 }
 
 /**
  * ``doc`` with the routing of ``cid`` made over as ``pattern`` makes one, its
  * participants and everything else kept (editor.md, Patterns: dropped on an
- * existing frame). Roles the pattern needs and the conversation has no
+ * existing frame), but for a `max_turns` lower than the pattern's. Roles the pattern needs and the conversation has no
  * participant for are filled with placeholders, joined after its own;
  * undefined when the pattern is more than a routing. The conversation is
  * selected.
@@ -338,10 +345,16 @@ export function reroute(doc: JsonObject, cid: Id, pattern: PatternName): Reroute
         d.set(["conversations", cid, "participants"], all);
     }
     const routing = reroutes.routing(all, d);
+    const cap = getIn(doc, ["conversations", cid, "max_turns"]);
+    const raised = (typeof cap === "number" ? cap : DEFAULT_MAX_TURNS) < reroutes.turns;
+    if (raised) {
+        d.set(["conversations", cid, "max_turns"], reroutes.turns);
+    }
     return {
         doc: setIn(d.doc(), ["conversations", cid, "routing"], routing),
         selection: { kind: "conversation", id: cid },
         added,
         replaced: getIn(doc, ["conversations", cid, "routing"]) !== undefined,
+        ...(raised ? { raised: reroutes.turns } : {}),
     };
 }

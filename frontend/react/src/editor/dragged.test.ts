@@ -3,7 +3,7 @@
  */
 import { example } from "../../../testing/flows";
 import type { JsonObject } from "../flow";
-import { getIn } from "./doc";
+import { getIn, setIn } from "./doc";
 import { dropped, readDragged, type Dragged } from "./dragged";
 
 const review = (): JsonObject => example("review.waldiez") as JsonObject;
@@ -97,4 +97,8 @@ test("a pattern dropped on a frame says what it took away and what it added", ()
         "Talk now takes turns as a group chat.",
     );
     expect(dropped(one, { what: "pattern", pattern: "handoffs" }, "talk")?.notice).toBeUndefined();
+    const capped = setIn(one, ["conversations", "talk", "max_turns"], 1);
+    expect(dropped(capped, { what: "pattern", pattern: "chat" }, "talk")?.notice).toBe(
+        "Talk now takes turns as a chat: max turns raised to 20.",
+    );
 });

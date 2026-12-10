@@ -163,6 +163,24 @@ describe("a pattern dropped on a conversation", () => {
         expect(reflected?.replaced).toBe(true);
     });
 
+    test("raises a cap lower than the pattern's turns, and keeps one high enough, or none", () => {
+        const one = insertPattern(EMPTY, "sequence").doc; // one turn each
+        const reflected = reroute(one, "step-1", "reflection");
+        // A one-turn step could never go back to the writer: its cap is raised to the pattern's.
+        expect(getIn(reflected?.doc ?? {}, ["conversations", "step-1", "max_turns"])).toBe(6);
+        expect(reflected?.raised).toBe(6);
+        // A cap high enough, or none (the default, 10), is kept.
+        expect(reroute(review(), "reflection", "choose")?.raised).toBeUndefined();
+        const uncapped = setIn(one, ["conversations", "step-1", "max_turns"], undefined);
+        expect(
+            getIn(reroute(uncapped, "step-1", "reflection")?.doc ?? {}, [
+                "conversations",
+                "step-1",
+                "max_turns",
+            ]),
+        ).toBeUndefined();
+    });
+
     test("fills a dispatcher's experts, and an empty conversation's every role", () => {
         const one = insertPattern(EMPTY, "sequence").doc;
         const chosen = reroute(one, "step-1", "choose");

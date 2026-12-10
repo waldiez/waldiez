@@ -95,6 +95,7 @@ function rerouteNotice(doc: JsonObject, cid: Id, pattern: PatternName, made: Rer
     const what = [
         ...(made.replaced ? ["its routing replaced"] : []),
         ...(made.added.length === 0 ? [] : [`${made.added.map(people).join(", ")} added`]),
+        ...(made.raised === undefined ? [] : [`max turns raised to ${String(made.raised)}`]),
     ];
     const heading = `${wordsFor(doc, "conversations")(cid)} now takes turns as a ${title.toLowerCase()}`;
     return what.length === 0 ? `${heading}.` : `${heading}: ${what.join("; ")}.`;
