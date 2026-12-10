@@ -9,9 +9,9 @@
  * conversation (or a participant in one) is selected goes into that
  * conversation.
  */
-import type { ReactElement } from "react";
+import { useId, type ReactElement } from "react";
 
-import type { Id, JsonObject } from "../flow";
+import type { Id, JsonObject, Problem } from "../flow";
 import {
     addConversation,
     addModel,
@@ -28,6 +28,7 @@ import { carrying } from "./dragged";
 import { wordsFor, type Named } from "./names";
 import { insertPattern, PATTERNS } from "./patterns";
 import type { ToolCatalog } from "./catalog";
+import { runMark, type RunMark } from "./runnable";
 import type { Selection } from "./selection";
 
 export interface LibraryProps {
@@ -37,6 +38,25 @@ export interface LibraryProps {
     readonly change: (change: (doc: JsonObject) => Changed) => void;
     /** The host's catalog, if it gave one: with no registered tools in it, none is offered. */
     readonly catalog?: ToolCatalog | undefined;
+    /** What the flow runner refuses of the flow, when it loads: each model and tool marked by it. */
+    readonly refused?: readonly Problem[] | undefined;
+    /** Whose settings ``refused`` was judged by, as the problem list says it. */
+    readonly judgedBy?: string;
+}
+
+/** A model's or tool's mark, beside it: whether the flow runner takes it, and why not. */
+function Mark({
+    id,
+    mark,
+}: {
+    readonly id: string;
+    readonly mark: RunMark | undefined;
+}): ReactElement | null {
+    return mark === undefined ? null : (
+        <span id={id} className={mark.runs ? "wz-run-mark" : "wz-run-mark wz-export-only"} title={mark.why}>
+            {mark.words}
+        </span>
+    );
 }
 
 /** One entry of a section: its id, the words it is shown as, and the id beside them, if shown. */
@@ -95,30 +115,47 @@ function cannotAdd(kind: NewTool, catalog: ToolCatalog | undefined): string | un
         : undefined;
 }
 
-export function Library({ doc, selection, select, change, catalog }: LibraryProps): ReactElement {
+export function Library({
+    doc,
+    selection,
+    select,
+    change,
+    catalog,
+    refused,
+    judgedBy = "a flow runner's default settings",
+}: LibraryProps): ReactElement {
     const target = into(selection);
+    const markId = useId();
+    const markOf = (kind: Selection["kind"], id: Id): RunMark | undefined =>
+        kind === "model" || kind === "tool" ? runMark(`${kind}s`, id, refused, judgedBy) : undefined;
     const isPicked = (kind: Selection["kind"], id: Id): boolean =>
         selection.kind === kind && "id" in selection && selection.id === id;
     const list = (kind: "conversation" | "participant" | "model" | "tool", items: readonly Entry[]) => (
         <ul className="wz-library-list">
-            {items.map(([id, words, beside]) => (
-                <li key={id}>
-                    <button
-                        type="button"
-                        className="wz-library-item"
-                        title={words === id ? undefined : `id: ${id}`}
-                        aria-current={isPicked(kind, id) ? "true" : undefined}
-                        // A participant is dragged onto a frame to join its conversation.
-                        {...(kind === "participant" ? carrying({ what: "participant", id }) : {})}
-                        onClick={() => {
-                            select({ kind, id });
-                        }}
-                    >
-                        {words}
-                        {beside === undefined ? null : <code>{beside}</code>}
-                    </button>
-                </li>
-            ))}
+            {items.map(([id, words, beside]) => {
+                const mark = markOf(kind, id);
+                const marked = `${markId}-${kind}-${id}`;
+                return (
+                    <li key={id} className="wz-library-entry">
+                        <button
+                            type="button"
+                            className="wz-library-item"
+                            title={words === id ? undefined : `id: ${id}`}
+                            aria-current={isPicked(kind, id) ? "true" : undefined}
+                            aria-describedby={mark === undefined ? undefined : marked}
+                            // A participant is dragged onto a frame to join its conversation.
+                            {...(kind === "participant" ? carrying({ what: "participant", id }) : {})}
+                            onClick={() => {
+                                select({ kind, id });
+                            }}
+                        >
+                            {words}
+                            {beside === undefined ? null : <code>{beside}</code>}
+                        </button>
+                        <Mark id={marked} mark={mark} />
+                    </li>
+                );
+            })}
         </ul>
     );
     return (

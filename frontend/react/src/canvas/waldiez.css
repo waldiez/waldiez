@@ -1033,6 +1033,34 @@
   outline: 1.5px solid var(--wz-focus);
 }
 
+.waldiez .wz-library-entry {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.waldiez .wz-library-entry .wz-library-item {
+  flex: 1;
+  min-width: 0;
+}
+
+.waldiez .wz-run-mark {
+  flex: none;
+  padding: 0 6px;
+  border: 1px solid var(--wz-line);
+  border-radius: 999px;
+  color: var(--wz-dim);
+  font-size: 11px;
+  white-space: nowrap;
+  min-width: 11ch;
+  text-align: center;
+}
+
+.waldiez .wz-run-mark.wz-export-only {
+  border-color: var(--wz-warn);
+  color: var(--wz-warn);
+}
+
 .waldiez .wz-library-item code {
   color: var(--wz-dim);
   font-size: 11px;

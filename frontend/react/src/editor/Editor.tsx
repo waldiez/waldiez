@@ -218,6 +218,8 @@ export function Editor({ doc, colorMode = "system", host, onChange }: EditorProp
                     select={select}
                     change={change}
                     catalog={catalog}
+                    refused={refused}
+                    judgedBy={judgedBy}
                 />
                 <div className="wz-stage">
                     {state.partial ? (

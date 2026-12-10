@@ -5,7 +5,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { defined, example, put } from "../../../testing/flows";
-import type { JsonObject } from "../flow";
+import { parseFlow, refusals, type JsonObject } from "../flow";
 import type { Changed } from "./changes";
 import { getIn, setIn } from "./doc";
 import { Library } from "./Library";
@@ -45,6 +45,44 @@ test("participants and conversations are listed by name, their ids in the toolti
     expect(status.getAttribute("title")).toBe("id: status");
     expect(within(library()).getByRole("button", { name: "Desk" }).getAttribute("title")).toBe("id: desk");
     expect(within(library()).getByRole("button", { name: "fast" })).toBeDefined();
+});
+
+test("each model and tool is marked by whether the flow runner takes it; none while the flow does not load", () => {
+    const doc = support();
+    const parsed = parseFlow(doc);
+    const refused = parsed.ok ? refusals(parsed.flow) : [];
+    render(
+        <Library
+            doc={doc}
+            selection={{ kind: "flow" }}
+            select={vi.fn()}
+            change={vi.fn()}
+            refused={refused}
+        />,
+    );
+    const fast = within(library()).getByRole("button", { name: "fast" });
+    expect(fast.getAttribute("aria-describedby")).not.toBeNull();
+    expect(within(library()).getByRole("button", { name: "default", description: "flow runner ✓" })).toBe(
+        within(library()).getByRole("button", { name: "default" }),
+    );
+    expect(within(library()).getByRole("button", { name: "fast", description: "export only" })).toBe(fast);
+    const module = within(library()).getByRole("button", {
+        name: "lookup_order",
+        description: "export only",
+    });
+    const mark = defined(
+        document.getElementById(defined(module.getAttribute("aria-describedby"))),
+        "its mark",
+    );
+    expect(mark.title).toBe("A module tool is code: export only, refused by the flow runner.");
+    // Neither a conversation nor a participant is marked.
+    expect(
+        within(library()).getByRole("button", { name: "triage" }).getAttribute("aria-describedby"),
+    ).toBeNull();
+    cleanup();
+    show(support(), { kind: "flow" });
+    expect(within(library()).queryByText("export only")).toBeNull();
+    expect(within(library()).queryByText("flow runner ✓")).toBeNull();
 });
 
 test("one named as another's id is told apart by its own; one with no name is shown as its id", () => {
