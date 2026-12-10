@@ -1210,6 +1210,18 @@
   color: var(--wz-dim);
 }
 
+/* Moving one earlier or later: joined to it, between its name and taking it out. */
+.waldiez .wz-move {
+  border-left: none;
+  border-radius: 0;
+  padding: 4px 6px;
+  color: var(--wz-dim);
+}
+
+.waldiez .wz-move:disabled {
+  opacity: 0.4;
+}
+
 .waldiez .wz-delete {
   margin-top: 20px;
   padding-top: 12px;

@@ -15,7 +15,7 @@ import { getIn, isObject, stringsAt, type Path } from "./doc";
 import { NumberField, Select, TextField, type Put } from "./fields";
 import { AgentAvatar, AgentPortrait } from "./Look";
 import { SaidOf } from "./marks";
-import { Members } from "./Members";
+import { Members, moved } from "./Members";
 import { choicesOf, wordsFor } from "./names";
 import { ScheduleFields } from "./Schedule";
 import type { Selection } from "./selection";
@@ -210,6 +210,10 @@ function Sequence({ doc, put, settle, select, change }: FlowFieldsProps): ReactE
                 }}
                 remove={(_cid, index) => {
                     putThen(then.filter((_, i) => i !== index));
+                    settle();
+                }}
+                move={(from, to) => {
+                    putThen(moved(then, from, to));
                     settle();
                 }}
             />

@@ -51,6 +51,24 @@ function show(flow: JsonObject): Shown {
 const choice = (label: string): HTMLSelectElement => screen.getByLabelText(label);
 const button = (name: string): HTMLElement => screen.getByRole("button", { name });
 
+test("one of the sequence is moved earlier or later; not past either end", async () => {
+    const { puts } = show(doc("incident.waldiez"));
+    expect(button("Move Root cause earlier")).toHaveProperty("disabled", true);
+    expect(button("Move Postmortem later")).toHaveProperty("disabled", true);
+    await userEvent.click(button("Move Root cause later"));
+    await userEvent.click(button("Move Postmortem earlier"));
+    expect(puts).toEqual([
+        [
+            ["agent", "then"],
+            ["postmortem", "rootcause"],
+        ],
+        [
+            ["agent", "then"],
+            ["postmortem", "rootcause"],
+        ],
+    ]);
+});
+
 test("its agent: what it does, runs at once and most turns", async () => {
     const { puts } = show(doc("incident.waldiez"));
     expect(screen.getByLabelText<HTMLInputElement>("Runs at once").value).toBe("2");

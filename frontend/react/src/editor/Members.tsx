@@ -4,9 +4,10 @@
 /**
  * Who is in what: a participant's conversations, or a conversation's
  * participants. Each is a button to select it, with one to take it out, and a
- * list of the others to add.
+ * list of the others to add; where the order is what it says (`agent.then`),
+ * buttons to move one earlier or later.
  */
-import { useId, type ReactElement } from "react";
+import { useEffect, useId, useState, type ReactElement } from "react";
 
 import { fieldMarks, Said, useProblemsAt } from "./marks";
 import type { Path } from "./doc";
@@ -30,7 +31,18 @@ export interface MembersProps {
     readonly words?: (id: string) => string;
     /** Where the list is, for the problems there to be said at it. */
     readonly path?: Path;
+    /** Moves the one at ``from`` to ``to``: given, each can be moved earlier or later. */
+    readonly move?: (from: number, to: number) => void;
 }
+
+/** ``list`` with the one at ``from`` put at ``to``. */
+export function moved<T>(list: readonly T[], from: number, to: number): T[] {
+    const rest = list.filter((_, i) => i !== from);
+    return [...rest.slice(0, to), ...list.slice(from, from + 1), ...rest.slice(to)];
+}
+
+/** Which way one is moved: earlier (-1) or later (+1). */
+type Way = -1 | 1;
 
 export function Members({
     label,
@@ -43,9 +55,26 @@ export function Members({
     note = NO_NOTE,
     words = asIs,
     path,
+    move,
 }: MembersProps): ReactElement {
     const id = useId();
     const problems = useProblemsAt(path);
+    // The button the focus goes to once one is moved: its way's, or the other's at an end.
+    const [went, setWent] = useState<string | undefined>(undefined);
+    useEffect(() => {
+        if (went !== undefined) {
+            document.getElementById(went)?.focus();
+        }
+    }, [went]);
+    const moving =
+        move === undefined
+            ? undefined
+            : (index: number, way: Way): void => {
+                  const to = index + way;
+                  const ended = way === -1 ? to === 0 : to === ids.length - 1;
+                  move(index, to);
+                  setWent(moveId(id, to, (way === 1) !== ended ? 1 : -1));
+              };
     return (
         <div {...fieldMarks(problems, path)}>
             <span className="wz-field-label">{label}</span>
@@ -64,6 +93,17 @@ export function Members({
                         >
                             {words(member)}
                         </button>
+                        {moving === undefined ? null : (
+                            <Moves
+                                ids={[moveId(id, index, -1), moveId(id, index, 1)]}
+                                words={words(member)}
+                                first={index === 0}
+                                last={index === ids.length - 1}
+                                onMove={way => {
+                                    moving(index, way);
+                                }}
+                            />
+                        )}
                         <button
                             type="button"
                             className="wz-place wz-remove"
@@ -104,6 +144,58 @@ export function Members({
             )}
             <Said problems={problems} />
         </div>
+    );
+}
+
+/** One's buttons to move it earlier and later; off where it cannot go further. */
+/** The id of the button moving the one at ``index`` of list ``list`` ``way``. */
+function moveId(list: string, index: number, way: Way): string {
+    return `${list}-${String(index)}-${way === -1 ? "earlier" : "later"}`;
+}
+
+function Moves({
+    ids,
+    words,
+    first,
+    last,
+    onMove,
+}: {
+    /** Its buttons' ids, earlier's and later's. */
+    readonly ids: readonly [string, string];
+    readonly words: string;
+    readonly first: boolean;
+    readonly last: boolean;
+    readonly onMove: (way: Way) => void;
+}): ReactElement {
+    return (
+        <>
+            <button
+                id={ids[0]}
+                type="button"
+                className="wz-place wz-move"
+                aria-label={`Move ${words} earlier`}
+                title={`Move ${words} earlier`}
+                disabled={first}
+                onClick={() => {
+                    onMove(-1);
+                }}
+            >
+                ←
+            </button>
+            <button
+                id={ids[1]}
+                type="button"
+                className="wz-place wz-move"
+                aria-label={`Move ${words} later`}
+                title={`Move ${words} later`}
+                disabled={last}
+                onClick={() => {
+                    onMove(1);
+                }}
+            >
+                →
+            </button>
+        </>
     );
 }
 
