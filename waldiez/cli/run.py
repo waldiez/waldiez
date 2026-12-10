@@ -2,7 +2,8 @@
 """``waldiez run``: a flow run once, here, with its turns shown as they are taken.
 
 The run is `waldiez.local`'s: the engine in this process, the system's model
-from wactorz's settings (or ``--llm`` and ``--model``), and the person at the
+from wactorz's settings (or ``--llm`` and ``--model``; ``--env-file`` or a
+``.env`` here is read first, by `waldiez.command`), and the person at the
 terminal answering for `human` participants. ``--step`` holds it at every stop.
 
 With ``--wactorz`` it runs where it is deployed instead (`waldiez.launch`): the

@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The ``waldiez`` command's entry: its settings file in the environment before the commands."""
+
+import os
+import sys
+from pathlib import Path
+
+import pytest
+
+import waldiez.cli
+from waldiez.command import main, settings_file
+
+NAME = "WALDIEZ_COMMAND_TEST"
+
+
+@pytest.mark.parametrize(
+    ("argv", "named"),
+    [
+        (["edit", "--env-file", "../wactorz/.env"], "../wactorz/.env"),
+        (["run", "f.waldiez", "--env-file=s.env", "-i", "x"], "s.env"),
+        (["edit", "flows"], ".env"),
+        (["edit", "--env-file"], ".env"),  # no value: typer says so
+    ],
+)
+def test_the_file_named_else_the_one_here(argv: list[str], named: str) -> None:
+    assert settings_file(argv) == Path(named)
+
+
+def _unset(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The variable unset, and again after the test: a bare delenv of one unset records nothing."""
+    monkeypatch.setenv(NAME, "")
+    monkeypatch.delenv(NAME)
+
+
+def _ran(monkeypatch: pytest.MonkeyPatch, argv: list[str]) -> list[str | None]:
+    """The variable as the commands saw it, once ``argv`` was run."""
+    seen: list[str | None] = []
+    monkeypatch.setattr(sys, "argv", ["waldiez", *argv])
+    monkeypatch.setattr(waldiez.cli, "main", lambda: seen.append(os.environ.get(NAME)))
+    main()
+    return seen
+
+
+def test_the_settings_are_read_before_the_commands(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = tmp_path / "settings.env"
+    _ = settings.write_text(f"{NAME}=from-the-file\n")
+    _unset(monkeypatch)
+    assert _ran(monkeypatch, ["edit", "--env-file", str(settings)]) == ["from-the-file"]
+
+
+def test_the_environment_wins_over_the_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _ = (tmp_path / ".env").write_text(f"{NAME}=from-the-file\n")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv(NAME, "set")
+    assert _ran(monkeypatch, ["edit"]) == ["set"]
+
+
+def test_no_file_reads_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    _unset(monkeypatch)
+    assert _ran(monkeypatch, ["edit"]) == [None]

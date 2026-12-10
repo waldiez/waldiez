@@ -65,7 +65,8 @@ dev = [
 ]
 
 [project.scripts]
-waldiez = "waldiez.cli:main"
+# Its settings file read first: wactorz reads the environment once, on import (`waldiez.command`).
+waldiez = "waldiez.command:main"
 
 [project.entry-points."wactorz.extensions"]
 # The dashboard tab and its route; loaded, like the agents, once WACTORZ_EXTENSIONS names waldiez.
@@ -166,6 +167,7 @@ include_external_packages = true
 name = "Each layer imports only those below it: format, engine, tools, then the agent"
 type = "layers"
 layers = [
+    "waldiez.command",
     "waldiez.cli | waldiez.ext",
     "waldiez.edit",
     "waldiez.launch",

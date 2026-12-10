@@ -31,7 +31,7 @@ The editor opens in the browser, for the flows in the file's folder: open one, s
 a new one, and save back into the folder (Save, or Ctrl+S). Run runs the flow as it is
 in the editor and shows it live; a person in the flow answers in the page. It runs here,
 as `waldiez run` does (`--llm` and `--model` choose the model), or on a wactorz started
-for the run, as `waldiez run --wactorz` does (with `--env-file` for its settings): a flow
+for the run, as `waldiez run --wactorz` does (`--env-file` gives the settings of both): a flow
 whose agent participants ask wactorz actors runs there. A registered tool or a named MCP
 server is offered from this machine's catalog (as `waldiez tools` lists it), with what it
 needs set and whether it is. It listens on this machine only,
@@ -46,7 +46,9 @@ uv run waldiez run tests/flows/review.waldiez --llm ollama --model qwen2.5:7b \
 ```
 
 Each turn is shown as it is taken. Without `--llm` and `--model`, the model is the
-one wactorz's settings name (`LLM_PROVIDER`, `LLM_MODEL`). `--step` holds the run at
+one wactorz's settings name (`LLM_PROVIDER`, `LLM_MODEL`, and its key `LLM_API_KEY`):
+from the environment, or a `.env` file given with `--env-file` (else one here), which
+the environment's own variables win over. `--step` holds the run at
 each turn, and `--json` prints its events as lines of JSON.
 
 ## Run it on wactorz

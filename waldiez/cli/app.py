@@ -82,7 +82,8 @@ EnvFile = Annotated[
         "--env-file",
         exists=True,
         dir_okay=False,
-        help="wactorz's settings for a run on wactorz, under the environment's (default: ./.env).",
+        help="wactorz's settings, for a run here or on wactorz, under the environment's"
+        " (default: ./.env).",
     ),
 ]
 
