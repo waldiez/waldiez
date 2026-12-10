@@ -447,6 +447,7 @@ const KIND_WORDS: Readonly<Record<GraphEdge["kind"], string>> = {
     start: "Start",
     transition: "Transition",
     default: "Default",
+    turn: "Next turn",
     candidate: "Candidate",
     return: "Return",
     handoff: "Handoff",

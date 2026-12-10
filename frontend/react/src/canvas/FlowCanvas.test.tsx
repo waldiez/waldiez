@@ -18,11 +18,12 @@ const graph: Graph = {
         { id: "a", kind: "transition", source: "start:c", target: "elsewhere", priority: 5 },
         { id: "b", kind: "handoff", source: "x", target: "y" },
         { id: "c", kind: "default", source: "start:c", target: "start:c", label: "then", failure: true },
+        { id: "d", kind: "turn", source: "x", target: "y", conversation: "c" },
     ],
 };
 
 test("an edge is labelled and named for a screen reader", () => {
-    const [priority, handoff, failure] = canvasEdges(graph);
+    const [priority, handoff, failure, turn] = canvasEdges(graph);
     expect(priority).toMatchObject({
         label: "priority 5",
         type: "smoothstep",
@@ -32,6 +33,7 @@ test("an edge is labelled and named for a screen reader", () => {
     expect(handoff).toMatchObject({ type: "default", ariaLabel: "Handoff from x to y" });
     expect(handoff).not.toHaveProperty("label");
     expect(failure).toMatchObject({ label: "then", className: "wz-edge wz-edge-default wz-edge-failure" });
+    expect(turn).toMatchObject({ className: "wz-edge wz-edge-turn", ariaLabel: "Next turn from x to y" });
 });
 
 test("frames are joined side to side in the sequence, and from the top by a call", () => {

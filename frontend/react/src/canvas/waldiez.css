@@ -443,6 +443,9 @@
   stroke: var(--wz-handoff);
   stroke-dasharray: 2 4;
 }
+.waldiez .wz-edge-turn .react-flow__edge-path {
+  stroke-dasharray: 4 3;
+}
 .waldiez .wz-edge-candidate .react-flow__edge-path,
 .waldiez .wz-edge-return .react-flow__edge-path {
   stroke-dasharray: 6 4;

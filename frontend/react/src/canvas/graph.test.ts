@@ -47,7 +47,27 @@ describe("the review example", () => {
         ]);
         const frame = graph.nodes[0];
         expect(frame).toMatchObject({ type: "frame", title: "review", maxTurns: 6, step: 1, width: 2 });
-        expect(frame?.type === "frame" && frame.chips).toEqual(["then: round robin"]);
+        expect(frame?.type === "frame" && frame.chips).toEqual([]); // round robin is drawn: see below
+    });
+
+    test("they take turns round robin: an edge from each to the next, the last back to the first", () => {
+        const turns = graph.edges.filter(e => e.kind === "turn");
+        expect(turns).toEqual([
+            {
+                id: "turn:review:writer",
+                kind: "turn",
+                source: participantId("review", "writer"),
+                target: participantId("review", "critic"),
+                conversation: "review",
+            },
+            {
+                id: "turn:review:critic",
+                kind: "turn",
+                source: participantId("review", "critic"),
+                target: participantId("review", "writer"),
+                conversation: "review",
+            },
+        ]);
     });
 
     test("it starts with the writer and ends when the critic approves", () => {
@@ -69,6 +89,18 @@ describe("the review example", () => {
             conversation: "review",
             transition: "approved",
         });
+    });
+});
+
+test("round robin that is no ring of edges stays a chip: one participant, or a transition's target", () => {
+    const alone = flowGraph(load("review.waldiez", ["conversations.review.participants", ["writer"]]));
+    expect(alone.edges.filter(e => e.kind === "turn")).toEqual([]);
+    expect(alone.nodes.find(n => n.type === "frame")).toMatchObject({ chips: ["then: round robin"] });
+    const passed = flowGraph(
+        load("review.waldiez", ["conversations.review.routing.transitions.0.then", { kind: "round_robin" }]),
+    );
+    expect(passed.nodes.find(n => n.type === "frame")).toMatchObject({
+        chips: ["says “APPROVED”: round robin"],
     });
 });
 

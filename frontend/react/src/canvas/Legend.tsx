@@ -12,6 +12,7 @@ import type { ReactElement } from "react";
 /** Each kind of line, the classes its edges have, and what it means. */
 export const LEGEND: readonly (readonly [classes: string, words: string])[] = [
     ["wz-edge-transition", "a routing rule, or what comes next by default"],
+    ["wz-edge-turn", "round robin: who speaks next, unless a rule says otherwise"],
     ["wz-edge-handoff", "a handoff the speaker may choose"],
     ["wz-edge-return", "a candidate to choose, or the way back from a sub-conversation"],
     ["wz-edge-transition wz-edge-failure", "ends the conversation as a failure"],

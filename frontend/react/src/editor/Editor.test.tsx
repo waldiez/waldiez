@@ -317,7 +317,7 @@ test("a kind or a pattern dragged from the Library onto a frame lands in it", ()
     dragOnto(within(library).getByRole("button", { name: "+ llm" }), node("writer, llm"));
     expect(node("llm-1, llm")).toBeDefined();
     dragOnto(within(library).getByRole("button", { name: "+ Group chat" }), node(/^Conversation review/u));
-    expect(within(node(/^Conversation review/u)).getByText("then: round robin")).toBeDefined();
+    expect(within(node("llm-1, llm")).getByTitle("Takes turn 3 in order")).toBeDefined();
     // Something else dropped there changes nothing.
     fireEvent.drop(node("writer, llm"), {
         dataTransfer: { types: ["application/x-waldiez"], getData: () => "junk" },

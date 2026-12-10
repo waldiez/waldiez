@@ -18,7 +18,8 @@
  * | `terminate` | an edge to the end stop, marked when it is a failure |
  * | `choose` | a router node, with dashed edges to its candidates |
  * | `conversation` target | an edge into the other conversation's frame, and its `return_to` out of it |
- * | `round_robin`, `stay`, `initiator` | a chip on the frame, since they are no one place |
+ * | `round_robin` default | a dashed edge from each participant to the next, the last back to the first |
+ * | `round_robin` otherwise, `stay`, `initiator` | a chip on the frame, since they are no one place |
  * | `handoffs.to` | dotted edges between participants; `finish` a flag |
  * | `agent.then` | an edge from each conversation of the sequence to the next |
  * | `agent.subscribes`, `schedule`, `publishes` | the binding's nodes and edges (`binding.ts`) |
@@ -115,7 +116,7 @@ export function isFramed(node: GraphNode): node is FramedNode {
 
 /** What an edge stands for: `binding` joins the flow agent's binding to wactorz to the sequence. */
 export type EdgeKind =
-    "start" | "transition" | "default" | "candidate" | "return" | "handoff" | "sequence" | "binding";
+    "start" | "transition" | "default" | "turn" | "candidate" | "return" | "handoff" | "sequence" | "binding";
 
 export interface GraphEdge {
     readonly id: string;
@@ -354,10 +355,36 @@ function route(drawing: Drawing, leg: Leg, target: Target): void {
         case "round_robin":
         case "stay":
         case "initiator":
-            drawing.chips.push(
-                leg.label === undefined ? RELATIVE[target.kind] : `${leg.label}: ${RELATIVE[target.kind]}`,
-            );
+            routeRelative(drawing, leg, target.kind);
             return;
+    }
+}
+
+/** Round robin by default is a ring of edges (`takeTurns`); the rest are no one place, so a chip says them. */
+function routeRelative(drawing: Drawing, leg: Leg, kind: keyof typeof RELATIVE): void {
+    if (kind === "round_robin" && leg.kind === "default" && drawing.inFrame.size > 1) {
+        takeTurns(drawing);
+        return;
+    }
+    drawing.chips.push(leg.label === undefined ? RELATIVE[kind] : `${leg.label}: ${RELATIVE[kind]}`);
+}
+
+/** An edge from each participant to the next, the last back to the first, as the cards are numbered. */
+function takeTurns(drawing: Drawing): void {
+    const order = [...drawing.inFrame];
+    let from: Id | undefined;
+    // The first again at the end: the last speaker's turn passes back to it.
+    for (const pid of [...order, ...order.slice(0, 1)]) {
+        if (from !== undefined) {
+            drawing.edges.push({
+                id: `turn:${drawing.cid}:${from}`,
+                kind: "turn",
+                source: participantId(drawing.cid, from),
+                target: participantId(drawing.cid, pid),
+                conversation: drawing.cid,
+            });
+        }
+        from = pid;
     }
 }
 
