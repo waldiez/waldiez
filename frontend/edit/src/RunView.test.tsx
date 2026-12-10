@@ -82,11 +82,13 @@ test("Run shows the run in the editor's place; Start sends the document and its 
     expect(server.sent).toEqual([
         { type: "run", doc: JSON.parse(review) as unknown, input: "hi", where: "here" },
     ]);
-    expect(screen.getByText("Running…")).toBeDefined();
+    expect(screen.getByText("Running · read-only")).toBeDefined();
     expect(screen.getByRole("button", { name: "Back to editing" })).toHaveProperty("disabled", true);
     server.say(event({ event: "speaking", turn: 1, speaker: "writer" }, 1));
     server.say(event({ event: "turn", turn: 1, speaker: "writer", text: "A draft.", cost_usd: 0 }, 2));
     expect(within(runView()).getAllByText("A draft.").length).toBeGreaterThan(0);
+    // Where it is at: the turn of its conversation's most, its cost, and the page's own clock.
+    expect(screen.getByLabelText("Run #1").textContent).toMatch(/^Turn1 \/ \d+Cost\$0\.00Elapsed0:0\d$/);
     const results = await axe.run(runView(), { rules: { "color-contrast": { enabled: false } } });
     expect(results.violations.map(v => v.id)).toEqual([]);
     server.say({
@@ -127,7 +129,7 @@ test("a person answers by picking, or in words; Stop asks the run to stop", asyn
     const words = screen.getByRole("form", { name: "Say something." });
     await user.type(within(words).getByLabelText("Your answer"), "looks fine");
     await user.click(within(words).getByRole("button", { name: "Answer" }));
-    await user.click(screen.getByRole("button", { name: "Stop" }));
+    await user.click(screen.getByRole("button", { name: "Stop run" }));
     expect(server.sent.slice(1)).toEqual([
         { type: "answer", id: "q1", answer: "revise" },
         { type: "answer", id: "q2", answer: "looks fine" },
@@ -210,7 +212,7 @@ test("a flow that asks actors runs on wactorz, said starting until it tells some
             speaker: "triage",
         },
     });
-    expect(screen.getByText("Running…")).toBeDefined();
+    expect(screen.getByText("Running · read-only")).toBeDefined();
 });
 
 test("a flow that asks no actors can be run on wactorz all the same", async () => {

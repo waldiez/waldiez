@@ -20,6 +20,7 @@ import { FlowChips } from "./FlowChips";
 import { FlowCanvas, type ColorScheme } from "./FlowCanvas";
 import { ProblemList } from "./ProblemList";
 import { Questions, type Asked } from "./Questions";
+import { RunFigures, type RunTimes } from "./RunFigures";
 import { RunPicker } from "./RunPicker";
 import { RunTimeline } from "./RunTimeline";
 import { Styles } from "./Styles";
@@ -78,6 +79,30 @@ function Side({
     );
 }
 
+/** Where the run followed is at, and which to follow when there are several. */
+function Followed({
+    flow,
+    runs,
+    run,
+    times,
+    picked,
+    onPick,
+}: {
+    readonly flow: Flow;
+    readonly runs: Runs;
+    readonly run: Run | undefined;
+    readonly times: ReadonlyMap<string, RunTimes> | undefined;
+    readonly picked: string | undefined;
+    readonly onPick: (run: string | undefined) => void;
+}): ReactElement {
+    return (
+        <>
+            {run === undefined ? null : <RunFigures flow={flow} run={run} times={times?.get(run.id)} />}
+            {runs.order.length > 1 ? <RunPicker runs={runs} selected={picked} onSelect={onPick} /> : null}
+        </>
+    );
+}
+
 /** The runs other than the one shown that ask a question, as they started. */
 function elsewhere(runs: Runs, questions: readonly Asked[], shown: Run | undefined): Run[] {
     const asking = new Set(
@@ -106,6 +131,8 @@ export interface FlowViewProps {
     /** What its runs wait on a person for, answered through ``onAnswer``. */
     readonly questions?: readonly Asked[];
     readonly onAnswer?: (id: string, answer: string) => void;
+    /** When its runs were heard of first and last, by run id: the run followed's "Elapsed". */
+    readonly times?: ReadonlyMap<string, RunTimes>;
 }
 
 export function FlowView({
@@ -115,6 +142,7 @@ export function FlowView({
     problems = NO_PROBLEMS,
     questions,
     onAnswer,
+    times,
 }: FlowViewProps): ReactElement {
     // The run the reader picked; while none is, the view follows the newest.
     const [picked, setPicked] = useState<string | undefined>(undefined);
@@ -127,9 +155,14 @@ export function FlowView({
                 <h2 className="wz-title">{flow.name}</h2>
                 <FlowChips flow={flow} />
                 {flow.description === undefined ? null : <p className="wz-description">{flow.description}</p>}
-                {runs.order.length > 1 ? (
-                    <RunPicker runs={runs} selected={picked} onSelect={setPicked} />
-                ) : null}
+                <Followed
+                    flow={flow}
+                    runs={runs}
+                    run={run}
+                    times={times}
+                    picked={picked}
+                    onPick={setPicked}
+                />
             </header>
             <div className="wz-body">
                 <div className="wz-stage">

@@ -23,7 +23,10 @@ const question = {
 };
 
 function after(...messages: unknown[]): RunState {
-    return messages.reduce<RunState>(heard, asked(NOTHING_RUN, "here"));
+    return messages.reduce<RunState>(
+        (state, message) => heard(state, message, 0),
+        asked(NOTHING_RUN, "here"),
+    );
 }
 
 test("a run's events are followed, and its done ends it, with whatever it still asked", () => {
@@ -33,16 +36,16 @@ test("a run's events are followed, and its done ends it, with whatever it still 
     expect(going.questions).toEqual([
         { id: "q1", text: "Approve?", options: ["yes", "no"], context: "the draft" },
     ]);
-    const ended = heard(going, { type: "event", event: done });
+    const ended = heard(going, { type: "event", event: done }, 0);
     expect([ended.going, ended.questions]).toEqual([false, []]);
 });
 
 test("a run on wactorz is starting until it tells something, or is refused", () => {
     const starting = asked(NOTHING_RUN, "wactorz");
     expect(starting.starting).toBe(true);
-    expect(heard(starting, { type: "event", event: speaking }).starting).toBe(false);
-    expect(heard(starting, { type: "refused", message: "no" }).starting).toBe(false);
-    expect(lost(starting).starting).toBe(false);
+    expect(heard(starting, { type: "event", event: speaking }, 0).starting).toBe(false);
+    expect(heard(starting, { type: "refused", message: "no" }, 0).starting).toBe(false);
+    expect(lost(starting, 0).starting).toBe(false);
 });
 
 test("a question no longer waiting goes; one in words has no options", () => {
@@ -74,11 +77,29 @@ test.each([
     { type: "question", id: 1 },
 ])("%j changes nothing", message => {
     const state = asked(NOTHING_RUN, "here");
-    expect(heard(state, message)).toBe(state);
+    expect(heard(state, message, 0)).toBe(state);
 });
 
 test("a socket lost ends what was going, and says so", () => {
-    const gone = lost(after(question));
+    const gone = lost(after(question), 0);
     expect([gone.going, gone.questions]).toEqual([false, []]);
     expect(gone.trouble).toBe("The connection to waldiez edit was lost: is it still running?");
+});
+
+test("each run is timed by the page, from its first event to its done; a lost socket ends them", () => {
+    const begun = heard(asked(NOTHING_RUN, "wactorz"), { type: "event", event: speaking }, 1000);
+    expect(begun.times.get("r1")).toEqual({ began: 1000 });
+    const ended = heard(begun, { type: "event", event: done }, 42_000);
+    expect(ended.times.get("r1")).toEqual({ began: 1000, ended: 42_000 });
+    // Gone before its done: it ended then; one already done keeps its end.
+    expect(lost(begun, 9000).times.get("r1")).toEqual({ began: 1000, ended: 9000 });
+    expect(lost(ended, 99_000).times.get("r1")).toEqual({ began: 1000, ended: 42_000 });
+});
+
+test("the times of runs no longer kept go with them", () => {
+    let state = asked(NOTHING_RUN, "here");
+    for (let n = 1; n <= 30; n += 1) {
+        state = heard(state, { type: "event", event: { ...speaking, run: `r${String(n)}` } }, n);
+    }
+    expect([...state.times.keys()]).toEqual(state.runs.order);
 });

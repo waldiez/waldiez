@@ -33,10 +33,10 @@ export function RunView({ flow, state, onStart, onAnswer, onStop, onBack }: RunV
                 {state.going ? (
                     <>
                         <span className="wz-run-going">
-                            {state.starting ? "Starting wactorz…" : "Running…"}
+                            {state.starting ? "Starting wactorz…" : "Running · read-only"}
                         </span>
                         <button type="button" onClick={onStop}>
-                            Stop
+                            Stop run
                         </button>
                     </>
                 ) : (
@@ -73,7 +73,13 @@ export function RunView({ flow, state, onStart, onAnswer, onStop, onBack }: RunV
                 </p>
             )}
             <div className="wz-run-stage">
-                <FlowView flow={flow} runs={state.runs} questions={state.questions} onAnswer={onAnswer} />
+                <FlowView
+                    flow={flow}
+                    runs={state.runs}
+                    times={state.times}
+                    questions={state.questions}
+                    onAnswer={onAnswer}
+                />
             </div>
         </section>
     );

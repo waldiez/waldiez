@@ -6,7 +6,7 @@
  * events the live canvas follows, the questions waiting on the person, and why
  * a run did not start. A pure reducer, as the library's `follow` is.
  */
-import { follow, NO_RUNS, readEvent, type Asked, type Runs } from "@waldiez/react";
+import { follow, NO_RUNS, readEvent, type Asked, type Runs, type RunTimes } from "@waldiez/react";
 
 /** Where a run goes: here, in `waldiez edit`'s process, or on a wactorz started for it. */
 export type Where = "here" | "wactorz";
@@ -27,24 +27,41 @@ export interface RunState {
     readonly refused?: Refusal;
     /** What the server could not take, or that the socket is gone. */
     readonly trouble?: string;
+    /** When each run was heard of first, and last once done: the page's own clock (events carry none). */
+    readonly times: ReadonlyMap<string, RunTimes>;
 }
 
-export const NOTHING_RUN: RunState = { runs: NO_RUNS, questions: [], going: false, starting: false };
+export const NOTHING_RUN: RunState = {
+    runs: NO_RUNS,
+    questions: [],
+    going: false,
+    starting: false,
+    times: new Map(),
+};
 
 /** The state once a run is asked for, ``where``: going, with nothing refused yet. */
 export function asked(state: RunState, where: Where): RunState {
-    return { runs: state.runs, questions: [], going: true, starting: where === "wactorz" };
+    return {
+        runs: state.runs,
+        times: state.times,
+        questions: [],
+        going: true,
+        starting: where === "wactorz",
+    };
 }
 
-/** The state after the socket said ``message``; anything it does not know leaves it as it was. */
-export function heard(state: RunState, message: unknown): RunState {
+/**
+ * The state after the socket said ``message``, at ``now`` (`Date.now()`);
+ * anything it does not know leaves it as it was.
+ */
+export function heard(state: RunState, message: unknown, now: number): RunState {
     if (typeof message !== "object" || message === null) {
         return state;
     }
     const said = message as Readonly<Record<string, unknown>>;
     switch (said["type"]) {
         case "event":
-            return withEvent(state, said["event"]);
+            return withEvent(state, said["event"], now);
         case "question":
             return withQuestion(state, said);
         case "asked":
@@ -58,10 +75,11 @@ export function heard(state: RunState, message: unknown): RunState {
     }
 }
 
-/** The state once the socket is gone: nothing more will come for a run going. */
-export function lost(state: RunState): RunState {
+/** The state once the socket is gone, at ``now``: nothing more will come for a run going. */
+export function lost(state: RunState, now: number): RunState {
     return {
         ...state,
+        times: new Map([...state.times].map(([run, times]) => [run, { ended: now, ...times }])),
         going: false,
         starting: false,
         questions: [],
@@ -69,14 +87,20 @@ export function lost(state: RunState): RunState {
     };
 }
 
-function withEvent(state: RunState, payload: unknown): RunState {
+function withEvent(state: RunState, payload: unknown, now: number): RunState {
     const event = readEvent(payload);
     if (event === undefined) {
         return state;
     }
     const runs = follow(state.runs, event);
-    const told = { ...state, runs, starting: false };
-    return event.event === "done" ? { ...told, going: false, questions: [] } : told;
+    const done = event.event === "done";
+    const timed = state.times.get(event.run) ?? { began: now };
+    const times = new Map([...state.times].filter(([run]) => runs.byId.has(run))).set(
+        event.run,
+        done ? { ...timed, ended: now } : timed,
+    );
+    const told = { ...state, runs, times, starting: false };
+    return done ? { ...told, going: false, questions: [] } : told;
 }
 
 function withQuestion(state: RunState, said: Readonly<Record<string, unknown>>): RunState {

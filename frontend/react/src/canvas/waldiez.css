@@ -101,6 +101,29 @@
 }
 
 /* What the flow is, beside its name: schema, engine, agent, concurrency. */
+.waldiez .wz-run-figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.waldiez .wz-run-figures > div {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+}
+
+.waldiez .wz-run-figures dt {
+  color: var(--wz-dim);
+}
+
+.waldiez .wz-run-figures dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
 .waldiez .wz-flow-chips {
   display: flex;
   flex-wrap: wrap;

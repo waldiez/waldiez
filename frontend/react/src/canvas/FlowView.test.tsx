@@ -374,7 +374,7 @@ test("a conversation the run has not reached shows no turns, and an avatar of a 
 test("one turn is said as one", () => {
     render(<FlowView flow={REVIEW} runs={runsOf([turn("r", 1, "writer", "v1")])} />);
     expect(screen.getByText("1 turn")).toBeDefined();
-    expect(screen.getByText("$0.00")).toBeDefined();
+    expect(within(screen.getByRole("region", { name: "Turns" })).getByText("$0.00")).toBeDefined();
 });
 
 test("nothing an accessibility check finds", async () => {

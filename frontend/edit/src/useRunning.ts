@@ -28,11 +28,13 @@ export function useRunning(api: Api): Running {
         }
         const made = api.runs({
             heard: message => {
-                setState(before => heard(before, message));
+                const now = Date.now();
+                setState(before => heard(before, message, now));
             },
             lost: () => {
                 linkRef.current = undefined;
-                setState(lost);
+                const now = Date.now();
+                setState(before => lost(before, now));
             },
         });
         linkRef.current = made;
