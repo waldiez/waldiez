@@ -4,7 +4,7 @@
 import { defined, example, put, type Json } from "../../../testing/flows";
 import { parseFlow, type Flow } from "../flow";
 import { flowGraph, type FramedNode } from "./graph";
-import { CARD, layout, placeName, type Placed } from "./layout";
+import { CARD, layout, placeName, ROW_FRAMES, ROW_WIDTH, type Placed } from "./layout";
 
 function load(name: string, ...edits: [string, Json][]): Flow {
     const data = example(name);
@@ -178,7 +178,7 @@ test("a place that is not one, or of what is not there, is passed over", () => {
     expect([...placed.values()]).toEqual([...auto.values()]);
 });
 
-test("a long sequence goes on in the next row, what a row calls beneath it", () => {
+test("a long sequence goes on in the next row, as wide rows go, what a row calls beneath it", () => {
     const step = (then?: Json): Json => ({
         participants: ["writer"],
         start: { speaker: "writer", message: "{previous.result}" },
@@ -202,11 +202,41 @@ test("a long sequence goes on in the next row, what a row calls beneath it", () 
         "status-check",
         "late",
     ].map(c => at(placed, `frame:${c}`));
-    expect(defined(fourth).y).toBe(0); // four to a row
-    expect(defined(fifth).x).toBe(0);
+    // The incident's three frames fill a row: the fourth starts the next, the fifth beside it.
+    expect(defined(fourth).x).toBe(0);
+    expect(defined(fifth).y).toBe(defined(fourth).y);
+    expect(defined(fifth).x).toBeGreaterThan(defined(fourth).x + defined(fourth).width);
     // The first row's call sits beneath it, and the second row beneath that.
     expect(defined(status).x).toBe(defined(investigate).x);
-    expect(defined(fifth).y).toBeGreaterThan(defined(status).y + defined(status).height);
-    expect(defined(late)).toMatchObject({ x: 0 });
+    expect(defined(fourth).y).toBeGreaterThan(defined(status).y + defined(status).height);
+    expect(defined(late).x).toBe(defined(fifth).x);
     expect(defined(late).y).toBeGreaterThan(defined(fifth).y + defined(fifth).height);
+});
+
+test("a row holds four frames, fewer when they are wide, and one to itself wider than a row", () => {
+    // ``count`` conversations of ``people`` assistants each, run one after the other.
+    const steps = (count: number, people: number): Flow => {
+        const participants = Array.from({ length: people }, (_, i) => `p${String(i)}`);
+        const ids = Array.from({ length: count }, (_, i) => `s${String(i)}`);
+        const step = { participants, start: { speaker: "p0", message: "go" }, max_turns: 1 };
+        return load(
+            "chat.waldiez",
+            [
+                "participants",
+                Object.fromEntries(participants.map(p => [p, { kind: "llm", name: p, prompt: "go" }])),
+            ],
+            ["conversations", Object.fromEntries(ids.map(id => [id, step]))],
+            ["agent.entry", "s0"],
+            ["agent.then", ids.slice(1)],
+        );
+    };
+    const rowsOf = (count: number, people: number): number[] => {
+        const placed = placedOf(steps(count, people));
+        const ys = Array.from({ length: count }, (_, i) => defined(at(placed, `frame:s${String(i)}`)).y);
+        return [...new Set(ys)].map(y => ys.filter(other => other === y).length);
+    };
+    expect(rowsOf(6, 1)).toEqual([4, 2]); // one participant each: four to a row
+    expect(rowsOf(4, 3)).toEqual([3, 1]); // three each: too wide for four
+    expect(rowsOf(3, 12)).toEqual([1, 1, 1]); // wider than a row: one each
+    expect([ROW_FRAMES, ROW_WIDTH]).toEqual([4, 3600]);
 });

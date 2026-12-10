@@ -47,13 +47,21 @@ export type Placements = Readonly<Record<Id, FramePlacement>>;
 
 const NO_PLACEMENTS: Placements = {};
 
-/** How many frames of the agent's sequence a row holds: a longer sequence goes on in the next row. */
+/** How many frames of the agent's sequence a row holds at most. */
 export const ROW_FRAMES = 4;
 
 /**
+ * How wide a row of the agent's sequence grows at most (on the canvas, not
+ * the window): a frame that would take it past this starts the next row, and
+ * a row holds one frame at least. Frames of many participants go fewer to a
+ * row (three group chats), and the incident example's three frames fit in one.
+ */
+export const ROW_WIDTH = 3600;
+
+/**
  * Every node of ``graph``, placed. Frames come before what they hold, as the
- * canvas needs. The agent's sequence goes left to right, ``ROW_FRAMES`` to a
- * row, and on in the row after, as text does. A conversation run only from
+ * canvas needs. The agent's sequence goes left to right, ``ROW_FRAMES`` to
+ * a row and no wider than ``ROW_WIDTH``, and on in the row after, as text does. A conversation run only from
  * others goes beneath the row that calls it, under the first frame there that
  * does (or, when none of the sequence does, past the end of its last row).
  */
@@ -63,11 +71,7 @@ export function layout(graph: Graph, placements: Placements = NO_PLACEMENTS): Pl
         .map(frame => measure(graph, frame, own(placements, frame.conversation)));
     const top = frames.filter(f => f.frame.step !== undefined);
     const called = frames.filter(f => f.frame.step === undefined);
-    // One row at least: with no sequence to draw, what is called alone goes in the first.
-    const rows: Measured[][] = [top.slice(0, ROW_FRAMES)];
-    for (let at = ROW_FRAMES; at < top.length; at += ROW_FRAMES) {
-        rows.push(top.slice(at, at + ROW_FRAMES));
-    }
+    const rows = rowsOf(top);
     const lefts = leftsIn(rows);
     const rowOf = (measured: Measured): number => {
         const index = rows.findIndex(row => callerLeft(graph, measured.frame.id, row, lefts) !== undefined);
@@ -81,6 +85,25 @@ export function layout(graph: Graph, placements: Placements = NO_PLACEMENTS): Pl
         y = placeRow(graph, { row, beneath, lefts, y }, placed);
     });
     return placed;
+}
+
+/** ``frames`` in rows of at most ``ROW_FRAMES`` and ``ROW_WIDTH``, one frame at least each; one row at least (empty with no frames). */
+function rowsOf(frames: readonly Measured[]): Measured[][] {
+    let row: Measured[] = [];
+    const rows = [row];
+    let width = 0;
+    for (const measured of frames) {
+        const wider = width + (row.length === 0 ? 0 : FRAME_GAP) + measured.width;
+        if (row.length === ROW_FRAMES || (row.length > 0 && wider > ROW_WIDTH)) {
+            row = [];
+            rows.push(row);
+            width = measured.width;
+        } else {
+            width = wider;
+        }
+        row.push(measured);
+    }
+    return rows;
 }
 
 /** Where each frame of the sequence starts in its row. */
