@@ -712,6 +712,46 @@
   pointer-events: none;
 }
 
+/* Over the canvas, at its top: what a change just made took away, with Undo. Below the line about parts left out, when both are there. */
+.waldiez .wz-notice {
+  position: absolute;
+  z-index: 6;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - 32px);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px 4px 12px;
+  font-size: 13px;
+  color: var(--wz-text);
+  background: var(--wz-surface);
+  border: 1px solid var(--wz-line);
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 12%);
+}
+
+.waldiez .wz-stage-partial + .wz-notice {
+  top: 40px;
+}
+
+.waldiez .wz-notice button {
+  font: inherit;
+  color: var(--wz-text);
+  background: var(--wz-bg);
+  border: 1px solid var(--wz-line);
+  border-radius: 6px;
+  padding: 2px 8px;
+  cursor: pointer;
+}
+
+.waldiez .wz-notice .wz-notice-close {
+  border-color: transparent;
+  background: transparent;
+  color: var(--wz-dim);
+}
+
 .waldiez .wz-stage-empty {
   margin: 24px;
   color: var(--wz-dim);

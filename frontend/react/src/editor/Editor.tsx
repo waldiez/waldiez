@@ -10,7 +10,7 @@
  * where they are the field's own. Typing in one field is one step.
  */
 import { ReactFlowProvider } from "@xyflow/react";
-import { useCallback, useEffect, useReducer, type KeyboardEvent, type ReactElement } from "react";
+import { useCallback, useEffect, useReducer, useState, type KeyboardEvent, type ReactElement } from "react";
 
 import { FlowCanvas, ProblemList, Styles, type ColorScheme, type GraphEdge, type GraphNode } from "../canvas";
 import type { Id, JsonObject, JsonValue, Problem } from "../flow";
@@ -22,6 +22,7 @@ import { CatalogAtFields } from "./catalog";
 import { dropped, readDragged } from "./dragged";
 import { useFocusOnPick } from "./focus";
 import { Inspector } from "./Inspector";
+import { Notice, type Said } from "./Notice";
 import { Unplaced } from "./Unplaced";
 import { deletion, selectionKey, typing } from "./keys";
 import { ProblemsAtFields } from "./marks";
@@ -81,12 +82,21 @@ export function Editor({ doc, colorMode = "system", host, onChange }: EditorProp
     const change = useCallback((made: (doc: JsonObject) => Changed) => {
         dispatch({ type: "change", change: made });
     }, []);
+    const [said, setSaid] = useState<Said | undefined>(undefined);
+    const unsay = useCallback(() => {
+        setSaid(undefined);
+    }, []);
+    const undoSaid = useCallback(() => {
+        setSaid(undefined);
+        dispatch({ type: "undo" });
+    }, []);
     const onDrop = useCallback(
         (text: string, conversation: Id | undefined) => {
             const item = readDragged(text);
             const made = item === undefined ? undefined : dropped(state.doc, item, conversation);
             if (made !== undefined) {
                 change(() => made);
+                setSaid(made.notice === undefined ? undefined : { text: made.notice, doc: made.doc });
             }
         },
         [state.doc, change],
@@ -206,6 +216,7 @@ export function Editor({ doc, colorMode = "system", host, onChange }: EditorProp
                             Parts with errors are left out of the drawing until they are fixed.
                         </p>
                     ) : null}
+                    <Notice said={said} doc={state.doc} onUndo={undoSaid} onDismiss={unsay} />
                     <Unplaced doc={state.doc} selection={selection} select={select} />
                     {flow === undefined ? (
                         <p className="wz-stage-empty">Nothing to draw until the document is a flow.</p>

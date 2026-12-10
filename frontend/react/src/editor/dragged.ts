@@ -9,7 +9,9 @@
  * - a kind of participant: a new one, in the conversation dropped on, or none;
  * - one of the flow's participants: it joins the conversation dropped on;
  * - a pattern: the conversation dropped on takes its routing when it can
- *   (`reroute`), else the pattern is inserted, as from its button.
+ *   (`reroute`, placeholders filling the roles it has nobody for), else the
+ *   pattern is inserted, as from its button. A routing made over says so in
+ *   words (`Dropped.notice`), as a routing of its own is lost by it.
  *
  * Each is one step to undo. The canvas tells only the item's text and the
  * conversation (`OnDrop`); the text is this module's.
@@ -20,7 +22,8 @@ import { DROP_TYPE } from "../canvas";
 import type { Id, JsonObject } from "../flow";
 import { addParticipant, join, type Changed, type NewKind } from "./changes";
 import { getIn } from "./doc";
-import { insertPattern, PATTERNS, reroute, type PatternName } from "./patterns";
+import { wordsFor } from "./names";
+import { insertPattern, PATTERNS, reroute, type PatternName, type Rerouted } from "./patterns";
 
 export type Dragged =
     | { readonly what: "kind"; readonly kind: NewKind }
@@ -67,8 +70,38 @@ export function readDragged(text: string): Dragged | undefined {
         : undefined;
 }
 
+/** What a drop did, and, for a conversation's routing made over, the words that say so. */
+export interface Dropped extends Changed {
+    readonly notice?: string;
+}
+
+const TITLES = Object.fromEntries(PATTERNS.map(([name, title]) => [name, title])) as Record<
+    PatternName,
+    string
+>;
+
+/** ``doc`` with ``cid``'s routing made over as ``pattern`` makes one, and words saying so; undefined when it cannot be. */
+function rerouted(doc: JsonObject, cid: Id, pattern: PatternName): Dropped | undefined {
+    const made = reroute(doc, cid, pattern);
+    return made === undefined
+        ? undefined
+        : { doc: made.doc, selection: made.selection, notice: rerouteNotice(made.doc, cid, pattern, made) };
+}
+
+/** The words for ``pattern`` made over ``cid``'s routing in ``doc`` (the document after it). */
+function rerouteNotice(doc: JsonObject, cid: Id, pattern: PatternName, made: Rerouted): string {
+    const title = TITLES[pattern];
+    const people = wordsFor(doc, "participants");
+    const what = [
+        ...(made.replaced ? ["its routing replaced"] : []),
+        ...(made.added.length === 0 ? [] : [`${made.added.map(people).join(", ")} added`]),
+    ];
+    const heading = `${wordsFor(doc, "conversations")(cid)} now takes turns as a ${title.toLowerCase()}`;
+    return what.length === 0 ? `${heading}.` : `${heading}: ${what.join("; ")}.`;
+}
+
 /** ``doc`` with ``item`` dropped on ``conversation`` (or on no frame); undefined when it changes nothing. */
-export function dropped(doc: JsonObject, item: Dragged, conversation: Id | undefined): Changed | undefined {
+export function dropped(doc: JsonObject, item: Dragged, conversation: Id | undefined): Dropped | undefined {
     switch (item.what) {
         case "kind":
             return addParticipant(doc, item.kind, conversation);
@@ -81,7 +114,7 @@ export function dropped(doc: JsonObject, item: Dragged, conversation: Id | undef
                   };
         case "pattern":
             return (
-                (conversation === undefined ? undefined : reroute(doc, conversation, item.pattern)) ??
+                (conversation === undefined ? undefined : rerouted(doc, conversation, item.pattern)) ??
                 insertPattern(doc, item.pattern)
             );
     }

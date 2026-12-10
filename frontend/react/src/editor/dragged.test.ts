@@ -72,10 +72,29 @@ test("a pattern dropped on a frame takes over its turns when it can, else it is 
         default: { kind: "round_robin" },
     });
     expect(Object.keys(getIn(rerouted?.doc ?? {}, ["conversations"]) as JsonObject)).toEqual(["review"]);
+    expect(rerouted?.notice).toBe("review now takes turns as a group chat: its routing replaced.");
     const inserted = dropped(review(), { what: "pattern", pattern: "handoffs" }, "review");
     expect(inserted?.selection).toEqual({ kind: "conversation", id: "handoffs" });
     expect(dropped(review(), { what: "pattern", pattern: "chat" }, undefined)?.selection).toEqual({
         kind: "conversation",
         id: "chat",
     });
+});
+
+test("a pattern dropped on a frame says what it took away and what it added", () => {
+    const one: JsonObject = {
+        participants: { solo: { kind: "llm", name: "Solo", prompt: "" } },
+        conversations: { talk: { name: "Talk", participants: ["solo"], start: { speaker: "solo" } } },
+    };
+    expect(dropped(one, { what: "pattern", pattern: "reflection" }, "talk")?.notice).toBe(
+        "Talk now takes turns as a reflection loop: critic added.",
+    );
+    const routed = { ...one, conversations: { talk: { participants: [], routing: { default: {} } } } };
+    expect(dropped(routed, { what: "pattern", pattern: "choose" }, "talk")?.notice).toBe(
+        "talk now takes turns as a model picks the speaker: its routing replaced; dispatcher, expert-1 added.",
+    );
+    expect(dropped(one, { what: "pattern", pattern: "group_chat" }, "talk")?.notice).toBe(
+        "Talk now takes turns as a group chat.",
+    );
+    expect(dropped(one, { what: "pattern", pattern: "handoffs" }, "talk")?.notice).toBeUndefined();
 });

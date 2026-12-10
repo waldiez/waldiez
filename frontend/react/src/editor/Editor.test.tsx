@@ -1,12 +1,13 @@
 /**
  * SPDX-License-Identifier: Apache-2.0
  */
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { defined, example, put, type Json } from "../../../testing/flows";
 import { DEFAULT_POLICY, type JsonObject } from "../flow";
 import { Editor, historyKey } from "./Editor";
+import { NOTICE_MS } from "./Notice";
 
 function review(...edits: [string, Json][]): JsonObject {
     const doc = example("review.waldiez");
@@ -319,4 +320,30 @@ test("a kind or a pattern dragged from the Library onto a frame lands in it", ()
         dataTransfer: { types: ["application/x-waldiez"], getData: () => "junk" },
     });
     expect(screen.getAllByRole("group", { name: /, llm$/u })).toHaveLength(3); // writer, critic, llm-1
+});
+
+test("a pattern dropped on a frame says its routing was replaced, with Undo there", () => {
+    vi.useFakeTimers();
+    render(<Editor doc={review()} />);
+    const library = screen.getByRole("navigation", { name: "Library" });
+    const frame = (): HTMLElement => node(/^Conversation review/u);
+    dragOnto(within(library).getByRole("button", { name: "+ Group chat" }), frame());
+    const said = (): HTMLElement | null =>
+        screen.queryByText("review now takes turns as a group chat: its routing replaced.");
+    expect(said()).not.toBeNull();
+    const notice = within(screen.getByRole("status", { name: "" }));
+    fireEvent.click(notice.getByRole("button", { name: "Undo" }));
+    expect(said()).toBeNull();
+    expect(button("Undo").disabled).toBe(true); // the drop was the only step
+    // Dismissed, or gone by itself after a while.
+    dragOnto(within(library).getByRole("button", { name: "+ Group chat" }), frame());
+    fireEvent.click(button("Dismiss"));
+    expect(said()).toBeNull();
+    fireEvent.click(button("Undo"));
+    dragOnto(within(library).getByRole("button", { name: "+ Group chat" }), frame());
+    act(() => {
+        vi.advanceTimersByTime(NOTICE_MS);
+    });
+    expect(said()).toBeNull();
+    vi.useRealTimers();
 });

@@ -147,14 +147,39 @@ describe("a pattern dropped on a conversation", () => {
         });
     });
 
-    test("is no routing for too few participants, for a pattern that is more than one, or for no conversation", () => {
+    test("fills the roles it has nobody for with placeholders, joined after its own", () => {
         const one = insertPattern(EMPTY, "sequence").doc; // step-1, step-2: one each
-        expect(reroute(one, "step-1", "reflection")).toBeUndefined();
-        expect(reroute(one, "step-1", "choose")).toBeUndefined();
+        const reflected = reroute(one, "step-1", "reflection");
+        expect(getIn(reflected?.doc ?? {}, ["conversations", "step-1", "participants"])).toEqual([
+            "step-1",
+            "critic",
+        ]);
+        expect(getIn(reflected?.doc ?? {}, ["participants", "critic"])).toEqual({
+            kind: "llm",
+            name: "critic",
+            prompt: "",
+        });
+        expect(reflected?.added).toEqual(["critic"]);
+        expect(reflected?.replaced).toBe(true);
+    });
+
+    test("fills a dispatcher's experts, and an empty conversation's every role", () => {
+        const one = insertPattern(EMPTY, "sequence").doc;
+        const chosen = reroute(one, "step-1", "choose");
+        expect(getIn(chosen?.doc ?? {}, ["conversations", "step-1", "participants"])).toEqual([
+            "step-1",
+            "expert-1",
+        ]);
+        const empty = setIn(one, ["conversations", "step-1"], { participants: [] });
+        const chat = reroute(empty, "step-1", "chat");
+        expect(getIn(chat?.doc ?? {}, ["participants", "you", "kind"])).toBe("human");
+        expect(chat?.replaced).toBe(false);
+        expect(reroute(empty, "step-1", "group_chat")?.added).toEqual([]);
+        expect(reroute(review(), "reflection", "chat")?.added).toEqual([]);
+    });
+
+    test("is none for a pattern that is more than a routing, or for no conversation", () => {
         expect(reroute(EMPTY, "step-1", "chat")).toBeUndefined();
-        expect(
-            reroute(setIn(one, ["conversations", "step-1", "participants"], []), "step-1", "chat"),
-        ).toBeUndefined();
         expect(reroute(review(), "reflection", "handoffs")).toBeUndefined();
         expect(reroute(review(), "gone", "group_chat")).toBeUndefined();
     });

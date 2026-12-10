@@ -269,40 +269,79 @@ export function insertPattern(doc: JsonObject, pattern: PatternName): Changed {
 
 // ── a pattern dropped on a conversation ──────────────────────────────────────
 
+/** A role a rerouted conversation needs: a placeholder's id base, kind, and whether it is numbered. */
+type Role = readonly [base: string, kind: Kind, numbered: boolean];
+
 /**
  * What each pattern that can makes of a conversation's routing, from its
- * participants in turn order: none for one with too few of them. The others
- * (handoffs, nested chat, sequence) are more than a routing: they are inserted.
+ * participants in turn order, and the roles it needs filled first: a
+ * conversation with fewer participants gets placeholders for the rest. The
+ * others (handoffs, nested chat, sequence) are more than a routing: they are
+ * inserted.
  */
-const REROUTES: Partial<Record<PatternName, (members: readonly Id[], d: Draft) => JsonObject | undefined>> = {
-    group_chat: () => ({ default: ROUND_ROBIN }),
-    chat: ([first]) => (first === undefined ? undefined : byeRouting(first)),
-    reflection: ([, second]) => (second === undefined ? undefined : approvedRouting(second)),
-    choose: ([first, ...rest], d) =>
-        first === undefined || rest.length === 0 ? undefined : dispatchRouting(first, rest, pickingModel(d)),
+const REROUTES: Partial<
+    Record<
+        PatternName,
+        {
+            readonly roles: readonly Role[];
+            readonly routing: (members: readonly Id[], d: Draft) => JsonObject;
+        }
+    >
+> = {
+    group_chat: { roles: [], routing: () => ({ default: ROUND_ROBIN }) },
+    chat: { roles: [["you", "human", false]], routing: ([you = ""]) => byeRouting(you) },
+    reflection: {
+        roles: [
+            ["writer", "llm", false],
+            ["critic", "llm", false],
+        ],
+        routing: ([, critic = ""]) => approvedRouting(critic),
+    },
+    choose: {
+        roles: [
+            ["dispatcher", "llm", false],
+            ["expert", "llm", true],
+        ],
+        routing: ([dispatcher = "", ...experts], d) => dispatchRouting(dispatcher, experts, pickingModel(d)),
+    },
 };
+
+/** What a pattern dropped on a conversation did: the change, and the words that say so. */
+export interface Rerouted extends Changed {
+    /** The placeholders added to fill the pattern's roles, in turn order. */
+    readonly added: readonly Id[];
+    /** Whether the conversation had a routing of its own, which is gone. */
+    readonly replaced: boolean;
+}
 
 /**
  * ``doc`` with the routing of ``cid`` made over as ``pattern`` makes one, its
  * participants and everything else kept (editor.md, Patterns: dropped on an
- * existing frame); undefined when the pattern is more than a routing, or the
- * conversation has too few participants for it. The conversation is selected.
+ * existing frame). Roles the pattern needs and the conversation has no
+ * participant for are filled with placeholders, joined after its own;
+ * undefined when the pattern is more than a routing. The conversation is
+ * selected.
  */
-export function reroute(doc: JsonObject, cid: Id, pattern: PatternName): Changed | undefined {
+export function reroute(doc: JsonObject, cid: Id, pattern: PatternName): Rerouted | undefined {
     const members = getIn(doc, ["conversations", cid, "participants"]);
     const reroutes = REROUTES[pattern];
     if (reroutes === undefined || !Array.isArray(members)) {
         return undefined;
     }
     const d = draft(doc);
-    const routing = reroutes(
-        members.filter(m => typeof m === "string"),
-        d,
-    );
-    return routing === undefined
-        ? undefined
-        : {
-              doc: setIn(d.doc(), ["conversations", cid, "routing"], routing),
-              selection: { kind: "conversation", id: cid },
-          };
+    const own = members.filter(m => typeof m === "string");
+    const added = reroutes.roles
+        .slice(own.length)
+        .map(([base, kind, numbered]) => d.add(base, kind, numbered));
+    const all = [...own, ...added];
+    if (added.length > 0) {
+        d.set(["conversations", cid, "participants"], all);
+    }
+    const routing = reroutes.routing(all, d);
+    return {
+        doc: setIn(d.doc(), ["conversations", cid, "routing"], routing),
+        selection: { kind: "conversation", id: cid },
+        added,
+        replaced: getIn(doc, ["conversations", cid, "routing"]) !== undefined,
+    };
 }
