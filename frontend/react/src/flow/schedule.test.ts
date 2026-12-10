@@ -35,7 +35,8 @@ test("a time zone is one the browser knows", () => {
 });
 
 test("anything but a refused time zone is not this check's to explain", () => {
-    const spy = vi.spyOn(Intl, "DateTimeFormat").mockImplementation(() => {
+    // A function, not an arrow: `new Intl.DateTimeFormat(...)` calls it as a constructor.
+    const spy = vi.spyOn(Intl, "DateTimeFormat").mockImplementation(function broken() {
         throw new TypeError("broken");
     });
     try {

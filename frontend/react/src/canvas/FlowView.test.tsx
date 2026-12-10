@@ -3,8 +3,8 @@
  */
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import axe from "axe-core";
 
+import { axeRun } from "../../../testing/axe";
 import { defined, example, put, type Json } from "../../../testing/flows";
 import { parseFlow, type Flow, type JsonValue } from "../flow";
 import { follow, NO_RUNS, type RunEvent, type RunOutcome, type Runs, type TurnEvent } from "../run";
@@ -381,7 +381,7 @@ test("nothing an accessibility check finds", async () => {
     const runs = runsOf([turn("a", 1, "writer", "v1"), turn("b", 1, "writer", "v2")]);
     const { container } = render(<FlowView flow={REVIEW} runs={runs} />);
     // Contrast needs a layout, which the test page does not do; the colours are checked by eye and in the page.
-    const results = await axe.run(container, { rules: { "color-contrast": { enabled: false } } });
+    const results = await axeRun(container);
     expect(results.violations.map(v => `${v.id}: ${v.nodes.map(n => n.html).join(" | ")}`)).toEqual([]);
 });
 
@@ -434,9 +434,7 @@ test("what a run waits on a person for is shown by it, and answered by pick or i
         ["q1", "no"],
         ["q2", "too long"],
     ]);
-    const results = await axe.run(picking.parentElement ?? picking, {
-        rules: { "color-contrast": { enabled: false } },
-    });
+    const results = await axeRun(picking.parentElement ?? picking);
     expect(results.violations.map(v => v.id)).toEqual([]);
 });
 

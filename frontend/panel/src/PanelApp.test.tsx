@@ -3,8 +3,8 @@
  */
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import axe from "axe-core";
 
+import { axeRun } from "../../testing/axe";
 import { example, put, type Json } from "../../testing/flows";
 import type { Answer, PanelHost } from "./host";
 import { PanelApp } from "./PanelApp";
@@ -61,11 +61,13 @@ class FakeHost implements PanelHost {
         return () => this.subscribers.delete(filter);
     }
 
-    send(topic: string, payload: unknown): void {
-        act(() => {
+    /** Delivers an event, and lets what it starts (a read of the questions) settle. */
+    async send(topic: string, payload: unknown): Promise<void> {
+        await act(async () => {
             for (const handler of this.subscribers.values()) {
                 handler(topic, payload);
             }
+            await Promise.resolve();
         });
     }
 
@@ -131,9 +133,9 @@ test("a run's events are followed live", async () => {
         text: "v1",
         cost_usd: 0,
     };
-    host.send("waldiez/draft-review/turns", turn);
-    host.send("waldiez/draft-review/turns", { ...turn, turn: 2, speaker: "critic", text: "APPROVED" });
-    host.send("waldiez/draft-review/turns", {
+    await host.send("waldiez/draft-review/turns", turn);
+    await host.send("waldiez/draft-review/turns", { ...turn, turn: 2, speaker: "critic", text: "APPROVED" });
+    await host.send("waldiez/draft-review/turns", {
         run: "r1",
         event: "end",
         conversation: "review",
@@ -145,7 +147,7 @@ test("a run's events are followed live", async () => {
     });
     const turns = screen.getByRole("region", { name: "Turns" });
     expect(within(turns).getByText("running")).toBeDefined(); // until the run says it is done
-    host.send("waldiez/draft-review/turns", {
+    await host.send("waldiez/draft-review/turns", {
         run: "r1",
         event: "done",
         outcome: "success",
@@ -161,8 +163,8 @@ test("what is not an event, or not a flow agent's, is left alone", async () => {
     const host = new FakeHost(listing(["draft-review", REVIEW]));
     render(<PanelApp host={host} />);
     await screen.findByRole("heading", { name: "Draft review" });
-    host.send("waldiez/draft-review/turns", { hello: "there" });
-    host.send("agents/main/heartbeat", {});
+    await host.send("waldiez/draft-review/turns", { hello: "there" });
+    await host.send("agents/main/heartbeat", {});
     expect(screen.queryByRole("region", { name: "Turns" })).toBeNull();
     expect(host.listings()).toHaveLength(1);
 });
@@ -174,7 +176,7 @@ test("an event from an agent started since the list was read reads the list agai
     );
     render(<PanelApp host={host} />);
     await screen.findByRole("heading", { name: "Draft review" });
-    host.send("waldiez/desk/turns", {
+    await host.send("waldiez/desk/turns", {
         run: "r",
         event: "turn",
         conversation: "desk",
@@ -204,7 +206,7 @@ test("an agent that publishes without running reads the list once a gap, not onc
         cost_usd: 0,
     };
     for (let i = 0; i < 50; i += 1) {
-        host.send("waldiez/ghost/turns", { ...turn, run: `r${String(i)}` });
+        await host.send("waldiez/ghost/turns", { ...turn, run: `r${String(i)}` });
     }
     await act(async () => {
         await Promise.resolve();
@@ -257,7 +259,7 @@ test("a list read again that cannot be read keeps the one shown, said to be as l
     );
     render(<PanelApp host={host} />);
     expect(await screen.findByRole("heading", { name: "Draft review" })).toBeDefined();
-    host.send("waldiez/desk/turns", {}); // an agent not listed: read again, and refused
+    await host.send("waldiez/desk/turns", {}); // an agent not listed: read again, and refused
     expect((await screen.findByRole("alert")).textContent).toBe(
         "The flows could not be read again (the server is restarting): these are as last read. Try again",
     );
@@ -280,6 +282,6 @@ test("nothing an accessibility check finds", async () => {
     const host = new FakeHost(listing(["draft-review", REVIEW], ["desk", SUPPORT]));
     const { container } = render(<PanelApp host={host} />);
     await screen.findByRole("heading", { name: "Draft review" });
-    const results = await axe.run(container, { rules: { "color-contrast": { enabled: false } } });
+    const results = await axeRun(container);
     expect(results.violations.map(v => v.id)).toEqual([]);
 });

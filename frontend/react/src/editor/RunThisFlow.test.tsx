@@ -3,8 +3,8 @@
  */
 import { render, screen, within, type BoundFunctions, type queries } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import axe from "axe-core";
 
+import { axeRun } from "../../../testing/axe";
 import { append, example, put, type Json } from "../../../testing/flows";
 import type { Flow, JsonObject } from "../flow";
 import { Editor } from "./Editor";
@@ -35,7 +35,7 @@ test("Run, with no host to run it, says how: what to set, and the commands for i
         .map(code => code.textContent);
     expect(commands).toContain("waldiez run review.waldiez");
     expect(inDialog().getByText(/it would take this one/)).toBeDefined();
-    const results = await axe.run(container, { rules: { "color-contrast": { enabled: false } } });
+    const results = await axeRun(container);
     expect(results.violations.map(v => v.id)).toEqual([]);
     await user.click(inDialog().getByRole("button", { name: "Copy waldiez run review.waldiez" }));
     expect(await navigator.clipboard.readText()).toBe("waldiez run review.waldiez");

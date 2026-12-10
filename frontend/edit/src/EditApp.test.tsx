@@ -3,9 +3,9 @@
  */
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import axe from "axe-core";
 import { StrictMode } from "react";
 
+import { axeRun } from "../../testing/axe";
 import { example, exampleText, put } from "../../testing/flows";
 import {
     ANY_VERSION,
@@ -130,7 +130,7 @@ test("the folder's first flow opens, unchanged, with nothing to save", async () 
     expect([...flowPicker().options].map(o => o.textContent)).toEqual(["review.waldiez", "support.waldiez"]);
     expect(save().disabled).toBe(true);
     expect(status()).toBe("");
-    const results = await axe.run(container, { rules: { "color-contrast": { enabled: false } } });
+    const results = await axeRun(container);
     expect(results.violations.map(v => v.id)).toEqual([]);
 });
 
@@ -364,7 +364,7 @@ test("while the folder is read, the page says so", () => {
         read: api.read,
         write: api.write,
         runs: api.runs,
-        tools: api.tools,
+        tools: async () => new Promise(() => undefined), // nor the catalog: nothing comes after the test
     };
     render(<EditApp api={waiting} />);
     expect(screen.getByText("Reading the folder…")).toBeDefined();

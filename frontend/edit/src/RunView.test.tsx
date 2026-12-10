@@ -3,8 +3,8 @@
  */
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import axe from "axe-core";
 
+import { axeRun } from "../../testing/axe";
 import { example, exampleText, put } from "../../testing/flows";
 import type { Api, FileRead, FolderState, RunLink, RunListener } from "./api";
 import { EditApp } from "./EditApp";
@@ -89,7 +89,7 @@ test("Run shows the run in the editor's place; Start sends the document and its 
     expect(within(runView()).getAllByText("A draft.").length).toBeGreaterThan(0);
     // Where it is at: the turn of its conversation's most, its cost, and the page's own clock.
     expect(screen.getByLabelText("Run #1").textContent).toMatch(/^Turn1 \/ \d+Cost\$0\.00Elapsed0:0\d$/);
-    const results = await axe.run(runView(), { rules: { "color-contrast": { enabled: false } } });
+    const results = await axeRun(runView());
     expect(results.violations.map(v => v.id)).toEqual([]);
     server.say({
         type: "event",

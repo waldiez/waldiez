@@ -3,8 +3,8 @@
  */
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import axe from "axe-core";
 
+import { axeRun } from "../../testing/axe";
 import { exampleText } from "../../testing/flows";
 import { App } from "./App";
 
@@ -140,7 +140,7 @@ test("nothing an accessibility check finds", async () => {
     const user = userEvent.setup();
     const { container } = render(<App search="" />);
     await user.selectOptions(screen.getByLabelText("or an example"), "Draft review");
-    const results = await axe.run(container, { rules: { "color-contrast": { enabled: false } } });
+    const results = await axeRun(container);
     expect(results.violations.map(v => v.id)).toEqual([]);
 });
 

@@ -1,7 +1,7 @@
 /**
  * SPDX-License-Identifier: Apache-2.0
  */
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { follow, NO_RUNS, parseFlow, readEvent, type Flow, type Runs } from "@waldiez/react";
 
@@ -172,26 +172,33 @@ test("questions that cannot be read leave none shown", async () => {
 });
 
 test("a run heard nothing from for a while counts as going no more: its questions are read slowly", async () => {
-    const host = new Routed(() => ({ ok: true, value: { open: [] } }));
-    render(
-        <Running
-            host={host}
-            agent="draft-review"
-            flow={FLOW}
-            runs={GOING}
-            colorMode="light"
-            askEveryMs={10}
-            idleAskEveryMs={60_000}
-            quietAfterMs={300}
-            onEdit={() => undefined}
-        />,
-    );
-    // Going: read again well before the slow pace would. (Wide margins: the suite runs under load.)
-    await waitFor(() => {
+    vi.useFakeTimers();
+    const passing = async (ms: number): Promise<void> =>
+        act(async () => {
+            await vi.advanceTimersByTimeAsync(ms);
+        });
+    try {
+        const host = new Routed(() => ({ ok: true, value: { open: [] } }));
+        render(
+            <Running
+                host={host}
+                agent="draft-review"
+                flow={FLOW}
+                runs={GOING}
+                colorMode="light"
+                askEveryMs={10}
+                idleAskEveryMs={60_000}
+                quietAfterMs={300}
+                onEdit={() => undefined}
+            />,
+        );
+        await passing(100); // going: read again well before the slow pace would
         expect(host.paths().length).toBeGreaterThan(1);
-    });
-    await new Promise(resolve => setTimeout(resolve, 500));
-    const fallen = host.paths().length;
-    await new Promise(resolve => setTimeout(resolve, 200));
-    expect(host.paths().length).toBe(fallen);
+        await passing(200); // fallen quiet
+        const fallen = host.paths().length;
+        await passing(1000);
+        expect(host.paths()).toHaveLength(fallen);
+    } finally {
+        vi.useRealTimers();
+    }
 });
