@@ -42,6 +42,28 @@ test("errors come first, each with where it is", () => {
     ]);
 });
 
+test("the input's templates are said beside the count, the heading kept to it; with none, nothing", () => {
+    const { unmount } = render(
+        <ProblemList problems={[]} refusals={[]} templates={["{input.text}", "{input.id}"]} />,
+    );
+    const said = screen.getByText(/^Templates:/);
+    expect(said.textContent).toBe("Templates: {input.text}, {input.id} from input_schema");
+    expect(screen.getByRole("heading").textContent).toBe(
+        "no problems · runs on wactorz's flow runner, and exported",
+    );
+    unmount();
+    const { unmount: gone } = render(
+        <ProblemList
+            problems={[{ pointer: "", message: "x", severity: "error" }]}
+            templates={["{input.a}"]}
+        />,
+    );
+    expect(screen.getByText(/^Templates:/).textContent).toBe("Templates: {input.a} from input_schema");
+    gone();
+    render(<ProblemList problems={[]} refusals={[]} templates={[]} />);
+    expect(screen.queryByText(/^Templates:/)).toBeNull();
+});
+
 test("refusals are listed after the problems as export only; with none the flow runs either way", () => {
     const refusal = { pointer: "/tools/t", message: "a module tool is code", severity: "error" } as const;
     const { unmount } = render(<ProblemList problems={[]} refusals={[refusal]} />);

@@ -30,7 +30,20 @@ export interface ProblemListProps {
     readonly onPick?: (problem: Problem) => void;
     /** The words for a place (its pointer); the pointer itself when not given. */
     readonly place?: (pointer: string) => string;
+    /** The templates the input schema gives (`inputTemplates`), said beside the count. */
+    readonly templates?: readonly string[];
 }
+
+/** The templates a run's input gives, beside the count; none said when there are none. */
+function Templates({ templates }: { readonly templates: readonly string[] }): ReactElement | null {
+    return templates.length === 0 ? null : (
+        <p className="wz-problems-templates">
+            Templates: {templates.join(", ")} from <code>input_schema</code>
+        </p>
+    );
+}
+
+const NO_TEMPLATES: readonly string[] = [];
 
 /** "2 errors, 1 warning": what a list holds, in words. */
 export function problemCount(problems: readonly Problem[]): string {
@@ -53,6 +66,7 @@ export function ProblemList({
     judgedBy,
     onPick,
     place,
+    templates = NO_TEMPLATES,
 }: ProblemListProps): ReactElement | null {
     if (problems.length === 0 && refusals === undefined) {
         return null;
@@ -70,6 +84,7 @@ export function ProblemList({
     if (problems.length === 0 && refusals?.length === 0) {
         return (
             <section className="wz-problems" aria-label="Problems">
+                <Templates templates={templates} />
                 {head}
             </section>
         );
@@ -77,6 +92,7 @@ export function ProblemList({
     const hasErrors = ordered[0]?.severity === "error";
     return (
         <section className="wz-problems" aria-label="Problems">
+            <Templates templates={templates} />
             <details className="wz-problems-fold" open={hasErrors}>
                 <summary>{head}</summary>
                 <Listed

@@ -682,6 +682,13 @@
   color: var(--wz-dim);
 }
 
+/* The input's templates, at the right of the count's line. */
+.waldiez .wz-problems-templates {
+  float: right;
+  margin: 0 0 0 16px;
+  color: var(--wz-dim);
+}
+
 /* The list folds under its count: the count is the line a click opens it on. */
 .waldiez .wz-problems-fold > summary {
   display: flex;

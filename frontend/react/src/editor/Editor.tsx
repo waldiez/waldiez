@@ -21,7 +21,7 @@ import {
     type GraphEdge,
     type GraphNode,
 } from "../canvas";
-import type { Id, JsonObject, JsonValue, Problem } from "../flow";
+import { inputTemplates, type Id, type JsonObject, type JsonValue, type Problem } from "../flow";
 import type { Changed } from "./changes";
 import type { Path } from "./doc";
 import { download } from "./download";
@@ -267,6 +267,7 @@ export function Editor({ doc, colorMode = "system", host, onChange }: EditorProp
                 judgedBy={judgedBy}
                 onPick={onProblem}
                 place={place}
+                templates={inputTemplates(flow)}
             />
         </div>
     );

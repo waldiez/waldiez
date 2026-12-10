@@ -31,6 +31,9 @@ test("a flow opens with its own fields in the inspector, and nothing to undo", (
     expect(button("Undo").disabled).toBe(true);
     expect(button("Redo").disabled).toBe(true);
     expect(problemsHead()).toBe("no problems · runs on wactorz's flow runner, and exported");
+    expect(screen.getByText(/^Templates:/).textContent).toBe(
+        "Templates: {input.id}, {input.text} from input_schema",
+    );
 });
 
 test("picking a card shows the participant, and an edit there is drawn, checked and undone", async () => {

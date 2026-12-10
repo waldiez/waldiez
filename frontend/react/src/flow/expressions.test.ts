@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { example, put, type Json } from "../../../testing/flows";
-import { expressionsFor, expressionsIn } from "./expressions";
+import { expressionsFor, expressionsIn, inputTemplates } from "./expressions";
 import { parseFlow } from "./parse";
 import type { Flow } from "./types";
 
@@ -98,4 +98,11 @@ describe("a conversation's own texts", () => {
     test("a conversation that is not there is offered nothing", () => {
         expect(expressionsIn(flow("review.waldiez"), "nowhere", true)).toEqual([]);
     });
+});
+
+test("the input's templates are the input schema's fields, in its order; none without one, or of no flow", () => {
+    expect(inputTemplates(flow("review.waldiez"))).toEqual(["{input.id}", "{input.text}"]);
+    expect(inputTemplates(flow("support.waldiez"))).toEqual([]);
+    expect(inputTemplates(flow("review.waldiez", ["agent.input_schema", { type: "object" }]))).toEqual([]);
+    expect(inputTemplates(undefined)).toEqual([]);
 });

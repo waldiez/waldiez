@@ -94,13 +94,18 @@ function* contextCandidates(flow: Flow, reach: Reach, speaksIn: readonly Id[]): 
     }
 }
 
+/** ``{input.<field>}`` for each field the agent's input schema names, in its order; none of no flow. */
+export function inputTemplates(flow: Flow | undefined): string[] {
+    const props = flow?.agent.input_schema?.["properties"];
+    return typeof props === "object" && props !== null && !Array.isArray(props)
+        ? Object.keys(props).map(prop => `{input.${prop}}`)
+        : [];
+}
+
 function* inputCandidates(flow: Flow): Generator<Candidate> {
     yield ["{input}", "the run's input"];
-    const props = flow.agent.input_schema?.["properties"];
-    if (typeof props === "object" && props !== null && !Array.isArray(props)) {
-        for (const prop of Object.keys(props)) {
-            yield [`{input.${prop}}`, `the run input's ${prop}`];
-        }
+    for (const template of inputTemplates(flow)) {
+        yield [template, `the run input's ${template.slice("{input.".length, -1)}`];
     }
 }
 
