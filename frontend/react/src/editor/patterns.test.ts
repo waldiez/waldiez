@@ -60,7 +60,7 @@ test("inserted twice, a pattern takes new ids, and takes no participant of the f
     // The flow's own `you` and `assistant` stay its own.
     expect(
         getIn(insertPattern(blankFlow("x"), "chat").doc, ["conversations", "chat-1", "participants"]),
-    ).toEqual(["you-1", "assistant-1"]);
+    ).toEqual(["assistant-1", "you-1"]);
     // Numbered roles count on.
     const experts = insertPattern(insertPattern(EMPTY, "choose").doc, "choose").doc;
     expect(getIn(experts, ["conversations", "choose-1", "participants"])).toEqual([
@@ -118,7 +118,7 @@ describe("a pattern dropped on a conversation", () => {
         expect(chat?.selection).toEqual({ kind: "conversation", id: "reflection" });
         expect(getIn(routing(chat?.doc) as JsonObject, ["transitions", 0, "when", "of", 0])).toEqual({
             kind: "from",
-            participant: "writer",
+            participant: "critic", // the second in turn, the person answering the assistant
         });
         const approved = reroute(insertPattern(EMPTY, "chat").doc, "chat", "reflection");
         expect(
@@ -134,7 +134,7 @@ describe("a pattern dropped on a conversation", () => {
             ]),
         ).toEqual({
             kind: "from",
-            participant: "assistant",
+            participant: "you", // the chat's second in turn is the reflection's critic
         });
         const chosen = reroute(review(), "reflection", "choose");
         expect(getIn(routing(chosen?.doc) as JsonObject, ["transitions", 0, "then"])).toEqual({

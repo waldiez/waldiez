@@ -101,7 +101,7 @@ test("a pattern dropped on a frame says what it took away and what it added", ()
     expect(dropped(one, { what: "pattern", pattern: "handoffs" }, "talk")?.notice).toBeUndefined();
     const capped = setIn(one, ["conversations", "talk", "max_turns"], 1);
     expect(dropped(capped, { what: "pattern", pattern: "chat" }, "talk")?.notice).toBe(
-        "Talk now takes turns as a chat: max turns raised to 20.",
+        "Talk now takes turns as a chat: you added; max turns raised to 20.",
     );
 });
 

@@ -19,7 +19,11 @@ export type PatternName =
 
 /** Each pattern's name in the Library, and what it makes. */
 export const PATTERNS: readonly (readonly [PatternName, string, string])[] = [
-    ["chat", "Chat", "A person and an assistant, the person first, until the person says bye, quit or exit"],
+    [
+        "chat",
+        "Chat",
+        "An assistant answering what the run is given, then a person and it taking turns, until the person says bye, quit or exit",
+    ],
     ["group_chat", "Group chat", "Three participants taking turns, in order"],
     [
         "reflection",
@@ -134,14 +138,19 @@ function dispatchRouting(dispatcher: Id, experts: readonly Id[], model: Id): Jso
 
 // ── inserting ────────────────────────────────────────────────────────────────
 
+/**
+ * The assistant first: a conversation's start message is given to its first
+ * speaker, so a person first would be shown the run's input and then asked
+ * for a first message all over again.
+ */
 function chat(doc: JsonObject): Changed {
     const d = draft(doc);
-    const you = d.add("you", "human");
     const assistant = d.add("assistant");
+    const you = d.add("you", "human");
     return inserted(
         d.doc(),
         "chat",
-        conversationOf(doc, you, [you, assistant], {
+        conversationOf(doc, assistant, [assistant, you], {
             routing: byeRouting(you),
             max_turns: 20,
             result: { from: "participant", participant: assistant },
@@ -292,7 +301,14 @@ const REROUTES: Partial<
     >
 > = {
     group_chat: { roles: [], turns: 6, routing: () => ({ default: ROUND_ROBIN }) },
-    chat: { roles: [["you", "human", false]], turns: 20, routing: ([you = ""]) => byeRouting(you) },
+    chat: {
+        roles: [
+            ["assistant", "llm", false],
+            ["you", "human", false],
+        ],
+        turns: 20,
+        routing: ([, you = ""]) => byeRouting(you),
+    },
     reflection: {
         roles: [
             ["writer", "llm", false],
