@@ -174,6 +174,19 @@ test("a person's options, added and taken out; none left is none at all", async 
     expect(one.puts.at(-1)).toEqual([at, undefined]);
 });
 
+test("a function participant shows the tool it calls; an agent participant, the actor it asks", () => {
+    const flow = doc(
+        "support.waldiez",
+        ["tools.kb", { kind: "registered", name: "kb" }],
+        ["participants.lookup", { kind: "function", name: "lookup", tool: "kb" }],
+    );
+    show(flow, { kind: "participant", id: "lookup" });
+    expect(screen.getByLabelText<HTMLSelectElement>("Calls").value).toBe("kb");
+    cleanup();
+    show(doc("incident.waldiez"), { kind: "participant", id: "monitor" });
+    expect(screen.getByLabelText<HTMLInputElement>(/Asks the actor/u).value).toBe("uptime");
+});
+
 test("a participant names the conversations it is in, a conversation its participants", async () => {
     const flow = doc("review.waldiez");
     const shown = show(flow, { kind: "participant", id: "critic" });

@@ -34,6 +34,7 @@ import { ModelFields, ToolFields } from "./Entries";
 import { FlowFields } from "./FlowFields";
 import { SaidOf } from "./marks";
 import { followName } from "./following";
+import { AgentFields, FunctionFields } from "./Calling";
 import { LeavingFields } from "./Leaving";
 import { ListField } from "./values";
 import { Members } from "./Members";
@@ -197,8 +198,7 @@ function ParticipantFields({
                 value={text(doc, at("description"))}
                 lines={2}
             />
-            {kind === "llm" ? <LlmFields doc={doc} offers={offers} id={id} {...common} /> : null}
-            {kind === "human" ? <HumanFields doc={doc} offers={offers} id={id} {...common} /> : null}
+            <KindFields kind={kind} doc={doc} offers={offers} id={id} {...common} />
             {kind === "llm" ? <ToolsField doc={doc} id={id} select={select} {...common} /> : null}
             {kind === "llm" || kind === "human" ? (
                 <Handing doc={doc} id={id} select={select} {...common} />
@@ -277,6 +277,27 @@ interface KindProps {
     readonly id: Id;
     readonly put: Put;
     readonly settle: () => void;
+}
+
+/** The fields its kind has of its own: an llm's prompt and model, a person's question… */
+function KindFields({
+    kind,
+    ...props
+}: KindProps & { readonly kind: string | undefined }): ReactElement | null {
+    switch (kind) {
+        case "llm":
+            return <LlmFields {...props} />;
+        case "human":
+            return <HumanFields {...props} />;
+        case "function":
+            return <FunctionFields {...props} />;
+        case "agent":
+            return <AgentFields {...props} />;
+        case undefined:
+        default:
+            // A kind the file does not know (or none yet): the problem list says so.
+            return null;
+    }
 }
 
 function LlmFields({ doc, offers, id, put, settle }: KindProps): ReactElement {
