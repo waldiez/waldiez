@@ -34,6 +34,7 @@ import { ModelFields, ToolFields } from "./Entries";
 import { FlowFields } from "./FlowFields";
 import { SaidOf } from "./marks";
 import { followName } from "./following";
+import { LeavingFields } from "./Leaving";
 import { Members } from "./Members";
 import { wordsFor } from "./names";
 import { chosenModel, defaultModelWords, modelOptions } from "./models";
@@ -225,6 +226,7 @@ function ParticipantFields({
                     change(d => ({ doc: leave(d, id, cid), selection }));
                 }}
             />
+            <LeavingFields doc={doc} id={id} select={select} />
             <div className="wz-actions">
                 <button
                     type="button"

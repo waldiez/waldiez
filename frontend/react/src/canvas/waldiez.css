@@ -1340,6 +1340,14 @@
   border-left-color: var(--wz-frame);
 }
 
+/* Which conversation a participant's transition is in, after its id. */
+.waldiez .wz-transition-in {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--wz-dim);
+}
+
 .waldiez .wz-transition-id {
   display: flex;
   align-items: center;
