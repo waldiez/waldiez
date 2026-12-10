@@ -21,6 +21,7 @@
  * | `round_robin`, `stay`, `initiator` | a chip on the frame, since they are no one place |
  * | `handoffs.to` | dotted edges between participants; `finish` a flag |
  * | `agent.then` | an edge from each conversation of the sequence to the next |
+ * | `agent.subscribes`, `schedule`, `publishes` | the binding's nodes and edges (`binding.ts`) |
  */
 import type {
     Avatar,
@@ -35,7 +36,10 @@ import type {
     Target,
 } from "../flow";
 import { maxTurns, modelFor, own, sequence } from "../flow";
+import { bindingOf, type BindingNode } from "./binding";
 import { frameFacts, participantFacts } from "./telling";
+
+export type { BindingNode, PublishNode, TriggerNode } from "./binding";
 
 /** A participant in one conversation's frame. */
 export interface ParticipantNode {
@@ -100,12 +104,18 @@ export interface ChooseNode {
     readonly index: number;
 }
 
-export type GraphNode = ParticipantNode | FrameNode | StopNode | RouterNode | ChooseNode;
+export type GraphNode = ParticipantNode | FrameNode | StopNode | RouterNode | ChooseNode | BindingNode;
 /** A node drawn inside a frame. */
-export type FramedNode = Exclude<GraphNode, FrameNode>;
+export type FramedNode = Exclude<GraphNode, FrameNode | BindingNode>;
 
-/** What an edge stands for. */
-export type EdgeKind = "start" | "transition" | "default" | "candidate" | "return" | "handoff" | "sequence";
+/** Whether ``node`` is drawn inside a frame. */
+export function isFramed(node: GraphNode): node is FramedNode {
+    return "frame" in node;
+}
+
+/** What an edge stands for: `binding` joins the flow agent's binding to wactorz to the sequence. */
+export type EdgeKind =
+    "start" | "transition" | "default" | "candidate" | "return" | "handoff" | "sequence" | "binding";
 
 export interface GraphEdge {
     readonly id: string;
@@ -172,6 +182,9 @@ export function flowGraph(flow: Flow): Graph {
         }
         before = cid;
     }
+    const binding = bindingOf(flow.agent, steps.map(frameId));
+    nodes.push(...binding.nodes);
+    edges.push(...binding.edges.map(edge => ({ ...edge, kind: "binding" as const })));
     return { nodes, edges };
 }
 

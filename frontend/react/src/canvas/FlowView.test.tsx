@@ -9,6 +9,7 @@ import { defined, example, put, type Json } from "../../../testing/flows";
 import { parseFlow, type Flow, type JsonValue } from "../flow";
 import { follow, NO_RUNS, type RunEvent, type RunOutcome, type Runs, type TurnEvent } from "../run";
 import { FlowView } from "./FlowView";
+import { LEGEND } from "./Legend";
 import { ending, MAX_INDENT } from "./RunTimeline";
 
 function flowOf(name: string, ...edits: [string, Json][]): Flow {
@@ -53,6 +54,39 @@ test("a flow is drawn with its name, its frame and its participants", () => {
     expect(node("End")).toBeDefined();
     expect(screen.queryByRole("region", { name: "Turns" })).toBeNull();
     expect(screen.queryByLabelText("Run")).toBeNull();
+});
+
+test("the agent's binding is drawn: what starts a run, and where it publishes, with their fields", () => {
+    const { unmount } = render(<FlowView flow={REVIEW} />);
+    const trigger = node("Runs on drafts/new");
+    expect(within(trigger).getByText("subscribes")).toBeDefined();
+    expect(within(trigger).getByText("drafts/new")).toBeDefined();
+    const published = node("Publishes to drafts/reviewed");
+    expect(within(published).getByText("publishes")).toBeDefined();
+    expect(within(published).getByText("{id, text}")).toBeDefined();
+    unmount();
+    // A schedule and no topic; no input schema, so no fields.
+    render(
+        <FlowView
+            flow={{
+                ...REVIEW,
+                agent: { name: "desk", entry: "review", schedule: { type: "daily", at: "09:00" } },
+            }}
+        />,
+    );
+    const scheduled = node("Runs on daily at 09:00");
+    expect(within(scheduled).getByText("scheduled")).toBeDefined();
+    expect(scheduled.textContent).toBe("scheduleddaily at 09:00");
+});
+
+test("a key says what each kind of edge means", () => {
+    render(<FlowView flow={REVIEW} />);
+    const key = screen.getByText("Edges").closest("details");
+    expect(
+        within(defined(key))
+            .getAllByRole("listitem")
+            .map(item => item.textContent),
+    ).toEqual(LEGEND.map(([, words]) => words));
 });
 
 test("the view styles itself, once", () => {

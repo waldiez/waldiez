@@ -11,7 +11,7 @@
  * (`problems`); the canvas draws as much of it as is a flow (`drawableFlow`:
  * the parts with errors left out), so it shows the document as it is now.
  */
-import { placeName, type GraphNode } from "../canvas";
+import { isFramed, placeName, type GraphNode } from "../canvas";
 import {
     checkFlow,
     drawableFlow,
@@ -105,7 +105,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         case "settle":
             return { ...followed(state, action.follow), typing: undefined };
         case "place":
-            return { ...edited(state, ...placing(state.doc, action.node, action.at)), typing: undefined };
+            return placed(state, action.node, action.at);
         case "unplace":
             return { ...edited(state, ["ui", "conversations"], undefined), typing: undefined };
         case "change": {
@@ -115,16 +115,26 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
     }
 }
 
+/** ``state`` with where ``node`` was put kept, a step of its own; unchanged for a node with no place to keep. */
+function placed(state: EditorState, node: GraphNode, at: Point): EditorState {
+    const kept = placing(state.doc, node, at);
+    return kept === undefined ? state : { ...edited(state, ...kept), typing: undefined };
+}
+
 /**
  * Where a node's place is kept, and what is kept there: a frame's own `x` and
  * `y` beside what it holds; a node inside a frame by its name in the frame.
  */
-function placing(doc: JsonObject, node: GraphNode, at: Point): [Path, JsonValue] {
+function placing(doc: JsonObject, node: GraphNode, at: Point): [Path, JsonValue] | undefined {
     const { x, y } = at;
     if (node.type === "frame") {
         const path = ["ui", "conversations", node.conversation];
         const kept = getIn(doc, path);
         return [path, { ...(isObject(kept) ? kept : {}), x, y }];
+    }
+    // The flow agent's binding goes where the layout puts it: it has no place of its own.
+    if (!isFramed(node)) {
+        return undefined;
     }
     // A node's frame is `frame:<conversation>`.
     const conversation = node.frame.slice(node.frame.indexOf(":") + 1);

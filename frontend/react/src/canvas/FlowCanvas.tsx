@@ -28,6 +28,8 @@ import { known, type Flow } from "../flow";
 import type { Run } from "../run";
 import { dropping, type OnDrop } from "./dropping";
 import { flowGraph, type Graph, type GraphEdge, type GraphNode, type ParticipantNode } from "./graph";
+import { triggerLines } from "./binding";
+import { Legend } from "./Legend";
 import { layout, type Placements } from "./layout";
 import { liveOf, type Live } from "./live";
 import { CARD_HANDLES, FRAME_HANDLES, MOOD_WORDS, NODE_TYPES, type CanvasNode, type CardData } from "./nodes";
@@ -128,6 +130,7 @@ export function FlowCanvas({
         >
             <FitToFlow nodes={nodes} />
             <Background variant={BackgroundVariant.Dots} gap={20} size={1.2} />
+            <Legend />
         </ReactFlow>
     );
 }
@@ -332,7 +335,7 @@ export function canvasNodes(graph: Graph, live: Live, placements?: Placements): 
             // library measures it again and draws its edges a frame later, so they blink.
             measured: { width, height },
             ariaLabel: spoken(node, live),
-            ...(parent === undefined ? {} : { parentId: parent, extent: "parent" as const }),
+            ...inFrame(parent),
         };
         switch (node.type) {
             case "participant":
@@ -352,8 +355,17 @@ export function canvasNodes(graph: Graph, live: Live, placements?: Placements): 
             case "end":
             case "router":
                 return { ...common, type: node.type, data: { node } };
+            case "trigger":
+            case "publish":
+                // Where the layout puts it: it has no place of its own to keep.
+                return { ...common, type: node.type, data: { node }, draggable: false };
         }
     });
+}
+
+/** What a node drawn inside a frame (``parent``) says of it to the canvas: kept inside it. */
+function inFrame(parent: string | undefined): { parentId?: string; extent?: "parent" } {
+    return parent === undefined ? {} : { parentId: parent, extent: "parent" };
 }
 
 /** The graph's edges, as the canvas draws them. */
@@ -395,7 +407,7 @@ function frameHandles(
     edge: GraphEdge,
     frames: ReadonlySet<string>,
 ): { sourceHandle?: string; targetHandle?: string } {
-    const sideways = edge.kind === "sequence";
+    const sideways = edge.kind === "sequence" || edge.kind === "binding";
     return {
         ...(frames.has(edge.source)
             ? { sourceHandle: sideways ? FRAME_HANDLES.right : FRAME_HANDLES.topOut }
@@ -439,6 +451,7 @@ const KIND_WORDS: Readonly<Record<GraphEdge["kind"], string>> = {
     return: "Return",
     handoff: "Handoff",
     sequence: "Then",
+    binding: "wactorz",
 };
 
 function labelOf(edge: GraphEdge): string | undefined {
@@ -452,10 +465,8 @@ function labelOf(edge: GraphEdge): string | undefined {
 /** A node as a screen reader names it. */
 function spoken(node: GraphNode, live: Live): string {
     switch (node.type) {
-        case "participant": {
-            const mood = MOOD_WORDS[live.moods.get(node.id) ?? "idle"];
-            return `${node.data.name}, ${node.data.kind}${mood === "" ? "" : `, ${mood}`}`;
-        }
+        case "participant":
+            return spokenCard(node, live);
         case "frame": {
             const state = live.frames.get(node.id);
             const turns =
@@ -470,7 +481,17 @@ function spoken(node: GraphNode, live: Live): string {
             return "End";
         case "router":
             return "Router";
+        case "trigger":
+            return `Runs on ${triggerLines(node).join(", ")}`;
+        case "publish":
+            return `Publishes to ${node.topic}`;
     }
+}
+
+/** A card as a screen reader names it: name, kind, and how it is doing in a run. */
+function spokenCard(node: ParticipantNode, live: Live): string {
+    const mood = MOOD_WORDS[live.moods.get(node.id) ?? "idle"];
+    return `${node.data.name}, ${node.data.kind}${mood === "" ? "" : `, ${mood}`}`;
 }
 
 /** How an edge's ends are named. */
@@ -486,5 +507,9 @@ function nameOf(node: GraphNode): string {
         case "end":
         case "router":
             return `the ${node.type}`;
+        case "trigger":
+            return "what starts a run";
+        case "publish":
+            return "what a run publishes";
     }
 }

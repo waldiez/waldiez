@@ -10,7 +10,8 @@ const FRAME = { type: "frame", id: "frame:c", conversation: "c" } as GraphNode;
 const CARD = { type: "participant", id: "participant:c:a", conversation: "c" } as GraphNode;
 const START: GraphNode = { type: "start", id: "start:c", frame: "frame:c" };
 const STRAY: GraphNode = { type: "end", id: "end:x", frame: "frame:x" };
-const byId = new Map([FRAME, CARD, START, STRAY].map(node => [node.id, node]));
+const TRIGGER: GraphNode = { type: "trigger", id: "agent:in", topics: ["t"], fields: [] };
+const byId = new Map([FRAME, CARD, START, STRAY, TRIGGER].map(node => [node.id, node]));
 
 test("a drop on a frame, a card or a stop is on that conversation; on nothing known, on none", () => {
     expect(conversationAt(byId, "frame:c")).toBe("c");
@@ -18,6 +19,7 @@ test("a drop on a frame, a card or a stop is on that conversation; on nothing kn
     expect(conversationAt(byId, "start:c")).toBe("c");
     expect(conversationAt(byId, "end:x")).toBeUndefined();
     expect(conversationAt(byId, "nothing")).toBeUndefined();
+    expect(conversationAt(byId, "agent:in")).toBeUndefined(); // the agent's binding is in none
     expect(conversationAt(byId, null)).toBeUndefined();
 });
 

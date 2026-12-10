@@ -143,6 +143,11 @@ test("a node dropped inside a frame is kept by its name there; a frame beside wh
     expect(hasPlaces(frame)).toBe(true);
 });
 
+test("the agent's binding has no place to keep: dropping it changes nothing", () => {
+    const start = opened(unplaced());
+    expect(after(start, { type: "place", node: nodeOf(start, "agent:in"), at: { x: 1, y: 2 } })).toBe(start);
+});
+
 test("two drops of one node are two steps; forgetting every place is one", () => {
     const start = opened(review());
     const card = nodeOf(start, "participant:review:writer");

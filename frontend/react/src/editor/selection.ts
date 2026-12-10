@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 /** What the editor has selected: the part of the flow the inspector shows. */
-import type { GraphEdge, GraphNode } from "../canvas";
+import { isFramed, type GraphEdge, type GraphNode } from "../canvas";
 import type { Id, JsonObject, JsonValue } from "../flow";
 import { getIn, isObject, pathOf } from "./doc";
 
@@ -23,12 +23,15 @@ export type Selection =
 /** The flow itself: what is shown when nothing else is selected. */
 export const FLOW: Selection = { kind: "flow" };
 
-/** What picking ``node`` on the canvas selects. */
+/** What picking ``node`` on the canvas selects: the flow, for the agent's binding (its fields are the flow's). */
 export function selectionOfNode(node: GraphNode): Selection {
     if (node.type === "participant") {
         return { kind: "participant", id: node.participant, conversation: node.conversation };
     }
-    return { kind: "conversation", id: conversationOfFrame(node.type === "frame" ? node.id : node.frame) };
+    if (node.type === "frame") {
+        return { kind: "conversation", id: node.conversation };
+    }
+    return isFramed(node) ? { kind: "conversation", id: conversationOfFrame(node.frame) } : FLOW;
 }
 
 /** A frame's conversation, from the frame's id (`frame:<conversation>`). */

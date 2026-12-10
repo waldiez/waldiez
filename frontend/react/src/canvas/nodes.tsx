@@ -12,7 +12,8 @@ import { Handle, Position, type Node, type NodeProps, type NodeTypes } from "@xy
 import { memo, type ReactElement } from "react";
 
 import { avatarUrl, lookFor, type CharacterKind, type Mood } from "../avatars";
-import type { ChooseNode, FrameNode, ParticipantNode, RouterNode, StopNode } from "./graph";
+import type { BindingNode, ChooseNode, FrameNode, ParticipantNode, RouterNode, StopNode } from "./graph";
+import { triggerLines } from "./binding";
 import type { FrameLive } from "./live";
 import { ending } from "./RunTimeline";
 
@@ -33,12 +34,16 @@ export interface StopData extends Record<string, unknown> {
 export interface ChooseData extends Record<string, unknown> {
     readonly node: ChooseNode;
 }
+export interface BindingData extends Record<string, unknown> {
+    readonly node: BindingNode;
+}
 
 export type CardNode = Node<CardData, "participant">;
 export type FrameBoxNode = Node<FrameData, "frame">;
 export type StopPillNode = Node<StopData, "start" | "end" | "router">;
 export type ChooseBoxNode = Node<ChooseData, "choose">;
-export type CanvasNode = CardNode | FrameBoxNode | StopPillNode | ChooseBoxNode;
+export type BindingBoxNode = Node<BindingData, "trigger" | "publish">;
+export type CanvasNode = CardNode | FrameBoxNode | StopPillNode | ChooseBoxNode | BindingBoxNode;
 
 /** How each mood reads, beside the avatar that shows it. */
 export const MOOD_WORDS: Readonly<Record<Mood, string>> = {
@@ -247,6 +252,46 @@ function Choose({ data }: NodeProps<ChooseBoxNode>): ReactElement {
     );
 }
 
+/** A run's fields, as the binding's nodes list them: "{alert, host, text}". */
+function fieldsOf(fields: readonly string[]): string | undefined {
+    return fields.length === 0 ? undefined : `{${fields.join(", ")}}`;
+}
+
+/** A binding node's heading: "subscribes", "scheduled" (a schedule and no topic), or "publishes". */
+function headOf(node: BindingNode): string {
+    if (node.type === "publish") {
+        return "publishes";
+    }
+    return node.topics.length === 0 ? "scheduled" : "subscribes";
+}
+
+/**
+ * The flow agent's binding to wactorz: what starts a run (its topics, its
+ * schedule) and where its output is published, with the fields of each.
+ */
+function Binding({ data }: NodeProps<BindingBoxNode>): ReactElement {
+    const { node } = data;
+    const lines = node.type === "trigger" ? triggerLines(node) : [node.topic];
+    const fields = fieldsOf(node.fields);
+    const all = [...lines, ...(fields === undefined ? [] : [fields])].join("\n");
+    return (
+        <div className={`wz-binding wz-binding-${node.type}`} title={all}>
+            {node.type === "trigger" ? (
+                <Handle type="source" position={Position.Right} isConnectable={false} className="wz-handle" />
+            ) : (
+                <Handle type="target" position={Position.Left} isConnectable={false} className="wz-handle" />
+            )}
+            <span className="wz-binding-head">{headOf(node)}</span>
+            {lines.map(line => (
+                <span key={line} className="wz-binding-line">
+                    {line}
+                </span>
+            ))}
+            {fields === undefined ? null : <span className="wz-binding-fields">{fields}</span>}
+        </div>
+    );
+}
+
 /** The canvas's node kinds, by the `type` the graph gives them. */
 export const NODE_TYPES: NodeTypes = {
     participant: memo(Card),
@@ -255,4 +300,6 @@ export const NODE_TYPES: NodeTypes = {
     end: memo(Stop),
     router: memo(Stop),
     choose: memo(Choose),
+    trigger: memo(Binding),
+    publish: memo(Binding),
 };

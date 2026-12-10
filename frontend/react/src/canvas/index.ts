@@ -12,6 +12,8 @@ export { RunTimeline, type RunTimelineProps } from "./RunTimeline";
 export { Styles } from "./Styles";
 export {
     flowGraph,
+    isFramed,
+    type BindingNode,
     type ChooseNode,
     type EdgeKind,
     type FramedNode,
@@ -20,6 +22,8 @@ export {
     type GraphEdge,
     type GraphNode,
     type ParticipantNode,
+    type PublishNode,
     type RouterNode,
     type StopNode,
+    type TriggerNode,
 } from "./graph";

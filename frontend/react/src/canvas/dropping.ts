@@ -10,7 +10,7 @@
 import type { DragEvent } from "react";
 
 import type { Id } from "../flow";
-import type { GraphNode } from "./graph";
+import { isFramed, type GraphNode } from "./graph";
 
 /** The type the dragged item's text is given under: nothing else is taken. */
 export const DROP_TYPE = "application/x-waldiez";
@@ -26,6 +26,10 @@ export function conversationAt(byId: ReadonlyMap<string, GraphNode>, id: string 
     }
     if (node.type === "frame" || node.type === "participant") {
         return node.conversation;
+    }
+    // The flow agent's binding is in no conversation.
+    if (!isFramed(node)) {
+        return undefined;
     }
     const frame = byId.get(node.frame);
     return frame?.type === "frame" ? frame.conversation : undefined;

@@ -42,6 +42,8 @@ describe("the review example", () => {
             "end:review",
             "participant:review:writer",
             "participant:review:critic",
+            "agent:in",
+            "agent:out",
         ]);
         const frame = graph.nodes[0];
         expect(frame).toMatchObject({ type: "frame", title: "review", maxTurns: 6, step: 1, width: 2 });

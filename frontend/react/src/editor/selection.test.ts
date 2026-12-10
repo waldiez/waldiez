@@ -25,6 +25,8 @@ test("picking a node selects what it stands for", () => {
     expect(selectionOfNode(card)).toEqual({ kind: "participant", id: "w", conversation: "c" });
     expect(selectionOfNode(frame)).toEqual({ kind: "conversation", id: "c" });
     expect(selectionOfNode(start)).toEqual({ kind: "conversation", id: "c" });
+    // The agent's binding: its fields are the flow's.
+    expect(selectionOfNode({ type: "publish", id: "agent:out", topic: "t", fields: [] })).toBe(FLOW);
 });
 
 test.each([

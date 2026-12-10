@@ -149,7 +149,7 @@ test("a run refused says why; a socket lost says so, and the next run opens anot
     );
     await user.click(screen.getByRole("button", { name: "Start" }));
     server.say({ type: "refused", message: "the input does not fit the flow", problems: [] });
-    expect(screen.queryByRole("listitem")).toBeNull();
+    expect(within(screen.getByRole("alert")).queryByRole("listitem")).toBeNull(); // no problems listed
     expect(screen.queryByText("Details")).toBeNull();
     // wactorz's log, when it did not start: folded under the first line.
     await user.click(screen.getByRole("button", { name: "Start" }));

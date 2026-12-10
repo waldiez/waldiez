@@ -18,18 +18,21 @@
  */
 import type { FramePlacement, Id, Point } from "../flow";
 import { own } from "../flow";
-import type { FramedNode, FrameNode, Graph, GraphNode } from "./graph";
+import { isFramed, type FramedNode, type FrameNode, type Graph, type GraphNode } from "./graph";
 
 export const CARD = { width: 184, height: 112 } as const;
 export const STOP = { width: 56, height: 28 } as const;
 export const CHOICE = { width: 152, height: 56 } as const;
 export const ROUTER = { width: 20, height: 20 } as const;
+/** The flow agent's trigger and publish nodes. */
+export const BINDING = { width: 184, height: 92 } as const;
 const GAP = 56;
 const PAD = 28;
 const HEADER = 60;
 const FOOTER = 40;
 const FRAME_GAP = 140;
 const END_GAP = 200;
+const BINDING_GAP = 120;
 
 /** A node's place: relative to its frame for what is inside one. */
 export interface Placed {
@@ -64,6 +67,8 @@ export const ROW_WIDTH = 3600;
  * a row and no wider than ``ROW_WIDTH``, and on in the row after, as text does. A conversation run only from
  * others goes beneath the row that calls it, under the first frame there that
  * does (or, when none of the sequence does, past the end of its last row).
+ * The flow agent's trigger is before the sequence's first frame and its
+ * publish node after the last, each level with its frame's cards.
  */
 export function layout(graph: Graph, placements: Placements = NO_PLACEMENTS): Placed[] {
     const frames = graph.nodes
@@ -84,7 +89,34 @@ export function layout(graph: Graph, placements: Placements = NO_PLACEMENTS): Pl
         const beneath = called.filter(measured => rowOf(measured) === index);
         y = placeRow(graph, { row, beneath, lefts, y }, placed);
     });
-    return placed;
+    return [...placed, ...placeBinding(graph, placed)];
+}
+
+/**
+ * The flow agent's binding, beside the frames its edges join: the trigger left
+ * of the first, the publish node right of the last. With no frame to join (the
+ * sequence's are not drawn), left of where the sequence starts, one below the other.
+ */
+function placeBinding(graph: Graph, placed: readonly Placed[]): Placed[] {
+    const frames = new Map(placed.flatMap(p => (p.node.type === "frame" ? [[p.node.id, p] as const] : [])));
+    const middle = HEADER + CARD.height / 2 - BINDING.height / 2;
+    return graph.nodes.flatMap((node): Placed[] => {
+        if (node.type !== "trigger" && node.type !== "publish") {
+            return [];
+        }
+        const edge = graph.edges.find(e => e.source === node.id || e.target === node.id);
+        const end = node.type === "trigger" ? edge?.target : edge?.source;
+        const joined = end === undefined ? undefined : frames.get(end);
+        if (joined === undefined) {
+            const y = node.type === "trigger" ? 0 : BINDING.height + PAD;
+            return [{ node, x: -(BINDING.width + BINDING_GAP), y, ...BINDING }];
+        }
+        const x =
+            node.type === "trigger"
+                ? joined.x - BINDING.width - BINDING_GAP
+                : joined.x + joined.width + BINDING_GAP;
+        return [{ node, x, y: joined.y + middle, ...BINDING }];
+    });
 }
 
 /** ``frames`` in rows of at most ``ROW_FRAMES`` and ``ROW_WIDTH``, one frame at least each; one row at least (empty with no frames). */
@@ -176,7 +208,7 @@ interface Measured {
 }
 
 function measure(graph: Graph, frame: FrameNode, placement: FramePlacement | undefined): Measured {
-    const held = graph.nodes.filter((n): n is FramedNode => n.type !== "frame" && n.frame === frame.id);
+    const held = graph.nodes.filter(isFramed).filter(n => n.frame === frame.id);
     const choices = held.filter(n => n.type === "choose").length;
     const routed = choices > 0 || held.some(n => n.type === "router");
     const cards = Math.max(frame.width, 1);

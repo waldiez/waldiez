@@ -24,6 +24,8 @@
   --wz-fail: #c0392b;
   --wz-warn: #9a6700;
   --wz-handoff: #9f5bbf;
+  --wz-wactorz: #2f6fdf;
+  --wz-wactorz-tint: #eaf1fe;
 
   color-scheme: light;
   display: flex;
@@ -57,6 +59,8 @@
   --wz-ok: #8fd486;
   --wz-fail: #ff8a7a;
   --wz-warn: #e3b341;
+  --wz-wactorz: #7aa8ff;
+  --wz-wactorz-tint: #1a2436;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -71,6 +75,8 @@
     --wz-ok: #8fd486;
     --wz-fail: #ff8a7a;
     --wz-warn: #e3b341;
+    --wz-wactorz: #7aa8ff;
+    --wz-wactorz-tint: #1a2436;
   }
 }
 
@@ -410,6 +416,87 @@
 }
 .waldiez .wz-edge-failure .react-flow__edge-path {
   stroke: var(--wz-fail);
+}
+.waldiez .wz-edge-binding .react-flow__edge-path {
+  stroke: var(--wz-wactorz);
+}
+
+/* The flow agent's binding to wactorz: what starts a run, where it publishes. */
+.waldiez .wz-binding {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 10px;
+  border: 1.5px solid var(--wz-wactorz);
+  border-radius: 10px;
+  background: var(--wz-wactorz-tint);
+  font-size: 13px;
+  text-align: center;
+}
+
+.waldiez .wz-binding > span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.waldiez .wz-binding-head {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--wz-wactorz);
+}
+
+.waldiez .wz-binding-line {
+  font-weight: 600;
+}
+
+.waldiez .wz-binding-fields {
+  font-size: 12px;
+  color: var(--wz-dim);
+}
+
+/* The key to the edges, folded in a corner of the canvas. */
+.waldiez .wz-legend {
+  font-size: 12px;
+  color: var(--wz-text);
+  background: var(--wz-surface);
+  border: 1px solid var(--wz-line);
+  border-radius: 8px;
+  padding: 4px 10px;
+}
+
+.waldiez .wz-legend summary {
+  cursor: pointer;
+  color: var(--wz-dim);
+  font-weight: 600;
+}
+
+.waldiez .wz-legend ul {
+  margin: 6px 0 2px;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.waldiez .wz-legend li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.waldiez .wz-legend svg {
+  flex: none;
+  overflow: visible;
 }
 
 /* ── the timeline ───────────────────────────────────────────────────────── */
