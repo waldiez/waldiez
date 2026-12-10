@@ -19,6 +19,7 @@ import {
     useViewportStore,
     type Edge,
     type NodeChangeset,
+    type Viewport,
     type XYPosition,
 } from "@xyflow/react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
@@ -127,7 +128,6 @@ export function FlowCanvas({
         >
             <FitToFlow nodes={nodes} />
             <Background variant={BackgroundVariant.Dots} gap={20} size={1.2} />
-            <Controls showInteractive={false} />
         </ReactFlow>
     );
 }
@@ -207,29 +207,91 @@ export function useDragging(
 const NOT_MOVING: ReadonlyMap<string, XYPosition> = new Map();
 
 /**
- * Keeps the flow in view: the whole of it when another flow is opened, when a
- * run's timeline opens beside it, or when the page around it is resized; what
- * was just added, when something was (a conversation inserted far along the
- * sequence would be out of sight, or too small to read). A run's turns leave
- * the flow's shape alone, so they do not move the view.
+ * Keeps the flow in view: the whole of it when a flow is opened, or another
+ * one; what was just added, when something was (a conversation inserted far
+ * along the sequence would be out of sight, or too small to read). A run's
+ * turns leave the flow's shape alone, so they do not move the view. When the
+ * canvas is resized (a run's timeline opening beside it, the page around it,
+ * a scrollbar), a view still as a fit of the whole flow left it is fitted
+ * again; one the reader has zoomed or moved is kept, its middle in the middle.
+ * The zoom buttons are drawn here, so that their fit counts as one.
  */
-function FitToFlow({ nodes }: { readonly nodes: readonly CanvasNode[] }): null {
-    const { fitView } = useReactFlow();
+function FitToFlow({ nodes }: { readonly nodes: readonly CanvasNode[] }): ReactElement {
+    const { fitView, getViewport, setViewport } = useReactFlow();
     const width = useViewportStore(state => state.width);
     const height = useViewportStore(state => state.height);
     // Each node and the frame it is in (itself, for a frame): what of the nodes counts here.
     const shape = nodes.map(node => `${node.id}\t${node.parentId ?? node.id}`).join("\n");
     const shownRef = useRef<ReadonlySet<string> | undefined>(undefined);
+    const shapeRef = useRef<string | undefined>(undefined);
+    const sizeRef = useRef<Size | undefined>(undefined);
+    // Where the last fit of the whole flow left the view, until something else moved it.
+    const fittedRef = useRef<Viewport | undefined>(undefined);
+    const fitWhole = useCallback(async () => {
+        fittedRef.current = undefined;
+        if (await fitView()) {
+            fittedRef.current = getViewport();
+        }
+    }, [fitView, getViewport]);
     useEffect(() => {
-        const lines = shape.split("\n").map(line => {
-            const tab = line.indexOf("\t");
-            return [line.slice(0, tab), line.slice(tab + 1)] as const;
-        });
-        const added = addedFrames(shownRef.current, lines);
-        shownRef.current = new Set(lines.map(([id]) => id));
-        void fitView(added.length === 0 ? undefined : { nodes: added.map(id => ({ id })), maxZoom: 1 });
-    }, [fitView, width, height, shape]);
-    return null;
+        const before = sizeRef.current;
+        sizeRef.current = { width, height };
+        if (shape !== shapeRef.current) {
+            shapeRef.current = shape;
+            const lines = shape.split("\n").map(line => {
+                const tab = line.indexOf("\t");
+                return [line.slice(0, tab), line.slice(tab + 1)] as const;
+            });
+            const added = addedFrames(shownRef.current, lines);
+            shownRef.current = new Set(lines.map(([id]) => id));
+            if (added.length === 0) {
+                void fitWhole();
+            } else {
+                fittedRef.current = undefined;
+                void fitView({ nodes: added.map(id => ({ id })), maxZoom: 1 });
+            }
+            return;
+        }
+        const now = getViewport();
+        if (
+            before === undefined ||
+            before.width === 0 ||
+            before.height === 0 ||
+            asFitted(now, fittedRef.current)
+        ) {
+            void fitWhole();
+        } else {
+            void setViewport(keptCentred(now, before, { width, height }));
+        }
+    }, [fitView, fitWhole, getViewport, setViewport, width, height, shape]);
+    const onFitView = useCallback(() => {
+        void fitWhole();
+    }, [fitWhole]);
+    return <Controls showInteractive={false} onFitView={onFitView} />;
+}
+
+interface Size {
+    readonly width: number;
+    readonly height: number;
+}
+
+/** Whether the view is still where a fit left it (``fitted``, if there was one since it last moved). */
+export function asFitted(now: Viewport, fitted: Viewport | undefined): boolean {
+    return (
+        fitted !== undefined &&
+        Math.abs(now.x - fitted.x) < 0.5 &&
+        Math.abs(now.y - fitted.y) < 0.5 &&
+        Math.abs(now.zoom - fitted.zoom) < 1e-3
+    );
+}
+
+/** The view, on a canvas resized from ``before`` to ``after``: at its zoom, what was in its middle still there. */
+export function keptCentred(view: Viewport, before: Size, after: Size): Viewport {
+    return {
+        x: view.x + (after.width - before.width) / 2,
+        y: view.y + (after.height - before.height) / 2,
+        zoom: view.zoom,
+    };
 }
 
 /**
