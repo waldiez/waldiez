@@ -3,7 +3,7 @@
  */
 /**
  * One transition of a conversation, on its own: its id and priority, when it
- * holds and where it goes. Opened from its row in the conversation, from its
+ * holds, where it goes, and the context values it sets. Opened from its row in the conversation, from its
  * edge on the canvas, or from a problem in it.
  */
 import type { ReactElement } from "react";
@@ -19,6 +19,7 @@ import { fieldOf } from "./routing";
 import { scopeOf, transitionsAt } from "./Routing";
 import type { Selection } from "./selection";
 import { TargetEditor } from "./Target";
+import { JsonField } from "./values";
 
 export interface TransitionProps {
     readonly doc: JsonObject;
@@ -37,7 +38,6 @@ export function TransitionFields(props: TransitionProps): ReactElement {
     const path: Path = ["conversations", conversation, "routing", "transitions", index];
     const id = fieldOf(value, "id");
     const priority = fieldOf(value, "priority");
-    const set = fieldOf(value, "set");
     const common = { put, settle, scope: scopeOf(doc, conversation, flow) };
     return (
         <section aria-label={`Transition ${typeof id === "string" ? id : ""}`}>
@@ -86,11 +86,15 @@ export function TransitionFields(props: TransitionProps): ReactElement {
                 label="When"
             />
             <TargetEditor {...common} value={fieldOf(value, "then")} path={[...path, "then"]} label="Then" />
-            {set === undefined ? null : (
-                <p className="wz-field-hint">
-                    Sets: <code>{JSON.stringify(set)}</code> (edited in the file for now).
-                </p>
-            )}
+            <JsonField
+                label="Sets"
+                path={[...path, "set"]}
+                value={fieldOf(value, "set")}
+                put={put}
+                settle={settle}
+                placeholder='{"status": "{last.text}"}'
+                hint="Context values written when it is taken, before Then: a name each, its value (a string is a template). Later turns read them as {context.name}. Empty: nothing is set."
+            />
             <div className="wz-field wz-delete">
                 <button
                     type="button"

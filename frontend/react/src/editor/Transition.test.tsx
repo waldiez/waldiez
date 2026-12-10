@@ -84,12 +84,17 @@ test("deleting it goes back to its conversation", async () => {
     expect(getIn(changes[0]?.doc ?? {}, ["conversations", "review", "routing", "transitions"])).toEqual([]);
 });
 
-test("its set is shown as it is", () => {
-    show(
+test("its set is edited as an object; emptied, nothing is set", () => {
+    const { puts } = show(
         doc("review.waldiez", ["conversations.review.routing.transitions.0.set", { mood: "done" }]),
         "review",
     );
-    expect(screen.getByText('{"mood":"done"}')).toBeDefined();
+    const box = screen.getByLabelText<HTMLTextAreaElement>("Sets");
+    expect(JSON.parse(box.value)).toEqual({ mood: "done" });
+    fireEvent.change(box, { target: { value: '{"mood": "{last.text}"}' } });
+    expect(puts.at(-1)).toEqual([[...T, "set"], { mood: "{last.text}" }]);
+    fireEvent.change(box, { target: { value: "" } });
+    expect(puts.at(-1)).toEqual([[...T, "set"], undefined]);
 });
 
 test("one with no id or priority, or nothing in it, still shows its fields", () => {
@@ -272,15 +277,21 @@ test.each([
     expect(within(box).getByLabelText<HTMLSelectElement>("Chosen by").value).toBe(shown);
 });
 
-test("another conversation runs: which, with what, kept where; where it returns is shown", async () => {
+test("another conversation runs: which, with what, kept where, and who speaks afterwards", async () => {
     const { puts, box } = then({
         kind: "conversation",
         conversation: "elsewhere",
         return_to: { kind: "stay" },
     });
-    expect(within(box).getByText('{"kind":"stay"}')).toBeDefined();
     await userEvent.type(within(box).getByLabelText("Result kept as"), "k");
     expect(puts).toEqual([[[...THEN, "writes"], "k"]]);
+    const afterwards = group(box, "Afterwards");
+    expect(kind(afterwards).value).toBe("stay");
+    await userEvent.selectOptions(kind(afterwards), "");
+    expect(puts.at(-1)).toEqual([[...THEN, "return_to"], undefined]);
+    await userEvent.selectOptions(kind(afterwards), "round_robin");
+    expect(puts.at(-1)).toEqual([[...THEN, "return_to"], { kind: "round_robin" }]);
+    expect(within(afterwards).getByRole("option", { name: "whoever called it speaks again" })).toBeDefined();
 });
 
 test("a call runs one of the other conversations, its message offered what is in reach after a turn", async () => {

@@ -4,7 +4,8 @@
 /**
  * Where a transition (or the fallback after them) goes, edited as a row: its
  * kind, and on the same line who or which; what runs on (a message, a prompt,
- * the candidates of a choice) beneath it.
+ * the candidates of a choice) beneath it. A call's way back (`return_to`)
+ * is a target of its own, edited the same way inside it.
  */
 import type { ReactElement } from "react";
 
@@ -193,7 +194,6 @@ function ChooseFields(props: RuleProps): ReactElement {
 
 function CallBelow(props: RuleProps): ReactElement {
     const { value, put, settle, scope } = props;
-    const back = fieldOf(value, "return_to");
     return (
         <div className="wz-rule-nest">
             <TextField
@@ -214,11 +214,13 @@ function CallBelow(props: RuleProps): ReactElement {
                 settle={settle}
                 placeholder="not kept in the context"
             />
-            {back === undefined ? null : (
-                <p className="wz-field-hint">
-                    Returns to: <code>{JSON.stringify(back)}</code> (edited in the file for now).
-                </p>
-            )}
+            <TargetEditor
+                {...props}
+                value={fieldOf(value, "return_to")}
+                path={at(props, "return_to")}
+                label="Afterwards"
+                unset="whoever called it speaks again"
+            />
         </div>
     );
 }
