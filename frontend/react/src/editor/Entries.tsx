@@ -11,11 +11,11 @@
  */
 import type { ReactElement } from "react";
 
-import type { Id, JsonObject, JsonValue } from "../flow";
+import type { Id, JsonObject } from "../flow";
 import { useCatalog } from "./catalog";
 import { CatalogNote } from "./CatalogNote";
 import { deleteEntry, type Changed } from "./changes";
-import { getIn, isObject, type Path } from "./doc";
+import { getIn, isObject, stringsAt, type Path } from "./doc";
 import { Delete, NumberField, Select, TextField, type Put } from "./fields";
 import { followName } from "./following";
 import { IdField } from "./IdField";
@@ -50,13 +50,6 @@ function text(doc: JsonObject, path: Path): string | undefined {
 function number(doc: JsonObject, path: Path): number | undefined {
     const value = getIn(doc, path);
     return typeof value === "number" ? value : undefined;
-}
-
-function strings(doc: JsonObject, path: Path): readonly string[] {
-    const value = getIn(doc, path);
-    return Array.isArray(value)
-        ? (value as readonly JsonValue[]).filter((v): v is string => typeof v === "string")
-        : [];
 }
 
 export function ModelFields({ doc, id, put, settle, change }: EntryProps): ReactElement {
@@ -209,7 +202,7 @@ function ModuleFields({ doc, at, put, settle }: KindProps): ReactElement {
             <ListField
                 label="Packages it needs"
                 path={[...at, "requires"]}
-                values={strings(doc, [...at, "requires"])}
+                values={stringsAt(doc, [...at, "requires"])}
                 placeholder="httpx>=0.28"
                 hint="Installed with the export."
                 onChange={next => {
@@ -287,7 +280,7 @@ function McpFields({ doc, at, put, settle }: KindProps): ReactElement {
                     <LinesField
                         label="Program and arguments"
                         path={[...at, "command"]}
-                        values={strings(doc, [...at, "command"])}
+                        values={stringsAt(doc, [...at, "command"])}
                         settle={settle}
                         placeholder={"npx\n-y\n@modelcontextprotocol/server-filesystem"}
                         hint="One to a line."
@@ -298,7 +291,7 @@ function McpFields({ doc, at, put, settle }: KindProps): ReactElement {
                     <ListField
                         label="Variables passed to it"
                         path={[...at, "env"]}
-                        values={strings(doc, [...at, "env"])}
+                        values={stringsAt(doc, [...at, "env"])}
                         placeholder="GITHUB_TOKEN"
                         hint="By name: their values come from the environment it runs in."
                         onChange={next => {
@@ -310,7 +303,7 @@ function McpFields({ doc, at, put, settle }: KindProps): ReactElement {
             <ListField
                 label="Only these of its tools"
                 path={[...at, "include"]}
-                values={strings(doc, [...at, "include"])}
+                values={stringsAt(doc, [...at, "include"])}
                 placeholder="search"
                 hint="Empty: all it lists."
                 onChange={next => {

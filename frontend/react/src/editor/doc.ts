@@ -85,3 +85,11 @@ export function pointerOf(path: Path): string {
 export function isObject(value: JsonValue | undefined): value is JsonObject {
     return typeof value === "object" && value !== null && !Array.isArray(value);
 }
+
+/** The strings of the list at ``path``: none when there is no list, its other items left out. */
+export function stringsAt(doc: JsonObject, path: Path): readonly string[] {
+    const value = getIn(doc, path);
+    return Array.isArray(value)
+        ? (value as readonly JsonValue[]).filter((v): v is string => typeof v === "string")
+        : [];
+}

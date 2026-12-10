@@ -1,7 +1,7 @@
 /**
  * SPDX-License-Identifier: Apache-2.0
  */
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { example, put, type Json } from "../../../testing/flows";
@@ -155,6 +155,23 @@ test("a person's question and how long it waits", () => {
     fireEvent.change(field("Waits (seconds)"), { target: { value: "9" } });
     expect(shown.puts.at(-1)).toEqual([["participants", human[0], "timeout_s"], 9]);
     expect(field("Asks")).toBeDefined();
+});
+
+test("a person's options, added and taken out; none left is none at all", async () => {
+    const at = ["participants", "supervisor", "options"];
+    const shown = show(doc("support.waldiez"), { kind: "participant", id: "supervisor" });
+    expect(screen.getByText("approve")).toBeDefined();
+    await userEvent.type(field("Options"), "escalate{Enter}");
+    expect(shown.puts.at(-1)).toEqual([at, ["approve", "reject", "escalate"]]);
+    fireEvent.click(screen.getByRole("button", { name: "Take approve out" }));
+    expect(shown.puts.at(-1)).toEqual([at, ["reject"]]);
+    cleanup();
+    const one = show(doc("support.waldiez", ["participants.supervisor.options", ["only"]]), {
+        kind: "participant",
+        id: "supervisor",
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Take only out" }));
+    expect(one.puts.at(-1)).toEqual([at, undefined]);
 });
 
 test("a participant names the conversations it is in, a conversation its participants", async () => {

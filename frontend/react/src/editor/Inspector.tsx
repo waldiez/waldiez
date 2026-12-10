@@ -26,7 +26,7 @@ import {
     type Changed,
 } from "./changes";
 import { HandoffFields, ToolsField, type AbilitiesProps } from "./Abilities";
-import { getIn, isObject, type Path } from "./doc";
+import { getIn, isObject, stringsAt, type Path } from "./doc";
 import { AdvancedId } from "./IdField";
 import { Delete, NumberField, Select, TextField, type Put } from "./fields";
 import { ParticipantAvatar, Portrait } from "./Look";
@@ -35,6 +35,7 @@ import { FlowFields } from "./FlowFields";
 import { SaidOf } from "./marks";
 import { followName } from "./following";
 import { LeavingFields } from "./Leaving";
+import { ListField } from "./values";
 import { Members } from "./Members";
 import { wordsFor } from "./names";
 import { chosenModel, defaultModelWords, modelOptions } from "./models";
@@ -327,6 +328,17 @@ function HumanFields({ doc, offers, id, put, settle }: KindProps): ReactElement 
                 value={text(doc, at("prompt"))}
                 lines={3}
                 offers={offers}
+            />
+            <ListField
+                label="Options"
+                path={at("options")}
+                values={stringsAt(doc, at("options"))}
+                placeholder="a new answer"
+                hint="The answers the person picks from, in order; the turns it can pass and the finish are offered after them. None: the person answers in their own words."
+                onChange={next => {
+                    put(at("options"), next.length === 0 ? undefined : next);
+                    settle();
+                }}
             />
             <NumberField
                 {...common}

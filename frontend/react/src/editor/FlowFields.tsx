@@ -9,9 +9,9 @@
  */
 import type { ReactElement } from "react";
 
-import type { Id, JsonObject, JsonValue } from "../flow";
+import type { Id, JsonObject } from "../flow";
 import { startWith, type Changed } from "./changes";
-import { getIn, isObject, type Path } from "./doc";
+import { getIn, isObject, stringsAt, type Path } from "./doc";
 import { NumberField, Select, TextField, type Put } from "./fields";
 import { AgentAvatar, AgentPortrait } from "./Look";
 import { SaidOf } from "./marks";
@@ -43,12 +43,7 @@ function number(doc: JsonObject, path: Path): number | undefined {
 /** The strings at ``path``: a list's, or one string as a list of one. */
 function strings(doc: JsonObject, path: Path): readonly string[] {
     const value = getIn(doc, path);
-    if (typeof value === "string") {
-        return [value];
-    }
-    return Array.isArray(value)
-        ? (value as readonly JsonValue[]).filter((v): v is string => typeof v === "string")
-        : [];
+    return typeof value === "string" ? [value] : stringsAt(doc, path);
 }
 
 export function FlowFields({ doc, put, settle, select, change }: FlowFieldsProps): ReactElement {
