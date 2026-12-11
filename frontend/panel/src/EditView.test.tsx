@@ -89,7 +89,7 @@ test("Open a copy opens the running flow in the editor, kept while the tab shows
     expect(await screen.findByText(/judged by this deployment's settings/)).toBeDefined();
     expect(host.asked).toEqual(expect.arrayContaining([POLICY_ROUTE, TOOLS_ROUTE]));
     await user.clear(flowName());
-    await user.type(flowName(), "Support desk, again");
+    await user.paste("Support desk, again"); // into the name, cleared and focused: typed, each key redraws the editor
     act(() => {
         host.navigate(["desk"]);
     });

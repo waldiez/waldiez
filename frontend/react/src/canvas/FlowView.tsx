@@ -5,7 +5,8 @@
  * A flow and its runs, ready to embed: the canvas, the run it follows, the
  * turns of that run, a picker when there are several, and over its turns the
  * questions it waits on a person for, when its host gives them (another run's
- * are one click away).
+ * are one click away). A host that can stop runs gets "Stop run" beside the
+ * figures of the one followed, while it goes.
  *
  * It styles itself (its stylesheet goes in the page once, however many views
  * there are), so an embedder imports nothing but the component, and it works
@@ -15,12 +16,12 @@ import { ReactFlowProvider } from "@xyflow/react";
 import { useState, type ReactElement } from "react";
 
 import type { Flow, Problem } from "../flow";
-import { NO_RUNS, type Run, type Runs } from "../run";
+import { NO_RUNS, type Run, type Runs, type RunTimes } from "../run";
 import { FlowChips } from "./FlowChips";
 import { FlowCanvas, type ColorScheme } from "./FlowCanvas";
 import { ProblemList } from "./ProblemList";
 import { Questions, type Asked } from "./Questions";
-import { RunFigures, type RunTimes } from "./RunFigures";
+import { RunFigures } from "./RunFigures";
 import { RunPicker } from "./RunPicker";
 import { RunTimeline } from "./RunTimeline";
 import { Styles } from "./Styles";
@@ -87,6 +88,7 @@ function Followed({
     times,
     picked,
     onPick,
+    stop,
 }: {
     readonly flow: Flow;
     readonly runs: Runs;
@@ -94,13 +96,36 @@ function Followed({
     readonly times: ReadonlyMap<string, RunTimes> | undefined;
     readonly picked: string | undefined;
     readonly onPick: (run: string | undefined) => void;
+    readonly stop: Stopping | undefined;
 }): ReactElement {
+    // The run followed while it goes, if its host can stop it.
+    const stoppable =
+        run !== undefined && run.ended === undefined && stop?.can(run.id) === true
+            ? { run: run.id, onStop: stop.onStop }
+            : undefined;
     return (
         <>
             {run === undefined ? null : <RunFigures flow={flow} run={run} times={times?.get(run.id)} />}
+            {stoppable === undefined ? null : (
+                <button
+                    type="button"
+                    className="wz-stop-run"
+                    onClick={() => {
+                        stoppable.onStop(stoppable.run);
+                    }}
+                >
+                    Stop run
+                </button>
+            )}
             {runs.order.length > 1 ? <RunPicker runs={runs} selected={picked} onSelect={onPick} /> : null}
         </>
     );
+}
+
+/** Which runs a host can stop, and how. */
+export interface Stopping {
+    readonly can: (run: string) => boolean;
+    readonly onStop: (run: string) => void;
 }
 
 /** The runs other than the one shown that ask a question, as they started. */
@@ -133,6 +158,8 @@ export interface FlowViewProps {
     readonly onAnswer?: (id: string, answer: string) => void;
     /** When its runs were heard of first and last, by run id: the run followed's "Elapsed". */
     readonly times?: ReadonlyMap<string, RunTimes>;
+    /** Stops a run: "Stop run" is offered for the run followed while it goes, if `can` says so. */
+    readonly stop?: Stopping;
 }
 
 export function FlowView({
@@ -143,6 +170,7 @@ export function FlowView({
     questions,
     onAnswer,
     times,
+    stop,
 }: FlowViewProps): ReactElement {
     // The run the reader picked; while none is, the view follows the newest.
     const [picked, setPicked] = useState<string | undefined>(undefined);
@@ -162,6 +190,7 @@ export function FlowView({
                     times={times}
                     picked={picked}
                     onPick={setPicked}
+                    stop={stop}
                 />
             </header>
             <div className="wz-body">

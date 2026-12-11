@@ -7,7 +7,7 @@
  */
 import type { Id, Outcome } from "../flow";
 import type { Mood } from "../avatars";
-import { lastTurn, type Run, type Turn } from "../run";
+import { lastTurn, type Run, type RunOutcome, type Turn } from "../run";
 import type { Graph } from "./graph";
 
 /** A frame, as the run has it. */
@@ -35,7 +35,7 @@ export const IDLE: Live = { moods: new Map(), frames: new Map() };
  * thinking; between turns the latest speaker is speaking. The rest of that
  * conversation is idle, as are those of a conversation that has ended; those of
  * a conversation not reached yet are waiting. Once the run has ended, every one
- * is idle, or failed when it ended other than in success.
+ * is idle, or failed when it failed or broke (stopped is not failing).
  */
 export function liveOf(graph: Graph, run: Run | undefined): Live {
     if (run === undefined) {
@@ -72,9 +72,13 @@ function frameOf(conversation: Id, active: Id | undefined, run: Run): FrameLive 
     };
 }
 
+/** The ends a run's participants are drawn failed for: stopping is no one's failure. */
+const FAILING: ReadonlySet<RunOutcome> = new Set<RunOutcome>(["failure", "error"]);
+
 function moodOf(conversation: Id, participant: Id, active: Id | undefined, run: Run): Mood {
     if (run.ended !== undefined) {
-        return run.ended.outcome === "success" ? "idle" : "failed"; // over: nobody waits
+        // Over: nobody waits.
+        return FAILING.has(run.ended.outcome) ? "failed" : "idle";
     }
     if (run.conversations.get(conversation)?.ended !== undefined) {
         return "idle"; // its conversation is over

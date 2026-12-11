@@ -7,14 +7,14 @@
  * so a refresh or a shared link opens the same one; `#/waldiez/_edit` is the
  * editor, a name no flow agent can have.
  */
-import { eventsTopic, follow, NO_RUNS, readEvent, type JsonObject, type Runs } from "@waldiez/react";
+import { clocked, eventsTopic, follow, NO_RUNS, readEvent, type JsonObject } from "@waldiez/react";
 import { useEffect, useMemo, useReducer, useState, type ReactElement } from "react";
 
 import { EditView } from "./EditView";
 import { agentOf, FLOWS_ROUTE, readListing, type Listed } from "./flows";
 import type { PanelHost } from "./host";
 import { Relister } from "./relist";
-import { Running } from "./Running";
+import { Running, type Followed } from "./Running";
 import { useHostScheme } from "./scheme";
 import { useEdited } from "./useEdited";
 
@@ -32,10 +32,12 @@ type Loading =
       };
 
 /** Every flow agent's runs, by agent. */
-type AllRuns = ReadonlyMap<string, Runs>;
+type AllRuns = ReadonlyMap<string, Followed>;
+
+const NOTHING_FOLLOWED: Followed = { runs: NO_RUNS, times: new Map() };
 
 type Change =
-    | { readonly kind: "event"; readonly agent: string; readonly payload: unknown }
+    | { readonly kind: "event"; readonly agent: string; readonly payload: unknown; readonly at: number }
     | { readonly kind: "keep"; readonly agents: ReadonlySet<string> };
 
 function changed(all: AllRuns, change: Change): AllRuns {
@@ -46,13 +48,15 @@ function changed(all: AllRuns, change: Change): AllRuns {
     if (event === undefined) {
         return all;
     }
-    return new Map(all).set(change.agent, follow(all.get(change.agent) ?? NO_RUNS, event));
+    const before = all.get(change.agent) ?? NOTHING_FOLLOWED;
+    const runs = follow(before.runs, event);
+    return new Map(all).set(change.agent, { runs, times: clocked(before.times, runs, event, change.at) });
 }
 
 export function PanelApp({ host }: { readonly host: PanelHost }): ReactElement {
     const [loading, setLoading] = useState<Loading>({ state: "loading" });
     const [route, setRoute] = useState<readonly string[]>(() => host.route());
-    const [runs, dispatch] = useReducer(changed, new Map<string, Runs>());
+    const [runs, dispatch] = useReducer(changed, new Map<string, Followed>());
     const editing = useEdited();
     const scheme = useHostScheme();
 
@@ -100,7 +104,7 @@ export function PanelApp({ host }: { readonly host: PanelHost }): ReactElement {
                     return;
                 }
                 relister.heard(agent);
-                dispatch({ kind: "event", agent, payload });
+                dispatch({ kind: "event", agent, payload, at: Date.now() });
             }),
         [host, relister],
     );
@@ -218,7 +222,7 @@ function Shown({
     readonly host: PanelHost;
     readonly entry: Listed | undefined;
     readonly asked: string | undefined;
-    readonly runs: Runs | undefined;
+    readonly runs: Followed | undefined;
     /** Opens a copy of a flow in the editor. */
     readonly onEdit: (doc: JsonObject) => void;
 }): ReactElement {

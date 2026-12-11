@@ -9,11 +9,32 @@
  * was opened, or reloaded, since) may be waiting on a person all the same. A run
  * not heard from for `QUIET_AFTER_MS` counts as going no more: its end may have
  * been missed (the tab was asleep), or it waits on a person, whose question is shown.
+ * A run started here can be stopped here, while this tab is open: one a message
+ * started is wactorz's, and the route says so for any other. A question of a run
+ * seen to end is not shown: wactorz keeps it open, but no answer to it is used.
  */
-import { FlowView, givenInput, inputHint, type ColorScheme, type Flow, type Runs } from "@waldiez/react";
-import { useEffect, useId, useState, type ReactElement } from "react";
+import {
+    FlowView,
+    givenInput,
+    inputHint,
+    type ColorScheme,
+    type Flow,
+    type Runs,
+    type RunTimes,
+    type Stopping,
+} from "@waldiez/react";
+import { useEffect, useId, useMemo, useState, type ReactElement } from "react";
 
-import { answerOf, posted, QUESTIONS_ROUTE, readOpen, runsRoute, type Open } from "./asking";
+import {
+    answerOf,
+    posted,
+    QUESTIONS_ROUTE,
+    readOpen,
+    runsRoute,
+    startedRun,
+    stopRoute,
+    type Open,
+} from "./asking";
 import type { PanelHost } from "./host";
 
 /** How often the questions are read while a run is going. */
@@ -23,11 +44,17 @@ export const IDLE_ASK_EVERY_MS = 10_000;
 /** How long a run is heard nothing from before it counts as going no more. */
 export const QUIET_AFTER_MS = 60_000;
 
+/** An agent's runs as its events tell them, and when each began and ended by this tab's clock. */
+export interface Followed {
+    readonly runs: Runs;
+    readonly times: ReadonlyMap<string, RunTimes>;
+}
+
 export interface RunningProps {
     readonly host: PanelHost;
     readonly agent: string;
     readonly flow: Flow;
-    readonly runs: Runs | undefined;
+    readonly runs: Followed | undefined;
     readonly colorMode: ColorScheme;
     /** How often the questions are read while a run is going. */
     readonly askEveryMs?: number;
@@ -43,7 +70,7 @@ export function Running({
     host,
     agent,
     flow,
-    runs,
+    runs: followed,
     colorMode,
     askEveryMs = ASK_EVERY_MS,
     idleAskEveryMs = IDLE_ASK_EVERY_MS,
@@ -54,6 +81,9 @@ export function Running({
     const [input, setInput] = useState("");
     const [trouble, setTrouble] = useState<string>();
     const [open, setOpen] = useState<readonly Open[]>([]);
+    // The runs this tab started, which it can stop.
+    const [mine, setMine] = useState<ReadonlySet<string>>(() => new Set());
+    const runs = followed?.runs;
     // The runs as they were when they fell quiet: each event makes new ones.
     const [quiet, setQuiet] = useState<Runs>();
     useEffect(() => {
@@ -89,8 +119,28 @@ export function Running({
         const answer = await host.request(runsRoute(agent), posted(body));
         if (!answer.ok) {
             setTrouble(`Not run: ${answer.error}`);
+            return;
+        }
+        const run = startedRun(answer.value);
+        if (run !== undefined) {
+            setMine(before => new Set(before).add(run));
         }
     };
+
+    const stop = useMemo<Stopping>(
+        () => ({
+            can: run => mine.has(run),
+            onStop: run => {
+                setTrouble(undefined);
+                void host.request(stopRoute(agent, run), posted("{}")).then(answer => {
+                    if (!answer.ok) {
+                        setTrouble(`Not stopped: ${answer.error}`);
+                    }
+                });
+            },
+        }),
+        [mine, host, agent],
+    );
 
     const reply = async (id: string, given: string): Promise<void> => {
         // The question answered is one shown, so one open.
@@ -144,8 +194,11 @@ export function Running({
                 <FlowView
                     flow={flow}
                     colorMode={colorMode}
-                    {...(runs === undefined ? {} : { runs })}
-                    questions={open}
+                    {...(followed === undefined ? {} : { runs: followed.runs, times: followed.times })}
+                    stop={stop}
+                    questions={open.filter(
+                        q => q.run === undefined || runs?.byId.get(q.run)?.ended === undefined,
+                    )}
                     onAnswer={(id, given) => void reply(id, given)}
                 />
             </div>

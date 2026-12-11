@@ -3,11 +3,11 @@
  */
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { follow, NO_RUNS, parseFlow, readEvent, type Flow, type Runs } from "@waldiez/react";
+import { follow, NO_RUNS, parseFlow, readEvent, type Flow, type Runs, type RunTimes } from "@waldiez/react";
 
 import { example } from "../../testing/flows";
 import type { Answer, PanelHost } from "./host";
-import { Running } from "./Running";
+import { Running, type Followed } from "./Running";
 
 /** A dashboard answering by route, which records what was asked. */
 class Routed implements PanelHost {
@@ -43,11 +43,20 @@ class Routed implements PanelHost {
 const parsed = parseFlow(example("review.waldiez"));
 const FLOW: Flow = parsed.ok ? parsed.flow : (undefined as never);
 
-function runsOf(...payloads: Record<string, unknown>[]): Runs {
-    return payloads.reduce<Runs>((runs, payload) => {
-        const event = readEvent({ run: "r1", conversation: "review", depth: 0, ...payload });
-        return event === undefined ? runs : follow(runs, event);
+function runsOf(...payloads: Record<string, unknown>[]): Followed {
+    return runOf("r1", new Map(), ...payloads);
+}
+
+function runOf(
+    run: string,
+    times: ReadonlyMap<string, RunTimes>,
+    ...payloads: Record<string, unknown>[]
+): Followed {
+    const runs = payloads.reduce<Runs>((before, payload) => {
+        const event = readEvent({ run, conversation: "review", depth: 0, ...payload });
+        return event === undefined ? before : follow(before, event);
     }, NO_RUNS);
+    return { runs, times };
 }
 
 const GOING = runsOf({ event: "speaking", seq: 1, turn: 1, speaker: "writer" });
@@ -55,6 +64,7 @@ const ENDED = runsOf(
     { event: "speaking", seq: 1, turn: 1, speaker: "writer" },
     { event: "done", seq: 2, outcome: "success", reason: "approved", output: null },
 );
+const NOT_OPEN: Answer<unknown> = { ok: true, value: { open: [] } };
 const OPEN = {
     ok: true as const,
     value: {
@@ -79,7 +89,7 @@ const OPEN = {
     },
 };
 
-function show(host: Routed, runs: Runs | undefined): ReturnType<typeof render> {
+function show(host: Routed, runs: Followed | undefined): ReturnType<typeof render> {
     return render(
         <Running
             host={host}
@@ -201,4 +211,63 @@ test("a run heard nothing from for a while counts as going no more: its question
     } finally {
         vi.useRealTimers();
     }
+});
+
+test("a run started here is stopped here while it goes, and a stop refused says why", async () => {
+    let stopping: Answer<unknown> = { ok: false, error: "it has ended" };
+    const host = new Routed(path =>
+        path.endsWith("/stop")
+            ? stopping
+            : path.endsWith("/runs")
+              ? { ok: true, value: { run: "r2" } }
+              : NOT_OPEN,
+    );
+    const user = userEvent.setup();
+    const speaking = { event: "speaking", seq: 1, turn: 1, speaker: "writer" };
+    const going = runOf("r2", new Map([["r2", { began: Date.now() - 41_000 }]]), speaking);
+    const { rerender } = show(host, going);
+    expect(screen.getByText("0:41")).toBeDefined(); // the tab's clock, through to the bar
+    expect(screen.queryByRole("button", { name: "Stop run" })).toBeNull(); // not started here
+    await user.click(screen.getByRole("button", { name: "Run" }));
+    await user.click(await screen.findByRole("button", { name: "Stop run" }));
+    expect(host.asked).toContainEqual(["/api/waldiez/flows/draft-review/runs/r2/stop", "{}"]);
+    expect((await screen.findByRole("alert")).textContent).toBe("Not stopped: it has ended");
+    stopping = { ok: true, value: { run: "r2" } };
+    await user.click(screen.getByRole("button", { name: "Stop run" }));
+    await waitFor(() => {
+        expect(screen.queryByRole("alert")).toBeNull();
+    });
+    const done = { event: "done", seq: 2, outcome: "stopped", reason: "stopped", output: null };
+    rerender(
+        <Running
+            host={host}
+            agent="draft-review"
+            flow={FLOW}
+            runs={runOf("r2", new Map(), speaking, done)}
+            colorMode="light"
+            askEveryMs={20}
+            onEdit={() => undefined}
+        />,
+    );
+    expect(screen.queryByRole("button", { name: "Stop run" })).toBeNull(); // ended
+});
+
+test("a start answered with no run id leaves nothing to stop", async () => {
+    const host = new Routed(path => (path.endsWith("/runs") ? { ok: true, value: {} } : NOT_OPEN));
+    const user = userEvent.setup();
+    show(host, runOf("r2", new Map(), { event: "speaking", seq: 1, turn: 1, speaker: "writer" }));
+    await user.click(screen.getByRole("button", { name: "Run" }));
+    await waitFor(() => {
+        expect(host.paths()).toContain("/api/waldiez/flows/draft-review/runs");
+    });
+    expect(screen.queryByRole("button", { name: "Stop run" })).toBeNull();
+});
+
+test("a question of a run seen to end is not shown, though wactorz still has it open", async () => {
+    const host = new Routed(() => OPEN);
+    show(host, ENDED);
+    await waitFor(() => {
+        expect(host.paths()).toContain("/api/questions");
+    });
+    expect(screen.queryByRole("form", { name: "Approve?" })).toBeNull();
 });

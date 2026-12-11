@@ -6,7 +6,16 @@
  * events the live canvas follows, the questions waiting on the person, and why
  * a run did not start. A pure reducer, as the library's `follow` is.
  */
-import { follow, NO_RUNS, readEvent, type Asked, type Runs, type RunTimes } from "@waldiez/react";
+import {
+    allEnded,
+    clocked,
+    follow,
+    NO_RUNS,
+    readEvent,
+    type Asked,
+    type Runs,
+    type RunTimes,
+} from "@waldiez/react";
 
 /** Where a run goes: here, in `waldiez edit`'s process, or on a wactorz started for it. */
 export type Where = "here" | "wactorz";
@@ -79,7 +88,7 @@ export function heard(state: RunState, message: unknown, now: number): RunState 
 export function lost(state: RunState, now: number): RunState {
     return {
         ...state,
-        times: new Map([...state.times].map(([run, times]) => [run, { ended: now, ...times }])),
+        times: allEnded(state.times, now),
         going: false,
         starting: false,
         questions: [],
@@ -93,14 +102,8 @@ function withEvent(state: RunState, payload: unknown, now: number): RunState {
         return state;
     }
     const runs = follow(state.runs, event);
-    const done = event.event === "done";
-    const timed = state.times.get(event.run) ?? { began: now };
-    const times = new Map([...state.times].filter(([run]) => runs.byId.has(run))).set(
-        event.run,
-        done ? { ...timed, ended: now } : timed,
-    );
-    const told = { ...state, runs, times, starting: false };
-    return done ? { ...told, going: false, questions: [] } : told;
+    const told = { ...state, runs, times: clocked(state.times, runs, event, now), starting: false };
+    return event.event === "done" ? { ...told, going: false, questions: [] } : told;
 }
 
 function withQuestion(state: RunState, said: Readonly<Record<string, unknown>>): RunState {

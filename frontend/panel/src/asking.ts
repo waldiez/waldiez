@@ -19,6 +19,17 @@ export function runsRoute(agent: string): string {
     return `/api/waldiez/flows/${encodeURIComponent(agent)}/runs`;
 }
 
+/** Where the run ``run`` of ``agent`` is stopped. */
+export function stopRoute(agent: string, run: string): string {
+    return `${runsRoute(agent)}/${encodeURIComponent(run)}/stop`;
+}
+
+/** The run id in the runs route's answer to a start, if it is one. */
+export function startedRun(value: unknown): string | undefined {
+    const run = isObject(value) ? value["run"] : undefined;
+    return typeof run === "string" ? run : undefined;
+}
+
 /** A question one of the agent's runs asks, with the agent's id it is answered through. */
 export interface Open extends Asked {
     readonly agentId: string;

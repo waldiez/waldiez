@@ -41,9 +41,12 @@ export function ending(
     reason: string,
 ): { readonly words: string; readonly tone: string } {
     const unchosen = outcome === "success" ? UNCHOSEN_ENDINGS[reason] : undefined;
-    return unchosen === undefined
-        ? { words: `${OUTCOME_LABELS[outcome]}: ${reason}`, tone: outcome }
-        : { words: unchosen, tone: "unchosen" };
+    if (unchosen !== undefined) {
+        return { words: unchosen, tone: "unchosen" };
+    }
+    const label = OUTCOME_LABELS[outcome];
+    // A reason that only repeats the label ("stopped: stopped") is said once.
+    return { words: reason === label ? label : `${label}: ${reason}`, tone: outcome };
 }
 
 /** How many levels of sub-conversation a turn is indented by, at most. */

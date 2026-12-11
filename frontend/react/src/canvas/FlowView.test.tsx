@@ -166,6 +166,47 @@ test("a run that ended says how, and a failed one marks everyone", () => {
     expect(node("critic, llm, failed")).toBeDefined();
 });
 
+test("a stopped run marks nobody failed: nobody failed", () => {
+    render(
+        <FlowView
+            flow={REVIEW}
+            runs={runsOf([turn("r1", 1, "writer", "v1"), doneEvent("r1", "stopped", "stopped")])}
+        />,
+    );
+    expect(within(screen.getByRole("region", { name: "Turns" })).getByText("stopped")).toBeDefined();
+    expect(node("writer, llm")).toBeDefined();
+    expect(node("critic, llm")).toBeDefined();
+});
+
+test("Stop run is offered for the run followed while it goes, when its host can stop it", async () => {
+    const user = userEvent.setup();
+    const stopped: string[] = [];
+    const stop = {
+        can: (run: string) => run !== "theirs",
+        onStop: (run: string) => {
+            stopped.push(run);
+        },
+    };
+    const going = runsOf([turn("r1", 1, "writer", "v1")]);
+    const { rerender } = render(<FlowView flow={REVIEW} runs={going} stop={stop} />);
+    await user.click(screen.getByRole("button", { name: "Stop run" }));
+    expect(stopped).toEqual(["r1"]);
+    rerender(<FlowView flow={REVIEW} runs={going} />);
+    expect(screen.queryByRole("button", { name: "Stop run" })).toBeNull(); // a host that cannot stop
+    rerender(<FlowView flow={REVIEW} runs={runsOf([turn("theirs", 1, "writer", "v1")])} stop={stop} />);
+    expect(screen.queryByRole("button", { name: "Stop run" })).toBeNull(); // not one it can stop
+    rerender(
+        <FlowView
+            flow={REVIEW}
+            runs={runsOf([turn("r1", 1, "writer", "v1"), doneEvent("r1", "success", "approved")])}
+            stop={stop}
+        />,
+    );
+    expect(screen.queryByRole("button", { name: "Stop run" })).toBeNull(); // ended
+    rerender(<FlowView flow={REVIEW} stop={stop} />);
+    expect(screen.queryByRole("button", { name: "Stop run" })).toBeNull(); // no run
+});
+
 test("with several runs, the newest is followed until another is picked", async () => {
     const user = userEvent.setup();
     const runs = runsOf([
@@ -498,6 +539,13 @@ test.each([
     ["success", "max_turns", "ended: it reached its most turns", "unchosen"],
     ["success", "approved", "done: approved", "success"],
     ["failure", "no_route", "failed: no_route", "failure"],
+    ["stopped", "stopped", "stopped", "stopped"],
+    [
+        "stopped",
+        "held at one pause for longer than 1800 s",
+        "stopped: held at one pause for longer than 1800 s",
+        "stopped",
+    ],
 ] as const)("a run ended in %s (%s) is said as %j", (outcome, reason, words, tone) => {
     expect(ending(outcome, reason)).toEqual({ words, tone });
 });

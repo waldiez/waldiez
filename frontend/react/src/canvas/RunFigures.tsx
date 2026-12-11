@@ -9,7 +9,7 @@
 import { useEffect, useState, type ReactElement } from "react";
 
 import { maxTurns, own, type Flow } from "../flow";
-import type { Run } from "../run";
+import type { Run, RunTimes } from "../run";
 import { dollars } from "./RunTimeline";
 
 /** The turn ``run`` is taking (or took last), and the most its conversation takes. */
@@ -36,13 +36,6 @@ function two(n: number): string {
 
 /** How often a run going is retimed, in milliseconds. */
 export const TICK_MS = 1000;
-
-/** When a run was first heard of and last, in milliseconds since the epoch (`Date.now()`). */
-export interface RunTimes {
-    readonly began: number;
-    /** Unset while it goes. */
-    readonly ended?: number;
-}
 
 export interface RunFiguresProps {
     readonly flow: Flow;

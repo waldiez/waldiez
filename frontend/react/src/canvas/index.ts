@@ -3,11 +3,11 @@
  */
 export { FlowCanvas, type ColorScheme, type FlowCanvasProps } from "./FlowCanvas";
 export { DROP_TYPE, type OnDrop } from "./dropping";
-export { FlowView, type FlowViewProps } from "./FlowView";
+export { FlowView, type FlowViewProps, type Stopping } from "./FlowView";
 export { ProblemList, problemCount, type ProblemListProps } from "./ProblemList";
 export { Questions, type Asked, type QuestionsProps } from "./Questions";
 export { layout, placeName, type Placed, type Placements } from "./layout";
-export { elapsed, RunFigures, runTurn, TICK_MS, type RunFiguresProps, type RunTimes } from "./RunFigures";
+export { elapsed, RunFigures, runTurn, TICK_MS, type RunFiguresProps } from "./RunFigures";
 export { RunPicker, type RunPickerProps } from "./RunPicker";
 export { RunTimeline, type RunTimelineProps } from "./RunTimeline";
 export { Styles } from "./Styles";
