@@ -145,11 +145,7 @@ async def run_local(
     anything starts. The flow's tools are opened for the run and closed after it.
     """
     flow = run.flow
-    schema = flow.agent.input_schema
-    if schema is not None:
-        errors = reply_problems(schema, given)  # as the loader checks a scheduled run's input
-        if errors != []:
-            raise InvalidInputError(errors)
+    check_input(run, given)
     tools = resolve(flow, folder=run.folder)
 
     def resolved(mid: str, _model: Model) -> Completer:
@@ -162,6 +158,15 @@ async def run_local(
         return await engine.run(given)
     finally:
         await close_tools(tools)
+
+
+def check_input(run: LocalRun, given: JsonObject) -> None:
+    """Raise `InvalidInputError` when ``given`` breaks the flow's ``input_schema``."""
+    schema = run.flow.agent.input_schema
+    if schema is not None:
+        errors = reply_problems(schema, given)  # as the loader checks a scheduled run's input
+        if errors != []:
+            raise InvalidInputError(errors)
 
 
 def _system_model(provider: str, model: str | None) -> Completer:
@@ -177,4 +182,4 @@ def _system_model(provider: str, model: str | None) -> Completer:
     return system
 
 
-__all__ = ["LocalRun", "LocalRunError", "prepare", "run_local"]
+__all__ = ["LocalRun", "LocalRunError", "check_input", "prepare", "run_local"]

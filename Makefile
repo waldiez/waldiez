@@ -54,7 +54,7 @@ help:
 	@echo "fmt           format everything (py-fmt, js-fmt)"
 	@echo "lint          lint and type-check everything (py-lint, py-typecheck, js-lint)"
 	@echo "test          every test (py-test, js-test)"
-	@echo "build         build the frontend: the library, the page, and the tab into waldiez/ext"
+	@echo "build         build the frontend: the library, the pages, the tab and the notebook view"
 	@echo "docs          the docs site into site/: the guide (docs/), the API reference, the schema"
 	@echo "docs-check    build the docs site and keep nothing; fails on any problem"
 	@echo "docs-serve    build the docs site and serve it on :8001"

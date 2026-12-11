@@ -31,7 +31,7 @@ from waldiez.local import prepare, run_local
 from waldiez.telling import answer_of, answer_prompt, event_lines, not_an_option, question_lines
 
 #: Answers a person's question in their place: the option picked, or the words.
-Ask = Callable[[Question], "str | Awaitable[str]"]
+Ask = Callable[[Question], str | Awaitable[str]]
 
 #: Reads one line the person types, after showing the prompt (``input``): it blocks.
 LineReader = Callable[[str], str]

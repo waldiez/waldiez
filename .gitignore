@@ -33,4 +33,6 @@ htmlcov/
 
 # Built from frontend/panel (`make build`); shipped in the wheel as an artifact.
 waldiez/ext/panel.js
+# Built from frontend/widget (`make build`); the notebook view's script, shipped the same way.
+waldiez/widget.js
 waldiez/edit/static/

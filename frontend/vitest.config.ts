@@ -19,14 +19,14 @@ export default defineConfig({
     test: {
         environment: "happy-dom",
         globals: true,
-        include: ["{react,site,panel,edit}/src/**/*.test.{ts,tsx}"],
+        include: ["{react,site,panel,edit,widget}/src/**/*.test.{ts,tsx}"],
         setupFiles: ["./scripts/test-setup.ts"],
         restoreMocks: true,
         env: { WALDIEZ_REPO: repo },
         coverage: {
             provider: "v8",
             reporter: ["text", "lcov"],
-            include: ["{react,site,panel,edit}/src/**/*.{ts,tsx}"],
+            include: ["{react,site,panel,edit,widget}/src/**/*.{ts,tsx}"],
             exclude: ["**/*.test.{ts,tsx}", "**/*.gen.ts"],
             thresholds: { lines: 100, statements: 100, functions: 100, branches: 100 },
         },

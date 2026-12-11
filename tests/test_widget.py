@@ -1,0 +1,171 @@
+# SPDX-License-Identifier: Apache-2.0
+"""``waldiez.start(...)``: a run drawn in a notebook's view, answered and stopped from it."""
+
+import asyncio
+import json
+from pathlib import Path
+from typing import TYPE_CHECKING, cast
+
+import pytest
+from wactorz.agents.llm.providers.fake import FakeProvider
+
+import waldiez
+import waldiez.widget
+from tests.conftest import read
+from tests.test_agent import REVIEW
+from tests.test_cli_run import SCRIPT, with_editor
+from waldiez.agent import InvalidInputError
+from waldiez.engine.native import Question
+from waldiez.widget import FlowWidget, LiveView, Running, StoppedError
+
+if TYPE_CHECKING:
+    from waldiez.flow.model import JsonObject
+
+
+@pytest.fixture(autouse=True)
+def fake_model(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("LLM_FAKE_SCRIPT", json.dumps(SCRIPT))
+    built = tmp_path / "widget.js"  # CI's Python job does not build the frontend
+    _ = built.write_text("export default {};", "utf-8")
+    monkeypatch.setattr(waldiez.widget, "SCRIPT", built)
+
+
+def said(widget: FlowWidget, content: object) -> None:
+    """``content`` sent from the view, as the kernel hands a widget its message."""
+    buffers: list[bytes] = []
+    message: dict[str, object] = {
+        "content": {"data": {"method": "custom", "content": content}},
+        "buffers": buffers,
+    }
+    widget.comm.handle_msg(message)  # pyright: ignore[reportUnknownMemberType, reportOptionalMemberAccess, reportUnusedCallResult]  # ipywidgets has no types
+
+
+async def until(done: "asyncio.Future[object] | Running") -> None:
+    async with asyncio.timeout(2):
+        while not (done.done if isinstance(done, Running) else done.done()):  # noqa: ASYNC110  # nothing else says it ended
+            await asyncio.sleep(0.005)
+
+
+async def test_a_run_is_drawn_and_its_outcome_awaited(capsys: pytest.CaptureFixture[str]) -> None:
+    running = waldiez.start(REVIEW, {"id": "d1", "text": "hi"}, llm="fake")
+    outcome = await running
+    assert outcome.output == {"id": "d1", "text": "Clean draft, done."}
+    widget = running.widget
+    assert widget.flow == read(REVIEW)
+    events: list[JsonObject] = widget.events
+    assert [e["event"] for e in events] == ["speaking", "turn", "speaking", "turn", "end", "done"]
+    assert [e["seq"] for e in events] == [1, 2, 3, 4, 5, 6]
+    assert {str(e["run"]) for e in events} == set(widget.times)
+    timed = cast("dict[str, float]", next(iter(widget.times.values())))
+    assert timed["ended"] >= timed["began"]
+    assert "FlowWidget" in capsys.readouterr().out  # shown (outside a notebook, as its repr)
+    assert running.done
+
+
+async def test_a_person_answers_in_the_view(tmp_path: Path) -> None:
+    running = waldiez.start(with_editor(tmp_path), "hi", llm="fake")
+    widget = running.widget
+    async with asyncio.timeout(2):
+        while widget.questions == []:  # noqa: ASYNC110  # nothing else says it asked
+            await asyncio.sleep(0.005)
+    asked: JsonObject = widget.questions[0]
+    assert (asked["text"], asked["options"], asked["context"]) == (
+        "Your turn as editor.",
+        [],
+        "writer: Clean draft, done.",
+    )
+    assert asked["run"] == widget.events[0]["run"]
+    said(widget, {"type": "answer", "id": "nobody", "answer": "x"})  # no such question
+    said(widget, {"type": "answer", "id": asked["id"], "answer": 7})  # not words
+    said(widget, {"type": "nothing"})
+    said(widget, "?")  # not an object
+    assert not running.done
+    said(widget, {"type": "answer", "id": asked["id"], "answer": "APPROVED"})
+    said(widget, {"type": "answer", "id": asked["id"], "answer": "again"})  # answered once
+    outcome = await running
+    assert outcome.failure is None
+    assert widget.questions == []
+
+
+async def test_ask_answers_in_the_person_s_place(tmp_path: Path) -> None:
+    running = waldiez.start(str(with_editor(tmp_path)), "hi", llm="fake", ask=lambda _q: "APPROVED")
+    assert (await running).failure is None
+    assert running.widget.questions == []
+
+
+async def test_a_document_runs_from_its_folder() -> None:
+    running = waldiez.start(read(REVIEW), "hi", llm="fake", folder=REVIEW.parent)
+    assert (await running).failure is None
+
+
+async def test_stop_from_the_view_or_the_handle_says_stopped(tmp_path: Path) -> None:
+    flow = with_editor(tmp_path)
+    for stop in ("view", "handle"):
+        running = waldiez.start(flow, "hi", llm="fake")
+        await asyncio.sleep(0.05)  # waiting on the editor
+        if stop == "view":
+            said(running.widget, {"type": "stop", "run": "any"})
+        else:
+            running.stop()
+        with pytest.raises(StoppedError, match="the run was stopped"):
+            _ = await running
+        last: JsonObject = running.widget.events[-1]
+        assert (last["event"], last["outcome"]) == ("done", "stopped")
+        assert running.widget.questions == []
+
+
+async def test_a_cell_interrupted_while_awaiting_does_not_stop_the_run(tmp_path: Path) -> None:
+    running = waldiez.start(with_editor(tmp_path), "hi", llm="fake", ask=_slowly)
+    awaiting = asyncio.ensure_future(_awaited(running))
+    await asyncio.sleep(0.01)
+    _ = awaiting.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await awaiting
+    assert not running.done
+    assert (await running).failure is None
+
+
+async def _slowly(_question: Question) -> str:
+    await asyncio.sleep(0.1)
+    return "APPROVED"
+
+
+async def _awaited(running: Running) -> object:
+    return await running
+
+
+async def test_a_run_that_breaks_is_said_broken_and_raises(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def broken(*_args: object, **_kwargs: object) -> object:
+        raise ConnectionRefusedError
+
+    monkeypatch.setattr(FakeProvider, "complete", broken)
+    running = waldiez.start(REVIEW, "hi", llm="fake")
+    await until(running)
+    last: JsonObject = running.widget.events[-1]
+    assert (last["event"], last["outcome"]) == ("done", "error")
+    with pytest.raises(ConnectionRefusedError):
+        _ = await running
+
+
+async def test_what_cannot_run_is_refused_before_anything_is_shown(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with pytest.raises(InvalidInputError, match="'text' is a required property"):
+        _ = waldiez.start(REVIEW, llm="fake")
+    assert capsys.readouterr().out == ""
+
+
+async def test_an_unbuilt_view_says_to_build_it(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(waldiez.widget, "SCRIPT", tmp_path / "none.js")
+    with pytest.raises(RuntimeError, match="make build"):
+        _ = waldiez.start(REVIEW, "hi", llm="fake")
+
+
+async def test_a_question_that_times_out_leaves_the_view() -> None:
+    view = LiveView(FlowWidget(flow={}))
+    with pytest.raises(TimeoutError):
+        _ = await view.ask(Question("Why?", (), "", timeout_s=0.01))
+    assert view.widget.questions == []
+    said(view.widget, {"type": "stop"})  # nothing to stop yet: nothing happens

@@ -7,7 +7,8 @@
     "react",
     "site",
     "panel",
-    "edit"
+    "edit",
+    "widget"
   ],
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",

@@ -75,6 +75,14 @@
         "react-dom": "^19.3.1",
       },
     },
+    "widget": {
+      "name": "waldiez-widget",
+      "dependencies": {
+        "@waldiez/react": "workspace:*",
+        "react": "^19.3.1",
+        "react-dom": "^19.3.1",
+      },
+    },
   },
   "packages": {
     "@babel/code-frame": ["@babel/code-frame@7.29.7", "", { "dependencies": { "@babel/helper-validator-identifier": "^7.29.7", "js-tokens": "^4.0.0", "picocolors": "^1.1.1" } }, "sha512-Aup7aUOfpbAUg2ROOJN6Iw5f9DMBlzu0mIkm/malLQFN/YQgO48wCj0Kxa3sEHJvPVFg7siR+qRInwXd2qhQKw=="],
@@ -1134,6 +1142,8 @@
     "waldiez-panel": ["waldiez-panel@workspace:panel"],
 
     "waldiez-site": ["waldiez-site@workspace:site"],
+
+    "waldiez-widget": ["waldiez-widget@workspace:widget"],
 
     "whatwg-mimetype": ["whatwg-mimetype@3.0.0", "", {}, "sha512-nt+N2dzIutVRxARx1nghPKGv1xHikU7HKdfafKkLNLindmPU/ch3U31NOCGGA/dmPcmb1VlofO0vnKAcsm0o/Q=="],
 

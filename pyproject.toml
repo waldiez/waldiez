@@ -44,10 +44,14 @@ dependencies = [
 [project.optional-dependencies]
 # MCP tools (`"kind": "mcp"`): the client that connects to MCP servers.
 mcp = ["mcp>=2.3,<3"]
+# A run's live view in a notebook's cell (`waldiez.start`): a widget JupyterLab, Notebook,
+# VS Code's notebooks and Colab render alike.
+notebook = ["anywidget>=0.9,<1"]
 # The docs site (`python -m scripts.docs`): the guide from Markdown, the Python API with pdoc.
 docs = ["markdown>=3.10", "pygments>=2.21", "pdoc>=16.0"]
 dev = [
     "mcp>=2.3,<3",
+    "anywidget>=0.9,<1",
     "markdown>=3.10",
     "pygments>=2.21",
     "pdoc>=16.0",
@@ -92,7 +96,7 @@ include = ["waldiez", "tests", "scripts", "docs", "LICENSE", "NOTICE.md", "READM
 packages = ["waldiez"]
 # The dashboard tab's script and waldiez edit's page are built from frontend/panel and
 # frontend/edit (`make build`), not kept in git.
-artifacts = ["waldiez/ext/panel.js", "waldiez/edit/static/**"]
+artifacts = ["waldiez/ext/panel.js", "waldiez/widget.js", "waldiez/edit/static/**"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -168,7 +172,8 @@ name = "Each layer imports only those below it: format, engine, tools, then the 
 type = "layers"
 layers = [
     "waldiez.command",
-    "waldiez.cli | waldiez.ext | waldiez.notebook",
+    "waldiez.cli | waldiez.ext | waldiez.widget",
+    "waldiez.notebook",
     "waldiez.edit",
     "waldiez.launch",
     "waldiez.export | waldiez.local | waldiez.telling",

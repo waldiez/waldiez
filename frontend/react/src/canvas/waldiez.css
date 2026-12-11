@@ -115,6 +115,15 @@
   align-items: baseline;
 }
 
+/* A page's own list styles do not reach them (JupyterLab's output area floats each dt and dd). */
+.waldiez .wz-run-figures :is(dt, dd) {
+  display: block;
+  float: none;
+  width: auto;
+  padding: 0;
+  font-weight: inherit;
+}
+
 .waldiez .wz-run-figures dt {
   color: var(--wz-dim);
 }

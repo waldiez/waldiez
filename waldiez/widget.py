@@ -1,0 +1,236 @@
+# SPDX-License-Identifier: Apache-2.0
+"""A run's live view in a notebook's cell: ``running = waldiez.start("review.waldiez", "a draft")``.
+
+`start` shows the flow drawn (`FlowWidget`, `@waldiez/react`'s live view as an
+anywidget, so JupyterLab, Notebook, VS Code's notebooks and Colab render it
+alike) and runs it in the background, as `waldiez.run` does: in this process,
+the models from the environment wactorz reads. The cell returns at once with a
+`Running`, awaited (``outcome = await running``) for how the run ended. The run
+goes on while the kernel is idle, so the view takes a person's answers and a
+Stop: a kernel handles no widget message while a cell runs, so a run the cell
+awaits could not hear them. Without ``waldiez[notebook]``, `waldiez.run` tells
+the run as text instead.
+"""
+
+import asyncio
+import json
+import time
+import uuid
+from collections.abc import Generator
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import cast, final
+
+import anywidget
+import traitlets
+from IPython.display import display  # pyright: ignore[reportUnknownVariableType]  # IPython has no types for it
+
+from waldiez.agent import flow_input
+from waldiez.engine import DoneEvent, Event, FlowOutcome
+from waldiez.engine.native import Operator, Question
+from waldiez.flow.model import JsonObject
+from waldiez.local import LocalRun, check_input, prepare, run_local
+from waldiez.notebook import Ask, AskedBy
+
+#: The view's script, built from ``frontend/widget`` (``make build``) into the package.
+SCRIPT = Path(__file__).with_name("widget.js")
+#: What a view says in a checkout whose script is not built: the module still imports.
+UNBUILT = (
+    "export default { render({ el }) {"
+    " el.textContent = 'The waldiez view is not built here: run make build.'; } };"
+)
+
+
+@final
+class FlowWidget(anywidget.AnyWidget):
+    """A flow drawn with its run live: the document, its events, their times, the questions open."""
+
+    _esm = SCRIPT if SCRIPT.exists() else UNBUILT
+    #: The flow's document, as its file holds it.
+    flow = traitlets.Dict().tag(sync=True)
+    #: The run's events, as a flow agent publishes them (``run`` and ``seq`` in each).
+    events = traitlets.List(traitlets.Dict()).tag(sync=True)
+    #: When each run began, and ended, in milliseconds since the epoch, by run id.
+    times = traitlets.Dict().tag(sync=True)
+    #: The questions waiting on a person: id, run, text, options, context.
+    questions = traitlets.List(traitlets.Dict()).tag(sync=True)
+
+
+@dataclass
+class LiveView:
+    """Feeds a `FlowWidget` one run: its events told, a person asked, a Stop heard.
+
+    What the view shows is kept here and handed to the widget whole on each
+    change, as a synced trait is sent whole.
+    """
+
+    widget: FlowWidget
+    #: The run's id, in each event and question.
+    run: str = field(default_factory=lambda: uuid.uuid4().hex)
+    #: Stops the run, when the view's Stop is pressed.
+    stop: "asyncio.Task[FlowOutcome] | None" = None
+    _events: list[JsonObject] = field(default_factory=list[JsonObject])
+    _began: float | None = None
+    #: The questions open, by id, each with what answers it.
+    _asked: "dict[str, tuple[JsonObject, asyncio.Future[str]]]" = field(
+        default_factory=dict[str, "tuple[JsonObject, asyncio.Future[str]]"]
+    )
+
+    def __post_init__(self) -> None:
+        """Hear the view's answers and Stop."""
+        self.widget.on_msg(self._heard)  # pyright: ignore[reportUnknownMemberType]  # ipywidgets has no types
+
+    async def listen(self, event: Event) -> None:
+        """Tell the view ``event``."""
+        self.tell(event.to_json())
+
+    def tell(self, event: JsonObject) -> None:
+        """Add ``event`` to the view's events, numbered in the run, and time the run by it."""
+        self._events.append({"run": self.run, "seq": len(self._events) + 1, **event})
+        self.widget.events = list(self._events)
+        now = time.time() * 1000
+        if self._began is None:
+            self._began = now
+        times: JsonObject = {"began": self._began}
+        if event.get("event") == "done":
+            times["ended"] = now
+        self.widget.times = {self.run: times}
+
+    async def ask(self, question: Question, /) -> str:
+        """Ask in the view: the answer picked or typed there (`TimeoutError` past ``timeout_s``)."""
+        qid = f"waldiez-{self.run}-{len(self._events)}"
+        answered: asyncio.Future[str] = asyncio.get_running_loop().create_future()
+        asked: JsonObject = {
+            "id": qid,
+            "run": self.run,
+            "text": question.text,
+            "options": list(question.options),
+            "context": question.context,
+        }
+        self._asked[qid] = (asked, answered)
+        self._show_asked()
+        try:
+            async with asyncio.timeout(question.timeout_s):
+                return await answered
+        finally:
+            _ = self._asked.pop(qid)
+            self._show_asked()
+
+    def _show_asked(self) -> None:
+        self.widget.questions = [asked for asked, _answered in self._asked.values()]
+
+    def _heard(self, _widget: object, content: object, _buffers: object) -> None:
+        """A message from the view: an answer to an open question, or Stop."""
+        said = cast("JsonObject", content) if isinstance(content, dict) else {}
+        kind = said.get("type")
+        if kind == "answer":
+            open_ = self._asked.get(str(said.get("id")))
+            answer = said.get("answer")
+            if open_ is not None and not open_[1].done() and isinstance(answer, str):
+                open_[1].set_result(answer)
+        elif kind == "stop" and self.stop is not None:
+            _ = self.stop.cancel()
+
+
+class StoppedError(Exception):
+    """The run awaited was stopped, from its view or by `Running.stop`."""
+
+    def __init__(self) -> None:
+        """The error, said as the run's end."""
+        super().__init__("the run was stopped")
+
+
+@dataclass
+class Running:
+    """A run going in the background, its view shown: awaited for how it ended."""
+
+    #: The view it is drawn in.
+    widget: FlowWidget
+    task: "asyncio.Task[FlowOutcome]"
+
+    def __await__(self) -> Generator[object, None, FlowOutcome]:
+        """How the run ended: what a model or tool raised, or `StoppedError` once stopped."""
+        return self._outcome().__await__()
+
+    async def _outcome(self) -> FlowOutcome:
+        # Shielded: the cell awaiting it being interrupted does not stop the run.
+        try:
+            return await asyncio.shield(self.task)
+        except asyncio.CancelledError:
+            if self.task.cancelled():
+                raise StoppedError from None
+            raise
+
+    def stop(self) -> None:
+        """Stop the run, as the view's Stop does."""
+        _ = self.task.cancel()
+
+    @property
+    def done(self) -> bool:
+        """Whether the run is over."""
+        return self.task.done()
+
+
+async def _run(
+    view: LiveView, prepared: LocalRun, given: JsonObject, operator: Operator
+) -> FlowOutcome:
+    """The run, its end told to the view when the engine cannot tell it: stopped, or broken."""
+    try:
+        return await run_local(prepared, given, listener=view.listen, operator=operator)
+    except asyncio.CancelledError:
+        view.tell(DoneEvent.stopped().to_json())
+        raise
+    except Exception as problem:
+        view.tell(DoneEvent.broken(problem).to_json())
+        raise
+
+
+def start(  # noqa: PLR0913  # each is one of the run's settings, given by name but the first two
+    flow: str | Path | JsonObject,
+    input: object = None,  # noqa: A002  # the flow's own word for it: {input.…}, input_schema
+    *,
+    llm: str | None = None,
+    model: str | None = None,
+    folder: str | Path | None = None,
+    ask: Ask | None = None,
+) -> Running:
+    """Show ``flow`` drawn and start a run of it on ``input``, in the background.
+
+    As `waldiez.run` takes them: ``input`` (a JSON object, None as ``{}``, else
+    text), ``llm`` and ``model``, ``folder``, and ``ask`` to answer in a person's
+    place (else they answer in the view). What cannot run is refused here, before
+    anything is shown: a flow that does not load, input that breaks its schema.
+    Called from a notebook's cell (its event loop running).
+    """
+    if not SCRIPT.exists():
+        msg = f"the view's script is not built ({SCRIPT}): run `make build`"
+        raise RuntimeError(msg)
+    source = Path(flow) if isinstance(flow, str | Path) else flow
+    prepared = prepare(
+        source, folder=None if folder is None else Path(folder), llm=llm, model=model
+    )
+    # It loaded, so it is a JSON object: the view draws it as its file has it.
+    document = (
+        cast("JsonObject", json.loads(source.read_text("utf-8")))
+        if isinstance(source, Path)
+        else source
+    )
+    given = flow_input({} if input is None else input)
+    check_input(prepared, given)
+    loop = asyncio.get_running_loop()
+    view = LiveView(FlowWidget(flow=document))
+    operator: Operator = view if ask is None else AskedBy(ask)
+    task = loop.create_task(_run(view, prepared, given, operator))
+    task.add_done_callback(_seen)
+    view.stop = task
+    _ = display(view.widget)
+    return Running(view.widget, task)
+
+
+def _seen(task: "asyncio.Task[FlowOutcome]") -> None:
+    """Its failure is the view's to say, and the handle's to raise: not logged as never seen."""
+    if not task.cancelled():
+        _ = task.exception()
+
+
+__all__ = ["FlowWidget", "LiveView", "Running", "StoppedError", "start"]
