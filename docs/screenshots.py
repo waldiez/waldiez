@@ -1,15 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 # ruff: noqa: INP001 (a script run by hand, beside the images it makes; not a package)
-"""The editor guide's screenshots: ``docs/assets/editor/<shot>-light.webp`` and ``-dark.webp``.
+"""The docs' screenshots, each as ``<name>-light.webp`` and ``<name>-dark.webp``.
+
+The editor guide's (``docs/assets/editor``) and each example's flow on the canvas
+(``examples/<example>/canvas-*.webp``, which its README shows).
 
 Run it by hand when the editor's look changes, from the repository's root, after ``make build``::
 
     uv run --with playwright --with pillow python docs/screenshots.py
 
 (the first time, ``uv run --with playwright playwright install chromium`` too). It serves
-``waldiez edit`` on a copy of ``examples/reflection``, on the fake model, and takes each shot
-``docs/editor.md`` shows in a headless Chromium, once in each colour scheme. Nothing is saved
-into ``examples``. It is not one of the checked scripts (``scripts/``): it needs a browser.
+``waldiez edit`` on a copy of each example, on the fake model, and takes each shot in a
+headless Chromium, once in each colour scheme. Nothing is saved into ``examples`` but the
+pictures. It is not one of the checked scripts (``scripts/``): it needs a browser.
 """
 
 import asyncio
@@ -22,7 +25,7 @@ import sys
 import tempfile
 from collections.abc import Awaitable, Callable
 from pathlib import Path
-from typing import Literal
+from typing import Literal, cast
 
 from PIL import Image
 from playwright.async_api import Page, async_playwright
@@ -31,6 +34,8 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "docs" / "assets" / "editor"
 WALDIEZ = ROOT / ".venv" / "bin" / "waldiez"
 SIZE = {"width": 1280, "height": 800}
+#: An example's window: its canvas, between the side panels, is what is kept.
+WIDE = {"width": 1680, "height": 900}
 #: The fake model's replies, by what they answer (a part of the last message).
 REPLIES = {
     "has not arrived": "Sorry to hear that. What is the order number?",
@@ -41,12 +46,46 @@ Scheme = Literal["light", "dark"]
 STEP = 15_000
 
 
-async def shoot(page: Page, name: str, scheme: Scheme) -> None:
-    """The page as it is now, as ``<name>-<scheme>.webp``."""
+async def shoot(page: Page, name: str, scheme: Scheme, into: Path = OUT) -> None:
+    """The page as it is now, as ``<name>-<scheme>.webp`` in ``into``."""
     await page.wait_for_timeout(400)  # transitions and the canvas's fit settle
     png = await page.screenshot()
+    save(png, into / f"{name}-{scheme}.webp")
+
+
+def save(png: bytes, path: Path) -> None:
+    """A screenshot as webp: a third of the png's size, and as sharp."""
     with Image.open(io.BytesIO(png)) as image:
-        image.save(OUT / f"{name}-{scheme}.webp", "WEBP", quality=85, method=6)
+        image.save(path, "WEBP", quality=85, method=6)
+
+
+#: What a flow's picture keeps around it (px).
+MARGIN = 24
+#: The canvas's nodes and edges, each as [left, top, right, bottom] on the page.
+DRAWN = """els => els.map(e => {
+    const r = e.getBoundingClientRect();
+    return [r.left, r.top, r.right, r.bottom];
+})"""
+
+
+async def canvas(page: Page, example: str, scheme: Scheme) -> None:
+    """The example's flow on the canvas, as its folder's ``canvas-<scheme>.webp``.
+
+    Fitted to the canvas, then cut to what is drawn, with a margin.
+    """
+    drawn = ".react-flow__viewport :is(.react-flow__node, .react-flow__edge-path)"
+    nodes = page.locator(drawn)  # not the edges' legend, outside the viewport
+    await page.locator(".react-flow__viewport .react-flow__node").first.wait_for(timeout=STEP)
+    await page.get_by_role("button", name="Fit View").click()
+    await page.wait_for_timeout(600)
+    boxes = cast("list[list[float]]", await nodes.evaluate_all(DRAWN))
+    left = min(box[0] for box in boxes) - MARGIN
+    top = min(box[1] for box in boxes) - MARGIN
+    right = max(box[2] for box in boxes) + MARGIN
+    bottom = max(box[3] for box in boxes) + MARGIN
+    clip = {"x": left, "y": top, "width": right - left, "height": bottom - top}
+    png = await page.screenshot(clip=clip)  # pyright: ignore[reportArgumentType]
+    save(png, ROOT / "examples" / example / f"canvas-{scheme}.webp")
 
 
 async def tour(page: Page, scheme: Scheme) -> None:
@@ -104,12 +143,12 @@ async def tour(page: Page, scheme: Scheme) -> None:
     await shoot(page, "pattern", scheme)
 
 
-async def served(folder: Path, then: Callable[[str], Awaitable[None]]) -> None:
-    """``waldiez edit`` on ``folder`` while ``then`` runs with its address; stopped after."""
+async def served(flow: Path, then: Callable[[str], Awaitable[None]]) -> None:
+    """``waldiez edit`` on ``flow`` while ``then`` runs with its address; stopped after."""
     env = {**os.environ, "LLM_FAKE_SCRIPT": json.dumps(REPLIES)}
     process = await asyncio.create_subprocess_exec(
         WALDIEZ,
-        *("edit", folder / "reflection.waldiez", "--no-browser", "--llm", "fake"),
+        *("edit", flow, "--no-browser", "--llm", "fake"),
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.STDOUT,
         env=env,
@@ -130,24 +169,36 @@ async def served(folder: Path, then: Callable[[str], Awaitable[None]]) -> None:
 
 
 async def main() -> None:
-    """Both colour schemes' shots, each on a fresh copy of the example."""
+    """Both colour schemes' shots, each on a fresh copy of the example it shows."""
     OUT.mkdir(parents=True, exist_ok=True)
+    examples = sorted(path.parent.name for path in (ROOT / "examples").glob("*/*.waldiez"))
     async with async_playwright() as playwright:
         browser = await playwright.chromium.launch()
         for scheme in ("light", "dark"):
-            with tempfile.TemporaryDirectory(prefix="waldiez-shots-") as tmp:
-                folder = Path(tmp) / "flows"
-                _ = shutil.copytree(ROOT / "examples" / "reflection", folder)
+            for example in ["", *examples]:  # "": the editor guide's tour
+                with tempfile.TemporaryDirectory(prefix="waldiez-shots-") as tmp:
+                    name = example or "reflection"
+                    folder = shutil.copytree(ROOT / "examples" / name, Path(tmp) / name)
 
-                async def visit(address: str, scheme: Scheme = scheme) -> None:
-                    page = await browser.new_page(viewport=SIZE, color_scheme=scheme)
-                    _ = await page.goto(address)
-                    await tour(page, scheme)
-                    await page.close()
+                    async def visit(
+                        address: str, scheme: Scheme = scheme, example: str = example
+                    ) -> None:
+                        size = WIDE if example != "" else SIZE
+                        page = await browser.new_page(
+                            viewport=size,
+                            color_scheme=scheme,
+                            device_scale_factor=1 if example == "" else 2,  # small print, sharp
+                        )
+                        _ = await page.goto(address)
+                        if example == "":
+                            await tour(page, scheme)
+                        else:
+                            await canvas(page, example, scheme)
+                        await page.close()
 
-                await served(folder, visit)
+                    await served(folder / f"{name}.waldiez", visit)
         await browser.close()
-    _ = sys.stdout.write(f"Wrote {len(list(OUT.glob('*.webp')))} images in {OUT}\n")
+    _ = sys.stdout.write(f"Wrote {2 * (len(examples) + 7)} images\n")
 
 
 if __name__ == "__main__":

@@ -70,7 +70,7 @@ each turn in the cell, asks a person in the notebook's input box, and returns th
 when awaited. Both take `llm=` and `model=`, and `ask=`, a function answering a person's
 questions in their place (for a notebook run by no one, as in CI).
 
-Each [example](https://github.com/waldiez/waldiez/tree/main/examples/) comes with a
+Each [example](examples.md) comes with a
 notebook that runs it.
 
 ## On wactorz

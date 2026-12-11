@@ -28,7 +28,7 @@ until the person says bye, quit or exit.
 }
 ```
 
-Example: [standup comedians](https://github.com/waldiez/waldiez/tree/main/examples/standup-comedians/),
+Example: [standup comedians](../examples/standup-comedians/README.md),
 two models instead of a model and a person, ending on "I gotta go".
 
 ## Group chat
@@ -43,7 +43,7 @@ until a transition ends it (for instance, once a given participant has spoken).
 "max_turns": 6
 ```
 
-Example: [travel planning](https://github.com/waldiez/waldiez/tree/main/examples/travel-planning/):
+Example: [travel planning](../examples/travel-planning/README.md):
 a planner, a local guide and a language expert, then a summary agent, whose turn ends it.
 
 ## Reflection loop
@@ -70,7 +70,7 @@ is the result.
 "result": { "from": "participant", "participant": "writer" }
 ```
 
-Example: [reflection](https://github.com/waldiez/waldiez/tree/main/examples/reflection/), where
+Example: [reflection](../examples/reflection/README.md), where
 each draft is also reviewed by a smaller conversation of reviewers (see Nested chat).
 
 ## Handoffs
@@ -110,8 +110,8 @@ conversation when it writes ASK.
 }
 ```
 
-Examples: [reflection](https://github.com/waldiez/waldiez/tree/main/examples/reflection/),
-and [redundant](https://github.com/waldiez/waldiez/tree/main/examples/redundant/), which chains
+Examples: [reflection](../examples/reflection/README.md),
+and [redundant](../examples/redundant/README.md), which chains
 three sub-conversations with `return_to`, one approach each, then keeps the best.
 
 ## Model picks the speaker
@@ -129,7 +129,7 @@ participant (a coordinator, or a person picking from a list) or `random`.
 }
 ```
 
-Example: [planning a report](https://github.com/waldiez/waldiez/tree/main/examples/planning/),
+Example: [planning a report](../examples/planning/README.md),
 where a model picks the researcher or the writer, after a person approves the plan.
 
 ## Sequence
@@ -148,7 +148,7 @@ result is `{results.<conversation>}`. A failure stops the sequence.
 }
 ```
 
-Examples: [customer on-boarding](https://github.com/waldiez/waldiez/tree/main/examples/onboarding/)
+Examples: [customer on-boarding](../examples/onboarding/README.md)
 (three conversations with a person), and
-[AutoDefense](https://github.com/waldiez/waldiez/tree/main/examples/autodefense/), whose last
+[AutoDefense](../examples/autodefense/README.md), whose last
 step reads the first two.

@@ -131,7 +131,7 @@ successes; a turn that fails, or a `terminate` with `"outcome": "failure"`, is n
 
 A sub-conversation runs to its end and its result comes back: `writes` stores it in the
 caller's context, and `return_to` (another target) says who goes on. Sub-conversations
-nest: see the [reflection example](https://github.com/waldiez/waldiez/tree/main/examples/reflection/).
+nest: see the [reflection example](../examples/reflection/README.md).
 
 ### Handoffs
 

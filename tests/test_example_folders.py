@@ -28,9 +28,21 @@ def test_every_example_is_in_a_folder_of_its_own_with_a_readme() -> None:
     index = (notebooks.EXAMPLES / "README.md").read_text("utf-8")
     for folder in folders:
         assert f"]({folder.name}/)" in index, f"{folder.name} is not in examples/README.md"
-    page = (notebooks.EXAMPLES.parent / "docs" / "examples.md").read_text("utf-8")
+    docs = notebooks.EXAMPLES.parent / "docs"
+    page = (docs / "examples.md").read_text("utf-8")
+    nav = (docs / "nav.toml").read_text("utf-8")
     for folder in folders:
-        assert f"/examples/{folder.name}/)" in page, f"{folder.name} is not in docs/examples.md"
+        readme = f"../examples/{folder.name}/README.md"
+        assert f"]({readme})" in page, f"{folder.name} is not in docs/examples.md"
+        assert f'source = "{readme}"' in nav, f"{folder.name} has no page (docs/nav.toml)"
+
+
+def test_every_example_shows_its_flow_drawn_light_and_dark() -> None:
+    for folder in sorted(flow.parent for flow in FLOWS):
+        readme = (folder / "README.md").read_text("utf-8")
+        assert "](canvas-light.webp)" in readme, folder.name
+        for scheme in ("light", "dark"):  # docs/screenshots.py takes both
+            assert (folder / f"canvas-{scheme}.webp").is_file(), folder.name
 
 
 @pytest.mark.parametrize("flow", FLOWS, ids=[flow.parent.name for flow in FLOWS])

@@ -19,7 +19,22 @@ pages = [
     { label = "Tools", source = "tools.md" },
     { label = "Running", source = "running.md" },
     { label = "The editor", source = "editor.md" },
-    { label = "Examples", source = "examples.md" },
+]
+
+# An example's page is its folder's README, built as examples/<folder>/index.html, the
+# folder's files beside it (its flow and notebook, to download, and its picture).
+[[section]]
+label = "Examples"
+folder = "examples"
+pages = [
+    { label = "All examples", source = "examples.md" },
+    { label = "Standup comedians", source = "../examples/standup-comedians/README.md" },
+    { label = "Customer on-boarding", source = "../examples/onboarding/README.md" },
+    { label = "Reflection: a blog post", source = "../examples/reflection/README.md" },
+    { label = "Planning a report", source = "../examples/planning/README.md" },
+    { label = "AutoDefense", source = "../examples/autodefense/README.md" },
+    { label = "Travel planning", source = "../examples/travel-planning/README.md" },
+    { label = "Redundant", source = "../examples/redundant/README.md" },
 ]
 
 [[link]]

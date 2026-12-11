@@ -1,13 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 """A notebook that runs a flow: what "Open as notebook" and the examples' notebooks hold.
 
-Not the flow as code (0.7's notebooks were the generated AG2 program): the
-notebook runs the ``.waldiez`` beside it with `waldiez.start`, which draws the
-run live in the cell, then awaits how it ended. Its input is the first of the
-flow's ``input_schema`` ``examples``, if it gives one. The same flow gives the
-same notebook, byte for byte (`notebook_text`): cell ids are fixed, nothing
-records when it was made, so a notebook kept beside its flow can be checked
-current.
+Not the flow as code: the notebook runs the ``.waldiez`` beside it with
+`waldiez.start`, which draws the run live in the cell, then awaits how it ended.
+Its input is the first of the flow's ``input_schema`` ``examples``, if it gives
+one. The same flow gives the same notebook, byte for byte (`notebook_text`): cell
+ids are fixed, nothing records when it was made, so a notebook kept beside its
+flow can be checked current.
 """
 
 import json

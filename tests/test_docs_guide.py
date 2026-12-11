@@ -25,6 +25,8 @@ if TYPE_CHECKING:
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGES = sorted((ROOT / "docs").glob("*.md"))
+#: Each example's page, its README.
+READMES = sorted((ROOT / "examples").glob("*/README.md"))
 #: A Markdown image's path: ``![what it shows](path)``.
 IMAGE = re.compile(r"!\[[^\]]+\]\(([^)\s]+)\)")
 FENCE = re.compile(r"^```(\w+)\n(.*?)^```", re.MULTILINE | re.DOTALL)
@@ -93,7 +95,9 @@ def command_problems(page: Path) -> list[str]:
     return problems
 
 
-@pytest.mark.parametrize("page", PAGES, ids=[p.stem for p in PAGES])
+@pytest.mark.parametrize(
+    "page", PAGES + READMES, ids=[p.stem for p in PAGES] + [p.parent.name for p in READMES]
+)
 def test_a_page_s_commands_are_the_cli_s(page: Path) -> None:
     assert command_problems(page) == []
 
