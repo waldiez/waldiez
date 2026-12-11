@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The dashboard's routes for one flow agent running here: its runs started and recorded.
+"""The dashboard's routes for one flow agent running here: its runs started, stopped, recorded.
 
 ``POST {AGENT_ROUTE}/runs`` with ``{"input": {...}}`` starts an ordinary run, as a
 message on the flow's topic would (its output published there too), and answers
 its id at once: the caller follows it by its events on the agent's events topic
-(``waldiez run --wactorz`` does). ``GET {AGENT_ROUTE}/recorded`` lists the runs it
-recorded. `waldiez.ext.debug` has the debug runs' routes, and these helpers too.
+(``waldiez run --wactorz`` does). ``POST {AGENT_ROUTE}/runs/{run}/stop`` stops
+one for good: a run started so, or resumed (a run a message started is wactorz's).
+``GET {AGENT_ROUTE}/recorded`` lists the runs it recorded. `waldiez.ext.debug`
+has the debug runs' routes, and these helpers too.
 
 They are guarded as the dashboard's every route is (see `waldiez.ext.debug`): a
 started run calls models as a message's does, and is not held to the agent's
@@ -33,6 +35,7 @@ class _Actors(Protocol):
 def add_routes(app: web.Application) -> None:
     """Add the agent routes to the dashboard's ``app``."""
     _ = app.router.add_post(f"{AGENT_ROUTE}/runs", start_run_handler)
+    _ = app.router.add_post(f"{AGENT_ROUTE}/runs/{{run}}/stop", stop_run_handler)
     _ = app.router.add_get(f"{AGENT_ROUTE}/recorded", recorded_handler)
 
 
@@ -80,6 +83,18 @@ async def start_run_handler(request: web.Request) -> web.Response:
     return web.json_response({"run": run_id, "events": agent.events_topic}, status=202)
 
 
+async def stop_run_handler(request: web.Request) -> web.Response:
+    """Stop a run started here (or resumed): told as done ``stopped`` on its events (202)."""
+    run_id = request.match_info["run"]
+    if not agent_of(request).stop_run(run_id):
+        problem = LookupError(
+            f"no run {run_id!r} that this route can stop is going: it has ended, "
+            "or a message started it"
+        )
+        return refused(404, problem)
+    return web.json_response({"run": run_id}, status=202)
+
+
 async def recorded_handler(request: web.Request) -> web.Response:
     """The agent's recorded runs, newest first: what each did, not what it said."""
     runs = [
@@ -97,4 +112,5 @@ __all__ = [
     "recorded_handler",
     "refused",
     "start_run_handler",
+    "stop_run_handler",
 ]

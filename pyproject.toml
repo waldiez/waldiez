@@ -184,7 +184,7 @@ type = "layers"
 containers = ["waldiez.agent"]
 layers = [
     "flow_agent",
-    "debug | runs",
+    "debug | detached | runs",
     "errors",
     "binding",
 ]

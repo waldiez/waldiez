@@ -138,7 +138,7 @@ class DoneEvent:
 
     @classmethod
     def stopped(cls, reason: str = "stopped") -> "DoneEvent":
-        """A run stopped before it ended (a debug run, which is never resumed), and why."""
+        """A run stopped before it ended, and why: never resumed (a debug run, or one stopped)."""
         return cls("stopped", None, reason, None)
 
     def to_json(self) -> JsonObject:

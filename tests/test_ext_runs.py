@@ -89,3 +89,30 @@ def test_how_many_are_going_is_said_as_one_or_as_many() -> None:
         "draft-review: 1 run started this way is going"
     )
     assert "2 runs started this way are going" in str(BusyError("draft-review", 2))
+
+
+async def test_a_run_stopped_here_says_so_and_is_not_kept(client: Client, agent: FlowAgent) -> None:
+    run = str((await body_of(await client.post(f"{BASE}/runs", json={"input": DRAFT})))["run"])
+    await asyncio.sleep(0)
+    stopped = await client.post(f"{BASE}/runs/{run}/stop")
+    assert stopped.status == HTTPStatus.ACCEPTED
+    assert (await body_of(stopped))["run"] == run
+    await until_done(agent)
+    events = [obj(p) for t, p in Published.sent if t == agent.events_topic]
+    assert (events[-1]["event"], events[-1]["outcome"]) == ("done", "stopped")
+    assert run not in agent.book.runs()  # not resumed
+    assert agent.recorded() == []
+    assert [p for t, p in Published.sent if t == "drafts/reviewed"] == []
+    again = await client.post(f"{BASE}/runs/{run}/stop")
+    assert again.status == HTTPStatus.NOT_FOUND
+    assert "a message started it" in str((await body_of(again))["error"])
+
+
+async def test_an_agent_stopping_while_a_run_stops_does_not_keep_it(agent: FlowAgent) -> None:
+    kept = agent.start_run(cast("dict[str, JsonValue]", DRAFT))
+    stopped = agent.start_run(cast("dict[str, JsonValue]", {"id": "d-2", "text": "another"}))
+    await asyncio.sleep(0)
+    assert agent.stop_run(stopped)
+    await agent.on_stop()
+    assert agent.detached == ()
+    assert set(agent.book.runs()) == {kept}

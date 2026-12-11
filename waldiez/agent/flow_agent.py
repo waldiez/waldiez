@@ -77,6 +77,7 @@ from waldiez.tools import Toolset, close_tools, open_tools, resolve
 
 from .binding import binding, events_topic, redacted, topic_refusals
 from .debug import DebugRun, DebugRuns
+from .detached import DetachedRuns
 from .errors import (
     AskSelfError,
     BusyError,
@@ -195,9 +196,9 @@ class FlowAgent(FunctionAgent):
         self.models: dict[str, Completer] = self._other_models(loaded)
         schema = loaded.agent.input_schema
         self._input: Validator | None = None if schema is None else Draft202012Validator(schema)
-        #: The runs going that nothing waits on (resumed, or started by `start_run`), so a
-        #: stop cancels them (and keeps their records).
-        self._detached: set[asyncio.Task[JsonValue]] = set()
+        #: The runs going that nothing waits on (resumed, or started by `start_run`): the
+        #: agent stopping cancels them (and keeps their records), `stop_run` one for good.
+        self._detached: DetachedRuns = DetachedRuns()
         #: How many of those may go at once before `start_run` refuses another.
         self._most: int = max(1, bound.concurrency)
         #: Its runs as its state keeps them.
@@ -263,10 +264,9 @@ class FlowAgent(FunctionAgent):
 
     @override
     async def on_stop(self) -> None:
-        going = [*self._detached, *(d.task for d in self.debug_runs.values())]
-        self._detached = set()
-        for task in going:
-            _ = task.cancel()
+        going = [*self._detached.cancel_all(), *(d.task for d in self.debug_runs.values())]
+        for debug in self.debug_runs.values():
+            _ = debug.task.cancel()
         _ = await asyncio.gather(*going, return_exceptions=True)
         await close_tools(self.tools)
         await super().on_stop()
@@ -303,9 +303,15 @@ class FlowAgent(FunctionAgent):
         return run_id
 
     def _detach(self, run_id: str, record: JsonObject) -> None:
-        task = asyncio.create_task(self._alone(run_id, record, self.completer))
-        self._detached.add(task)
-        task.add_done_callback(self._detached.discard)
+        self._detached.start(run_id, self._alone(run_id, record, self.completer))
+
+    def stop_run(self, run_id: str) -> bool:
+        """Stop for good a run nothing waits on; whether ``run_id`` was one going.
+
+        It is told as done ``stopped`` and not kept to resume (nor recorded, as a
+        stopped debug run is not). A run a message started is wactorz's to end.
+        """
+        return self._detached.stop(run_id)
 
     def _fresh(self, given: JsonObject) -> JsonObject:
         """A new run's record, once ``given`` and this agent can run it (or the reason not)."""
@@ -340,7 +346,8 @@ class FlowAgent(FunctionAgent):
         an ``error``, so whoever follows it does not wait for it, and the
         exception goes on. A debug run is held where its stepper says, each pause
         told as a ``paused`` event, and told as done ``stopped`` if cancelled; it is
-        never kept to resume, and a replay answers from its recording alone.
+        never kept to resume, and a replay answers from its recording alone. So is a
+        run `stop_run` stopped (told, and not kept), unlike one the agent stopping ended.
         """
         journal = Journal.from_json(record["journal"])
         topic = self.events_topic
@@ -393,6 +400,9 @@ class FlowAgent(FunctionAgent):
         except asyncio.CancelledError:
             if debug is not None:
                 await self._tell_done(run_id, next_seq(), DoneEvent.stopped(debug.stopped_why))
+            elif self._detached.stopping(run_id):
+                self.book.forget(run_id)
+                await self._tell_done(run_id, next_seq(), DoneEvent.stopped())
             raise
         except Exception as problem:
             self._ended(run_id, record, debug, "error")
@@ -552,7 +562,7 @@ class FlowAgent(FunctionAgent):
     @property
     def detached(self) -> tuple["asyncio.Task[JsonValue]", ...]:
         """The runs going that nothing waits on: resumed, or started by `start_run`."""
-        return tuple(self._detached)
+        return tuple(self._detached.values())
 
     @override
     def _current_task_description(self) -> str:

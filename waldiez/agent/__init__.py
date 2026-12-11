@@ -7,6 +7,7 @@
   topic) and what a spawn may not ask of it; run events redacted for the broker.
 - `runs`: what an agent keeps of its runs, and how it names them and their questions.
 - `debug`: its debug runs going, and the limits on them.
+- `detached`: its runs going that nothing waits on, and stopping one.
 - `errors`: why an agent refuses to be made, or to run.
 
 Each imports only those listed below it, and the package is used from outside
@@ -15,6 +16,7 @@ by the names here.
 
 from .binding import EVENTS_PREFIX, Binding, events_topic, redacted, topic_refusals
 from .debug import DebugRun, DebugRuns
+from .detached import DetachedRuns
 from .errors import (
     AskSelfError,
     BusyError,
@@ -39,6 +41,7 @@ __all__ = [
     "DebugLimitError",
     "DebugRun",
     "DebugRuns",
+    "DetachedRuns",
     "FlowAgent",
     "FlowOptionError",
     "FlowRunner",
