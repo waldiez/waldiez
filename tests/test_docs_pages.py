@@ -123,3 +123,19 @@ def test_code_is_coloured_and_headings_get_ids() -> None:
     ).html
     assert 'id="two-words"' in html
     assert '<div class="highlight">' in html
+
+
+def test_a_light_screenshot_is_shown_with_its_dark_twin_in_the_dark() -> None:
+    html = render_page(
+        Page("A", "a.md", ""),
+        Nav((Section("S", (Page("A", "a.md", ""),)),), ()),
+        Template("$body"),
+        "0",
+        "# A\n\n![The editor](assets/editor/open-light.webp)\n\n![A diagram](assets/chat.svg)\n",
+    ).html
+    assert (
+        '<picture><source srcset="assets/editor/open-dark.webp" '
+        'media="(prefers-color-scheme: dark)" />'
+        '<img alt="The editor" src="assets/editor/open-light.webp" /></picture>'
+    ) in html
+    assert '<p><img alt="A diagram" src="assets/chat.svg" /></p>' in html  # one image, as it is

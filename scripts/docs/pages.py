@@ -25,6 +25,8 @@ from markdown.extensions.codehilite import CodeHiliteExtension
 #: ``#fragment``. A link with a scheme or a folder is left alone, and one in a
 #: code block cannot match, its quotes being escaped there.
 DOC_LINK = re.compile(r'href="([A-Za-z0-9_.-]+\.md)(#[^"]*)?"')
+#: A screenshot's light image (``<name>-light.<ext>``, from docs/screenshots.py).
+LIGHT_IMAGE = re.compile(r'<img alt="[^"]*" src="([^"]+)-light\.(\w+)" />')
 #: A page's title: its first level-one heading.
 TITLE = re.compile(r"^#\s+(.+)$", re.MULTILINE)
 
@@ -164,6 +166,19 @@ def render_markdown(text: str) -> str:
     return converter.convert(text)
 
 
+def with_dark_twins(body: str) -> str:
+    """Each light screenshot in ``body`` as a picture showing its ``-dark`` twin in the dark."""
+
+    def pair(found: re.Match[str]) -> str:
+        dark = f"{found.group(1)}-dark.{found.group(2)}"
+        return (
+            f'<picture><source srcset="{dark}" media="(prefers-color-scheme: dark)" />'
+            f"{found.group(0)}</picture>"
+        )
+
+    return LIGHT_IMAGE.sub(pair, body)
+
+
 def title_of(text: str) -> str | None:
     """A page's title, its first level-one heading; None without one."""
     found = TITLE.search(text)
@@ -194,7 +209,7 @@ def render_page(page: Page, nav: Nav, template: Template, version: str, text: st
             return found.group(0)
         return f'href="{page.root}{target.target}{fragment if fragment is not None else ""}"'
 
-    body = DOC_LINK.sub(point, render_markdown(text))
+    body = with_dark_twins(DOC_LINK.sub(point, render_markdown(text)))
     filled = template.substitute(
         title=html.escape(title if title is not None else page.label),
         root=page.root,
@@ -215,4 +230,5 @@ __all__ = [
     "render_markdown",
     "render_page",
     "title_of",
+    "with_dark_twins",
 ]
