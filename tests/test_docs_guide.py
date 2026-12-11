@@ -25,6 +25,8 @@ if TYPE_CHECKING:
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGES = sorted((ROOT / "docs").glob("*.md"))
+#: A Markdown image's path: ``![what it shows](path)``.
+IMAGE = re.compile(r"!\[[^\]]+\]\(([^)\s]+)\)")
 FENCE = re.compile(r"^```(\w+)\n(.*?)^```", re.MULTILINE | re.DOTALL)
 
 
@@ -48,10 +50,20 @@ def commands(page: Path) -> list[list[str]]:
 
 
 def test_every_page_has_something_checked() -> None:
-    assert [p.name for p in PAGES if commands(p) == [] and blocks(p, "json") == []] == [
-        "index.md",
-        "patterns.md",
-    ]
+    assert [p.name for p in PAGES if commands(p) == [] and blocks(p, "json") == []] == ["index.md"]
+
+
+def test_every_image_a_page_shows_is_there_and_every_one_there_is_shown() -> None:
+    shown = {
+        cast("str", match.group(1))
+        for page in PAGES
+        for match in IMAGE.finditer(page.read_text("utf-8"))
+    }
+    # A light screenshot is shown with its dark twin (docs/screenshots.py makes both).
+    twins = {path.replace("-light.", "-dark.") for path in shown if "-light." in path}
+    assets = ROOT / "docs" / "assets"
+    there = {str(path.relative_to(ROOT / "docs")) for path in assets.rglob("*") if path.is_file()}
+    assert shown | twins == there
 
 
 @pytest.mark.parametrize("page", PAGES, ids=[p.stem for p in PAGES])

@@ -32,6 +32,72 @@ to answer in the page. It runs here, as `waldiez run` does (`--llm`, `--model` a
 `--env-file` as there), or on a wactorz started for the run, as `waldiez run --wactorz`
 does: a flow whose `agent` participants ask wactorz actors runs there.
 
+## A first flow, step by step
+
+The pictures follow the reader's light or dark setting; `docs/screenshots.py` takes them.
+
+### Open a folder
+
+```sh
+waldiez edit examples/reflection/reflection.waldiez
+```
+
+![The editor on the reflection example: the Library, the canvas and the inspector](assets/editor/open-light.webp)
+
+On the left, the Library: the flow's conversations, participants, models and tools, and
+what can be added. In the middle, the canvas: each conversation a frame, its participants
+in turn order, START where it begins and END where a transition ends it. On the right,
+the inspector, for what is selected. At the bottom, the problems, here none, and where
+the flow can run.
+
+### Start a flow
+
+Type a name in "New flow's name" and press New. The new flow is not a file yet (Save
+writes it): it starts as a chat, a person (`you`) and an assistant taking turns.
+
+![A new flow, support desk: one conversation, you and an assistant](assets/editor/new-light.webp)
+
+### Edit what is selected
+
+Select the assistant, in the Library or on the canvas, and the inspector shows its name,
+prompt, model, tools and handoffs. In a prompt, `{` lists the templates in reach here,
+each with what it gives; Enter or a click puts one in.
+
+![The assistant's prompt, the template names listed after a {](assets/editor/complete-light.webp)
+
+### Fix what is wrong
+
+A problem is said where it is, and listed at the bottom. Here `{last.txt}`, a template
+that does not exist: an error, so Run is off until it is fixed. A warning does not stop
+a run.
+
+![The prompt with {last.txt}, said to be an error; Run turned off](assets/editor/problem-light.webp)
+
+### Run it
+
+Run shows the flow as it runs, read only. Give it an input, or nothing, pick where it runs
+(here, or on a wactorz started for the run) and press Start. When a person's turn comes,
+the side panel asks; each turn is listed as it is taken, with its cost.
+
+![A run: the assistant asked for the order number; your turn again](assets/editor/run-light.webp)
+
+The chat here had its "Most turns" set to 4 (select the conversation): the run ends after
+two answers. Its output is the last turn; Run again starts another, and Back to editing
+goes back.
+
+![The run ended at its most turns, its output under the turns](assets/editor/done-light.webp)
+
+### Place a pattern
+
+Patterns, under the conversations, places a whole [pattern](patterns.md). A Reflection
+loop adds a writer and a critic, in a new conversation the flow runs after the chat; it
+starts from `{previous.result}`, what the chat ended with. What it places is plain
+participants and routing, which edit like the rest.
+
+![A reflection loop placed after the chat; the inspector on its conversation](assets/editor/pattern-light.webp)
+
+Save (or Ctrl+S) writes `support-desk.waldiez` into the folder.
+
 ## Editing
 
 - **The Library** places a participant, or a whole [pattern](patterns.md), on the canvas:

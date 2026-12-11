@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200" width="400" height="200" role="img" aria-labelledby="t">
+<title id="t">Group chat: three participants take turns in order</title>
+<style>
+.llm{fill:#eef6ec;stroke:#4a9f45;stroke-width:2}
+.human{fill:#f6eefa;stroke:#9f5bbf;stroke-width:2}
+.frame{fill:#fdf4ea;stroke:#ed8a34;stroke-width:2}
+.sub{fill:#fbe9d6;stroke:#ed8a34;stroke-width:1.6;stroke-dasharray:6 4}
+.choose{fill:#fdebd8;stroke:#ed8a34;stroke-width:2}
+.end{fill:#ffffff;stroke:#1f2430;stroke-width:1.6}
+.name{font:600 13px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;fill:#1f2430;text-anchor:middle;dominant-baseline:central}
+.note{font:12px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;fill:#5b6274;text-anchor:middle;dominant-baseline:central}
+.edge{stroke:#7d8290;stroke-width:1.6;fill:none}
+.head{fill:#7d8290}
+.handoff{stroke:#9f5bbf;stroke-width:1.6;stroke-dasharray:5 4;fill:none}
+.headh{fill:#9f5bbf}
+.into{stroke:#ed8a34;stroke-width:1.6;fill:none}
+.back{stroke:#ed8a34;stroke-width:1.6;stroke-dasharray:5 4;fill:none}
+.heado{fill:#ed8a34}
+@media (prefers-color-scheme:dark){
+.llm{fill:#1d2a1c;stroke:#7cc576}
+.human{fill:#2a1f30;stroke:#c08ad9}
+.frame{fill:#2a2018;stroke:#f3a560}
+.sub{fill:#33251a;stroke:#f3a560}
+.choose{fill:#3a2818;stroke:#f3a560}
+.end{fill:#1c1d1b;stroke:#e8e9e4}
+.name{fill:#e8e9e4}
+.note{fill:#a3a7b3}
+.edge{stroke:#9a9fab}.head{fill:#9a9fab}
+.handoff{stroke:#c08ad9}.headh{fill:#c08ad9}
+.into,.back{stroke:#f3a560}.heado{fill:#f3a560}
+}
+</style>
+<defs>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker>
+<marker id="h" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="headh" d="M0 0L10 5L0 10z"/></marker>
+<marker id="o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="heado" d="M0 0L10 5L0 10z"/></marker>
+</defs>
+<circle class="llm" cx="200" cy="50" r="30"/><text class="name" x="200" y="50">2</text><circle class="llm" cx="110" cy="150" r="30"/><text class="name" x="110" y="150">1</text><circle class="llm" cx="290" cy="150" r="30"/><text class="name" x="290" y="150">3</text><path class="edge" d="M128 125L178 72" marker-end="url(#a)"/><path class="edge" d="M222 72L272 125" marker-end="url(#a)"/><path class="edge" d="M258 150L144 150" marker-end="url(#a)"/><text class="note" x="200" y="188">round robin, until max turns</text>
+</svg>

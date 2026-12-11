@@ -209,6 +209,18 @@ a {
     font-size: 0.875em;
 }
 
+/* A diagram (docs/assets): its own size, never wider than the page, on a quiet card. */
+.content img {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    margin: 1rem 0;
+    padding: 0.75rem;
+    background: var(--wz-bg3);
+    border: 1px solid var(--wz-border);
+    border-radius: 10px;
+}
+
 .content pre {
     overflow-x: auto;
     margin: 1rem 0 1.5rem;
