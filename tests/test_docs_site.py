@@ -68,7 +68,8 @@ def package(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> str:
     return "tiny"
 
 
-#: The small docs tree's sidebar: a page at the root, one in a section, two links.
+#: The small docs tree's sidebar: a page at the root, one in a section and a folder's README
+#: in it (``demo/thing``), two links.
 SMALL_NAV = """
 [[section]]
 label = "Top"
@@ -78,7 +79,10 @@ pages = [{ label = "Home", source = "index.md" }]
 [[section]]
 label = "Guide"
 folder = "guide"
-pages = [{ label = "Runs", source = "runs.md" }]
+pages = [
+    { label = "Runs", source = "runs.md" },
+    { label = "Thing", source = "../demo/thing/README.md" },
+]
 
 [[link]]
 label = "Python API"
@@ -92,7 +96,7 @@ href = "schema/flow/1.json"
 
 @pytest.fixture
 def sources(tmp_path: Path, package: str) -> Sources:
-    """A docs tree of two pages, the real theme, a schema and the small package."""
+    """A docs tree of two pages and a README, the real theme, a schema and the small package."""
     docs = tmp_path / "docs"
     _ = shutil.copytree(THEME, docs / "theme")
     (docs / "assets").mkdir()
@@ -100,6 +104,10 @@ def sources(tmp_path: Path, package: str) -> Sources:
     _ = (docs / "nav.toml").write_text(SMALL_NAV, "utf-8")
     _ = (docs / "index.md").write_text("# Home\n\n[Runs](runs.md)\n", "utf-8")
     _ = (docs / "runs.md").write_text("# Runs\n", "utf-8")
+    thing = tmp_path / "demo" / "thing"
+    thing.mkdir(parents=True)
+    _ = (thing / "README.md").write_text("# Thing\n\n[Runs](../../docs/runs.md)\n", "utf-8")
+    _ = (thing / "thing.waldiez").write_text("{}", "utf-8")
     schemas = tmp_path / "schema"
     schemas.mkdir()
     _ = (schemas / "flow-1.json").write_text('{"$id": "1"}', "utf-8")
@@ -176,6 +184,11 @@ def test_the_site_is_built_with_the_guide_the_reference_and_the_schema(
         out / "guide" / "runs.html"
     ).read_text("utf-8")
     assert 'url=runs.html"' in (out / "guide" / "index.html").read_text("utf-8")
+    # A README is its folder's page, the folder's files beside it, its links from where it is.
+    thing = (out / "guide" / "thing" / "index.html").read_text("utf-8")
+    assert '<a href="../../guide/runs.html">Runs</a>' in thing
+    assert (out / "guide" / "thing" / "thing.waldiez").read_text("utf-8") == "{}"
+    assert not (out / "guide" / "thing" / "README.md").exists()
     assert (out / "assets" / "logo.svg").is_file()
     assert (out / "schema" / "flow" / "1.json").read_text("utf-8") == '{"$id": "1"}'
     module = (out / "api" / "python" / "tiny" / "named" / "inner.html").read_text("utf-8")

@@ -104,6 +104,10 @@ def _guide(sources: Sources, nav: Nav, into: Path) -> list[str]:
         rendered = render_page(page, nav, template, sources.version, source.read_text("utf-8"))
         problems.extend(rendered.problems)
         _write(into / page.target, rendered.html)
+        if source.name == "README.md":  # its folder's page: the folder's files beside it
+            for kept in source.parent.iterdir():
+                if kept.is_file() and kept != source:
+                    _ = shutil.copyfile(kept, (into / page.target).parent / kept.name)
     for section in nav.sections:
         first = section.pages[0] if section.pages != () else None
         folder = into / first.folder if first is not None else into

@@ -10,11 +10,12 @@ link to a page the sidebar does not list is a problem, not a broken link.
 """
 
 import html
+import posixpath
 import re
 import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from string import Template
 from typing import cast
 
@@ -24,7 +25,7 @@ from markdown.extensions.codehilite import CodeHiliteExtension
 #: A link to a sibling page as the sources write it: ``name.md``, perhaps with a
 #: ``#fragment``. A link with a scheme or a folder is left alone, and one in a
 #: code block cannot match, its quotes being escaped there.
-DOC_LINK = re.compile(r'href="([A-Za-z0-9_.-]+\.md)(#[^"]*)?"')
+DOC_LINK = re.compile(r'href="([A-Za-z0-9_./-]+\.md)(#[^"]*)?"')
 #: A screenshot's light image (``<name>-light.<ext>``, from docs/screenshots.py).
 LIGHT_IMAGE = re.compile(r'<img alt="[^"]*" src="([^"]+)-light\.(\w+)" />')
 #: A page's title: its first level-one heading.
@@ -44,15 +45,21 @@ class Page:
     """A page of the guide: its sidebar label, its source, and its section's folder."""
 
     label: str
-    #: The Markdown file's name in ``docs/``.
+    #: The Markdown file, from ``docs/``: a page there, or a folder's ``README.md`` elsewhere
+    #: (``../examples/reflection/README.md``), built as that folder's ``index.html``.
     source: str
     #: The folder it is built into, from the site's root; "" for the root.
     folder: str
 
     @property
     def target(self) -> str:
-        """Where it is served, from the site's root: ``folder/name.html``."""
-        name = f"{self.source.removesuffix('.md')}.html"
+        """Where it is served, from the site's root: ``folder/name.html``.
+
+        A README is its folder's page: ``folder/<its folder's name>/index.html``.
+        """
+        source = PurePosixPath(self.source)
+        readme = source.name == "README.md"
+        name = f"{source.parent.name}/index.html" if readme else f"{source.stem}.html"
         return f"{self.folder}/{name}" if self.folder != "" else name
 
     @property
@@ -166,6 +173,11 @@ def render_markdown(text: str) -> str:
     return converter.convert(text)
 
 
+def _from_docs(path: str) -> str:
+    """``path`` (from ``docs/``) as one name for one file: ``../docs/a.md`` is ``a.md``'s."""
+    return posixpath.normpath(posixpath.join("docs", path))
+
+
 def with_dark_twins(body: str) -> str:
     """Each light screenshot in ``body`` as a picture showing its ``-dark`` twin in the dark.
 
@@ -206,11 +218,12 @@ def render_page(page: Page, nav: Nav, template: Template, version: str, text: st
     title = title_of(text)
     if title is None:
         problems.append(f"{page.source}: no title (a first line '# ...')")
-    built = {p.source: p for p in nav.pages}
+    built = {_from_docs(p.source): p for p in nav.pages}
+    here = posixpath.dirname(page.source)
 
     def point(found: re.Match[str]) -> str:
         name, fragment = found.group(1), cast("str | None", found.group(2))
-        target = built.get(name)
+        target = built.get(_from_docs(posixpath.join(here, name)))
         if target is None:
             problems.append(f"{page.source}: links to {name}, which nav.toml does not list")
             return found.group(0)
