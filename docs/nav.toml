@@ -16,6 +16,10 @@ folder = ""
 pages = [
     { label = "Flows", source = "flows.md" },
     { label = "Patterns", source = "patterns.md" },
+    { label = "Tools", source = "tools.md" },
+    { label = "Running", source = "running.md" },
+    { label = "The editor", source = "editor.md" },
+    { label = "Examples", source = "examples.md" },
 ]
 
 [[link]]

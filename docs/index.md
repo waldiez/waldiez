@@ -16,6 +16,11 @@ done, and publishes the result.
   routing, context and templates, and the flow as an agent.
 - **[Patterns](patterns.md)**: chats, group chats, reflection, handoffs, nested chats, a
   model picking the speaker, sequences; each with an example.
+- **[Tools](tools.md)**: registered, module and MCP tools, and where each may run.
+- **[Running](running.md)**: in the terminal, step by step, in a notebook, and on wactorz;
+  the settings each reads.
+- **[The editor](editor.md)**: `waldiez edit`, the dashboard tab, and the static page.
+- **[Examples](examples.md)**: flows to start from, each with a notebook.
 - **[Python API](api/python/waldiez.html)**: the `waldiez` package, from the flow
   format to the wactorz agent.
 - **[React API](api/react/index.html)**: `@waldiez/react`, the canvas that shows a

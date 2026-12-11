@@ -28,6 +28,9 @@ def test_every_example_is_in_a_folder_of_its_own_with_a_readme() -> None:
     index = (notebooks.EXAMPLES / "README.md").read_text("utf-8")
     for folder in folders:
         assert f"]({folder.name}/)" in index, f"{folder.name} is not in examples/README.md"
+    page = (notebooks.EXAMPLES.parent / "docs" / "examples.md").read_text("utf-8")
+    for folder in folders:
+        assert f"/examples/{folder.name}/)" in page, f"{folder.name} is not in docs/examples.md"
 
 
 @pytest.mark.parametrize("flow", FLOWS, ids=[flow.parent.name for flow in FLOWS])
