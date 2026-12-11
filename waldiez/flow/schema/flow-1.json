@@ -287,7 +287,7 @@
             "url": {
               "type": "string",
               "minLength": 1,
-              "description": "allowed on both paths"
+              "description": "export only: the flow runner reaches only the servers the deployment names"
             },
             "command": {
               "type": "array",
