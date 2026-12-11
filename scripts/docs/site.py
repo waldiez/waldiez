@@ -117,10 +117,11 @@ def _guide(sources: Sources, nav: Nav, into: Path) -> list[str]:
 
 
 def _assets(sources: Sources, into: Path) -> None:
-    """The stylesheet and the guide's own files (``docs/assets``), under ``assets/``."""
+    """The stylesheet, the theme switch and the guide's files (``docs/assets``), in ``assets/``."""
     assets = into / "assets"
     assets.mkdir(parents=True, exist_ok=True)
     _ = shutil.copyfile(sources.docs / "theme" / "site.css", assets / "site.css")
+    _ = shutil.copyfile(sources.docs / "theme" / "theme.js", assets / "theme.js")
     own = sources.docs / "assets"
     if own.is_dir():
         _ = shutil.copytree(own, assets, dirs_exist_ok=True)

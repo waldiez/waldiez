@@ -47,8 +47,11 @@ def run_command(command: Sequence[str], cwd: Path) -> tuple[int, str]:
 
 
 def point_at_root(text: str, depth: int) -> str:
-    """``text``'s links to the site's root, from a page ``depth`` folders down."""
-    return text.replace(f'href="{DOCS_ROOT}', f'href="{"../" * depth}')
+    """``text``'s links and scripts at the site's root, from a page ``depth`` folders down."""
+    up = "../" * depth
+    return text.replace(f'href="{DOCS_ROOT}', f'href="{up}').replace(
+        f'src="{DOCS_ROOT}', f'src="{up}'
+    )
 
 
 def point_pages_at_root(folder: Path, site: Path) -> None:

@@ -55,9 +55,33 @@ body {
 
 .wz-topbar-links {
     display: flex;
+    align-items: center;
     gap: 1rem;
     font-size: 0.875rem;
 }
+
+/* The theme switch (theme.js): the system's scheme, light or dark. */
+.wz-theme {
+    font: inherit;
+    font-size: 0.8125rem;
+    color: var(--wz-muted);
+    background: var(--wz-bg);
+    border: 1px solid var(--wz-border);
+    border-radius: 6px;
+    padding: 0.15rem 0.35rem;
+    cursor: pointer;
+}
+
+.wz-theme:hover {
+    color: var(--wz-text);
+    border-color: var(--wz-border-hi);
+}
+
+.wz-theme:focus-visible {
+    outline: 2px solid var(--wz-focus);
+    outline-offset: 1px;
+}
+
 
 .wz-topbar-links a {
     color: var(--wz-muted);

@@ -6,6 +6,11 @@
     (scripts/docs/api.py) replaces it with the right "../" in each file.
 #}
 {% extends "default/frame.html.jinja2" %}
+{# The reader's colour scheme, before the page is drawn (docs/theme/theme.js). #}
+{% block head %}
+<script>try { document.documentElement.dataset.theme = localStorage.getItem("tsd-theme") || "os"; } catch (e) {}</script>
+<script src="@docs/assets/theme.js" defer></script>
+{% endblock %}
 {% block body %}
 {# Divs, not header and nav: pdoc's layout pads every <header> and fixes every <nav> in place. #}
 <div class="wz-topbar" role="banner">
@@ -13,6 +18,11 @@
     <div class="wz-topbar-links">
         <a href="@docs/api/react/index.html">React API</a>
         <a href="https://github.com/waldiez/waldiez">GitHub</a>
+        <select class="wz-theme" aria-label="Colour scheme">
+          <option value="os">Auto</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+        </select>
     </div>
 </div>
 {{ super() }}

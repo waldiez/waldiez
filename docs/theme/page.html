@@ -6,6 +6,8 @@
   <title>$title · Waldiez</title>
   <meta name="description" content="Waldiez: design multi-agent flows and run them on wactorz."/>
   <link rel="stylesheet" href="${root}assets/site.css"/>
+  <script>try { document.documentElement.dataset.theme = localStorage.getItem("tsd-theme") || "os"; } catch (e) {}</script>
+  <script src="${root}assets/theme.js" defer></script>
 </head>
 <body>
 <header class="topbar">
@@ -13,6 +15,11 @@
   <nav class="topbar-links" aria-label="Elsewhere">
     <a href="https://github.com/waldiez/waldiez">GitHub</a>
     <a href="https://docs.waldiez.io/wactorz/">Wactorz</a>
+    <select class="wz-theme" aria-label="Colour scheme">
+      <option value="os">Auto</option>
+      <option value="light">Light</option>
+      <option value="dark">Dark</option>
+    </select>
   </nav>
 </header>
 <div class="layout">

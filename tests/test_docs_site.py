@@ -124,6 +124,9 @@ def test_each_public_module_is_given_once(package: str) -> None:
 def test_links_to_the_root_are_made_relative_to_each_page() -> None:
     assert point_at_root('<a href="@docs/index.html">', 2) == '<a href="../../index.html">'
     assert point_at_root('<a href="@docs/a.html">', 0) == '<a href="a.html">'
+    assert point_at_root('<script src="@docs/assets/theme.js">', 1) == (
+        '<script src="../assets/theme.js">'
+    )
 
 
 def test_a_command_says_its_code_and_output(tmp_path: Path) -> None:
@@ -190,6 +193,12 @@ def test_the_site_is_built_with_the_guide_the_reference_and_the_schema(
     assert (out / "guide" / "thing" / "thing.waldiez").read_text("utf-8") == "{}"
     assert not (out / "guide" / "thing" / "README.md").exists()
     assert (out / "assets" / "logo.svg").is_file()
+    # The theme switch on each page, its script beside the stylesheet.
+    assert '<select class="wz-theme" aria-label="Colour scheme">' in home
+    assert '<script src="../assets/theme.js" defer></script>' in (
+        out / "guide" / "runs.html"
+    ).read_text("utf-8")
+    assert (out / "assets" / "theme.js").is_file()
     assert (out / "schema" / "flow" / "1.json").read_text("utf-8") == '{"$id": "1"}'
     module = (out / "api" / "python" / "tiny" / "named" / "inner.html").read_text("utf-8")
     assert 'href="../../../../index.html"' in module

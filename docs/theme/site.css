@@ -4,37 +4,31 @@
 /* palette: the canvas page's colours (frontend/site/src/site.css), light and dark.
    The same block opens site.css, pdoc/theme.css and typedoc.css; the docs tests keep
    the three equal. Links pass WCAG AA on every background; the bright accent is for
-   borders and markers only. */
+   borders and markers only. Each colour is light-dark(light, dark): the system's
+   scheme, unless the reader picked one (theme.js sets data-theme, as TypeDoc does). */
 :root {
-    --wz-bg: #fbfbfa;
-    --wz-bg2: #f0f0eb;
-    --wz-bg3: #f4f4f0;
-    --wz-border: #e2e3dc;
-    --wz-border-hi: #c9cbc3;
-    --wz-text: #1f2430;
-    --wz-muted: #5b6274;
-    --wz-accent: #ed8a34;
-    --wz-link: #a3500f;
-    --wz-focus: #2563eb;
+    --wz-bg: light-dark(#fbfbfa, #131412);
+    --wz-bg2: light-dark(#f0f0eb, #1c1d1b);
+    --wz-bg3: light-dark(#f4f4f0, #222320);
+    --wz-border: light-dark(#e2e3dc, #34352f);
+    --wz-border-hi: light-dark(#c9cbc3, #44453f);
+    --wz-text: light-dark(#1f2430, #e8e9e4);
+    --wz-muted: light-dark(#5b6274, #a3a7b3);
+    --wz-accent: light-dark(#ed8a34, #f3a560);
+    --wz-link: light-dark(#a3500f, #f3a560);
+    --wz-focus: light-dark(#2563eb, #60a5fa);
     --wz-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     --wz-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
     --wz-topbar: 52px;
     color-scheme: light dark;
 }
 
-@media (prefers-color-scheme: dark) {
-    :root {
-        --wz-bg: #131412;
-        --wz-bg2: #1c1d1b;
-        --wz-bg3: #222320;
-        --wz-border: #34352f;
-        --wz-border-hi: #44453f;
-        --wz-text: #e8e9e4;
-        --wz-muted: #a3a7b3;
-        --wz-accent: #f3a560;
-        --wz-link: #f3a560;
-        --wz-focus: #60a5fa;
-    }
+:root[data-theme="light"] {
+    color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+    color-scheme: dark;
 }
 /* palette: end */
 
@@ -98,9 +92,33 @@ a {
 
 .topbar-links {
     display: flex;
+    align-items: center;
     gap: 1rem;
     font-size: 0.875rem;
 }
+
+/* The theme switch (theme.js): the system's scheme, light or dark. */
+.wz-theme {
+    font: inherit;
+    font-size: 0.8125rem;
+    color: var(--wz-muted);
+    background: var(--wz-bg);
+    border: 1px solid var(--wz-border);
+    border-radius: 6px;
+    padding: 0.15rem 0.35rem;
+    cursor: pointer;
+}
+
+.wz-theme:hover {
+    color: var(--wz-text);
+    border-color: var(--wz-border-hi);
+}
+
+.wz-theme:focus-visible {
+    outline: 2px solid var(--wz-focus);
+    outline-offset: 1px;
+}
+
 
 .topbar-links a {
     color: var(--wz-muted);
