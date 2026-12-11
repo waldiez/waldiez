@@ -168,10 +168,10 @@ name = "Each layer imports only those below it: format, engine, tools, then the 
 type = "layers"
 layers = [
     "waldiez.command",
-    "waldiez.cli | waldiez.ext",
+    "waldiez.cli | waldiez.ext | waldiez.notebook",
     "waldiez.edit",
     "waldiez.launch",
-    "waldiez.export | waldiez.local",
+    "waldiez.export | waldiez.local | waldiez.telling",
     "waldiez.agent | waldiez.needs",
     "waldiez.tools",
     "waldiez.engine",

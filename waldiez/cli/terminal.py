@@ -18,6 +18,7 @@ from pydantic import JsonValue
 from waldiez.engine.debug import Snapshot, Stepper
 from waldiez.engine.native import Question
 from waldiez.flow.model import JsonObject
+from waldiez.telling import answer_of, answer_prompt, event_lines, not_an_option, question_lines
 
 #: Reads one line the person types, after showing the prompt; "" at the end of input.
 LineReader = Callable[[str], Awaitable[str]]
@@ -69,62 +70,28 @@ class TerminalOperator:
 
     async def ask(self, question: Question, /) -> str:
         """The option picked (by number or by name), or the words typed."""
-        if question.context != "":
-            typer.echo("\n".join(f"  > {line}" for line in question.context.splitlines()))
-        typer.echo(question.text)
-        for number, option in enumerate(question.options, start=1):
-            typer.echo(f"  {number}. {option}")
-        prompt = (
-            "Your answer: " if question.words else f"Pick 1 to {len(question.options)}, or a name: "
-        )
+        typer.echo("\n".join(question_lines(question)))
         async with asyncio.timeout(question.timeout_s):
             while True:
-                line = await self.read(prompt)
+                line = await self.read(answer_prompt(question))
                 if line == "":
                     raise NoInputError
-                answer = self._answer(question, line.strip())
+                answer = answer_of(question, line)
                 if answer is not None:
                     return answer
-
-    @staticmethod
-    def _answer(question: Question, typed: str) -> str | None:
-        if question.words:
-            return typed if typed != "" else None
-        if typed.isdigit() and 1 <= int(typed) <= len(question.options):
-            return question.options[int(typed) - 1]
-        picked = [o for o in question.options if o.lower() == typed.lower()]
-        if picked != []:
-            return picked[0]
-        typer.echo(f"  one of 1 to {len(question.options)}, or an option's name")
-        return None
+                if not question.words:
+                    typer.echo(not_an_option(question))
 
 
 def show(event: JsonObject) -> None:
     """An event, as a flow agent publishes it, as text: turns, ends, and how the run ended."""
-    kind = event.get("event")
-    indent = "  " * _number(event.get("depth"))
-    if kind == "turn":
-        where = f"{event.get('conversation')}, turn {event.get('turn')}"
-        typer.echo(f"{indent}── {event.get('speaker')} ({where})")
-        typer.echo("\n".join(f"{indent}{line}" for line in str(event.get("text")).splitlines()))
-    elif kind == "end":
-        how = f"{event.get('reason')} ({event.get('outcome')})"
-        typer.echo(f"{indent}── {event.get('conversation')} ended: {how}")
-    elif kind == "done":
-        spent = event.get("total_cost_usd")
-        cost = f", ${spent:.4f}" if isinstance(spent, int | float) else ""
-        typer.echo(f"done: {event.get('outcome')} ({event.get('reason')}{cost})")
-        if event.get("output") is not None:
-            typer.echo(json.dumps(event.get("output"), indent=2, ensure_ascii=False))
+    for line in event_lines(event):
+        typer.echo(line)
 
 
 def show_json(event: JsonObject) -> None:
     """An event as one line of JSON, as a flow agent publishes it."""
     typer.echo(json.dumps(event, ensure_ascii=False))
-
-
-def _number(value: JsonValue) -> int:
-    return value if isinstance(value, int) else 0
 
 
 #: What a person does at a pause, besides quitting (`StoppedError`).

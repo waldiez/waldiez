@@ -3,7 +3,8 @@
 
 The format (`waldiez.flow`) and the engine (`waldiez.engine`) never load
 wactorz, so importing them, or this package, does not either. The names that
-need it (the flow agent, `build`, `env_needs`) are imported when first used.
+need it (the flow agent, `build`, `env_needs`, and `run`, a flow run in a
+notebook's cell) are imported when first used.
 """
 
 import importlib
@@ -17,6 +18,7 @@ if TYPE_CHECKING:
     from .agent import FlowAgent, FlowRunner
     from .export import build
     from .needs import env_needs
+    from .notebook import run
 
 #: The names imported when first used, by the module that has them.
 _ON_USE = {
@@ -24,6 +26,7 @@ _ON_USE = {
     "FlowRunner": "waldiez.agent",
     "build": "waldiez.export",
     "env_needs": "waldiez.needs",
+    "run": "waldiez.notebook",
 }
 
 
@@ -51,5 +54,6 @@ __all__ = [
     "build",
     "env_needs",
     "load",
+    "run",
     "unmet",
 ]
