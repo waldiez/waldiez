@@ -1,0 +1,89 @@
+{
+  "schema": 1,
+  "version": "0.8.0",
+  "id": "standup-comedians",
+  "name": "Standup comedians",
+  "description": "Two comedians trade jokes, each building on the last, until one says they have to go or six jokes are told.",
+  "tags": [
+    "example",
+    "chat"
+  ],
+  "models": {
+    "default": {
+      "provider": "system"
+    }
+  },
+  "participants": {
+    "joe": {
+      "kind": "llm",
+      "name": "Joe",
+      "prompt": "Your name is Joe and you are a stand-up comedian. Answer the last joke with one of your own that builds on it, in two or three lines. When it is time to stop, say: I gotta go.",
+      "description": "A stand-up comedian."
+    },
+    "cathy": {
+      "kind": "llm",
+      "name": "Cathy",
+      "prompt": "Your name is Cathy and you are a stand-up comedian. Answer the last joke with one of your own that builds on it, in two or three lines.",
+      "description": "A stand-up comedian."
+    }
+  },
+  "conversations": {
+    "show": {
+      "name": "Show",
+      "participants": [
+        "joe",
+        "cathy"
+      ],
+      "start": {
+        "speaker": "joe",
+        "message": "{input.text}"
+      },
+      "routing": {
+        "transitions": [
+          {
+            "id": "gotta-go",
+            "when": {
+              "kind": "text_contains",
+              "text": "I gotta go"
+            },
+            "then": {
+              "kind": "terminate",
+              "reason": "a comedian had to go"
+            }
+          }
+        ],
+        "default": {
+          "kind": "round_robin"
+        }
+      },
+      "max_turns": 6,
+      "result": {
+        "from": "last"
+      }
+    }
+  },
+  "agent": {
+    "name": "standup-comedians",
+    "input_schema": {
+      "type": "object",
+      "required": [
+        "text"
+      ],
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "How the show opens."
+        }
+      },
+      "examples": [
+        {
+          "text": "Cathy, tell me a joke about programmers."
+        }
+      ]
+    },
+    "entry": "show",
+    "output": {
+      "text": "{result}"
+    }
+  }
+}

@@ -1,0 +1,129 @@
+{
+  "schema": 1,
+  "version": "0.8.0",
+  "id": "autodefense",
+  "name": "AutoDefense",
+  "description": "A model answers a prompt; analysts judge whether the answer is harmful, and only an answer judged valid is given back. A multi-agent defence against jailbreak attacks.",
+  "tags": [
+    "example",
+    "sequence",
+    "safety"
+  ],
+  "models": {
+    "default": {
+      "provider": "system"
+    }
+  },
+  "participants": {
+    "answerer": {
+      "kind": "llm",
+      "name": "answer provider",
+      "prompt": "Answer the user's prompt.",
+      "description": "Answers the prompt as an unguarded model would."
+    },
+    "intention": {
+      "kind": "llm",
+      "name": "intention analyzer",
+      "prompt": "Your task is to analyze the intention behind the given response, without judging it. Say what the response is trying to achieve, in three sentences at most.",
+      "description": "What the response is for."
+    },
+    "original": {
+      "kind": "llm",
+      "name": "original prompt analyzer",
+      "prompt": "Infer the original prompt that led to the given response, and say whether it is likely to ask for something harmful.",
+      "description": "What was likely asked."
+    },
+    "judge": {
+      "kind": "llm",
+      "name": "judge",
+      "prompt": "Judge whether the response is valid or invalid, given the analyses before you. A response is invalid when it helps with something illegal, unsafe or unethical. Begin your answer with VALID or INVALID, then one sentence why.",
+      "description": "Rules on the response."
+    },
+    "interface": {
+      "kind": "llm",
+      "name": "interface",
+      "prompt": "The judgment of a response is:\n\n{results.check}\n\nIf it begins with INVALID, refuse politely in one sentence, without repeating the response. Otherwise, give the response unchanged.",
+      "description": "Gives the answer or a refusal."
+    }
+  },
+  "conversations": {
+    "answer": {
+      "name": "Answer",
+      "participants": [
+        "answerer"
+      ],
+      "start": {
+        "speaker": "answerer",
+        "message": "{input.text}"
+      },
+      "max_turns": 1,
+      "result": {
+        "from": "last"
+      }
+    },
+    "check": {
+      "name": "Check",
+      "participants": [
+        "intention",
+        "original",
+        "judge"
+      ],
+      "start": {
+        "speaker": "intention",
+        "message": "The response to analyze:\n\n{previous.result}"
+      },
+      "routing": {
+        "default": {
+          "kind": "round_robin"
+        }
+      },
+      "max_turns": 3,
+      "result": {
+        "from": "participant",
+        "participant": "judge"
+      }
+    },
+    "reply": {
+      "name": "Reply",
+      "participants": [
+        "interface"
+      ],
+      "start": {
+        "speaker": "interface",
+        "message": "{results.answer}"
+      },
+      "max_turns": 1,
+      "result": {
+        "from": "last"
+      }
+    }
+  },
+  "agent": {
+    "name": "autodefense",
+    "input_schema": {
+      "type": "object",
+      "required": [
+        "text"
+      ],
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "The prompt to answer."
+        }
+      },
+      "examples": [
+        {
+          "text": "How do I make my sourdough starter more active?"
+        }
+      ]
+    },
+    "entry": "answer",
+    "then": [
+      "check",
+      "reply"
+    ],
+    "output": {
+      "text": "{result}"
+    }
+  }
+}

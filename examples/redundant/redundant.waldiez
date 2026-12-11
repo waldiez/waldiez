@@ -1,0 +1,177 @@
+{
+  "schema": 1,
+  "version": "0.8.0",
+  "id": "redundant",
+  "name": "Redundant: three approaches, the best kept",
+  "description": "A task is solved three times, each in its own conversation and with its own approach; an evaluator compares the three and keeps the best.",
+  "tags": [
+    "example",
+    "nested",
+    "redundant"
+  ],
+  "models": {
+    "default": {
+      "provider": "system"
+    }
+  },
+  "participants": {
+    "taskmaster": {
+      "kind": "llm",
+      "name": "taskmaster",
+      "prompt": "Restate the task below clearly, with what a good solution must do. Do not solve it.",
+      "description": "States the task."
+    },
+    "analytical": {
+      "kind": "llm",
+      "name": "analytical",
+      "prompt": "Solve the task given. Your approach: Be analytical and precise, step by step. Reply with your solution only.",
+      "description": "Be analytical and precise, step by step."
+    },
+    "creative": {
+      "kind": "llm",
+      "name": "creative",
+      "prompt": "Solve the task given. Your approach: Be creative: look for an unusual angle. Reply with your solution only.",
+      "description": "Be creative: look for an unusual angle."
+    },
+    "thorough": {
+      "kind": "llm",
+      "name": "thorough",
+      "prompt": "Solve the task given. Your approach: Be comprehensive: cover the edge cases. Reply with your solution only.",
+      "description": "Be comprehensive: cover the edge cases."
+    },
+    "evaluator": {
+      "kind": "llm",
+      "name": "evaluator",
+      "prompt": "Three solutions to the task:\n\nA (analytical):\n{context.a}\n\nB (creative):\n{context.b}\n\nC (thorough):\n{context.c}\n\nScore each from 1 to 10 against the task, in one line each, then give the best one in full.",
+      "description": "Compares the solutions and keeps the best."
+    }
+  },
+  "conversations": {
+    "solve": {
+      "name": "Solve",
+      "participants": [
+        "taskmaster",
+        "evaluator"
+      ],
+      "start": {
+        "speaker": "taskmaster",
+        "message": "{input.text}"
+      },
+      "routing": {
+        "transitions": [
+          {
+            "id": "three-ways",
+            "when": {
+              "kind": "from",
+              "participant": "taskmaster"
+            },
+            "then": {
+              "kind": "conversation",
+              "conversation": "a",
+              "message": "{last.text}",
+              "writes": "a",
+              "return_to": {
+                "kind": "conversation",
+                "conversation": "b",
+                "message": "{last.text}",
+                "writes": "b",
+                "return_to": {
+                  "kind": "conversation",
+                  "conversation": "c",
+                  "message": "{last.text}",
+                  "writes": "c",
+                  "return_to": {
+                    "kind": "participant",
+                    "participant": "evaluator"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "id": "kept",
+            "when": {
+              "kind": "from",
+              "participant": "evaluator"
+            },
+            "then": {
+              "kind": "terminate",
+              "reason": "the best was kept"
+            }
+          }
+        ]
+      },
+      "max_turns": 2,
+      "result": {
+        "from": "participant",
+        "participant": "evaluator"
+      }
+    },
+    "a": {
+      "name": "Approach A",
+      "participants": [
+        "analytical"
+      ],
+      "start": {
+        "speaker": "analytical",
+        "message": "{input.text}"
+      },
+      "max_turns": 1,
+      "result": {
+        "from": "last"
+      }
+    },
+    "b": {
+      "name": "Approach B",
+      "participants": [
+        "creative"
+      ],
+      "start": {
+        "speaker": "creative",
+        "message": "{input.text}"
+      },
+      "max_turns": 1,
+      "result": {
+        "from": "last"
+      }
+    },
+    "c": {
+      "name": "Approach C",
+      "participants": [
+        "thorough"
+      ],
+      "start": {
+        "speaker": "thorough",
+        "message": "{input.text}"
+      },
+      "max_turns": 1,
+      "result": {
+        "from": "last"
+      }
+    }
+  },
+  "agent": {
+    "name": "redundant",
+    "input_schema": {
+      "type": "object",
+      "required": [
+        "text"
+      ],
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "The task to solve three ways."
+        }
+      },
+      "examples": [
+        {
+          "text": "Suggest a name and a one-line slogan for a neighbourhood tool-lending library."
+        }
+      ]
+    },
+    "entry": "solve",
+    "output": {
+      "text": "{result}"
+    }
+  }
+}

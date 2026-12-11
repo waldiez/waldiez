@@ -1,0 +1,169 @@
+{
+  "schema": 1,
+  "version": "0.8.0",
+  "id": "planning",
+  "name": "Planning a report",
+  "description": "A planner breaks a report into steps and a person approves the plan; then a model picks who speaks next, a researcher or the writer, until the writer finishes the report.",
+  "tags": [
+    "example",
+    "group chat",
+    "human"
+  ],
+  "models": {
+    "default": {
+      "provider": "system"
+    }
+  },
+  "participants": {
+    "planner": {
+      "kind": "llm",
+      "name": "planner",
+      "prompt": "Given a task, write a short numbered plan of the information needed to complete it, and who should gather each part: the researcher. Revise the plan when the admin asks for changes.",
+      "description": "Plans the report; revises the plan when asked."
+    },
+    "admin": {
+      "kind": "human",
+      "name": "admin",
+      "description": "Approves the plan.",
+      "prompt": "The plan:\n\n{last.text}\n\nApprove it, or say what to change.",
+      "options": [
+        "approve"
+      ]
+    },
+    "researcher": {
+      "kind": "llm",
+      "name": "researcher",
+      "prompt": "Carry out the next step of the plan that is not done yet, and report what you found in a few short paragraphs. Say what you are unsure of.",
+      "description": "Carries out the plan's steps, one at a time."
+    },
+    "writer": {
+      "kind": "llm",
+      "name": "writer",
+      "prompt": "Write the report from what the researcher found, in markdown with a title and sections. When the report is complete, end it with the line DONE.",
+      "description": "Writes the report once the steps are done."
+    }
+  },
+  "conversations": {
+    "report": {
+      "name": "Report",
+      "participants": [
+        "planner",
+        "admin",
+        "researcher",
+        "writer"
+      ],
+      "start": {
+        "speaker": "planner",
+        "message": "{input.text}"
+      },
+      "routing": {
+        "transitions": [
+          {
+            "id": "to-admin",
+            "when": {
+              "kind": "from",
+              "participant": "planner"
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "admin"
+            }
+          },
+          {
+            "id": "approved",
+            "when": {
+              "kind": "all",
+              "of": [
+                {
+                  "kind": "from",
+                  "participant": "admin"
+                },
+                {
+                  "kind": "text_equals",
+                  "text": "approve"
+                }
+              ]
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "researcher"
+            }
+          },
+          {
+            "id": "revise",
+            "when": {
+              "kind": "from",
+              "participant": "admin"
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "planner"
+            },
+            "priority": -1
+          },
+          {
+            "id": "done",
+            "when": {
+              "kind": "all",
+              "of": [
+                {
+                  "kind": "from",
+                  "participant": "writer"
+                },
+                {
+                  "kind": "text_contains",
+                  "text": "DONE",
+                  "case_sensitive": true
+                }
+              ]
+            },
+            "then": {
+              "kind": "terminate",
+              "reason": "the report is written"
+            }
+          }
+        ],
+        "default": {
+          "kind": "choose",
+          "among": [
+            "researcher",
+            "writer"
+          ],
+          "by": {
+            "model": "default"
+          },
+          "prompt": "Pick the researcher while steps of the plan are not done; pick the writer once they all are."
+        }
+      },
+      "max_turns": 12,
+      "result": {
+        "from": "participant",
+        "participant": "writer"
+      }
+    }
+  },
+  "agent": {
+    "name": "planning",
+    "input_schema": {
+      "type": "object",
+      "required": [
+        "text"
+      ],
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "The report to plan and write."
+        }
+      },
+      "examples": [
+        {
+          "text": "Write a short report on how heat pumps work and where they save the most energy."
+        }
+      ]
+    },
+    "entry": "report",
+    "output": {
+      "text": "{result}"
+    }
+  }
+}

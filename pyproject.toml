@@ -176,7 +176,7 @@ layers = [
     "waldiez.notebook",
     "waldiez.edit",
     "waldiez.launch",
-    "waldiez.export | waldiez.local | waldiez.telling",
+    "waldiez.export | waldiez.ipynb | waldiez.local | waldiez.telling",
     "waldiez.agent | waldiez.needs",
     "waldiez.tools",
     "waldiez.engine",

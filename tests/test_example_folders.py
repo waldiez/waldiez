@@ -1,0 +1,84 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The examples (`examples/`): each loads with nothing to say, exports, runs, has its notebook."""
+
+import runpy
+import sys
+from pathlib import Path
+
+import pytest
+
+import waldiez
+from scripts import notebooks
+from waldiez.engine.native import Question
+from waldiez.export import export
+from waldiez.flow import load
+from waldiez.ipynb import example_input
+
+FLOWS = sorted(notebooks.EXAMPLES.glob("*/*.waldiez"))
+#: Where the fake model cannot go on, and so how the run ends: it names no speaker to pick.
+CANNOT_PICK = {"planning": "the choice picked 'This is a scripted reply"}
+
+
+def test_every_example_is_in_a_folder_of_its_own_with_a_readme() -> None:
+    folders = [path for path in notebooks.EXAMPLES.iterdir() if path.is_dir()]
+    assert sorted(folders) == sorted(flow.parent for flow in FLOWS)
+    for folder in folders:
+        assert len(list(folder.glob("*.waldiez"))) == 1, folder
+        assert (folder / "README.md").is_file(), folder
+    index = (notebooks.EXAMPLES / "README.md").read_text("utf-8")
+    for folder in folders:
+        assert f"]({folder.name}/)" in index, f"{folder.name} is not in examples/README.md"
+
+
+@pytest.mark.parametrize("flow", FLOWS, ids=[flow.parent.name for flow in FLOWS])
+def test_an_example_loads_with_nothing_to_say_and_exports(flow: Path, tmp_path: Path) -> None:
+    loaded = load(flow)
+    assert loaded.warnings == []
+    assert loaded.flow.id == flow.stem
+    assert example_input(loaded.flow) is not None, "give input_schema an example"
+    written = export(flow, tmp_path / "out")
+    assert written.folder.is_dir()
+
+
+@pytest.mark.parametrize("flow", FLOWS, ids=[flow.parent.name for flow in FLOWS])
+async def test_an_example_runs_to_its_end(flow: Path) -> None:
+    asked: list[str] = []
+
+    def person(question: Question) -> str:
+        asked.append(question.text)
+        return question.options[0] if question.options != () else "bye"
+
+    given = example_input(load(flow).flow)
+    outcome = await waldiez.run(flow, given, llm="fake", show=False, ask=person)
+    ended = CANNOT_PICK.get(flow.parent.name)
+    if ended is None:
+        assert outcome.failure is None
+    else:
+        assert outcome.failure is not None
+        assert outcome.failure.reason.startswith(ended)
+
+
+def test_the_notebooks_are_current() -> None:
+    assert notebooks.stale(notebooks.EXAMPLES) == [], "run: python -m scripts.notebooks"
+
+
+def test_writing_the_notebooks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    example = tmp_path / "one"
+    example.mkdir()
+    flow = example / "review.waldiez"
+    _ = flow.write_text(FLOWS[0].read_text("utf-8"), "utf-8")
+    monkeypatch.setattr(notebooks, "EXAMPLES", tmp_path)
+    assert notebooks.main(["--check"]) == 1  # missing
+    assert notebooks.main([]) == 0
+    assert notebooks.main(["--check"]) == 0
+    _ = flow.with_suffix(".ipynb").write_text("{}", "utf-8")
+    assert notebooks.stale(tmp_path) == [flow.with_suffix(".ipynb")]
+
+
+def test_the_notebooks_are_checked_as_a_module(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sys, "argv", ["scripts.notebooks", "--check"])
+    # Run afresh, as `python -m` would: not the copy this test file imported.
+    monkeypatch.delitem(sys.modules, "scripts.notebooks")
+    with pytest.raises(SystemExit) as ended:
+        _ = runpy.run_module("scripts.notebooks", run_name="__main__")
+    assert ended.value.code == 0

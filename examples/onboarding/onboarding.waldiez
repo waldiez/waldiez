@@ -1,0 +1,171 @@
+{
+  "schema": 1,
+  "version": "0.8.0",
+  "id": "onboarding",
+  "name": "Customer on-boarding",
+  "description": "Three conversations in turn: one asks a new customer's name and location, one their interests, and one engages them with something they will like, using both answers.",
+  "tags": [
+    "example",
+    "sequence",
+    "human"
+  ],
+  "models": {
+    "default": {
+      "provider": "system"
+    }
+  },
+  "participants": {
+    "personal": {
+      "kind": "llm",
+      "name": "personal information agent",
+      "prompt": "You are onboarding a new customer. Ask only for their name and location, in one friendly sentence. Do not ask for anything else.",
+      "description": "Asks the customer's name and location."
+    },
+    "topics": {
+      "kind": "llm",
+      "name": "topic preference agent",
+      "prompt": "You are onboarding a new customer. Ask which topics they like to read about, in one friendly sentence.",
+      "description": "Asks the customer's interests."
+    },
+    "engagement": {
+      "kind": "llm",
+      "name": "customer engagement agent",
+      "prompt": "You keep a new customer entertained with a fun fact, a joke or a short story on the topics they like, addressed to them by name. When they say bye, thank them in one line.",
+      "description": "Engages the customer."
+    },
+    "customer": {
+      "kind": "human",
+      "name": "customer",
+      "description": "The new customer.",
+      "prompt": "{last.text}"
+    }
+  },
+  "conversations": {
+    "about-you": {
+      "name": "About you",
+      "participants": [
+        "personal",
+        "customer"
+      ],
+      "start": {
+        "speaker": "personal",
+        "message": "{input.text}"
+      },
+      "routing": {
+        "default": {
+          "kind": "round_robin"
+        }
+      },
+      "max_turns": 2,
+      "result": {
+        "from": "summary",
+        "summary": {
+          "prompt": "Return the customer's name and location as: name, location. Nothing else."
+        }
+      }
+    },
+    "interests": {
+      "name": "Interests",
+      "participants": [
+        "topics",
+        "customer"
+      ],
+      "start": {
+        "speaker": "topics",
+        "message": "The customer: {previous.result}."
+      },
+      "routing": {
+        "default": {
+          "kind": "round_robin"
+        }
+      },
+      "max_turns": 2,
+      "result": {
+        "from": "participant",
+        "participant": "customer"
+      }
+    },
+    "engage": {
+      "name": "Engage",
+      "participants": [
+        "engagement",
+        "customer"
+      ],
+      "start": {
+        "speaker": "engagement",
+        "message": "The customer: {results.about-you}. What they like: {previous.result}."
+      },
+      "routing": {
+        "transitions": [
+          {
+            "id": "bye",
+            "when": {
+              "kind": "all",
+              "of": [
+                {
+                  "kind": "from",
+                  "participant": "customer"
+                },
+                {
+                  "kind": "any",
+                  "of": [
+                    {
+                      "kind": "text_contains",
+                      "text": "bye"
+                    },
+                    {
+                      "kind": "text_contains",
+                      "text": "exit"
+                    }
+                  ]
+                }
+              ]
+            },
+            "then": {
+              "kind": "terminate",
+              "reason": "the customer said bye"
+            }
+          }
+        ],
+        "default": {
+          "kind": "round_robin"
+        }
+      },
+      "max_turns": 6,
+      "result": {
+        "from": "summary",
+        "summary": {
+          "prompt": "In one paragraph: who the customer is, what they like, and what they were told."
+        }
+      }
+    }
+  },
+  "agent": {
+    "name": "onboarding",
+    "input_schema": {
+      "type": "object",
+      "required": [
+        "text"
+      ],
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "What the first agent is told."
+        }
+      },
+      "examples": [
+        {
+          "text": "A new customer has signed up."
+        }
+      ]
+    },
+    "entry": "about-you",
+    "then": [
+      "interests",
+      "engage"
+    ],
+    "output": {
+      "text": "{result}"
+    }
+  }
+}

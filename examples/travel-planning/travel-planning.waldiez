@@ -1,0 +1,104 @@
+{
+  "schema": 1,
+  "version": "0.8.0",
+  "id": "travel-planning",
+  "name": "Travel planning",
+  "description": "A planner drafts a trip, a local guide adds what only locals know, a language expert adds tips for getting around in the local language, and a summary agent writes the final plan.",
+  "tags": [
+    "example",
+    "group chat"
+  ],
+  "models": {
+    "default": {
+      "provider": "system"
+    }
+  },
+  "participants": {
+    "planner": {
+      "kind": "llm",
+      "name": "planner",
+      "prompt": "You are a helpful assistant that suggests a travel plan for the user's request.",
+      "description": "Drafts the trip."
+    },
+    "local": {
+      "kind": "llm",
+      "name": "local guide",
+      "prompt": "You are a local who knows the place. Add one or two authentic activities or places to eat to the plan.",
+      "description": "Local activities and places."
+    },
+    "language": {
+      "kind": "llm",
+      "name": "language expert",
+      "prompt": "You review the plan for what a traveller should know about the local language and how to communicate. Add short, useful tips.",
+      "description": "Language and communication tips."
+    },
+    "summary": {
+      "kind": "llm",
+      "name": "travel summary agent",
+      "prompt": "Take everything said and write the detailed final travel plan, day by day. Reply with the plan only.",
+      "description": "Writes the final plan."
+    }
+  },
+  "conversations": {
+    "plan": {
+      "name": "Plan",
+      "participants": [
+        "planner",
+        "local",
+        "language",
+        "summary"
+      ],
+      "start": {
+        "speaker": "planner",
+        "message": "{input.text}"
+      },
+      "routing": {
+        "transitions": [
+          {
+            "id": "planned",
+            "when": {
+              "kind": "from",
+              "participant": "summary"
+            },
+            "then": {
+              "kind": "terminate",
+              "reason": "the plan is written"
+            }
+          }
+        ],
+        "default": {
+          "kind": "round_robin"
+        }
+      },
+      "max_turns": 4,
+      "result": {
+        "from": "participant",
+        "participant": "summary"
+      }
+    }
+  },
+  "agent": {
+    "name": "travel-planning",
+    "input_schema": {
+      "type": "object",
+      "required": [
+        "text"
+      ],
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "The trip to plan."
+        }
+      },
+      "examples": [
+        {
+          "text": "Plan a three-day trip to Rome."
+        }
+      ]
+    },
+    "entry": "plan",
+    "output": {
+      "text": "{result}"
+    }
+  }
+}

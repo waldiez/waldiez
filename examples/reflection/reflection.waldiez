@@ -1,0 +1,165 @@
+{
+  "schema": 1,
+  "version": "0.8.0",
+  "id": "reflection",
+  "name": "Reflection: a blog post",
+  "description": "A writer drafts a blog post; each draft is reviewed by an SEO, a legal and an ethics reviewer, whose notes a meta reviewer sums up for the critic, who sends changes back or approves.",
+  "tags": [
+    "example",
+    "reflection",
+    "nested"
+  ],
+  "models": {
+    "default": {
+      "provider": "system"
+    }
+  },
+  "participants": {
+    "writer": {
+      "kind": "llm",
+      "name": "writer",
+      "prompt": "You are a writer. You write engaging and concise blog posts, with a title. Revise your work when given feedback. Reply with the post only.",
+      "description": "Writes and revises the post."
+    },
+    "critic": {
+      "kind": "llm",
+      "name": "critic",
+      "prompt": "You are a critic. The reviewers' notes on the latest draft:\n\n{context.reviews}\n\nTurn them into a short list of changes for the writer. When nothing is left to change, reply APPROVED.",
+      "description": "Sends the reviewers' notes to the writer, or approves."
+    },
+    "seo": {
+      "kind": "llm",
+      "name": "SEO reviewer",
+      "prompt": "You are an SEO reviewer. Give at most three concrete, concise suggestions to make the post rank better. Begin with: As an SEO reviewer,",
+      "description": "Search engine optimisation."
+    },
+    "legal": {
+      "kind": "llm",
+      "name": "legal reviewer",
+      "prompt": "You are a legal reviewer. Give at most three concrete, concise suggestions so the post is legally compliant. Begin with: As a legal reviewer,",
+      "description": "Legal compliance."
+    },
+    "ethics": {
+      "kind": "llm",
+      "name": "ethics reviewer",
+      "prompt": "You are an ethics reviewer. Give at most three concrete, concise suggestions so the post is ethically sound. Begin with: As an ethics reviewer,",
+      "description": "Ethics."
+    },
+    "meta": {
+      "kind": "llm",
+      "name": "meta reviewer",
+      "prompt": "You are a meta reviewer. Aggregate the other reviewers' notes into one final list of suggestions.",
+      "description": "Sums up the reviews."
+    }
+  },
+  "conversations": {
+    "write": {
+      "name": "Write",
+      "participants": [
+        "writer",
+        "critic"
+      ],
+      "start": {
+        "speaker": "writer",
+        "message": "{input.text}"
+      },
+      "routing": {
+        "transitions": [
+          {
+            "id": "review",
+            "when": {
+              "kind": "from",
+              "participant": "writer"
+            },
+            "then": {
+              "kind": "conversation",
+              "conversation": "reviews",
+              "message": "{last.text}",
+              "writes": "reviews",
+              "return_to": {
+                "kind": "participant",
+                "participant": "critic"
+              }
+            }
+          },
+          {
+            "id": "approved",
+            "when": {
+              "kind": "all",
+              "of": [
+                {
+                  "kind": "from",
+                  "participant": "critic"
+                },
+                {
+                  "kind": "text_contains",
+                  "text": "APPROVED"
+                }
+              ]
+            },
+            "then": {
+              "kind": "terminate",
+              "reason": "approved"
+            }
+          }
+        ],
+        "default": {
+          "kind": "participant",
+          "participant": "writer"
+        }
+      },
+      "max_turns": 6,
+      "result": {
+        "from": "participant",
+        "participant": "writer"
+      }
+    },
+    "reviews": {
+      "name": "Reviews",
+      "participants": [
+        "seo",
+        "legal",
+        "ethics",
+        "meta"
+      ],
+      "start": {
+        "speaker": "seo",
+        "message": "Review this draft:\n\n{input.text}"
+      },
+      "routing": {
+        "default": {
+          "kind": "round_robin"
+        }
+      },
+      "max_turns": 4,
+      "result": {
+        "from": "participant",
+        "participant": "meta"
+      }
+    }
+  },
+  "agent": {
+    "name": "reflection",
+    "input_schema": {
+      "type": "object",
+      "required": [
+        "text"
+      ],
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "What to write about."
+        }
+      },
+      "examples": [
+        {
+          "text": "Write a concise but engaging blog post about DeepLearning.AI, within 100 words."
+        }
+      ]
+    },
+    "entry": "write",
+    "output": {
+      "text": "{result}"
+    }
+  }
+}
