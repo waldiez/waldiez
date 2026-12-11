@@ -5,6 +5,7 @@ wactorz itself is a stand-in here (a small server started as the command), and
 its dashboard a fake one: the real thing is run by hand (``waldiez run --wactorz``).
 """
 
+import argparse
 import asyncio
 import re
 import signal
@@ -15,16 +16,18 @@ from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 import pytest
+import wactorz.app
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 from wactorz.client import NotOfferedError, RejectedError
+from wactorz.errors import StartupError
 
 import waldiez.launch
-from tests.conftest import put, read
 from tests.test_agent import REVIEW
 from waldiez.agent import events_topic, question_id
 from waldiez.engine.native import Question
 from waldiez.launch import (
+    WACTORZ_WITH,
     FollowError,
     Following,
     Launch,
@@ -36,6 +39,7 @@ from waldiez.launch import (
     launched,
     wactorz_command,
     wactorz_env,
+    wactorz_with,
 )
 
 if TYPE_CHECKING:
@@ -88,8 +92,12 @@ def test_wactorz_is_started_minimal_with_the_model_named() -> None:
     ]
     assert wactorz_command(1, Launch(llm="anthropic", model="m"))[-2:] == ["--llm", "anthropic"]
     assert "--llm" not in wactorz_command(1, Launch())
-    # Scripted replies: wactorz has none, and is started with no model.
-    assert "--llm" not in wactorz_command(1, Launch(llm="fake"))
+    # Scripted replies: wactorz builds them, and its --llm does not list them.
+    assert wactorz_command(1, Launch(llm="fake", model="m")) == [
+        sys.executable,
+        *("-c", WACTORZ_WITH, "fake"),
+        *("--minimal", "--interface", "rest", "--port", "0", "--monitor-port", "1"),
+    ]
     with pytest.raises(LaunchError, match="nim, gemini, fake, not 'nope'"):
         _ = wactorz_command(1, Launch(llm="nope"))
 
@@ -439,18 +447,44 @@ async def test_the_broker_is_looked_for_where_wactorz_would_dial_it(
     assert tried == [dialled]
 
 
-async def test_a_flow_that_calls_the_system_model_is_not_launched_on_fake_replies() -> None:
-    with pytest.raises(LaunchError, match="wactorz has no 'fake' provider: try the flow here"):
-        async with launched(REVIEW, Launch(llm="fake")):
-            pass
-
-
-async def test_a_flow_that_never_calls_the_system_model_runs_on_wactorz_with_fake() -> None:
-    raw = read(REVIEW)
-    put(raw, "models.other", {"provider": "ollama", "model": "small"})
-    for pid in ("writer", "critic"):
-        put(raw, f"participants.{pid}.model", "other")
+async def test_a_flow_runs_on_wactorz_with_fake_replies() -> None:
     how = replace(stand_in(), llm="fake")
-    async with launched(raw, how) as running:
+    async with launched(REVIEW, how) as running:
         assert running.agent == AGENT
-    assert "LLM_PROVIDER" not in wactorz_env(how, Path(), "m", Path("state"))
+    assert wactorz_env(how, Path(), "m", Path("state"))["LLM_PROVIDER"] == "fake"
+
+
+def test_wactorz_with_reads_its_line_as_wactorz_and_sets_the_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    started: list[argparse.Namespace] = []
+
+    async def app(args: argparse.Namespace) -> None:
+        started.append(args)
+
+    monkeypatch.setattr(wactorz.app, "app", app)
+    wactorz_with("fake", ["--minimal", "--monitor-port", "8123"])
+    [args] = started
+    assert vars(args) | {"llm": "fake", "minimal": True, "monitor_port": 8123} == vars(args)
+
+
+def test_wactorz_with_says_a_refused_start_as_wactorz_does(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def refused(_args: argparse.Namespace) -> None:
+        said = "no broker"
+        raise StartupError(said)
+
+    monkeypatch.setattr(wactorz.app, "app", refused)
+    with pytest.raises(SystemExit) as ended:
+        wactorz_with("fake", [])
+    assert ended.value.code == 1
+    assert caplog.messages == ["[startup] no broker"]
+
+
+def test_wactorz_with_takes_a_signal_as_a_stop(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def stopped(_args: argparse.Namespace) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(wactorz.app, "app", stopped)
+    wactorz_with("fake", [])  # returns, as wactorz's command exits 0

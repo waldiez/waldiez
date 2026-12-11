@@ -10,15 +10,14 @@ A flow's `system` model is the one wactorz's settings name:
 
 | Variable | Is |
 | --- | --- |
-| `LLM_PROVIDER` | `anthropic`, `openai`, `gemini`, `nim`, `ollama`, or `fake` (not on wactorz) |
+| `LLM_PROVIDER` | `anthropic`, `openai`, `gemini`, `nim`, `ollama`, or `fake` |
 | `LLM_MODEL` | the model, as the provider names it |
 | `LLM_API_KEY` | its key (Ollama takes none) |
 
 They are read from the environment, or a `.env` file, whose values the environment's own
 win over. `--llm` and `--model` name them for one run. The `fake` provider answers every
-turn itself, so a flow can be tried with no model and no key (in the terminal, the editor
-and notebooks; wactorz has no such provider). A flow's other models read
-their provider's own key (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`…).
+turn itself, so a flow can be tried with no model and no key, here or on wactorz. A
+flow's other models read their provider's own key (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`…).
 
 ## In the terminal
 
@@ -83,15 +82,14 @@ answered on the dashboard. There are three ways to get it there.
 ### Try it: `--wactorz`
 
 ```sh
-waldiez run examples/reflection/reflection.waldiez --wactorz --llm ollama --model qwen2.5:7b
+waldiez run examples/reflection/reflection.waldiez --wactorz --llm fake -i "A post about bees."
 ```
 
 exports the flow, starts a wactorz for the run with the flow's agent in it, runs it there,
 and follows it in the terminal (`--step` steps it through wactorz). That wactorz is a
 guest on your MQTT broker: it needs the broker's address (`MQTT_HOST`, `MQTT_PORT`, and
 TLS settings if it uses TLS), writes none of its files, and keeps its topics under a
-namespace of its own. The `fake` model is not wactorz's: try a flow with it here. A
-flow whose `agent` participants ask actors needs those actors
+namespace of its own. A flow whose `agent` participants ask actors needs those actors
 running on that wactorz.
 
 ### Deploy it: export

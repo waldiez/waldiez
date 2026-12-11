@@ -353,13 +353,20 @@ async def test_what_cannot_start_on_wactorz_is_refused_with_why(client: Client) 
     put(broken, "participants.writer.model", "missing")
     await ws.send_json({"type": "run", "doc": broken, "input": "", "where": ON_WACTORZ})
     assert (await until(ws, "refused"))[-1]["problems"] != []
-    # The client's launch names fake replies, which wactorz has not: refused before one starts.
-    await ws.send_json({"type": "run", "doc": read(REVIEW), "input": "", "where": ON_WACTORZ})
-    refused = (await until(ws, "refused"))[-1]
-    assert str(refused["message"]).startswith("cannot run on wactorz: ")
-    assert "wactorz has no 'fake' provider" in str(refused["message"])
     await ws.send_json({"type": "run", "doc": read(REVIEW), "input": "", "where": "moon"})
     assert (await until(ws, "refused"))[-1]["message"] == (
         "a run is a flow document, its input as text, and here or wactorz"
     )
     _ = await ws.close()
+
+
+async def test_a_wactorz_that_cannot_start_is_refused_with_why(tmp_path: Path) -> None:
+    # TLS on with no CA: refused before a broker is dialled or anything is started.
+    launch = Launch({"MQTT_TLS": "true"}, llm="fake")
+    editing = Editing(Folder(tmp_path), None, TOKEN, {}, launch=launch)
+    async with TestClient(TestServer(make_app(editing))) as client:
+        ws = await socket(client)
+        await ws.send_json({"type": "run", "doc": read(REVIEW), "input": "", "where": ON_WACTORZ})
+        refused = (await until(ws, "refused"))[-1]
+        assert str(refused["message"]).startswith("cannot run on wactorz: MQTT_TLS is on")
+        _ = await ws.close()

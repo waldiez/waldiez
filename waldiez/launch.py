@@ -30,12 +30,13 @@ which the run's question ids are matched on (`waldiez.agent.run_of`).
 
 import asyncio
 import contextlib
+import logging
 import os
 import socket
 import sys
 import tempfile
 import time
-from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Mapping
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import NoReturn, cast
@@ -55,7 +56,7 @@ from wactorz.client import (
 from wactorz.core.mqtt_tls import tls_enabled
 
 from waldiez.agent import events_topic, run_of
-from waldiez.engine.native import Operator, Question, uses_system_model
+from waldiez.engine.native import Operator, Question
 from waldiez.export import export
 from waldiez.flow import load
 from waldiez.flow.model import JsonObject
@@ -64,10 +65,14 @@ from waldiez.flow.model import JsonObject
 BROKER_ANSWERS_S = 3.0
 #: The providers wactorz's ``--llm`` takes.
 WACTORZ_LLMS = ("anthropic", "openai", "ollama", "nim", "gemini")
-#: Providers only a run here has (scripted replies, to try a flow with no model or
-#: key): wactorz is started with no model for them, which a flow that never calls
-#: the system's model does not miss.
-HERE_ONLY_LLMS = ("fake",)
+#: Providers wactorz has that its ``--llm`` does not take (``fake``: scripted replies,
+#: to try a flow with no model or key). wactorz is started with one of them by
+#: `wactorz_with`, its own command with the model set after the line is read.
+UNLISTED_LLMS = ("fake",)
+#: Starts wactorz as `wactorz_with` does, the provider first, then wactorz's own arguments.
+WACTORZ_WITH = (
+    "import sys; from waldiez.launch import wactorz_with; wactorz_with(sys.argv[1], sys.argv[2:])"
+)
 #: The flag that names a provider's model, where wactorz has one (else ``LLM_MODEL``).
 MODEL_FLAGS = {"ollama": "--ollama-model", "nim": "--nim-model", "gemini": "--gemini-model"}
 #: How long wactorz has to start and list the flow's agent.
@@ -114,15 +119,6 @@ class LaunchError(RuntimeError):
         )
 
     @classmethod
-    def here_only(cls, llm: str) -> "LaunchError":
-        """A flow that calls the system's model, with a provider only a run here has."""
-        return cls(
-            f"the flow calls the system's model, and wactorz has no {llm!r} provider: try the"
-            " flow here (waldiez run), or choose a provider wactorz has"
-            f" ({', '.join(WACTORZ_LLMS)})"
-        )
-
-    @classmethod
     def no_ca(cls) -> "LaunchError":
         """TLS on, and no CA named to verify the broker with."""
         return cls(
@@ -134,7 +130,7 @@ class LaunchError(RuntimeError):
     @classmethod
     def unknown_llm(cls, llm: str) -> "LaunchError":
         """A provider wactorz's ``--llm`` does not take."""
-        known = ", ".join((*WACTORZ_LLMS, *HERE_ONLY_LLMS))
+        known = ", ".join((*WACTORZ_LLMS, *UNLISTED_LLMS))
         return cls(f"wactorz starts with one of {known}, not {llm!r}")
 
 
@@ -165,17 +161,46 @@ class Launched:
 
 
 def wactorz_command(port: int, how: "Launch") -> list[str]:
-    """How wactorz is started: minimal, the dashboard on ``port``, the model named."""
+    """How wactorz is started: minimal, the dashboard on ``port``, the model named.
+
+    A provider its ``--llm`` takes is named there; one it does not (`UNLISTED_LLMS`)
+    is set by `wactorz_with`, which reads the same arguments.
+    """
     llm, model = how.llm, how.model
-    command = [sys.executable, "-m", "wactorz", "--minimal", "--interface", "rest"]
-    command += ["--port", "0", "--monitor-port", str(port)]
-    if llm is not None and llm not in HERE_ONLY_LLMS:
+    options = ["--minimal", "--interface", "rest", "--port", "0", "--monitor-port", str(port)]
+    if llm in UNLISTED_LLMS:
+        return [sys.executable, "-c", WACTORZ_WITH, llm, *options]
+    command = [sys.executable, "-m", "wactorz", *options]
+    if llm is not None:
         if llm not in WACTORZ_LLMS:
             raise LaunchError.unknown_llm(llm)
         command += ["--llm", llm]
         if model is not None and llm in MODEL_FLAGS:
             command += [MODEL_FLAGS[llm], model]
     return command
+
+
+def wactorz_with(llm: str, argv: Sequence[str]) -> None:
+    """Run wactorz's own command (``python -m wactorz``) on ``argv``, its model ``llm``.
+
+    For a provider wactorz builds (its ``LLM_PROVIDER`` takes it) that its
+    ``--llm`` does not list: the line is read as wactorz reads it, then the
+    model is set, as `wactorz.serve` sets one. A start wactorz refuses is said
+    as its command says it, last, and exits 1.
+    """
+    from wactorz.app import app  # noqa: PLC0415  # only in the process started for it
+    from wactorz.arguments import get_args  # noqa: PLC0415  # as above
+    from wactorz.errors import StartupError  # noqa: PLC0415  # as above
+
+    args = get_args(list(argv))
+    args.llm = llm
+    try:
+        asyncio.run(app(args))
+    except StartupError as refused:
+        logging.getLogger("wactorz.cli").error("[startup] %s", refused)  # noqa: TRY400  # one line, no traceback, as wactorz's command says a refusal
+        raise SystemExit(1) from None
+    except KeyboardInterrupt:
+        pass  # a signal is a stop, as wactorz's command takes it
 
 
 def wactorz_env(how: "Launch", folder: Path, module: str, state: Path) -> dict[str, str]:
@@ -201,7 +226,7 @@ def wactorz_env(how: "Launch", folder: Path, module: str, state: Path) -> dict[s
         "WACTORZ_STATE_DIR": str(state),
         "WACTORZ_MINIMAL": "1",
     }
-    if llm is not None and llm not in HERE_ONLY_LLMS:
+    if llm is not None:
         env["LLM_PROVIDER"] = llm
     if model is not None:
         env["LLM_MODEL"] = model
@@ -246,10 +271,7 @@ async def launched(
     (`waldiez.export.export`). Raises what `export` does for a flow it cannot
     export, and `LaunchError` when wactorz does not start with the agent.
     """
-    flow = load(source).flow
-    if how.llm in HERE_ONLY_LLMS and uses_system_model(flow):
-        raise LaunchError.here_only(how.llm)
-    agent = flow.agent.name
+    agent = load(source).flow.agent.name
     with tempfile.TemporaryDirectory(prefix="waldiez-run-") as tmp:
         state = Path(tmp)
         exported = export(source, state / "agent", origin=origin)

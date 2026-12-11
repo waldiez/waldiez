@@ -60,8 +60,8 @@ installed) and run its cells: the flow is drawn in the cell, and its run goes li
 ## Run it on wactorz
 
 ```sh
-uv run waldiez run --wactorz examples/reflection/reflection.waldiez --llm ollama \
-    --model qwen2.5:7b -i "Write a short post about bees."
+uv run waldiez run --wactorz examples/reflection/reflection.waldiez --llm fake \
+    -i "A post about bees."
 ```
 
 This exports the flow, starts a wactorz with it, and follows the run there. That
