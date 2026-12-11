@@ -167,13 +167,20 @@ def render_markdown(text: str) -> str:
 
 
 def with_dark_twins(body: str) -> str:
-    """Each light screenshot in ``body`` as a picture showing its ``-dark`` twin in the dark."""
+    """Each light screenshot in ``body`` as a picture showing its ``-dark`` twin in the dark.
+
+    Each is a link to itself at full size, in a new tab: the one shown (``currentSrc``), or
+    the light one where scripts are off.
+    """
 
     def pair(found: re.Match[str]) -> str:
+        light = f"{found.group(1)}-light.{found.group(2)}"
         dark = f"{found.group(1)}-dark.{found.group(2)}"
         return (
+            f'<a class="shot" href="{light}" target="_blank" rel="noopener" '
+            "onclick=\"this.href = this.querySelector('img').currentSrc\">"
             f'<picture><source srcset="{dark}" media="(prefers-color-scheme: dark)" />'
-            f"{found.group(0)}</picture>"
+            f"{found.group(0)}</picture></a>"
         )
 
     return LIGHT_IMAGE.sub(pair, body)

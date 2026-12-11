@@ -125,7 +125,7 @@ def test_code_is_coloured_and_headings_get_ids() -> None:
     assert '<div class="highlight">' in html
 
 
-def test_a_light_screenshot_is_shown_with_its_dark_twin_in_the_dark() -> None:
+def test_a_light_screenshot_is_shown_with_its_dark_twin_in_the_dark_and_opens_full_size() -> None:
     html = render_page(
         Page("A", "a.md", ""),
         Nav((Section("S", (Page("A", "a.md", ""),)),), ()),
@@ -134,8 +134,10 @@ def test_a_light_screenshot_is_shown_with_its_dark_twin_in_the_dark() -> None:
         "# A\n\n![The editor](assets/editor/open-light.webp)\n\n![A diagram](assets/chat.svg)\n",
     ).html
     assert (
+        '<a class="shot" href="assets/editor/open-light.webp" target="_blank" rel="noopener" '
+        "onclick=\"this.href = this.querySelector('img').currentSrc\">"
         '<picture><source srcset="assets/editor/open-dark.webp" '
         'media="(prefers-color-scheme: dark)" />'
-        '<img alt="The editor" src="assets/editor/open-light.webp" /></picture>'
+        '<img alt="The editor" src="assets/editor/open-light.webp" /></picture></a>'
     ) in html
     assert '<p><img alt="A diagram" src="assets/chat.svg" /></p>' in html  # one image, as it is

@@ -221,6 +221,17 @@ a {
     border-radius: 10px;
 }
 
+/* A screenshot opens at full size (scripts/docs/pages.py: with_dark_twins). */
+.content a.shot {
+    display: block;
+    cursor: zoom-in;
+}
+
+.content a.shot:hover img,
+.content a.shot:focus-visible img {
+    border-color: var(--wz-accent);
+}
+
 .content pre {
     overflow-x: auto;
     margin: 1rem 0 1.5rem;
