@@ -10,6 +10,8 @@
 import { useId, useRef, type ReactElement } from "react";
 
 import type { Expression, JsonValue } from "../flow";
+import { completed } from "./completing";
+import { useCompletion } from "./Completion";
 import { fieldMarks, invalid, Said, useProblemsAt } from "./marks";
 import type { Path } from "./doc";
 
@@ -62,18 +64,26 @@ export function TextField({
     const change = (next: string): void => {
         put(path, next === "" && !required ? undefined : next);
     };
-    const insert = (expression: string): void => {
+    // Puts ``next`` in, and the caret at ``caret`` in the box, once the new text is there.
+    const putIn = (next: string, caret: number): void => {
         const at = boxRef.current;
-        const start = at?.selectionStart ?? text.length;
-        const end = at?.selectionEnd ?? text.length;
-        change(text.slice(0, start) + expression + text.slice(end));
+        change(next);
         settle();
-        // Back in the boxRef, the caret after what was put in, once the new text is there.
         requestAnimationFrame(() => {
             at?.focus();
-            at?.setSelectionRange(start + expression.length, start + expression.length);
+            at?.setSelectionRange(caret, caret);
         });
     };
+    const insert = (expression: string): void => {
+        const start = boxRef.current?.selectionStart ?? text.length;
+        const end = boxRef.current?.selectionEnd ?? text.length;
+        putIn(text.slice(0, start) + expression + text.slice(end), start + expression.length);
+    };
+    const completion = useCompletion(text, offers, (offer, begun) => {
+        const next = completed(text, begun, offer);
+        putIn(next.text, next.caret);
+    });
+    const { onCaret, onBlur, ...completing } = completion.field;
     return (
         <div {...fieldMarks(problems, path)}>
             <label htmlFor={id}>{label}</label>
@@ -98,12 +108,21 @@ export function TextField({
                     {...invalid(problems)}
                     rows={lines}
                     {...(placeholder === undefined ? {} : { placeholder })}
+                    {...completing}
                     onChange={event => {
                         change(event.target.value);
+                        onCaret(event);
                     }}
-                    onBlur={settle}
+                    onSelect={onCaret}
+                    onKeyUp={onCaret}
+                    onClick={onCaret}
+                    onBlur={() => {
+                        onBlur();
+                        settle();
+                    }}
                 />
             )}
+            {completion.list}
             <Said problems={problems} />
             {hint === undefined ? null : <p className="wz-field-hint">{hint}</p>}
             <Offers offers={offers} insert={insert} />
@@ -151,7 +170,7 @@ function Offers({
     }
     return (
         <div className="wz-offers" role="group" aria-label="Can use">
-            <span className="wz-field-hint">Can use (click to insert):</span>
+            <span className="wz-field-hint">Can use (click to insert, or type {"{"} in the box):</span>
             <ul className="wz-places">
                 {offers.map(offer => (
                     <li key={offer.text}>

@@ -1012,6 +1012,42 @@
   border-color: var(--wz-warn);
 }
 
+/* The templates that complete what is typed after a `{`, under the field. */
+.waldiez .wz-completions {
+  list-style: none;
+  margin: 2px 0 0;
+  padding: 2px;
+  max-height: 12lh;
+  overflow: auto;
+  background: var(--wz-surface);
+  border: 1px solid var(--wz-line);
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.waldiez .wz-completions > div {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 2px 6px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.waldiez .wz-completions span {
+  color: var(--wz-dim);
+}
+
+.waldiez .wz-completions [aria-selected="true"] {
+  background: color-mix(in srgb, var(--wz-focus) 16%, var(--wz-surface));
+  border-color: var(--wz-focus);
+}
+
+.waldiez .wz-completions .wz-offer-warn {
+  border-left: 3px solid var(--wz-warn);
+}
+
 .waldiez .wz-library {
   width: 220px;
   flex: none;
