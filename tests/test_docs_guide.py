@@ -1,0 +1,103 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The guide's pages say what is so: their flows load, their commands are the CLI's.
+
+Each fenced ``json`` block that is a whole flow (it says ``"schema"``) must load
+with no warning; each ``waldiez`` command in a ``sh`` block must name a command
+the CLI has, options that command takes, and ``.waldiez`` files the repository
+holds. A page that drifts from the code fails here, not in a reader's terminal.
+"""
+
+import json
+import re
+import shlex
+from pathlib import Path
+from typing import TYPE_CHECKING, cast
+
+import pytest
+import typer
+from typer.core import TyperGroup
+
+from waldiez.cli.app import app
+from waldiez.flow import load
+
+if TYPE_CHECKING:
+    from waldiez.flow.model import JsonObject
+
+ROOT = Path(__file__).resolve().parents[1]
+PAGES = sorted((ROOT / "docs").glob("*.md"))
+FENCE = re.compile(r"^```(\w+)\n(.*?)^```", re.MULTILINE | re.DOTALL)
+
+
+def blocks(page: Path, language: str) -> list[str]:
+    """The text of each fenced block of ``language`` in ``page``."""
+    found = FENCE.finditer(page.read_text("utf-8"))
+    return [match.group(2) for match in found if match.group(1) == language]
+
+
+def commands(page: Path) -> list[list[str]]:
+    """Each ``waldiez`` command of the page's ``sh`` blocks, as words (continued lines joined)."""
+    found: list[list[str]] = []
+    for block in blocks(page, "sh"):
+        for line in block.replace("\\\n", " ").splitlines():
+            words = shlex.split(line, comments=True)
+            if words[:2] == ["uv", "run"]:
+                words = words[2:]
+            if words[:1] == ["waldiez"]:
+                found.append(words[1:])
+    return found
+
+
+def test_every_page_has_something_checked() -> None:
+    assert [p.name for p in PAGES if commands(p) == [] and blocks(p, "json") == []] == [
+        "index.md",
+        "patterns.md",
+    ]
+
+
+@pytest.mark.parametrize("page", PAGES, ids=[p.stem for p in PAGES])
+def test_a_page_s_whole_flows_load(page: Path) -> None:
+    for block in blocks(page, "json"):
+        if '"schema"' in block:
+            doc = cast("JsonObject", json.loads(block))
+            assert load(doc).warnings == [], page.name
+
+
+def command_problems(page: Path) -> list[str]:
+    """What in the page's ``waldiez`` commands the CLI or the repository does not have."""
+    cli = typer.main.get_command(app)
+    assert isinstance(cli, TyperGroup)
+    problems: list[str] = []
+    for name, *rest in commands(page):
+        command = cli.commands.get(name)
+        if command is None:
+            problems.append(f"waldiez {name}: no such command")
+            continue
+        options = {opt for param in command.params for opt in param.opts}
+        for word in rest:
+            if word.startswith("-") and word.split("=")[0] not in options:
+                problems.append(f"waldiez {name}: no option {word}")
+            elif word.endswith(".waldiez") and not (ROOT / word).is_file():
+                problems.append(f"waldiez {name}: no file {word}")
+    return problems
+
+
+@pytest.mark.parametrize("page", PAGES, ids=[p.stem for p in PAGES])
+def test_a_page_s_commands_are_the_cli_s(page: Path) -> None:
+    assert command_problems(page) == []
+
+
+def test_a_command_that_drifted_is_said(tmp_path: Path) -> None:
+    page = tmp_path / "page.md"
+    text = """```sh
+uv run waldiez run examples/none.waldiez --fast \\
+    --llm fake  # a comment
+waldiez launch
+make build
+```
+"""
+    _ = page.write_text(text, "utf-8")
+    assert command_problems(page) == [
+        "waldiez run: no file examples/none.waldiez",
+        "waldiez run: no option --fast",
+        "waldiez launch: no such command",
+    ]

@@ -12,6 +12,10 @@ done, and publishes the result.
 
 - **[Getting started](getting-started.md)**: check a flow, run it in your terminal, and
   run it on wactorz.
+- **[Flows](flows.md)**: what a `.waldiez` file holds: participants, conversations,
+  routing, context and templates, and the flow as an agent.
+- **[Patterns](patterns.md)**: chats, group chats, reflection, handoffs, nested chats, a
+  model picking the speaker, sequences; each with an example.
 - **[Python API](api/python/waldiez.html)**: the `waldiez` package, from the flow
   format to the wactorz agent.
 - **[React API](api/react/index.html)**: `@waldiez/react`, the canvas that shows a

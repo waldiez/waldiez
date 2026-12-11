@@ -10,6 +10,14 @@ pages = [
     { label = "Getting started", source = "getting-started.md" },
 ]
 
+[[section]]
+label = "Guide"
+folder = ""
+pages = [
+    { label = "Flows", source = "flows.md" },
+    { label = "Patterns", source = "patterns.md" },
+]
+
 [[link]]
 label = "Python API"
 href = "api/python/waldiez.html"
