@@ -25,7 +25,7 @@
       "kind": "llm",
       "name": "Reasoner",
       "description": "Thinks, then searches or answers.",
-      "prompt": "You answer the question by reasoning and searching the web, one step at a time.\n\nAt each step give:\n- thought: what you know so far, and what is still missing;\n- query: one thing to search the web for, when something is missing; else an empty string;\n- answer: the final answer in a sentence or two, once the searches support it; else an empty string.\n\nGive a query or an answer, never both. What a search finds comes as the next message. Rely on it rather than on memory, and answer after four searches at most.",
+      "prompt": "You answer the question by reasoning and searching the web, one step at a time.\n\nAt each step give:\n- thought: what you know so far, and what is still missing;\n- query: one thing to search the web for, when something is missing; else an empty string;\n- answer: the final answer in a sentence or two, once the searches support it; else an empty string.\n\nGive a query or an answer, never both. What a search finds comes as the next message. Rely on it rather than on memory, and answer after four searches at most. Nobody can answer you back, so ask nothing: given a topic instead of a question, search for what it is and what is new in it.",
       "response_schema": {
         "type": "object",
         "required": [
