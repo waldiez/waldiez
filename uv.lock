@@ -2363,7 +2363,7 @@ wheels = [
 
 [[package]]
 name = "wactorz"
-version = "0.8.1"
+version = "0.8.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
@@ -2377,9 +2377,9 @@ dependencies = [
     { name = "tzdata", marker = "sys_platform == 'win32'" },
     { name = "websockets" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/e2/79/11094af55f82ca700897e8403d0969b46613e3e89580888cbef1440a0c21/wactorz-0.8.1.tar.gz", hash = "sha256:93bf8efadd8b2fbe31c4a640164fcdddeecfcab9304989d7ca996730a12ac27f", size = 6314987, upload-time = "2026-11-28T20:52:32.59Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/90/7b/017a7229d28f28633ccc8c460592d521aa292054277fe706d81cdfad36b0/wactorz-0.8.2.tar.gz", hash = "sha256:dc6c07865f62b28cbbb49dc4ed914cb74716bfdbc080c774fd2315554f4dbed3", size = 6577158, upload-time = "2026-12-12T22:43:12.219Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/6a/01/679f0ec15e041d206a2c84f5801b970750c47c4b31d5000477fe7ed87f5b/wactorz-0.8.1-py3-none-any.whl", hash = "sha256:b654d5ce43692d8f1fb0b906331942721d23a851f9f2fc4ec2feb3c8997e5128", size = 2244736, upload-time = "2026-11-28T20:52:30.932Z" },
+    { url = "https://files.pythonhosted.org/packages/40/f3/34da4da5725f028fe9ca7d491891c025a2a5d40b0c81a8b426022af20bd1/wactorz-0.8.2-py3-none-any.whl", hash = "sha256:99632031439eea653a54f97a16cce342fcc58b9da23ee2f15451545a836b27b8", size = 2334358, upload-time = "2026-12-12T22:43:10.559Z" },
 ]
 
 [[package]]
@@ -2453,7 +2453,7 @@ requires-dist = [
     { name = "types-jsonschema", marker = "extra == 'dev'", specifier = ">=4.23" },
     { name = "types-markdown", marker = "extra == 'dev'", specifier = ">=3.10" },
     { name = "typing-extensions", specifier = ">=4.12" },
-    { name = "wactorz", specifier = ">=0.8.1,<0.9" },
+    { name = "wactorz", specifier = ">=0.8.2,<0.9" },
 ]
 provides-extras = ["dev", "docs", "mcp", "notebook"]
 

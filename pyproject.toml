@@ -27,7 +27,7 @@ classifiers = [
 ]
 dependencies = [
     # The runtime every flow runs on; waldiez is one of its extension packages.
-    "wactorz>=0.8.1,<0.9",
+    "wactorz>=0.8.2,<0.9",
     "pydantic>=2.11",
     # The flow format's shape is its JSON Schema; the loader checks against it first.
     "jsonschema>=4.23",
