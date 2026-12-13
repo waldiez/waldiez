@@ -2,15 +2,22 @@
 """The questions a flow agent's runs ask a person, through wactorz's question book.
 
 A question is named by its run and journal step (`question_id`), the same before
-and after a restart, so a resumed run finds the one it asked.
+and after a restart, so a resumed run finds the one it asked. One its run left
+open (the person timed out, the run failed, was stopped or dropped) is closed
+(`close_questions`), so nobody answers a run that will never read it.
 """
 
-from collections.abc import Sequence
+import logging
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
+from wactorz.core.questions import Question as AskedQuestion
+
 from waldiez.engine.journal import Journal
 from waldiez.engine.native import Question
+
+logger = logging.getLogger(__name__)
 
 #: What every question a run asks is named with, before its run and step.
 _QUESTION_PREFIX = "waldiez-"
@@ -32,6 +39,8 @@ def run_of(question_id: str) -> str | None:
 class Asks(Protocol):
     """Who asks a person a run's questions: the flow agent, as wactorz's actor asks."""
 
+    name: str
+
     async def ask_operator(  # noqa: PLR0913  # wactorz's own signature, the part a run uses
         self,
         text: str,
@@ -43,6 +52,14 @@ class Asks(Protocol):
         free_text: bool = False,
     ) -> str:
         """The option picked, or the words typed."""
+        ...
+
+    def questions(self) -> Mapping[str, AskedQuestion]:
+        """Every question in the agent's book, by id."""
+        ...
+
+    async def close_question(self, question_id: str, reason: str) -> bool:
+        """Close a question nobody waits on, saying ``reason`` where it was shown."""
         ...
 
 
@@ -72,4 +89,19 @@ class RunOperator:
         )
 
 
-__all__ = ["Asks", "RunOperator", "question_id", "run_of"]
+async def close_questions(agent: Asks, over: Callable[[str], bool], reason: str) -> None:
+    """Close the open questions of every run that is ``over``, each shown with ``reason``.
+
+    A close that fails is logged: the run it is of has ended all the same.
+    """
+    for question in list(agent.questions().values()):
+        run_id = run_of(question.id)
+        if not question.open or run_id is None or not over(run_id):
+            continue
+        try:
+            _ = await agent.close_question(question.id, reason)
+        except Exception:
+            logger.exception("[%s] could not close question %s", agent.name, question.id)
+
+
+__all__ = ["Asks", "RunOperator", "close_questions", "question_id", "run_of"]

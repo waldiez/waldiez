@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A person answering a flow agent's run in their own words, and where they may not."""
+"""A flow agent's questions to a person: answered in words, and closed once nobody waits."""
 
 import asyncio
 from typing import TYPE_CHECKING, cast
 
 import pytest
 from wactorz.agents.llm.providers.fake import FakeProvider
-from wactorz.core.outbound import DASHBOARD, Answer
-from wactorz.core.questions import QUESTIONS_KEY
+from wactorz.core.outbound import CLOSED_INDEX, DASHBOARD, Answer
+from wactorz.core.questions import QUESTIONS_KEY, Question
 from wactorz.plugins import plugin_from
 
 from tests.test_resume import (
@@ -19,9 +19,10 @@ from tests.test_resume import (
     approval,
     asked,
     nth,
+    on_broker,
     until,
 )
-from waldiez.agent import RUNS_KEY, FlowAgent, NoWordsError, question_id
+from waldiez.agent import RUNS_KEY, FlowAgent, NoWordsError, fingerprint, question_id
 from waldiez.flow.model import JsonObject
 
 if TYPE_CHECKING:
@@ -122,3 +123,115 @@ async def test_words_asked_before_a_restart_are_asked_once_and_taken_after() -> 
     assert await second.take_free_text(typed) is None
     assert await asyncio.gather(*second.detached) == [{"id": "d-5", "text": "v1"}]
     assert Broker.told == ["Publish this?\n\nv1"]  # asked before the restart only
+
+
+# ── closing what a run leaves open ────────────────────────────────────────────
+
+
+@pytest.fixture
+def closed(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """What each closed question is shown with, as wactorz's own book closes it."""
+    told: list[str] = []
+
+    async def sent(_self: object, _topic: str, payload: object, **_kwargs: object) -> None:
+        said = cast("JsonObject", payload) if isinstance(payload, dict) else {}
+        if said.get("index") == CLOSED_INDEX:
+            told.append(str(said["option"]))
+
+    monkeypatch.setattr("wactorz.core.actor.Actor._mqtt_publish", sent)
+    return told
+
+
+async def waiting(agent: FlowAgent) -> str:
+    """A run started on ``agent``, once it waits on its person; its id."""
+    run_id = agent.start_run({"id": "d-1", "text": "a draft"})
+    await until(lambda: Broker.told != [])
+    return run_id
+
+
+async def test_a_question_nobody_answered_in_time_is_closed_when_its_run_ends(
+    closed: list[str],
+) -> None:
+    flow = approval({"participants.editor.timeout_s": 0.01})
+    agent = plugin_from(flow).build(llm_provider=FakeProvider(script=SCRIPT), mixin=Broker)
+    assert isinstance(agent, FlowAgent)
+    output = await agent.run({"id": "d-1", "text": "a draft"})
+    assert "did not answer within" in str(output)
+    assert closed == ["the run that asked this has ended"]
+    assert [q.closed for q in agent.questions().values()] == [True]
+
+
+async def test_a_run_stopped_for_good_closes_its_question_alone(closed: list[str]) -> None:
+    agent = on_broker("flow-1")
+    run_id = await waiting(agent)
+    other = Question("someone-else", "Still here?", ("yes",), DASHBOARD)
+    agent.persist(
+        QUESTIONS_KEY,
+        {**cast("JsonObject", agent.recall(QUESTIONS_KEY)), other.id: other.to_dict()},
+    )
+    assert agent.stop_run(run_id)
+    _ = await asyncio.gather(*agent.detached, return_exceptions=True)
+    assert closed == ["the run that asked this was stopped"]
+    assert [q.id for q in agent.questions().values() if q.open] == ["someone-else"]
+
+
+async def test_a_run_that_breaks_closes_its_question(
+    closed: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    agent = on_broker("flow-1")
+
+    async def broken(*_args: object, **_kwargs: object) -> str:
+        msg = "the dashboard is gone"
+        raise RuntimeError(msg)
+
+    monkeypatch.setattr(agent, "wait_for_answer", broken)
+    with pytest.raises(RuntimeError, match="the dashboard is gone"):
+        _ = await agent.run({"id": "d-1", "text": "a draft"})
+    assert closed == ["the run that asked this failed"]
+
+
+async def test_an_agent_stopping_leaves_the_question_of_a_run_it_keeps(closed: list[str]) -> None:
+    agent = on_broker("flow-1")
+    run_id = await waiting(agent)
+    await agent.on_stop()
+    assert list(agent.runs()) == [run_id]
+    assert closed == []
+    assert [q.open for q in agent.questions().values()] == [True]
+
+
+@pytest.mark.parametrize("dropped", [True, False])
+async def test_an_agent_starting_closes_the_questions_of_runs_it_will_not_resume(
+    closed: list[str], monkeypatch: pytest.MonkeyPatch, *, dropped: bool
+) -> None:
+    first = on_broker("flow-1")
+    run_id = await waiting(first)
+    await first.on_stop()
+    second = on_broker("flow-1")
+    flow = "another flow" if dropped else fingerprint(second.flow)
+    second.persist(RUNS_KEY, {run_id: {**first.runs()[run_id], "flow": flow}})
+    second.persist(QUESTIONS_KEY, cast("JsonValue", first.recall(QUESTIONS_KEY)))
+
+    async def started(_self: object) -> None:
+        pass
+
+    monkeypatch.setattr("wactorz.agents.function_agent.FunctionAgent.on_start", started)
+    await second.on_start()
+    assert closed == (["the run that asked this will not go on"] if dropped else [])
+    assert [q.open for q in second.questions().values()] == [not dropped]
+    await second.on_stop()
+
+
+async def test_a_question_that_cannot_be_closed_is_logged_and_the_run_ends(
+    caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    Operated.times_out = True
+    agent = agent_of(approval({"participants.editor.timeout_s": 60}))
+
+    async def broken(_question_id: str, _reason: str) -> bool:
+        msg = "no broker"
+        raise ConnectionError(msg)
+
+    monkeypatch.setattr(agent, "close_question", broken)
+    output = await agent.run({"id": "d-1", "text": "a draft"})
+    assert "did not answer within" in str(output)
+    assert f"could not close question {nth(1).id}" in caplog.text

@@ -85,7 +85,7 @@ from .errors import (
     NoWordsError,
     RecordingError,
 )
-from .questions import run_of
+from .questions import close_questions, run_of
 from .run import AgentRun
 from .runs import RunBook, fingerprint, flow_input
 
@@ -252,6 +252,12 @@ class FlowAgent(FunctionAgent):
         await open_tools(self.flow, self.tools)
         await super().on_start()
         _ = self.resume_runs()
+        # What a run dropped just now asked, and one that ended as the agent went down.
+        await close_questions(
+            self,
+            lambda run_id: not self._unfinished(run_id),
+            "the run that asked this will not go on",
+        )
 
     @override
     async def on_stop(self) -> None:
@@ -373,6 +379,9 @@ class FlowAgent(FunctionAgent):
         """The unfinished runs kept in this agent's state, by run id."""
         return self.book.runs()
 
+    def _unfinished(self, run_id: str) -> bool:
+        return run_id in self.runs() or run_id in self.debug_runs
+
     def resume_runs(self) -> list[str]:
         """Resume every unfinished run kept for this flow; the ids resumed.
 
@@ -413,11 +422,12 @@ class FlowAgent(FunctionAgent):
         """A person's answer that nothing waits for: one to a run that has ended is not used.
 
         A run that is kept (to resume) asks the same question again, by its id, and
-        finds the answer in the book; one that has ended (it failed, or was stopped
-        or dropped) never will, so that is said rather than the answer passing unseen.
+        finds the answer in the book. One that has ended never will: its questions
+        are closed then, and an answer that came just before is said to be unused
+        rather than passing unseen.
         """
         run_id = run_of(question.id)
-        if run_id is None or run_id in self.runs():
+        if run_id is None or self._unfinished(run_id):
             await super().on_operator_answer(question, option)
             return
         logger.warning(

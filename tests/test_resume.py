@@ -10,8 +10,8 @@ from typing import ClassVar, cast
 import pytest
 from pydantic import JsonValue
 from wactorz.agents.llm.providers.fake import FakeProvider
-from wactorz.core.outbound import DASHBOARD, answer_topic
-from wactorz.core.questions import QUESTIONS_KEY, Question
+from wactorz.core.outbound import CLOSED_INDEX, DASHBOARD, answer_topic
+from wactorz.core.questions import QUESTIONS_KEY, Question, answered
 from wactorz.plugins import plugin_from
 
 import waldiez
@@ -83,6 +83,12 @@ class Operated(Published):
 
     def questions(self) -> dict[str, Question]:
         return dict(Operated.book)
+
+    async def close_question(self, question_id: str, reason: str) -> bool:
+        Operated.book[question_id] = answered(
+            Operated.book[question_id], reason, CLOSED_INDEX, "dashboard"
+        )
+        return True
 
     async def ask(
         self,

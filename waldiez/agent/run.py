@@ -25,7 +25,7 @@ from waldiez.tools import Toolset
 
 from .binding import redacted
 from .debug import DebugRun
-from .questions import Asks, RunOperator
+from .questions import Asks, RunOperator, close_questions
 from .runs import RunBook, whole
 
 logger = logging.getLogger(__name__)
@@ -34,7 +34,6 @@ logger = logging.getLogger(__name__)
 class RunHost(Asks, Protocol):
     """The agent a run is of, as much of it as a run uses."""
 
-    name: str
     flow: Flow
     tools: dict[str, Toolset]
     completer: Completer | None
@@ -70,7 +69,8 @@ class AgentRun:
     goes on. A debug run is held where its stepper says, each pause told as a
     ``paused`` event, and told as done ``stopped`` if cancelled; it is never kept
     to resume, and a replay answers from its recording alone. So is a run stopped
-    for good (told, and not kept), unlike one the agent stopping ended.
+    for good (told, and not kept), unlike one the agent stopping ended. Once it is
+    over, the questions it left open are closed.
     """
 
     agent: RunHost
@@ -108,8 +108,10 @@ class AgentRun:
         except Exception as problem:
             self._ended("error")
             await self._tell_done(DoneEvent.broken(problem))
+            await self._close_questions("the run that asked this failed")
             raise
         self._ended(_how(outcome))
+        await self._close_questions("the run that asked this has ended")
         return outcome.output
 
     def _runtime(self) -> JournalRuntime:
@@ -151,6 +153,12 @@ class AgentRun:
         elif self.agent.stopping(self.run_id):
             self.agent.book.forget(self.run_id)
             await self._tell_done(DoneEvent.stopped())
+        else:
+            return
+        await self._close_questions("the run that asked this was stopped")
+
+    async def _close_questions(self, reason: str) -> None:
+        await close_questions(self.agent, lambda run_id: run_id == self.run_id, reason)
 
     # ── its events ────────────────────────────────────────────────────────────
 
