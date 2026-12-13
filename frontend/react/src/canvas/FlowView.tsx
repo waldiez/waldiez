@@ -13,7 +13,7 @@
  * on pages whose content policy allows no stylesheet from elsewhere.
  */
 import { ReactFlowProvider } from "@xyflow/react";
-import { useState, type ReactElement } from "react";
+import { useDeferredValue, useState, type ReactElement } from "react";
 
 import type { Flow, Problem } from "../flow";
 import { NO_RUNS, type Run, type Runs, type RunTimes } from "../run";
@@ -164,14 +164,21 @@ export interface FlowViewProps {
 
 export function FlowView({
     flow,
-    runs = NO_RUNS,
+    runs: latestRuns = NO_RUNS,
     colorMode = "system",
     problems = NO_PROBLEMS,
-    questions,
+    questions: latestQuestions,
     onAnswer,
     times,
-    stop,
+    stop: latestStop,
 }: FlowViewProps): ReactElement {
+    // What a run tells can resize the canvas (its turns beside it, the bar above it). The
+    // canvas hears of a new size while the browser lays the page out, and React then draws
+    // whatever waits, except what is deferred: a size changed there is an error on the page
+    // ("ResizeObserver loop completed with undelivered notifications").
+    const runs = useDeferredValue(latestRuns);
+    const questions = useDeferredValue(latestQuestions);
+    const stop = useDeferredValue(latestStop);
     // The run the reader picked; while none is, the view follows the newest.
     const [picked, setPicked] = useState<string | undefined>(undefined);
     const followed = picked !== undefined && runs.byId.has(picked) ? picked : runs.order.at(-1);
