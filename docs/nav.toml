@@ -43,6 +43,7 @@ pages = [
     { label = "Weather travel tips", source = "../examples/weather-tips/README.md" },
     { label = "Ask Wikipedia", source = "../examples/ask-wikipedia/README.md" },
     { label = "Ask a specialist", source = "../examples/specialists/README.md" },
+    { label = "A report by two teams", source = "../examples/team-report/README.md" },
 ]
 
 [[link]]

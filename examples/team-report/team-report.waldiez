@@ -1,0 +1,284 @@
+{
+  "schema": 1,
+  "version": "0.8.0",
+  "id": "team-report",
+  "name": "A report by two teams",
+  "description": "A director briefs two teams; in each, two specialists write notes and their manager a section; a reviewer may send a section back, and a writer makes the report.",
+  "tags": [
+    "example",
+    "sub-conversations"
+  ],
+  "models": {
+    "default": {
+      "provider": "system"
+    }
+  },
+  "participants": {
+    "director": {
+      "kind": "llm",
+      "name": "Director",
+      "description": "Briefs the teams.",
+      "prompt": "You direct a report on renewable energy. Two teams work for you: one on sun and wind, one on water and the earth's heat. From the request, write one brief for both, in at most 100 words: who reads the report, what they must decide, and what each section must answer. Do not write the report."
+    },
+    "reviewer": {
+      "kind": "llm",
+      "name": "Reviewer",
+      "description": "Accepts the sections, or sends one back.",
+      "prompt": "You review the sections of a report against its brief.\n\nSun and wind:\n{context.sky}\n\nWater and heat:\n{context.ground}\n\nSend a section back only for something its readers need and do not get, or for a contradiction: start your reply with the line REDO SUN AND WIND or REDO WATER AND HEAT, for one section at a time, then say what to change. A section can go back once; those that have: sun and wind {context.sky_revised}, water and heat {context.ground_revised}. Otherwise reply ACCEPTED, with one line for the writer on how the two fit together."
+    },
+    "writer": {
+      "kind": "llm",
+      "name": "Writer",
+      "description": "Makes the report of the sections.",
+      "prompt": "Write the report that the brief asks for, in markdown, from these two sections and nothing else.\n\nSun and wind:\n{context.sky}\n\nWater and heat:\n{context.ground}\n\nStart with a summary of three lines that answers the readers' question, then the two sections, then what to do next. Keep what the sections say they are unsure of."
+    },
+    "solar": {
+      "kind": "llm",
+      "name": "Solar",
+      "description": "Knows solar power.",
+      "prompt": "You are the specialist for solar power. Write notes for your manager on the brief given, on your subject only: how it works, what it costs and yields, where it suits, and its limits. At most 120 words. Give a figure only when you are sure of it, and say when one is rough. Nobody can answer you back: where it depends on the place, say on what. When the brief asks for changes to a section, give what those changes need."
+    },
+    "wind": {
+      "kind": "llm",
+      "name": "Wind",
+      "description": "Knows wind power.",
+      "prompt": "You are the specialist for wind power. Write notes for your manager on the brief given, on your subject only: how it works, what it costs and yields, where it suits, and its limits. At most 120 words. Give a figure only when you are sure of it, and say when one is rough. Nobody can answer you back: where it depends on the place, say on what. When the brief asks for changes to a section, give what those changes need."
+    },
+    "sky_manager": {
+      "kind": "llm",
+      "name": "Sun and wind manager",
+      "description": "Puts sun and wind together.",
+      "prompt": "You manage the specialists for sun and wind. From their notes, write your team's section of the report that the brief asks for: at most 200 words, the two compared rather than listed, and one line on when to choose which. Use only what your specialists wrote; where they disagree or are unsure, say so. When the brief asks for changes to a section, give the whole section with them made. Reply with the section only."
+    },
+    "hydro": {
+      "kind": "llm",
+      "name": "Hydro",
+      "description": "Knows hydroelectric power.",
+      "prompt": "You are the specialist for hydroelectric power. Write notes for your manager on the brief given, on your subject only: how it works, what it costs and yields, where it suits, and its limits. At most 120 words. Give a figure only when you are sure of it, and say when one is rough. Nobody can answer you back: where it depends on the place, say on what. When the brief asks for changes to a section, give what those changes need."
+    },
+    "geothermal": {
+      "kind": "llm",
+      "name": "Geothermal",
+      "description": "Knows geothermal energy and heat pumps.",
+      "prompt": "You are the specialist for geothermal energy and heat pumps. Write notes for your manager on the brief given, on your subject only: how it works, what it costs and yields, where it suits, and its limits. At most 120 words. Give a figure only when you are sure of it, and say when one is rough. Nobody can answer you back: where it depends on the place, say on what. When the brief asks for changes to a section, give what those changes need."
+    },
+    "ground_manager": {
+      "kind": "llm",
+      "name": "Water and heat manager",
+      "description": "Puts water and the earth's heat together.",
+      "prompt": "You manage the specialists for water and the earth's heat. From their notes, write your team's section of the report that the brief asks for: at most 200 words, the two compared rather than listed, and one line on when to choose which. Use only what your specialists wrote; where they disagree or are unsure, say so. When the brief asks for changes to a section, give the whole section with them made. Reply with the section only."
+    }
+  },
+  "conversations": {
+    "report": {
+      "name": "Report",
+      "participants": [
+        "director",
+        "reviewer",
+        "writer"
+      ],
+      "context": {
+        "sky": "",
+        "ground": "",
+        "sky_revised": false,
+        "ground_revised": false
+      },
+      "start": {
+        "speaker": "director",
+        "message": "{input.text}"
+      },
+      "routing": {
+        "transitions": [
+          {
+            "id": "to-the-teams",
+            "when": {
+              "kind": "from",
+              "participant": "director"
+            },
+            "then": {
+              "kind": "conversation",
+              "conversation": "sky",
+              "message": "{last.text}",
+              "writes": "sky",
+              "return_to": {
+                "kind": "conversation",
+                "conversation": "ground",
+                "message": "{last.text}",
+                "writes": "ground",
+                "return_to": {
+                  "kind": "participant",
+                  "participant": "reviewer"
+                }
+              }
+            }
+          },
+          {
+            "id": "redo-sky",
+            "when": {
+              "kind": "all",
+              "of": [
+                {
+                  "kind": "from",
+                  "participant": "reviewer"
+                },
+                {
+                  "kind": "text_contains",
+                  "text": "REDO SUN AND WIND",
+                  "case_sensitive": true
+                },
+                {
+                  "kind": "context_equals",
+                  "key": "sky_revised",
+                  "value": false
+                }
+              ]
+            },
+            "set": {
+              "sky_revised": true
+            },
+            "then": {
+              "kind": "conversation",
+              "conversation": "sky",
+              "message": "{last.text}\n\nThe section to change:\n\n{context.sky}",
+              "writes": "sky",
+              "return_to": {
+                "kind": "participant",
+                "participant": "reviewer"
+              }
+            }
+          },
+          {
+            "id": "redo-ground",
+            "when": {
+              "kind": "all",
+              "of": [
+                {
+                  "kind": "from",
+                  "participant": "reviewer"
+                },
+                {
+                  "kind": "text_contains",
+                  "text": "REDO WATER AND HEAT",
+                  "case_sensitive": true
+                },
+                {
+                  "kind": "context_equals",
+                  "key": "ground_revised",
+                  "value": false
+                }
+              ]
+            },
+            "set": {
+              "ground_revised": true
+            },
+            "then": {
+              "kind": "conversation",
+              "conversation": "ground",
+              "message": "{last.text}\n\nThe section to change:\n\n{context.ground}",
+              "writes": "ground",
+              "return_to": {
+                "kind": "participant",
+                "participant": "reviewer"
+              }
+            }
+          },
+          {
+            "id": "accepted",
+            "when": {
+              "kind": "from",
+              "participant": "reviewer"
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "writer"
+            }
+          },
+          {
+            "id": "written",
+            "when": {
+              "kind": "from",
+              "participant": "writer"
+            },
+            "then": {
+              "kind": "terminate",
+              "reason": "the report is written"
+            }
+          }
+        ]
+      },
+      "max_turns": 6,
+      "result": {
+        "from": "participant",
+        "participant": "writer"
+      }
+    },
+    "sky": {
+      "name": "Sun and wind",
+      "participants": [
+        "solar",
+        "wind",
+        "sky_manager"
+      ],
+      "start": {
+        "speaker": "solar",
+        "message": "{input.text}"
+      },
+      "routing": {
+        "default": {
+          "kind": "round_robin"
+        }
+      },
+      "max_turns": 3,
+      "result": {
+        "from": "participant",
+        "participant": "sky_manager"
+      }
+    },
+    "ground": {
+      "name": "Water and heat",
+      "participants": [
+        "hydro",
+        "geothermal",
+        "ground_manager"
+      ],
+      "start": {
+        "speaker": "hydro",
+        "message": "{input.text}"
+      },
+      "routing": {
+        "default": {
+          "kind": "round_robin"
+        }
+      },
+      "max_turns": 3,
+      "result": {
+        "from": "participant",
+        "participant": "ground_manager"
+      }
+    }
+  },
+  "agent": {
+    "name": "team-report",
+    "input_schema": {
+      "type": "object",
+      "required": [
+        "text"
+      ],
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "What the report is for, and who reads it."
+        }
+      },
+      "examples": [
+        {
+          "text": "For the council of a small town by a river: which renewable energy to look into first."
+        }
+      ]
+    },
+    "entry": "report",
+    "output": {
+      "text": "{result}"
+    }
+  }
+}

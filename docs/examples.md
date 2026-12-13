@@ -21,6 +21,7 @@ itself, and a notebook that runs it. In the repository, each is a folder of
 | [Weather travel tips](../examples/weather-tips/README.md) | a tool that speaks first, an advisor called only when the weather is dangerous, an input of several fields |
 | [Ask Wikipedia](../examples/ask-wikipedia/README.md) | one assistant with two tools, searching then reading, in a chat with a person |
 | [Ask a specialist](../examples/specialists/README.md) | a router passing each question to one of four, or asking what is meant |
+| [A report by two teams](../examples/team-report/README.md) | a hierarchy: teams as sub-conversations, each with its manager, and a section sent back once |
 
 Each is checked on every change: it loads with nothing to say, exports, runs to its end
 on the `fake` model, and its notebook is current.

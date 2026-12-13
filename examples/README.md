@@ -31,3 +31,4 @@ waldiez edit examples/reflection/reflection.waldiez
 | [Weather travel tips](weather-tips/) | a tool that speaks first, an advisor called only when the weather is dangerous, an input of several fields |
 | [Ask Wikipedia](ask-wikipedia/) | one assistant with two tools, searching then reading, in a chat with a person |
 | [Ask a specialist](specialists/) | a router passing each question to one of four, or asking what is meant |
+| [A report by two teams](team-report/) | a hierarchy: teams as sub-conversations, each with its manager, and a section sent back once |
