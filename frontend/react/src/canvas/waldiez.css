@@ -459,6 +459,14 @@
   top: var(--wz-row);
 }
 
+/* Its top handles sit apart, so a call into it and the way back don't share a line. */
+.waldiez .wz-frame > .react-flow__handle-top.target {
+  left: calc(50% - 16px);
+}
+.waldiez .wz-frame > .react-flow__handle-top.source {
+  left: calc(50% + 16px);
+}
+
 /* ── edges ──────────────────────────────────────────────────────────────── */
 
 .waldiez .wz-edge .react-flow__edge-path {

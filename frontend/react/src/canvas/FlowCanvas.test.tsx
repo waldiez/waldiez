@@ -119,8 +119,8 @@ test("an edge from the start or to the end goes under the cards it skips", () =>
     expect(joined("participant:review:critic", "end:review")).toEqual([undefined, undefined]);
 });
 
-test("a labelled edge is drawn over the others, which would run through its label", () => {
-    expect(labelsLast(canvasEdges(graph)).map(edge => edge.id)).toEqual(["b", "d", "a", "c"]);
+test("the longer an edge's label, the later it is drawn, so no other runs through it", () => {
+    expect(labelsLast(canvasEdges(graph)).map(edge => edge.id)).toEqual(["b", "d", "c", "a"]);
 });
 
 test("each node says the size it is drawn at, so an edit does not make its edges blink", () => {

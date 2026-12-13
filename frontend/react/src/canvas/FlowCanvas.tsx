@@ -34,13 +34,14 @@ import {
 
 import { known, type Flow } from "../flow";
 import type { Run } from "../run";
+import { callEnds, type Ends } from "./calls";
 import { dropping, type OnDrop } from "./dropping";
 import { flowGraph, type Graph, type GraphEdge, type GraphNode, type ParticipantNode } from "./graph";
 import { triggerLines } from "./binding";
 import { Legend } from "./Legend";
 import { layout, type Placements } from "./layout";
 import { liveOf, type Live } from "./live";
-import { CARD_HANDLES, FRAME_HANDLES, MOOD_WORDS, NODE_TYPES, type CanvasNode, type CardData } from "./nodes";
+import { CARD_HANDLES, MOOD_WORDS, NODE_TYPES, type CanvasNode, type CardData } from "./nodes";
 import { isCurved, labelOf, LANE, rowPaths, type RowPath } from "./rows";
 
 /** Light, dark, or whatever the reader's system is set to. */
@@ -379,15 +380,16 @@ function inFrame(parent: string | undefined): { parentId?: string; extent?: "par
     return parent === undefined ? {} : { parentId: parent, extent: "parent" };
 }
 
-/** ``edges`` with the labelled ones last, so drawn over the rest: no line runs through a label. */
+/** ``edges`` by the length of their labels, the longest drawn last: no line runs through a longer label. */
 export function labelsLast(edges: readonly Edge[]): Edge[] {
-    return [...edges.filter(e => e.label === undefined), ...edges.filter(e => e.label !== undefined)];
+    const length = ({ label }: Edge): number => (typeof label === "string" ? label.length : 0);
+    return edges.toSorted((a, b) => length(a) - length(b));
 }
 
 /** The graph's edges, as the canvas draws them. */
 export function canvasEdges(graph: Graph, isPicked: (edge: GraphEdge) => boolean = NOTHING_PICKED): Edge[] {
     const names = new Map(graph.nodes.map(node => [node.id, nameOf(node)]));
-    const frames = new Set(graph.nodes.filter(node => node.type === "frame").map(node => node.id));
+    const ends = callEnds(graph);
     const paths = rowPaths(graph);
     return graph.edges.map(edge => {
         const label = labelOf(edge);
@@ -407,37 +409,14 @@ export function canvasEdges(graph: Graph, isPicked: (edge: GraphEdge) => boolean
             markerEnd: { type: MarkerType.ArrowClosed },
             ariaLabel: `${KIND_WORDS[edge.kind]} from ${from} to ${to}${label === undefined ? "" : `: ${label}`}`,
             ...(label === undefined ? {} : { label }),
-            ...frameHandles(edge, frames),
+            ...ends.get(edge.id),
             ...rowHandles(paths.get(edge.id)),
         };
     });
 }
 
-/**
- * Which of a frame's handles an edge uses: the sequence joins frames side to
- * side; a call into a sub-conversation, and its return, use the frame's top.
- */
-function frameHandles(
-    edge: GraphEdge,
-    frames: ReadonlySet<string>,
-): { sourceHandle?: string; targetHandle?: string } {
-    const sideways = edge.kind === "sequence" || edge.kind === "binding";
-    return {
-        ...(frames.has(edge.source)
-            ? { sourceHandle: sideways ? FRAME_HANDLES.right : FRAME_HANDLES.topOut }
-            : {}),
-        ...(frames.has(edge.target)
-            ? { targetHandle: sideways ? FRAME_HANDLES.left : FRAME_HANDLES.topIn }
-            : {}),
-    };
-}
-
 /** Which handles an edge within a row uses, for the way it runs, and how far out its lane is. */
-function rowHandles(path: RowPath | undefined): {
-    sourceHandle?: string;
-    targetHandle?: string;
-    pathOptions?: { offset: number } | { stepPosition: number };
-} {
+function rowHandles(path: RowPath | undefined): Ends {
     if (path === undefined || path.way === "next") {
         return {};
     }
