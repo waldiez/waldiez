@@ -27,6 +27,7 @@ from .binding import redacted
 from .debug import DebugRun
 from .questions import Asks, RunOperator, close_questions
 from .runs import RunBook, whole
+from .scripted import answering_tools
 
 logger = logging.getLogger(__name__)
 
@@ -120,7 +121,7 @@ class AgentRun:
             return replay(self.journal)
         native = NativeRuntime(
             self.agent.flow,
-            self.agent.completer,
+            answering_tools(self.agent.completer),
             resolve=self._resolve,
             tools=self.agent.tools,
             operator=RunOperator(self.agent, self.run_id, self.journal),

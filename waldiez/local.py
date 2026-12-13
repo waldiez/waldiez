@@ -29,6 +29,7 @@ from wactorz.llm_factory import (
 )
 
 from waldiez.agent import InvalidInputError
+from waldiez.agent.scripted import answering_tools
 from waldiez.engine import Engine, FlowOutcome
 from waldiez.engine.debug import Debugger
 from waldiez.engine.events import Listener
@@ -172,7 +173,8 @@ async def _run(
     def resolved(mid: str, _model: Model) -> Completer:
         return run.models[mid]
 
-    runtime = NativeRuntime(flow, run.system, resolve=resolved, tools=tools, operator=operator)
+    system = answering_tools(run.system)
+    runtime = NativeRuntime(flow, system, resolve=resolved, tools=tools, operator=operator)
     engine = Engine(flow, runtime, listener, rng=random.Random(), debugger=debugger)  # noqa: S311  # routing, not secrets
     await open_tools(flow, tools)
     try:
