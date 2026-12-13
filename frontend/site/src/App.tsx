@@ -6,9 +6,10 @@
  * drawn, and edit it. A file that is not a flow says what is wrong with it,
  * where.
  */
-import { Editor, own, type ColorScheme } from "@waldiez/react";
+import { Editor, own, useFileDrop, type ColorScheme } from "@waldiez/react";
 import { useCallback, useEffect, useId, useState, type ReactElement } from "react";
 
+import logo from "../../assets/logo.svg";
 import { askedFor, EXAMPLES, openAddress, openFile, openText, type Opened } from "./open";
 import { keepTheme, keptTheme, THEMES } from "./theme";
 
@@ -30,7 +31,6 @@ export function App({ search, fetchText, storage }: AppProps): ReactElement {
     const setOpened = useCallback((opened: Opened) => {
         setShown(before => ({ opened, openings: before.openings + 1 }));
     }, []);
-    const [dragging, setDragging] = useState(false);
     // The example on show, if the flow on show is one.
     const [example, setExample] = useState("");
     const [theme, setTheme] = useState<ColorScheme>(() => keptTheme(storage));
@@ -46,37 +46,23 @@ export function App({ search, fetchText, storage }: AppProps): ReactElement {
     }, [search, fetchText, setOpened]);
 
     // A file dropped anywhere on the page opens, beside the picker that is the way in for everyone.
-    useEffect(() => {
-        const over = (event: DragEvent): void => {
-            event.preventDefault();
-            setDragging(true);
-        };
-        const left = (): void => {
-            setDragging(false);
-        };
-        const dropped = (event: DragEvent): void => {
-            event.preventDefault();
-            setDragging(false);
-            const file = event.dataTransfer?.files.item(0) ?? null;
-            if (file !== null) {
+    const dragging = useFileDrop(
+        useCallback(
+            (file: File) => {
                 setExample("");
                 void openFile(file).then(setOpened);
-            }
-        };
-        window.addEventListener("dragover", over);
-        window.addEventListener("dragleave", left);
-        window.addEventListener("drop", dropped);
-        return () => {
-            window.removeEventListener("dragover", over);
-            window.removeEventListener("dragleave", left);
-            window.removeEventListener("drop", dropped);
-        };
-    }, [setOpened]);
+            },
+            [setOpened],
+        ),
+    );
 
     return (
         <main className="wz-site" data-dragging={dragging} data-color-mode={theme}>
             <header className="wz-site-bar">
-                <h1>Waldiez canvas</h1>
+                <h1>
+                    <img src={logo} alt="" />
+                    Waldiez canvas
+                </h1>
                 <label htmlFor={fileId} className="wz-site-button">
                     Open a file…
                 </label>

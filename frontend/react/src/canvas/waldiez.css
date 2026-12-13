@@ -1087,6 +1087,10 @@
 }
 
 .waldiez .wz-library-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  /* Room for the picked one's outline. */
+  gap: 3px;
   list-style: none;
   margin: 0 0 6px;
   padding: 0;

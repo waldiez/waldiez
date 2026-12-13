@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { ApiError, type Api } from "./api";
-import { openFile, openNew, said } from "./opening";
+import { openDropped, openFile, openNew, said } from "./opening";
 
 function reading(text: string | Error): Api {
     return {
@@ -56,6 +56,36 @@ test("a new flow's file is named for its id, and never as another file", () => {
     expect(openNew(["team-chat.waldiez", "team-chat-2.waldiez"], "Team chat").name).toBe(
         "team-chat-3.waldiez",
     );
+});
+
+test("a dropped file is a copy under its own name, or the next free one, for the folder to take", async () => {
+    const api = reading('{"id": "there"}');
+    const drop = async (name: string, files: string[] = []): Promise<unknown> =>
+        openDropped(api, files, new File(['{"id": "a"}'], name));
+    const copy = { written: false, doc: { id: "a" } };
+    expect(await drop("a.waldiez")).toEqual({ ...copy, name: "a.waldiez" });
+    expect(await drop("a.waldiez", ["a.waldiez"])).toEqual({ ...copy, name: "a-2.waldiez" });
+    expect(await drop("a.json")).toEqual({ ...copy, name: "a.waldiez" });
+    expect(await drop(".waldiez")).toEqual({ ...copy, name: "flow.waldiez" });
+});
+
+test("the folder's own file dropped is that file, not a copy", async () => {
+    const same = new File(['{ "id": "a" }'], "a.waldiez");
+    expect(await openDropped(reading('{"id": "a"}'), ["a.waldiez"], same)).toEqual({
+        name: "a.waldiez",
+        written: true,
+        doc: { id: "a" },
+        version: "v1",
+    });
+});
+
+test("a dropped file that is no flow, or cannot be read, says so", async () => {
+    expect(await openDropped(reading("{}"), [], new File(["[]"], "a.waldiez"))).toBe(
+        "a.waldiez is not a JSON object, so not a flow to edit",
+    );
+    const folder = new File([], "flows");
+    vi.spyOn(folder, "text").mockRejectedValue(new Error("a folder"));
+    expect(await openDropped(reading("{}"), [], folder)).toBe("flows cannot be read");
 });
 
 test("what is not the server's refusal is said as something gone wrong", () => {

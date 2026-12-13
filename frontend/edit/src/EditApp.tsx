@@ -3,18 +3,27 @@
  */
 /**
  * The page `waldiez edit` serves: the folder's flows, one open in the editor,
- * New, and Save (or Ctrl+S) back into the folder. Leaving a flow with changes
+ * New, and Save (or Ctrl+S) back into the folder. A file dropped on the page
+ * opens too, as a copy the folder has once saved. Leaving a flow with changes
  * not saved, for another or a new one, asks first; so does closing the page.
  * A flow runner's refusals are judged by this machine's `WALDIEZ_*` settings.
  * Run runs the flow as the editor has it, here (`waldiez/edit/runs.py`), and
  * shows the run live in the editor's place until the reader goes back to it.
  * Export downloads the folder `waldiez export` makes of it, zipped.
  */
-import { downloadExport, Editor, type EditorHost, type Flow, type JsonObject } from "@waldiez/react";
+import {
+    downloadExport,
+    Editor,
+    useFileDrop,
+    type EditorHost,
+    type Flow,
+    type JsonObject,
+} from "@waldiez/react";
 import { useCallback, useEffect, useId, useRef, useState, type ReactElement } from "react";
 
+import logo from "../../assets/logo.svg";
 import { ANY_VERSION, ApiError, type Api, type FolderState } from "./api";
-import { openFile, openNew, said, type Opened } from "./opening";
+import { openDropped, openFile, openNew, said, type Opened } from "./opening";
 import { RunView } from "./RunView";
 import { useRunning } from "./useRunning";
 import { useTools } from "./useTools";
@@ -144,6 +153,20 @@ export function EditApp({ api }: EditAppProps): ReactElement {
         }
     };
 
+    const dragging = useFileDrop(file => {
+        if (folder !== undefined) {
+            void openDropped(api, folder.files, file).then(opened => {
+                if (typeof opened === "string") {
+                    setStatus(opened); // what is open stays
+                } else {
+                    guarded(() => {
+                        show(opened);
+                    });
+                }
+            });
+        }
+    });
+
     if (failure !== undefined) {
         return <Page message={`The folder cannot be read: ${failure}`} />;
     }
@@ -169,7 +192,7 @@ export function EditApp({ api }: EditAppProps): ReactElement {
         },
     };
     return (
-        <main className="wz-edit" data-color-mode="system">
+        <main className="wz-edit" data-color-mode="system" data-dragging={dragging}>
             <Bar
                 folder={folder}
                 shown={shown}
@@ -243,12 +266,21 @@ function savable(shown: Shown | undefined, dirty: boolean): boolean {
     return shown !== undefined && "doc" in shown && (dirty || !shown.written);
 }
 
+function Title(): ReactElement {
+    return (
+        <h1>
+            <img src={logo} alt="" />
+            Waldiez canvas
+        </h1>
+    );
+}
+
 /** The page with nothing to edit yet: only what is happening, or what went wrong. */
 function Page({ message }: { readonly message: string }): ReactElement {
     return (
         <main className="wz-edit" data-color-mode="system">
             <header className="wz-edit-bar">
-                <h1>Waldiez canvas</h1>
+                <Title />
             </header>
             <p className="wz-edit-empty">{message}</p>
         </main>
@@ -328,7 +360,7 @@ function Bar({ folder, shown, canSave, status, onOpen, onNew, onSave }: BarProps
     const names = shown === undefined || shown.written ? folder.files : [...folder.files, shown.name].sort();
     return (
         <header className="wz-edit-bar">
-            <h1>Waldiez canvas</h1>
+            <Title />
             <span className="wz-edit-folder" title="The folder waldiez edit opened">
                 {folder.folder}/
             </span>
@@ -393,7 +425,11 @@ function Stage({
     readonly onChange: (doc: JsonObject) => void;
 }): ReactElement {
     if (shown === undefined) {
-        return <p className="wz-edit-empty">No flows here yet: name one and press New.</p>;
+        return (
+            <p className="wz-edit-empty">
+                No flows here yet: name one and press New, or drop a .waldiez file here.
+            </p>
+        );
     }
     if (!("doc" in shown)) {
         return <p className="wz-edit-empty">{shown.problem}</p>;

@@ -5,6 +5,7 @@ import { act, fireEvent, render, renderHook, screen, within } from "@testing-lib
 import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
 
+import { dragFiles } from "../../testing/dropping";
 import { example } from "../../testing/flows";
 import { saving } from "../../testing/saving";
 import { docOf, EXPORT_ROUTE, POLICY_ROUTE, TOOLS_ROUTE } from "./EditView";
@@ -129,6 +130,18 @@ test("New starts again, and a file from this computer opens when it is a flow's"
     await user.click(screen.getByRole("button", { name: "New" }));
     expect(screen.queryByRole("alert")).toBeNull();
     expect(flowName().value).toBe("New flow");
+});
+
+test("a file dropped on the page opens, and the editor shows it takes one", async () => {
+    const { container } = render(<PanelApp host={new Dashboard(HERE, [EDIT])} />);
+    await screen.findByDisplayValue("New flow");
+    const dragging = (): string | null | undefined =>
+        container.querySelector(".wz-panel-editing")?.getAttribute("data-dragging");
+    dragFiles("dragover");
+    expect(dragging()).toBe("true");
+    dragFiles("drop", [new File([JSON.stringify(example("support.waldiez"))], "support.waldiez")]);
+    expect(await screen.findByDisplayValue("Support desk")).toBeDefined();
+    expect(dragging()).toBe("false");
 });
 
 test("settings that cannot be read are said; with none read, a flow runner's defaults judge", async () => {

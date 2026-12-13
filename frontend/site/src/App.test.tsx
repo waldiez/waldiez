@@ -1,27 +1,16 @@
 /**
  * SPDX-License-Identifier: Apache-2.0
  */
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { axeRun } from "../../testing/axe";
+import { dragFiles } from "../../testing/dropping";
 import { exampleText } from "../../testing/flows";
 import { App } from "./App";
 
 function file(text: string, name: string): File {
     return new File([text], name, { type: "application/json" });
-}
-
-/** ``files`` as the browser hands them over: a list read with ``item``. */
-function fileList(files: File[]): Pick<FileList, "item" | "length"> {
-    return { item: (i: number) => files[i] ?? null, length: files.length };
-}
-
-/** A drop event carrying ``files``, as a browser fires one. */
-function dragEvent(type: string, files: File[] = []): Event {
-    const event = new Event(type, { bubbles: true, cancelable: true });
-    Object.defineProperty(event, "dataTransfer", { value: { files: fileList(files) } });
-    return event;
 }
 
 test("before anything is open, the page says how to open a flow", () => {
@@ -83,7 +72,7 @@ test("a choice that is no example opens nothing", () => {
 
 test("choosing no file leaves what is open", () => {
     render(<App search="" />);
-    fireEvent.change(screen.getByLabelText("Open a file…"), { target: { files: fileList([]) } });
+    fireEvent.change(screen.getByLabelText("Open a file…"), { target: { files: { item: () => null } } });
     expect(screen.getByText(/drop one here/)).toBeDefined();
 });
 
@@ -101,39 +90,14 @@ test("the address can ask for a flow", async () => {
 test("a file dropped on the page opens, and the page shows it is a place to drop", async () => {
     render(<App search="" />);
     const main = screen.getByRole("main");
-    act(() => {
-        window.dispatchEvent(dragEvent("dragover"));
-    });
+    dragFiles("dragover");
     expect(main.getAttribute("data-dragging")).toBe("true");
-    act(() => {
-        window.dispatchEvent(dragEvent("dragleave"));
-    });
+    dragFiles("dragleave");
     expect(main.getAttribute("data-dragging")).toBe("false");
-    act(() => {
-        window.dispatchEvent(dragEvent("drop", [file(exampleText("review.waldiez"), "review.waldiez")]));
-    });
+    dragFiles("drop", [file(exampleText("review.waldiez"), "review.waldiez")]);
     expect(await screen.findByRole("heading", { name: "Draft review" })).toBeDefined();
-    act(() => {
-        window.dispatchEvent(dragEvent("drop"));
-    });
+    dragFiles("drop");
     expect(screen.getByRole("heading", { name: "Draft review" })).toBeDefined();
-});
-
-test("a drop without a file list does nothing", () => {
-    render(<App search="" />);
-    act(() => {
-        window.dispatchEvent(new Event("drop", { cancelable: true }));
-    });
-    expect(screen.getByText(/drop one here/)).toBeDefined();
-});
-
-test("leaving the page stops listening for drops", () => {
-    const removed = vi.spyOn(window, "removeEventListener");
-    const { unmount } = render(<App search="" />);
-    unmount();
-    expect(removed.mock.calls.map(([type]) => type)).toEqual(
-        expect.arrayContaining(["dragover", "dragleave", "drop"]),
-    );
 });
 
 test("nothing an accessibility check finds", async () => {

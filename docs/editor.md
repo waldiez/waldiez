@@ -21,7 +21,8 @@ waldiez edit examples/reflection/reflection.waldiez
 
 serves the editor for the flows of one folder (or the file's folder, with that file open)
 and opens it in the browser. Open a flow, start a new one, and Save (or Ctrl+S) back into
-the folder; leaving a flow with changes not saved asks first. It listens on this machine
+the folder; leaving a flow with changes not saved asks first. A `.waldiez` file dropped on
+the page opens as a copy, which Save writes into the folder. It listens on this machine
 only, and its address carries a token: only a page opened from it reads or writes the
 folder's files or runs them. Ctrl-C stops it. `--port` picks the port, `--no-browser` only
 says the address.
@@ -120,9 +121,9 @@ Save (or Ctrl+S) writes `support-desk.waldiez` into the folder.
 With `waldiez` in `WACTORZ_EXTENSIONS`, wactorz's dashboard has a Waldiez tab: the flow
 agents running there, each drawn with its runs live, a person's questions answered in the
 tab, and Stop for a run started there. Its editor opens a new flow, a file from your
-computer, or a copy of a flow running there, and judges it by that wactorz's flow runner
-settings and tool catalog. The tab keeps no files: Download keeps the flow, and Run says
-how to deploy it.
+computer (chosen, or dropped on the page), or a copy of a flow running there, and judges it
+by that wactorz's flow runner settings and tool catalog. The tab keeps no files: Download
+keeps the flow, and Run says how to deploy it.
 
 ## In a notebook
 

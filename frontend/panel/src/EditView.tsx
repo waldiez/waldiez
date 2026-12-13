@@ -2,7 +2,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 /**
- * The editor in the tab: a new flow, a file from this computer, or a copy of
+ * The editor in the tab: a new flow, a file from this computer (chosen, or
+ * dropped on the page), or a copy of
  * a flow running here, judged by this wactorz's flow runner settings and tool
  * catalog. The tab keeps no files: Download keeps the flow, Export gives
  * the folder wactorz starts (`waldiez/ext/exporting.py`), and Run says how
@@ -13,6 +14,7 @@ import {
     downloadExport,
     Editor,
     readCatalog,
+    useFileDrop,
     type ColorScheme,
     type DataPathPolicy,
     type EditorHost,
@@ -74,8 +76,9 @@ export function EditView({
             onOpen(read);
         }
     };
+    const dragging = useFileDrop(file => void open(file));
     return (
-        <div className="wz-panel-editing">
+        <div className="wz-panel-editing" data-dragging={dragging}>
             <div className="wz-panel-start">
                 <button
                     type="button"

@@ -62,9 +62,14 @@ body,
   }
 }
 
-.wz-site[data-dragging="true"] {
-  outline: 3px dashed #ed8a34;
-  outline-offset: -6px;
+.wz-site[data-dragging="true"]::after {
+  content: "";
+  position: fixed;
+  inset: 3px;
+  /* Over the editor's panels; the drop goes through it. */
+  z-index: 100;
+  border: 3px dashed #ed8a34;
+  pointer-events: none;
 }
 
 .wz-site-bar {
@@ -77,12 +82,20 @@ body,
 }
 
 .wz-site-bar h1 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin: 0 12px 0 0;
   font:
     600 1.1rem/1.2 "Space Grotesk",
     Inter,
     system-ui,
     sans-serif;
+}
+
+.wz-site-bar h1 img {
+  width: 28px;
+  height: 28px;
 }
 
 .wz-site-bar > label:not(.wz-site-button) {

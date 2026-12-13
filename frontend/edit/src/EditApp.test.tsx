@@ -6,6 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
 
 import { axeRun } from "../../testing/axe";
+import { dragFiles } from "../../testing/dropping";
 import { example, exampleText, put } from "../../testing/flows";
 import { saving } from "../../testing/saving";
 import {
@@ -233,7 +234,9 @@ test("a new flow is named, opened unsaved, and its file named for it", async () 
     const user = userEvent.setup();
     const api = new Memory({});
     render(<EditApp api={api} />);
-    expect(await screen.findByText("No flows here yet: name one and press New.")).toBeDefined();
+    expect(
+        await screen.findByText("No flows here yet: name one and press New, or drop a .waldiez file here."),
+    ).toBeDefined();
     expect(flowPicker().disabled).toBe(true);
     expect(flowPicker().options[0]?.textContent).toBe("none here yet");
     const make = (): HTMLButtonElement => screen.getByRole("button", { name: "New" });
@@ -426,7 +429,7 @@ test("Ctrl+S with nothing to save writes nothing", async () => {
     };
     const empty = new Memory({});
     const { unmount } = render(<EditApp api={empty} />);
-    await screen.findByText("No flows here yet: name one and press New.");
+    await screen.findByText("No flows here yet: name one and press New, or drop a .waldiez file here.");
     await pressSave();
     unmount();
     const notAFlow = new Memory({ "a.waldiez": "[]" });
@@ -534,4 +537,24 @@ test("Export downloads the flow's folder as it is in the editor, saved or not, o
     expect(await screen.findByText("Not exported: no module 'tools' to copy")).toBeDefined();
     expect(saved).toHaveLength(1);
     done();
+});
+
+test("a dropped file opens as a copy to save; over changes not saved, once they are let go", async () => {
+    const user = userEvent.setup();
+    const api = new Memory({ "review.waldiez": review });
+    render(<EditApp api={api} />);
+    dragFiles("drop", [new File([support], "support.waldiez")]); // the folder still being read: not taken
+    expect(await screen.findByRole("heading", { name: "Draft review" })).toBeDefined();
+    dragFiles("dragover");
+    expect(screen.getByRole("main").getAttribute("data-dragging")).toBe("true");
+    dragFiles("drop", [new File(["notes"], "notes.txt")]);
+    expect(await screen.findByText("notes.txt is not a JSON object, so not a flow to edit")).toBeDefined();
+    expect(screen.getByRole("heading", { name: "Draft review" })).toBeDefined(); // still open
+    await renameFlow(user, "Changed");
+    dragFiles("drop", [new File([support], "support.waldiez")]);
+    await user.click(await screen.findByRole("button", { name: "Discard them" }));
+    expect(screen.getByRole("heading", { name: "Support desk" })).toBeDefined();
+    expect(api.written.has("support.waldiez")).toBe(false);
+    await user.click(save());
+    expect(api.written.has("support.waldiez")).toBe(true);
 });

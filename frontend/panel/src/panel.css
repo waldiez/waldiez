@@ -149,10 +149,22 @@
 /* One flow agent: a run started on what is typed, under it drawn live. */
 .wz-panel-running,
 .wz-panel-editing {
+  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;
   min-height: 0;
+}
+
+/* A file dragged over the page: dropped, it opens. */
+.wz-panel-editing[data-dragging="true"]::after {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  /* Over the editor's panels; the drop goes through it. */
+  z-index: 100;
+  border: 3px dashed #ed8a34;
+  pointer-events: none;
 }
 
 .wz-panel-start {

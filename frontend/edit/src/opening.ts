@@ -3,8 +3,8 @@
  */
 /**
  * Opening a flow of the folder: a file written there, read and taken as JSON;
- * a file named but not written yet, started as a new flow; or a new flow,
- * named for what the reader calls it.
+ * a file named but not written yet, started as a new flow; a new flow, named
+ * for what the reader calls it; or a file from elsewhere, dropped on the page.
  */
 import { blankFlow, fileName, type JsonObject } from "@waldiez/react";
 
@@ -29,19 +29,54 @@ export async function openFile(api: Api, files: readonly string[], name: string)
     }
     const doc = objectOf(read.text);
     return doc === undefined
-        ? { name, written: true, problem: `${name} is not a JSON object, so not a flow to edit` }
+        ? { name, written: true, problem: notAFlow(name) }
         : { name, written: true, doc, version: read.version };
 }
 
 /** A new flow called ``called``, in a file named for its id that no file in ``files`` has. */
 export function openNew(files: readonly string[], called: string): Opened {
     const doc = blankFlow(called);
-    const base = fileName(doc).replace(/\.waldiez$/u, "");
+    return { name: freeName(files, fileName(doc).replace(/\.waldiez$/u, "")), written: false, doc };
+}
+
+/**
+ * The file ``file``, dropped on the page: a copy of it, not in the folder until
+ * saved, under its own name or the next free one; or the folder's own file, when
+ * that is what was dropped (the same name, the same flow). A string says why it is neither.
+ */
+export async function openDropped(api: Api, files: readonly string[], file: File): Promise<Opened | string> {
+    let text: string;
+    try {
+        text = await file.text();
+    } catch {
+        return `${file.name} cannot be read`; // a folder, or a file gone since
+    }
+    const doc = objectOf(text);
+    if (doc === undefined) {
+        return notAFlow(file.name);
+    }
+    if (files.includes(file.name)) {
+        const there = await openFile(api, files, file.name);
+        if ("version" in there && JSON.stringify(there.doc) === JSON.stringify(doc)) {
+            return there;
+        }
+    }
+    // The folder takes no hidden file, and only .waldiez ones.
+    const base = file.name.replace(/\.(waldiez|json)$/u, "").replace(/^\.+/u, "");
+    return { name: freeName(files, base === "" ? "flow" : base), written: false, doc };
+}
+
+/** The file named ``base``, or ``base`` and the first number, that ``files`` does not have. */
+function freeName(files: readonly string[], base: string): string {
     let name = `${base}.waldiez`;
     for (let n = 2; files.includes(name); n++) {
         name = `${base}-${String(n)}.waldiez`;
     }
-    return { name, written: false, doc };
+    return name;
+}
+
+function notAFlow(name: string): string {
+    return `${name} is not a JSON object, so not a flow to edit`;
 }
 
 /** The text as JSON, when it is an object. */

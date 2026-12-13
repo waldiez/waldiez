@@ -42,6 +42,17 @@ body,
   }
 }
 
+/* A file dragged over the page: dropped, it opens. */
+.wz-edit[data-dragging="true"]::after {
+  content: "";
+  position: fixed;
+  inset: 3px;
+  /* Over the editor's panels; the drop goes through it. */
+  z-index: 100;
+  border: 3px dashed #ed8a34;
+  pointer-events: none;
+}
+
 .wz-edit-bar {
   display: flex;
   flex-wrap: wrap;
@@ -52,11 +63,19 @@ body,
 }
 
 .wz-edit-bar h1 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin: 0 8px 0 0;
   font:
     600 1.15rem/1.2 "Space Grotesk",
     system-ui,
     sans-serif;
+}
+
+.wz-edit-bar h1 img {
+  width: 28px;
+  height: 28px;
 }
 
 .wz-edit-folder {
@@ -68,8 +87,8 @@ body,
   gap: 6px;
 }
 
-/* Not the canvas's zoom buttons: React Flow sizes those, and padding squeezes their icons. */
-.wz-edit :is(select, input, button):not(.react-flow__controls-button) {
+/* The page's own controls: those in the editor and the run view (.waldiez) have the library's look. */
+.wz-edit :is(select, input, button):not(.waldiez *) {
   font: inherit;
   font-size: 13px;
   color: var(--edit-text);
@@ -79,11 +98,11 @@ body,
   padding: 4px 10px;
 }
 
-.wz-edit button {
+.wz-edit button:not(.waldiez *) {
   cursor: pointer;
 }
 
-.wz-edit button:disabled {
+.wz-edit button:disabled:not(.waldiez *) {
   color: var(--edit-dim);
   cursor: default;
   opacity: 0.6;
