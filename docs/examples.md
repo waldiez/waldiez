@@ -13,6 +13,7 @@ itself, and a notebook that runs it. In the repository, each is a folder of
 | [AutoDefense](../examples/autodefense/README.md) | a sequence whose last step reads the first two |
 | [Travel planning](../examples/travel-planning/README.md) | a group taking turns in order |
 | [Redundant: three approaches](../examples/redundant/README.md) | sub-conversations chained, the best kept |
+| [Chess with tools](../examples/chess-game/README.md) | two players with a tool, a tool as a participant, routing on what it returns |
 
 Each is checked on every change: it loads with nothing to say, exports, runs to its end
 on the `fake` model, and its notebook is current.

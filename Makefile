@@ -34,6 +34,8 @@ PY ?= $(VENV_BIN)/python
 BUN ?= bun --cwd=frontend
 # The most lines a module may have, tests too; ESLint's `max-lines` holds the frontend to it.
 MAX_LINES ?= 600
+# The examples' own tools: code beside a flow, checked as the rest is.
+EXAMPLE_TOOLS := $(wildcard examples/*/tools.py)
 # `make dev`: the folder `waldiez edit` opens (gitignored, seeded with the example flows,
 # so a Save never touches the tests'), its port, and the system model's provider if not
 # wactorz's LLM_PROVIDER (e.g. LLM=fake, LLM=ollama MODEL=qwen2.5:7b).
@@ -120,12 +122,12 @@ docs-serve:
 # ── Python ────────────────────────────────────────────────────────────────────
 
 py-fmt:
-	$(PY) -m ruff format waldiez tests scripts
-	$(PY) -m ruff check --fix waldiez tests scripts
+	$(PY) -m ruff format waldiez tests scripts $(EXAMPLE_TOOLS)
+	$(PY) -m ruff check --fix waldiez tests scripts $(EXAMPLE_TOOLS)
 
 py-lint: py-lines py-imports
-	$(PY) -m ruff format --check waldiez tests scripts
-	$(PY) -m ruff check waldiez tests scripts
+	$(PY) -m ruff format --check waldiez tests scripts $(EXAMPLE_TOOLS)
+	$(PY) -m ruff check waldiez tests scripts $(EXAMPLE_TOOLS)
 
 # A module past MAX_LINES is doing more than one job; split it.
 py-lines:

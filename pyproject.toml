@@ -65,6 +65,8 @@ dev = [
     "ruff>=0.15.0",
     "basedpyright>=1.20.0",
     "types-jsonschema>=4.23",
+    # The chess example's tools (examples/chess-game/tools.py), run in the tests.
+    "chess>=1.11",
     "prek>=0.5.3",
     "pyrefly>=1.4",
     # The layers below (`[tool.importlinter]`), checked as `lint-imports`.
@@ -154,7 +156,7 @@ notice-rgx = "SPDX-License-Identifier: Apache-2.0"
 [tool.basedpyright]
 typeCheckingMode = "all"
 pythonVersion = "3.11"
-include = ["waldiez", "tests", "scripts"]
+include = ["waldiez", "tests", "scripts", "examples/*/tools.py"]
 # Ruff owns string style, and its ISC003 asks for implicit concatenation over `+`.
 reportImplicitStringConcatenation = false
 
@@ -240,7 +242,7 @@ forbidden_modules = ["wactorz"]
 [tool.pyrefly]
 # Beside basedpyright: pyrefly is fast (the editor's checker) and adds
 # implicit-bool; basedpyright's `all` mode is the stricter on Any.
-project-includes = ["waldiez", "tests", "scripts"]
+project-includes = ["waldiez", "tests", "scripts", "examples/*/tools.py"]
 python-version = "3.11.0"
 python-interpreter-path = ".venv/bin/python"
 preset = "all"

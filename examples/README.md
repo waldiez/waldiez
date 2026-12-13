@@ -23,3 +23,4 @@ waldiez edit examples/reflection/reflection.waldiez
 | [AutoDefense](autodefense/) | a sequence whose last step reads the first two |
 | [Travel planning](travel-planning/) | a group taking turns in order |
 | [Redundant: three approaches](redundant/) | sub-conversations chained, the best kept |
+| [Chess with tools](chess-game/) | two players with a tool, a tool as a participant, routing on what it returns |

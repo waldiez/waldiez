@@ -35,6 +35,7 @@ pages = [
     { label = "AutoDefense", source = "../examples/autodefense/README.md" },
     { label = "Travel planning", source = "../examples/travel-planning/README.md" },
     { label = "Redundant", source = "../examples/redundant/README.md" },
+    { label = "Chess with tools", source = "../examples/chess-game/README.md" },
 ]
 
 [[link]]

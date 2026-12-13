@@ -1,0 +1,202 @@
+{
+  "schema": 1,
+  "version": "0.8.0",
+  "id": "chess-game",
+  "name": "Chess with tools",
+  "description": "Two players look up the legal moves with a tool and pick one; a board, itself a tool, plays it and says whose turn it is.",
+  "tags": [
+    "example",
+    "tools"
+  ],
+  "models": {
+    "default": {
+      "provider": "system"
+    }
+  },
+  "tools": {
+    "legal_moves": {
+      "kind": "module",
+      "ref": "tools:legal_moves",
+      "requires": [
+        "chess>=1.11"
+      ]
+    },
+    "make_move": {
+      "kind": "module",
+      "ref": "tools:make_move",
+      "requires": [
+        "chess>=1.11"
+      ]
+    }
+  },
+  "participants": {
+    "white": {
+      "kind": "llm",
+      "name": "White",
+      "prompt": "You play chess as white. The board, as FEN: {context.game.board}\n\nFirst call legal_moves with that board, copied exactly. Then pick the best of the moves it lists, and reply with that move only, as it is listed (for example e2e4): no other words.",
+      "tools": [
+        "legal_moves"
+      ],
+      "description": "Plays white."
+    },
+    "black": {
+      "kind": "llm",
+      "name": "Black",
+      "prompt": "You play chess as black. The board, as FEN: {context.game.board}\n\nFirst call legal_moves with that board, copied exactly. Then pick the best of the moves it lists, and reply with that move only, as it is listed (for example e2e4): no other words.",
+      "tools": [
+        "legal_moves"
+      ],
+      "description": "Plays black."
+    },
+    "board": {
+      "kind": "function",
+      "name": "Board",
+      "description": "Plays the move said, if it is legal.",
+      "tool": "make_move",
+      "args": {
+        "board": "{context.game.board}",
+        "move": "{last.text}"
+      },
+      "writes": "game"
+    }
+  },
+  "conversations": {
+    "game": {
+      "name": "Game",
+      "participants": [
+        "white",
+        "black",
+        "board"
+      ],
+      "context": {
+        "game": {
+          "board": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+          "turn": "white",
+          "over": false
+        }
+      },
+      "start": {
+        "speaker": "white",
+        "message": "{input.text}"
+      },
+      "routing": {
+        "transitions": [
+          {
+            "id": "white-moves",
+            "when": {
+              "kind": "from",
+              "participant": "white"
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "board"
+            }
+          },
+          {
+            "id": "black-moves",
+            "when": {
+              "kind": "from",
+              "participant": "black"
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "board"
+            }
+          },
+          {
+            "id": "over",
+            "when": {
+              "kind": "all",
+              "of": [
+                {
+                  "kind": "from",
+                  "participant": "board"
+                },
+                {
+                  "kind": "context_equals",
+                  "key": "game.over",
+                  "value": true
+                }
+              ]
+            },
+            "then": {
+              "kind": "terminate",
+              "reason": "the game is over"
+            }
+          },
+          {
+            "id": "white-to-play",
+            "when": {
+              "kind": "all",
+              "of": [
+                {
+                  "kind": "from",
+                  "participant": "board"
+                },
+                {
+                  "kind": "context_equals",
+                  "key": "game.turn",
+                  "value": "white"
+                }
+              ]
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "white"
+            }
+          },
+          {
+            "id": "black-to-play",
+            "when": {
+              "kind": "all",
+              "of": [
+                {
+                  "kind": "from",
+                  "participant": "board"
+                },
+                {
+                  "kind": "context_equals",
+                  "key": "game.turn",
+                  "value": "black"
+                }
+              ]
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "black"
+            }
+          }
+        ]
+      },
+      "max_turns": 12,
+      "result": {
+        "from": "participant",
+        "participant": "board"
+      }
+    }
+  },
+  "agent": {
+    "name": "chess-game",
+    "input_schema": {
+      "type": "object",
+      "required": [
+        "text"
+      ],
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "How the game opens."
+        }
+      },
+      "examples": [
+        {
+          "text": "Let's play chess! Your move."
+        }
+      ]
+    },
+    "entry": "game",
+    "output": {
+      "game": "{result}"
+    }
+  }
+}
