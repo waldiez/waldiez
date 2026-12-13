@@ -20,6 +20,7 @@ FLOWS = sorted(notebooks.EXAMPLES.glob("*/*.waldiez"))
 CANNOT_GO_ON = {
     "planning": "the choice picked 'This is a scripted reply",
     "react-search": "Reasoner",
+    "remote-work": "Clerk",
 }
 
 

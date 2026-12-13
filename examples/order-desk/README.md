@@ -29,7 +29,7 @@ waldiez run examples/order-desk/order-desk.waldiez \
 waldiez edit examples/order-desk/order-desk.waldiez
 ```
 
-You are the customer: sign in as `maria` or `kofi`. Without `-i`, the run asks for its input.
+You are the customer: sign in as `jane` or `john`. Without `-i`, the run asks for its input.
 `--llm fake` tries it with no model or key (say "bye" to end it).
 [order-desk.ipynb](order-desk.ipynb) runs it in a notebook
 (`pip install "waldiez[notebook]"`), drawn live in the cell;

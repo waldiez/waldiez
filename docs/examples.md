@@ -16,6 +16,7 @@ itself, and a notebook that runs it. In the repository, each is a folder of
 | [Chess with tools](../examples/chess-game/README.md) | two players with a tool, a tool as a participant, routing on what it returns |
 | [ReAct: searching the web](../examples/react-search/README.md) | reasoning and searching in a loop, a reply with fields, a tool with a key |
 | [Order desk](../examples/order-desk/README.md) | agents handing over to one another, a person, sign-in before anything else |
+| [Remote work request](../examples/remote-work/README.md) | a form filled in over several turns, a policy no model can bend, a person approving an email |
 
 Each is checked on every change: it loads with nothing to say, exports, runs to its end
 on the `fake` model, and its notebook is current.

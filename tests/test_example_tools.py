@@ -120,16 +120,16 @@ async def test_react_says_what_is_wrong_with_its_key(
     assert queries == []
 
 
-@pytest.mark.parametrize("said", ["maria", "Sorry, it's MARIA.", "maria, yes maria"])
+@pytest.mark.parametrize("said", ["jane", "Sorry, it's JANE.", "jane, yes jane"])
 async def test_the_order_desk_signs_a_customer_in_with_their_own_orders(said: str) -> None:
     signed = obj(await tools_of("order-desk")["sign_in"].call("sign_in", {"said": said}))
-    assert (signed["ok"], signed["name"]) == (True, "Maria Lopez")
+    assert (signed["ok"], signed["name"]) == (True, "Jane Doe")
     orders = signed["orders"]
     assert isinstance(orders, list)
     assert [obj(order)["order"] for order in orders] == ["TR13845", "TR29384"]
 
 
-@pytest.mark.parametrize("said", ["", "I'm nobody", "mariana", "maria or kofi"])
+@pytest.mark.parametrize("said", ["", "I'm nobody", "janet", "jane or john"])
 async def test_the_order_desk_signs_nobody_else_in(said: str) -> None:
     signed = obj(await tools_of("order-desk")["sign_in"].call("sign_in", {"said": said}))
     assert signed == {"ok": False, "username": "", "name": "", "orders": []}
@@ -138,9 +138,9 @@ async def test_the_order_desk_signs_nobody_else_in(said: str) -> None:
 @pytest.mark.parametrize(
     ("username", "order", "answer"),
     [
-        ("maria", " tr29384", "Return R-TR29384 started for the bed frame"),
-        ("maria", "TR13845", "TR13845 is shipped: it can be returned once it is delivered."),
-        ("maria", "TR14234", "maria has no order TR14234."),
+        ("jane", " tr29384", "Return R-TR29384 started for the bed frame"),
+        ("jane", "TR13845", "TR13845 is shipped: it can be returned once it is delivered."),
+        ("jane", "TR14234", "jane has no order TR14234."),
         ("nobody", "TR14234", "nobody has no order TR14234."),
     ],
 )
@@ -150,3 +150,33 @@ async def test_the_order_desk_returns_a_customer_s_own_delivered_orders(
     tool = tools_of("order-desk")["start_return"]
     said = await tool.call("start_return", {"username": username, "order": order})
     assert str(said).startswith(answer)
+
+
+@pytest.mark.parametrize(
+    ("username", "days", "ok", "answer"),
+    [
+        (" Jane", 4, True, "HR allows from 1 to 4 remote days: 4 is allowed."),
+        ("jane", 5, False, "HR allows from 1 to 4 remote days: 5 is not allowed."),
+        ("john", 10, True, "R&D allows from 1 to 10 remote days: 10 is allowed."),
+        ("john", 0, False, "R&D allows from 1 to 10 remote days: 0 is not allowed."),
+        ("nobody", 1, False, "There is no employee with the username 'nobody'."),
+    ],
+)
+async def test_remote_work_is_held_to_the_department_s_limit(
+    username: str, days: int, *, ok: bool, answer: str
+) -> None:
+    tool = tools_of("remote-work")["check_request"]
+    checked = obj(await tool.call("check_request", {"username": username, "days": days}))
+    assert (checked["ok"], checked["answer"]) == (ok, answer)
+
+
+async def test_remote_work_writes_to_the_employee_s_own_manager() -> None:
+    args = {"username": "john", "subject": "Remote\nTo: boss@example.com", "body": "Dear Richard,"}
+    email = await tools_of("remote-work")["make_email"].call("make_email", args)
+    assert str(email).split("\n") == [
+        "From: John Doe <john@example.com>",
+        "To: Richard Roe <richard.roe@example.com>",
+        "Subject: Remote To: boss@example.com",
+        "",
+        "Dear Richard,",
+    ]

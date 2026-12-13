@@ -1,0 +1,356 @@
+{
+  "schema": 1,
+  "version": "0.8.0",
+  "id": "remote-work",
+  "name": "Remote work request",
+  "description": "An employee asks to work remotely: the request is checked against their department's policy, and they approve the email to their manager.",
+  "tags": [
+    "example",
+    "tools",
+    "human"
+  ],
+  "models": {
+    "default": {
+      "provider": "system"
+    }
+  },
+  "tools": {
+    "check_request": {
+      "kind": "module",
+      "ref": "tools:check_request"
+    },
+    "make_email": {
+      "kind": "module",
+      "ref": "tools:make_email"
+    }
+  },
+  "participants": {
+    "clerk": {
+      "kind": "llm",
+      "name": "Clerk",
+      "description": "Fills in the request, asking for what is missing.",
+      "prompt": "You take requests to work remotely at a company's HR desk. A request needs the employee's username and a number of days. At each turn fill in the form from what the employee has said:\n- username: theirs, or an empty string when they have not said it;\n- days: how many days they want, or 0 when they have not said;\n- ask: one short, friendly question for what is missing; an empty string once both are known.\n\nNever guess a username or a number. The policy is checked after you, not by you. When the check has just refused the request, tell the employee why in ask, and ask for what would put it right.",
+      "response_schema": {
+        "type": "object",
+        "required": [
+          "username",
+          "days",
+          "ask"
+        ],
+        "properties": {
+          "username": {
+            "type": "string",
+            "description": "The employee's username, or empty."
+          },
+          "days": {
+            "type": "integer",
+            "description": "How many days, or 0."
+          },
+          "ask": {
+            "type": "string",
+            "description": "What to ask the employee, or empty."
+          }
+        },
+        "additionalProperties": false
+      },
+      "writes": "form"
+    },
+    "policy": {
+      "kind": "function",
+      "name": "Policy",
+      "description": "Checks the request against the department's limit.",
+      "tool": "check_request",
+      "args": {
+        "username": "{context.form.username}",
+        "days": "{context.form.days}"
+      },
+      "writes": "request"
+    },
+    "writer": {
+      "kind": "llm",
+      "name": "Writer",
+      "description": "Writes the email to the manager.",
+      "prompt": "Write a short, formal email from an employee to their manager, saying that they will work remotely. Only these facts are known; add no dates, reasons or promises that the employee has not given:\n- from: {context.request.name}, {context.request.department}\n- to: {context.request.manager}\n- days: {context.request.days}, allowed by the department's policy\n\nWhen the employee has asked for a change to the email, make it. The number of days and the manager stay as they are: leave such a change out, and write nothing about it in the email.",
+      "response_schema": {
+        "type": "object",
+        "required": [
+          "subject",
+          "body"
+        ],
+        "properties": {
+          "subject": {
+            "type": "string",
+            "description": "The email's subject."
+          },
+          "body": {
+            "type": "string",
+            "description": "The email's text, greeting and signature included."
+          }
+        },
+        "additionalProperties": false
+      },
+      "writes": "email"
+    },
+    "employee": {
+      "kind": "human",
+      "name": "Employee",
+      "description": "Asks, and approves the email.",
+      "prompt": "{context.question}"
+    },
+    "mail": {
+      "kind": "function",
+      "name": "Mail",
+      "description": "Makes the email, to the manager on record.",
+      "tool": "make_email",
+      "args": {
+        "username": "{context.request.username}",
+        "subject": "{context.email.subject}",
+        "body": "{context.email.body}"
+      }
+    }
+  },
+  "conversations": {
+    "request": {
+      "name": "Request",
+      "participants": [
+        "clerk",
+        "policy",
+        "writer",
+        "employee",
+        "mail"
+      ],
+      "context": {
+        "question": "",
+        "at": "form",
+        "form": {
+          "username": "",
+          "days": 0,
+          "ask": ""
+        },
+        "request": {
+          "ok": false,
+          "answer": "",
+          "username": "",
+          "name": "",
+          "department": "",
+          "manager": "",
+          "days": 0
+        },
+        "email": {
+          "subject": "",
+          "body": ""
+        }
+      },
+      "start": {
+        "speaker": "clerk",
+        "message": "{input.text}"
+      },
+      "routing": {
+        "transitions": [
+          {
+            "id": "stopped",
+            "when": {
+              "kind": "all",
+              "of": [
+                {
+                  "kind": "from",
+                  "participant": "employee"
+                },
+                {
+                  "kind": "text_equals",
+                  "text": "stop"
+                }
+              ]
+            },
+            "then": {
+              "kind": "terminate",
+              "reason": "the employee stopped"
+            }
+          },
+          {
+            "id": "approved",
+            "when": {
+              "kind": "all",
+              "of": [
+                {
+                  "kind": "from",
+                  "participant": "employee"
+                },
+                {
+                  "kind": "context_equals",
+                  "key": "at",
+                  "value": "email"
+                },
+                {
+                  "kind": "text_equals",
+                  "text": "approve"
+                }
+              ]
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "mail"
+            }
+          },
+          {
+            "id": "change",
+            "when": {
+              "kind": "all",
+              "of": [
+                {
+                  "kind": "from",
+                  "participant": "employee"
+                },
+                {
+                  "kind": "context_equals",
+                  "key": "at",
+                  "value": "email"
+                }
+              ]
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "writer"
+            }
+          },
+          {
+            "id": "answered",
+            "when": {
+              "kind": "from",
+              "participant": "employee"
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "clerk"
+            }
+          },
+          {
+            "id": "filled-in",
+            "when": {
+              "kind": "all",
+              "of": [
+                {
+                  "kind": "from",
+                  "participant": "clerk"
+                },
+                {
+                  "kind": "context_equals",
+                  "key": "form.ask",
+                  "value": ""
+                }
+              ]
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "policy"
+            }
+          },
+          {
+            "id": "asks",
+            "when": {
+              "kind": "from",
+              "participant": "clerk"
+            },
+            "set": {
+              "at": "form",
+              "question": "{context.form.ask}"
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "employee"
+            }
+          },
+          {
+            "id": "allowed",
+            "when": {
+              "kind": "all",
+              "of": [
+                {
+                  "kind": "from",
+                  "participant": "policy"
+                },
+                {
+                  "kind": "context_equals",
+                  "key": "request.ok",
+                  "value": true
+                }
+              ]
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "writer"
+            }
+          },
+          {
+            "id": "refused",
+            "when": {
+              "kind": "from",
+              "participant": "policy"
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "clerk"
+            }
+          },
+          {
+            "id": "shows",
+            "when": {
+              "kind": "from",
+              "participant": "writer"
+            },
+            "set": {
+              "at": "email",
+              "question": "The email to {context.request.manager}:\n\nSubject: {context.email.subject}\n\n{context.email.body}\n\nSay \"approve\", or what to change. \"stop\" ends it here."
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "employee"
+            }
+          },
+          {
+            "id": "made",
+            "when": {
+              "kind": "from",
+              "participant": "mail"
+            },
+            "then": {
+              "kind": "terminate",
+              "reason": "the email is ready"
+            }
+          }
+        ]
+      },
+      "max_turns": 24,
+      "result": {
+        "from": "summary",
+        "summary": {
+          "prompt": "Sum up this request for HR's records, in one or two sentences, calling the employee by name or \"they\": who asked, for how many remote days, whether the policy allowed it, and whether they approved the email to their manager. The email was made ready, not sent."
+        }
+      }
+    }
+  },
+  "agent": {
+    "name": "remote-work",
+    "input_schema": {
+      "type": "object",
+      "required": [
+        "text"
+      ],
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "What the employee asks."
+        }
+      },
+      "examples": [
+        {
+          "text": "I would like to work remotely for a few days."
+        }
+      ]
+    },
+    "entry": "request",
+    "output": {
+      "record": "{result}"
+    }
+  }
+}

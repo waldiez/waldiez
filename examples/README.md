@@ -26,3 +26,4 @@ waldiez edit examples/reflection/reflection.waldiez
 | [Chess with tools](chess-game/) | two players with a tool, a tool as a participant, routing on what it returns |
 | [ReAct: searching the web](react-search/) | reasoning and searching in a loop, a reply with fields, a tool with a key |
 | [Order desk](order-desk/) | agents handing over to one another, a person, sign-in before anything else |
+| [Remote work request](remote-work/) | a form filled in over several turns, a policy no model can bend, a person approving an email |

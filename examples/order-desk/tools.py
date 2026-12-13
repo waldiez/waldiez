@@ -27,13 +27,13 @@ class SignedIn(TypedDict):
     orders: list[Order]
 
 
-NAMES = {"maria": "Maria Lopez", "kofi": "Kofi Mensah"}
+NAMES = {"jane": "Jane Doe", "john": "John Doe"}
 ORDERS: dict[str, list[Order]] = {
-    "maria": [
+    "jane": [
         {"order": "TR13845", "product": "mattress", "status": "shipped"},
         {"order": "TR29384", "product": "bed frame", "status": "delivered"},
     ],
-    "kofi": [{"order": "TR14234", "product": "pillow", "status": "delivered"}],
+    "john": [{"order": "TR14234", "product": "pillow", "status": "delivered"}],
 }
 
 
