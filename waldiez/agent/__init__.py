@@ -8,6 +8,7 @@
 - `run`: one run, from its record to its end.
 - `runs`: what an agent keeps of its runs.
 - `debug`: its debug runs going, and the limits on them.
+- `timer`: the runs its flow's schedule starts.
 - `detached`: its runs going that nothing waits on, and stopping one.
 - `questions`: the questions its runs ask a person, and how they are named.
 - `errors`: why an agent refuses to be made, or to run.

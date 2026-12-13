@@ -89,8 +89,6 @@ def _settings_problems(flow: Flow) -> list[Problem]:
     problems: list[Problem] = []
     if flow.engine not in {None, "wactorz"}:
         problems.append(Problem("/engine", f"flows written for the {flow.engine} engine"))
-    if flow.agent.schedule is not None:
-        problems.append(Problem("/agent/schedule", "scheduled runs"))
     return problems
 
 

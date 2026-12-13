@@ -459,6 +459,48 @@
     ]
   },
   {
+    "name": "a schedule's one moment that has passed is said",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "agent.schedule",
+        "value": {
+          "type": "once",
+          "at": "2020-02-29T18:00:00+02:00"
+        }
+      },
+      {
+        "put": "agent.schedule_input",
+        "value": {
+          "text": "go"
+        }
+      }
+    ],
+    "problems": [
+      "warning /agent/schedule/at: '2020-02-29T18:00:00+02:00' has passed: no run will start"
+    ]
+  },
+  {
+    "name": "a schedule's one moment still ahead is fine",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "agent.schedule",
+        "value": {
+          "type": "once",
+          "at": "2999-02-28T18:00"
+        }
+      },
+      {
+        "put": "agent.schedule_input",
+        "value": {
+          "text": "go"
+        }
+      }
+    ],
+    "problems": []
+  },
+  {
     "name": "schedule input without a schedule is ignored",
     "flow": "review.waldiez",
     "edits": [

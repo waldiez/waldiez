@@ -15,7 +15,7 @@ Unlike the format's other tagged objects, a schedule is tagged by ``type``
 expression's fields) is judged when the agent is made.
 """
 
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, ClassVar, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -44,7 +44,10 @@ INTERVAL_MAX_S = 365 * DAY_S
 
 
 class IntervalSchedule(_Part):
-    """A run every ``seconds`` (at most a year), the first that long after the agent starts."""
+    """A run every ``seconds`` (at most a year), the first that long after the agent starts.
+
+    An agent started again goes on from its last run, if the next is still ahead.
+    """
 
     type: Literal["interval"]
     seconds: int = Field(ge=1, le=INTERVAL_MAX_S)
@@ -121,10 +124,16 @@ def schedule_problems(at: str, schedule: Schedule) -> list[Problem]:
             problems.append(Problem(f"{at}/tz", f"{tz!r} is not a time zone (IANA, Europe/Athens)"))
     if isinstance(schedule, OnceSchedule):
         try:
-            _ = datetime.fromisoformat(schedule.at)
+            moment = datetime.fromisoformat(schedule.at)
         except ValueError:
             problems.append(
                 Problem(f"{at}/at", f"{schedule.at!r} is not an ISO 8601 moment (2026-12-24T18:00)")
+            )
+            return problems
+        # Read without its zone, which moves it by less than a day: past by more is past anywhere.
+        if datetime.now(UTC) - moment.replace(tzinfo=UTC) > timedelta(days=1):
+            problems.append(
+                Problem(f"{at}/at", f"{schedule.at!r} has passed: no run will start", "warning")
             )
     return problems
 

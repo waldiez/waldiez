@@ -129,6 +129,31 @@ as the runner would:
 waldiez validate examples/reflection/reflection.waldiez --data
 ```
 
+### On a schedule
+
+A flow whose `agent` has a `schedule` starts its own runs once it is deployed, either way:
+
+```json
+"schedule": { "type": "daily", "at": "09:00", "tz": "Europe/Athens" },
+"schedule_input": { "text": "What changed since yesterday?" }
+```
+
+| `type` | Runs |
+| --- | --- |
+| `interval` | every `seconds` |
+| `daily` | at `at` (`HH:MM`) |
+| `weekly` | at `at` on each of `days` (`mon` to `sun`) |
+| `once` | at the moment `at` (`2027-01-31T18:00`) |
+| `cron` | when the expression `expr` says; export only |
+
+All but `interval` may name a `tz`; without one, it is the machine's. Each run takes
+`schedule_input` (`{}` without one) and its output goes to `publishes`. At most
+`concurrency` scheduled runs go at once, and a tick that finds them busy waits its turn.
+A time missed while wactorz was down is not made up for, but a `once` missed by no more
+than a few minutes still runs.
+
+`waldiez run` ignores the schedule, here and with `--wactorz`: it is one run, now.
+
 ### Settings for wactorz
 
 | Variable | Is |

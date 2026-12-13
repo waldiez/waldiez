@@ -11,6 +11,7 @@ from waldiez.agent.binding import binding
 from waldiez.flow import Flow, load
 from waldiez.flow.loader import Source
 from waldiez.flow.model import JsonObject, McpTool
+from waldiez.flow.schedules import CronSchedule
 
 
 def build(
@@ -46,9 +47,16 @@ def build(
 
 
 def requirement(flow: Flow) -> str:
-    """This waldiez, as an agent running ``flow`` requires it (with MCP tools, its MCP client)."""
-    mcp = any(isinstance(t, McpTool) for t in flow.tools.values())
-    return f"waldiez{'[mcp]' if mcp else ''}=={__version__}"
+    """This waldiez, as an agent running ``flow`` requires it.
+
+    With the extras the flow needs: ``cron`` for a cron schedule, ``mcp`` for MCP tools.
+    """
+    needed = {
+        "cron": isinstance(flow.agent.schedule, CronSchedule),
+        "mcp": any(isinstance(t, McpTool) for t in flow.tools.values()),
+    }
+    extras = ",".join(extra for extra, needs in needed.items() if needs)
+    return f"waldiez{'' if extras == '' else f'[{extras}]'}=={__version__}"
 
 
 def _with_waldiez(requires: JsonObject, waldiez: str) -> JsonObject:

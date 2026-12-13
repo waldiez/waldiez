@@ -122,6 +122,16 @@ def test_requirements_pin_waldiez_and_name_the_providers_extras(tmp_path: Path) 
     assert done.run_command == "PYTHONPATH=. WACTORZ_AGENTS=draft_review:Agent wactorz --minimal"
 
 
+def test_a_cron_schedule_brings_what_reads_one(tmp_path: Path) -> None:
+    raw = read(REVIEW)
+    put(raw, "agent.schedule", {"type": "cron", "expr": "0 17 * * *"})
+    put(raw, "agent.schedule_input", {"id": "d-1", "text": "a draft"})
+    done = export(flow_file(tmp_path, raw), tmp_path / "out")
+    needed = f"waldiez[cron]=={waldiez.__version__}"
+    assert needed in (done.folder / "requirements.txt").read_text("utf-8").splitlines()
+    assert plugin_from(exported_agent(done.folder)).requires == {"packages": [needed]}
+
+
 def test_every_extra_named_is_one_wactorz_has() -> None:
     from importlib.metadata import metadata  # noqa: PLC0415  # read here, for this test alone
 
@@ -258,9 +268,8 @@ def test_a_module_name_that_cannot_be_used_is_refused(
 
 def test_a_flow_that_cannot_run_here_is_not_exported(tmp_path: Path) -> None:
     raw = read(REVIEW)
-    put(raw, "agent.schedule", {"type": "interval", "seconds": 900})
-    put(raw, "agent.schedule_input", {"id": "d-1", "text": "a draft"})
-    with pytest.raises(FlowError, match="scheduled runs"):
+    raw["engine"] = "ag2"
+    with pytest.raises(FlowError, match="flows written for the ag2 engine"):
         _ = export(flow_file(tmp_path, raw), tmp_path / "out")
     put(raw, "conversations.review.max_turns", 0)
     with pytest.raises(FlowError):

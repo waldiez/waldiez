@@ -22,8 +22,8 @@ EVERY_15M: JsonObject = {"type": "interval", "seconds": FIFTEEN_MINUTES_S}
         EVERY_15M,
         {"type": "daily", "at": "17:00"},
         {"type": "weekly", "at": "09:00", "days": ["mon", "thu"], "tz": "Europe/Athens"},
-        {"type": "once", "at": "2026-12-24T18:00:00", "tz": "UTC"},
-        {"type": "once", "at": "2026-12-24T18:00:00+02:00"},
+        {"type": "once", "at": "2999-12-24T18:00:00", "tz": "UTC"},
+        {"type": "once", "at": "2999-12-24T18:00:00+02:00"},
         {"type": "cron", "expr": "0 17 * * *"},
     ],
 )
@@ -109,7 +109,7 @@ def test_the_shortest_gap_between_runs() -> None:
     assert gap({"type": "weekly", "at": "09:00", "days": ["mon"]}) == 7 * DAY_S
     assert gap({"type": "weekly", "at": "09:00", "days": ["sun", "mon", "thu"]}) == DAY_S
     assert gap({"type": "weekly", "at": "09:00", "days": ["tue", "fri", "tue"]}) == 3 * DAY_S
-    assert gap({"type": "once", "at": "2026-12-24T18:00:00"}) == float("inf")
+    assert gap({"type": "once", "at": "2999-12-24T18:00:00"}) == float("inf")
     assert gap({"type": "cron", "expr": "* * * * *"}) is None
 
 
@@ -124,7 +124,7 @@ def test_the_data_path_runs_a_schedule_no_more_often_than_it_allows(review: Json
     allowed: tuple[JsonObject, ...] = (
         {"type": "interval", "seconds": 300},
         {"type": "daily", "at": "17:00"},
-        {"type": "once", "at": "2026-12-24T18:00:00"},
+        {"type": "once", "at": "2999-12-24T18:00:00"},
     )
     for schedule in allowed:
         put(review, "agent.schedule", schedule)

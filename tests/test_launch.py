@@ -23,7 +23,9 @@ from wactorz.client import NotOfferedError, RejectedError
 from wactorz.errors import StartupError
 
 import waldiez.launch
+from tests.conftest import drop, put, read
 from tests.test_agent import REVIEW
+from tests.test_cli_validate import written
 from waldiez.agent import events_topic, question_id
 from waldiez.engine.native import Question
 from waldiez.launch import (
@@ -71,6 +73,14 @@ app = web.Application()
 app.router.add_get("/api/waldiez/flows", flows)
 app.router.add_get("/ws", ws)
 web.run_app(app, host="127.0.0.1", port=int(sys.argv[1]), print=None)
+"""
+
+#: Says whether the flow exported for it has a schedule.
+SAYS_THE_SCHEDULE = """
+import os, pathlib
+module = pathlib.Path(os.environ["PYTHONPATH"], "draft_review.py").read_text()
+print("schedule:" + str("schedule" in module))
+raise SystemExit(1)
 """
 
 
@@ -160,6 +170,23 @@ async def test_wactorz_is_started_with_the_flow_exported_and_stopped_after() -> 
         said = running.log.read_text()
         assert said.startswith("draft_review:Agent other,waldiez")
     assert not running.log.exists()  # the folder went with it
+
+
+@pytest.mark.parametrize("as_file", [True, False])
+async def test_a_wactorz_started_for_one_run_leaves_the_flows_schedule_out(
+    tmp_path: Path, *, as_file: bool
+) -> None:
+    raw = read(REVIEW)
+    put(raw, "agent.schedule", {"type": "interval", "seconds": 1})
+    if as_file:
+        put(raw, "agent.schedule_input", {"id": "d", "text": "a draft"})
+    else:
+        drop(raw, "agent.input_schema")
+        drop(raw, "agent.output")
+    source = written(tmp_path, raw) if as_file else raw
+    with pytest.raises(LaunchError, match="schedule:False"):
+        async with launched(source, stand_in(SAYS_THE_SCHEDULE)):
+            pass
 
 
 async def test_wactorz_that_exits_says_why_with_its_log() -> None:

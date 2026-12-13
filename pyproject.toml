@@ -44,6 +44,8 @@ dependencies = [
 [project.optional-dependencies]
 # MCP tools (`"kind": "mcp"`): the client that connects to MCP servers.
 mcp = ["mcp>=2.3,<3"]
+# A flow on a cron schedule: what wactorz reads a cron expression with.
+cron = ["wactorz[cron]>=0.8.2,<0.9"]
 # A run's live view in a notebook's cell (`waldiez.start`): a widget JupyterLab, Notebook,
 # VS Code's notebooks and Colab render alike.
 notebook = ["anywidget>=0.9,<1"]
@@ -51,6 +53,7 @@ notebook = ["anywidget>=0.9,<1"]
 docs = ["markdown>=3.10", "pygments>=2.21", "pdoc>=16.0"]
 dev = [
     "mcp>=2.3,<3",
+    "wactorz[cron]>=0.8.2,<0.9",
     "anywidget>=0.9,<1",
     "markdown>=3.10",
     "pygments>=2.21",
@@ -184,12 +187,12 @@ layers = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "Inside the agent: the flow agent, a run, what it keeps of its runs, its errors, then the binding"
+name = "Inside the agent: the flow agent, a run and its timer, what it keeps of its runs, its errors, then the binding"
 type = "layers"
 containers = ["waldiez.agent"]
 layers = [
     "flow_agent",
-    "run",
+    "run | timer",
     "debug | detached | questions | runs",
     "errors",
     "binding",

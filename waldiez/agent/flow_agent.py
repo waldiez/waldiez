@@ -30,6 +30,11 @@ its run and step (`question_id`), so wactorz returns its answer, or waits for
 it, rather than asking it again. A resumed run publishes its output when the flow
 has ``agent.publishes``; whoever sent a task for it is no longer waiting.
 
+A flow with a ``schedule`` also runs on a timer of its own (`RunTimer`), the same
+however it is deployed: each tick is a run on ``agent.schedule_input``, its
+output published as a message's is. A schedule wactorz cannot run refuses the
+agent when it is made.
+
 Either way the same class runs the flow, so the two paths cannot diverge. The
 flow's tools are made when the agent is (`waldiez.tools.resolve`), so a tool
 that cannot be found refuses the agent before it runs anything. So are the
@@ -88,6 +93,7 @@ from .errors import (
 from .questions import close_questions, run_of
 from .run import AgentRun
 from .runs import RunBook, fingerprint, flow_input
+from .timer import RunTimer, schedule_refusals
 
 if TYPE_CHECKING:
     from jsonschema.protocols import Validator
@@ -147,6 +153,9 @@ class FlowAgent(FunctionAgent):
         problems = unsupported(loaded, other_models=True)
         if problems != []:
             raise FlowError(problems, "this flow needs what the native engine does not run yet")
+        refused = schedule_refusals(loaded.agent.schedule)
+        if refused != []:
+            raise FlowError(refused, "this flow's schedule cannot run here")
         bound = binding(loaded)
         spec = AgentSpec(
             fn=run_flow,
@@ -192,6 +201,15 @@ class FlowAgent(FunctionAgent):
         self._detached: DetachedRuns = DetachedRuns()
         #: How many of those may go at once before `start_run` refuses another.
         self._most: int = max(1, bound.concurrency)
+        schedule = loaded.agent.schedule
+        #: What starts a run at each tick of the flow's schedule, if it has one.
+        self.timer: RunTimer | None = (
+            None
+            if schedule is None
+            else RunTimer(
+                self.name, schedule, self._most, self._scheduled, self.recall, self.persist
+            )
+        )
         #: Its runs as its state keeps them.
         self.book: RunBook = RunBook(self.recall, self.persist, self.RECORDED)
         #: The debug runs going, by run id.
@@ -258,10 +276,16 @@ class FlowAgent(FunctionAgent):
             lambda run_id: not self._unfinished(run_id),
             "the run that asked this will not go on",
         )
+        if self.timer is not None:
+            self.timer.start()
 
     @override
     async def on_stop(self) -> None:
-        going = [*self._detached.cancel_all(), *(d.task for d in self.debug_runs.values())]
+        going = [
+            *(() if self.timer is None else self.timer.cancel_all()),
+            *self._detached.cancel_all(),
+            *(d.task for d in self.debug_runs.values()),
+        ]
         for debug in self.debug_runs.values():
             _ = debug.task.cancel()
         _ = await asyncio.gather(*going, return_exceptions=True)
@@ -303,12 +327,12 @@ class FlowAgent(FunctionAgent):
         self._detached.start(run_id, self._alone(run_id, record))
 
     def stop_run(self, run_id: str) -> bool:
-        """Stop for good a run nothing waits on; whether ``run_id`` was one going.
+        """Stop for good a run nothing waits on (a scheduled one too); whether it was going.
 
         It is told as done ``stopped`` and not kept to resume (nor recorded, as a
         stopped debug run is not). A run a message started is wactorz's to end.
         """
-        return self._detached.stop(run_id)
+        return any(runs.stop(run_id) for runs in self._unawaited())
 
     def _fresh(self, given: JsonObject) -> JsonObject:
         """A new run's record, once ``given`` and this agent can run it (or the reason not)."""
@@ -330,7 +354,11 @@ class FlowAgent(FunctionAgent):
 
     def stopping(self, run_id: str) -> bool:
         """Whether run ``run_id`` was asked to stop for good (`stop_run`)."""
-        return self._detached.stopping(run_id)
+        return any(runs.stopping(run_id) for runs in self._unawaited())
+
+    def _unawaited(self) -> tuple[DetachedRuns, ...]:
+        """The runs nothing waits on: the detached ones, and the timer's."""
+        return (self._detached,) if self.timer is None else (self._detached, self.timer.runs)
 
     # ── recordings and debug runs ─────────────────────────────────────────────
 
@@ -403,8 +431,18 @@ class FlowAgent(FunctionAgent):
             resumed.append(run_id)
         return resumed
 
+    async def _scheduled(self, run_id: str) -> JsonValue:
+        """A tick's run on the flow's ``schedule_input``; one that cannot start is logged."""
+        given = self.flow.agent.schedule_input
+        try:
+            record = self._fresh({} if given is None else dict(given))
+        except (NoModelError, NoWordsError):
+            logger.exception("[%s] a scheduled run could not start", self.name)
+            return None
+        return await self._alone(run_id, record)
+
     async def _alone(self, run_id: str, record: JsonObject) -> JsonValue:
-        """A run nothing waits on (resumed, or started): its output published as a message's."""
+        """A run nothing waits on: its output published as a message's."""
         try:
             output = await AgentRun(self, run_id, record).go()
         except asyncio.CancelledError:

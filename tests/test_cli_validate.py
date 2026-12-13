@@ -60,11 +60,10 @@ def test_the_data_path_adds_the_flow_runners_refusals(tmp_path: Path) -> None:
 
 def test_what_the_engine_cannot_run_yet_is_an_error(tmp_path: Path) -> None:
     raw = read(REVIEW)
-    put(raw, "agent.schedule", {"type": "interval", "seconds": 900})
-    put(raw, "agent.schedule_input", {"id": "d-1", "text": "a draft"})
+    raw["engine"] = "ag2"
     result = CliRunner().invoke(app, ["validate", str(written(tmp_path, raw))])
     assert result.exit_code == 1
-    assert "/agent/schedule: the native engine cannot run this yet: scheduled runs" in result.output
+    assert "/engine: the native engine cannot run this yet: flows written for" in result.output
 
 
 def test_warnings_are_said_and_do_not_fail_it(tmp_path: Path) -> None:

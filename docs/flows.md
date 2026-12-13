@@ -216,7 +216,8 @@ its text, or the object of a structured reply, or what a tool returned.
   where each run's output goes. `concurrency` is how many runs go at once;
   `max_run_turns` caps a run's turns over all its conversations.
 - `schedule` (`interval`, `daily`, `weekly`, `once`, `cron`) starts runs on a timer, with
-  `schedule_input`. Not run yet: it waits on the wactorz release that ships schedules.
+  `schedule_input` as each run's input, once the flow is
+  [on wactorz](running.md#on-a-schedule).
 - `requires.packages` are installed with an exported agent.
 
 `waldiez validate` says whether a flow loads, and everything it would refuse, with where:

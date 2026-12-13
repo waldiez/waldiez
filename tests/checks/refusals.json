@@ -369,7 +369,7 @@
         "put": "agent.schedule",
         "value": {
           "type": "once",
-          "at": "2026-12-24T18:00"
+          "at": "2999-12-24T18:00"
         }
       }
     ],

@@ -15,6 +15,9 @@ one in its throwaway state, which the broker's certificate would not be
 signed by. It is ready once it lists the flow's agent and its dashboard has
 reached the broker.
 
+It is started for one run, so the flow goes without its ``schedule``, whose ticks
+would start others.
+
 It starts in the folder its settings came from (`Launch.cwd`), so that a
 relative path in them means what it does to a wactorz started there. The
 settings a guest never takes are set empty rather than left out: wactorz loads
@@ -58,7 +61,7 @@ from wactorz.core.mqtt_tls import tls_enabled
 from waldiez.agent import events_topic, run_of
 from waldiez.engine.native import Operator, Question
 from waldiez.export import export
-from waldiez.flow import load
+from waldiez.flow import Flow, load
 from waldiez.flow.model import JsonObject
 
 #: How long a broker is given to answer before wactorz is started (`broker_answers`).
@@ -271,7 +274,11 @@ async def launched(
     (`waldiez.export.export`). Raises what `export` does for a flow it cannot
     export, and `LaunchError` when wactorz does not start with the agent.
     """
-    agent = load(source).flow.agent.name
+    flow = load(source).flow
+    agent = flow.agent.name
+    if flow.agent.schedule is not None:
+        origin = _folder_of(source, origin)
+        source = _unscheduled(flow)
     with tempfile.TemporaryDirectory(prefix="waldiez-run-") as tmp:
         state = Path(tmp)
         exported = export(source, state / "agent", origin=origin)
@@ -296,6 +303,20 @@ async def launched(
                 yield Launched(url, agent, log)
             finally:
                 await _stop(process)
+
+
+def _folder_of(source: Path | JsonObject, origin: Path | None) -> Path | None:
+    """Where the module tools of ``source`` come from: a file's folder, or ``origin``."""
+    return source.resolve().parent if isinstance(source, Path) else origin
+
+
+def _unscheduled(flow: Flow) -> JsonObject:
+    """The flow's document without its schedule."""
+    document = flow.to_json()
+    agent = cast("JsonObject", document["agent"])
+    del agent["schedule"]
+    _ = agent.pop("schedule_input", None)
+    return document
 
 
 async def broker_answers(environ: Mapping[str, str]) -> None:

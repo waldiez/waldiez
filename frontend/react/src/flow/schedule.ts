@@ -13,6 +13,8 @@ import type { Schedule } from "./types";
 const MOMENT =
     /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2})(?::(\d{2})(?::(\d{2})(?:[.,]\d{1,6})?)?)?(?:Z|[+-]\d{2}(?::?\d{2}(?::?\d{2})?)?)?)?$/;
 
+const DAY_MS = 86_400_000;
+
 /** What is wrong in ``schedule`` (at ``at``). */
 export function scheduleProblems(at: string, schedule: Schedule): Problem[] {
     const problems: Problem[] = [];
@@ -20,10 +22,16 @@ export function scheduleProblems(at: string, schedule: Schedule): Problem[] {
     if (tz !== undefined && !isTimeZone(tz)) {
         problems.push(error(`${at}/tz`, `${quoted(tz)} is not a time zone (IANA, Europe/Athens)`));
     }
-    if (schedule.type === "once" && !isMoment(schedule.at)) {
-        problems.push(
-            error(`${at}/at`, `${quoted(schedule.at)} is not an ISO 8601 moment (2026-12-24T18:00)`),
-        );
+    if (schedule.type === "once") {
+        const moment = momentOf(schedule.at);
+        if (moment === undefined) {
+            problems.push(
+                error(`${at}/at`, `${quoted(schedule.at)} is not an ISO 8601 moment (2026-12-24T18:00)`),
+            );
+        } else if (Date.now() - moment > DAY_MS) {
+            const message = `${quoted(schedule.at)} has passed: no run will start`;
+            problems.push({ pointer: `${at}/at`, message, severity: "warning" });
+        }
     }
     return problems;
 }
@@ -47,20 +55,28 @@ export function isTimeZone(tz: string): boolean {
 
 /** Whether ``text`` is a moment, with a date and time that exist. */
 export function isMoment(text: string): boolean {
+    return momentOf(text) !== undefined;
+}
+
+/**
+ * The moment ``text`` names, as a timestamp, if it is one. Read without its zone,
+ * which moves it by less than a day: one past by more than that is past anywhere.
+ */
+function momentOf(text: string): number | undefined {
     const found = MOMENT.exec(text);
     if (found === null) {
-        return false;
+        return undefined;
     }
     // The pattern has six groups, so the slice has six numbers (a time left out is 0).
     const [year, month, day, hour, minute, second] = found
         .slice(1, 7)
         .map((n: string | undefined) => Number(n ?? "0")) as [number, number, number, number, number, number];
     const date = new Date(Date.UTC(year, month - 1, day));
-    return (
+    const exists =
         date.getUTCMonth() === month - 1 &&
         date.getUTCDate() === day &&
         hour < 24 &&
         minute < 60 &&
-        second < 60
-    );
+        second < 60;
+    return exists ? Date.UTC(year, month - 1, day, hour, minute, second) : undefined;
 }
