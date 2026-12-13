@@ -19,8 +19,14 @@ import random
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from wactorz.agents.llm.base import LLMProvider
 from wactorz.config import CONFIG
-from wactorz.llm_factory import ProviderUnavailableError, agent_provider, create_provider
+from wactorz.llm_factory import (
+    ProviderUnavailableError,
+    agent_provider,
+    close_provider,
+    create_provider,
+)
 
 from waldiez.agent import InvalidInputError
 from waldiez.engine import Engine, FlowOutcome
@@ -76,15 +82,15 @@ CHOOSING_A_MODEL = (
 
 @dataclass
 class LocalRun:
-    """A flow ready to run here: loaded, with its models built."""
+    """A flow ready to run here, once: loaded, with its models built (`run_local` closes them)."""
 
     flow: Flow
     #: Where its module tools are imported from and MCP commands start.
     folder: Path
     #: The system's model, or None when no run calls it.
-    system: Completer | None
+    system: LLMProvider | None
     #: The flow's other models by id.
-    models: dict[str, Completer] = field(default_factory=dict[str, Completer])
+    models: dict[str, LLMProvider] = field(default_factory=dict[str, LLMProvider])
     #: What the loader had to say.
     warnings: list[Problem] = field(default_factory=list[Problem])
 
@@ -142,8 +148,23 @@ async def run_local(
     """One run of ``run``'s flow on ``given``, its events told to ``listener``.
 
     Input that breaks ``agent.input_schema`` raises `InvalidInputError`, before
-    anything starts. The flow's tools are opened for the run and closed after it.
+    anything starts. The flow's tools are opened for the run and closed after it,
+    and so are the connections its models hold.
     """
+    try:
+        return await _run(run, given, listener, operator, debugger)
+    finally:
+        for provider in (run.system, *run.models.values()):
+            await close_provider(provider)
+
+
+async def _run(
+    run: LocalRun,
+    given: JsonObject,
+    listener: Listener,
+    operator: Operator | None,
+    debugger: Debugger | None,
+) -> FlowOutcome:
     flow = run.flow
     check_input(run, given)
     tools = resolve(flow, folder=run.folder)
@@ -169,7 +190,7 @@ def check_input(run: LocalRun, given: JsonObject) -> None:
             raise InvalidInputError(errors)
 
 
-def _system_model(provider: str, model: str | None) -> Completer:
+def _system_model(provider: str, model: str | None) -> LLMProvider:
     """The system's model from ``provider`` (no ``model``: wactorz's LLM_MODEL), or why not."""
     try:
         system = create_provider(provider, model)

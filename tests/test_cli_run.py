@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 from typer.testing import CliRunner
+from typing_extensions import override
 from wactorz.agents.llm.providers.fake import FakeProvider
 from wactorz.client import RejectedError
 from wactorz.llm_factory import ProviderUnavailableError
@@ -22,6 +23,7 @@ import waldiez.cli.run
 import waldiez.local
 from tests.conftest import put, read
 from tests.test_agent import REVIEW
+from waldiez.agent import InvalidInputError
 from waldiez.cli import app
 from waldiez.cli.terminal import NoInputError, TerminalOperator, read_line
 from waldiez.engine.native import Question
@@ -180,6 +182,33 @@ async def test_a_run_calls_the_flows_other_models(tmp_path: Path) -> None:
     outcome = await run_local(prepared, {}, listener=heard)
     assert outcome.failure is None
     assert len(approves.calls) == 1
+
+
+@pytest.mark.parametrize("fits", [True, False])
+async def test_a_run_closes_its_models_however_it_ends(tmp_path: Path, *, fits: bool) -> None:
+    class Closes(FakeProvider):
+        closed: int = 0
+
+        @override
+        async def aclose(self) -> None:
+            self.closed += 1
+
+    raw = read(REVIEW)
+    put(raw, "models.other", {"provider": "ollama", "model": "small"})
+    put(raw, "participants.critic.model", "other")
+    prepared = prepare(written(tmp_path, raw), llm="fake")
+    system, other = Closes(), Closes(script={"Clean draft, done.": "APPROVED"})
+    prepared.system, prepared.models["other"] = system, other
+
+    async def heard(_event: object) -> None:
+        pass
+
+    if fits:
+        _ = await run_local(prepared, {"id": "d", "text": "a draft"}, listener=heard)
+    else:
+        with pytest.raises(InvalidInputError):
+            _ = await run_local(prepared, {}, listener=heard)
+    assert (system.closed, other.closed) == (1, 1)
 
 
 def test_a_provider_that_gives_no_model_is_said() -> None:
