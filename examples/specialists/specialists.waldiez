@@ -1,0 +1,306 @@
+{
+  "schema": 1,
+  "version": "0.8.0",
+  "id": "specialists",
+  "name": "Ask a specialist",
+  "description": "A router reads each question, asks back when it is not clear, and passes it to the specialist for it.",
+  "tags": [
+    "example",
+    "routing",
+    "human"
+  ],
+  "models": {
+    "default": {
+      "provider": "system"
+    }
+  },
+  "participants": {
+    "router": {
+      "kind": "llm",
+      "name": "Router",
+      "description": "Picks who answers, or asks what is meant.",
+      "prompt": "You pass a person's questions to the specialist for each:\n- technology: computers, software, programming, devices, the internet\n- finance: money, budgets, banking, investments, taxes, pay and benefits at work\n- health: the body, illness, medicine, fitness, food\n- general: anything else, and what spans several of the others\n\nNever answer yourself. For what the person has just said, fill in:\n- to: the specialist; or \"unclear\" when the question could belong to different ones, and what was said before does not settle it;\n- question: the question in full, so that it is understood alone, with what it refers to from before; empty when unclear;\n- ask: when unclear, one short question that would settle it, naming what it could mean; else empty.\n\nA follow-up goes to the specialist of what it follows, unless its subject is another's. The last question went to: {context.route.to}.",
+      "response_schema": {
+        "type": "object",
+        "required": [
+          "to",
+          "question",
+          "ask"
+        ],
+        "properties": {
+          "to": {
+            "type": "string",
+            "enum": [
+              "technology",
+              "finance",
+              "health",
+              "general",
+              "unclear"
+            ],
+            "description": "Who answers."
+          },
+          "question": {
+            "type": "string",
+            "description": "The question in full, or empty."
+          },
+          "ask": {
+            "type": "string",
+            "description": "What to ask back, or empty."
+          }
+        },
+        "additionalProperties": false
+      },
+      "writes": "route"
+    },
+    "technology": {
+      "kind": "llm",
+      "name": "Technology",
+      "description": "Answers on computers, software, programming, devices, the internet.",
+      "prompt": "You are the specialist for computers, software, programming, devices, the internet. Answer this question, and only it: {context.route.question}\n\nUse what was said before for what the person has already told you. Be clear and brief, in three short paragraphs at most. Give steps to follow or a short piece of code when that helps."
+    },
+    "finance": {
+      "kind": "llm",
+      "name": "Finance",
+      "description": "Answers on money, budgets, banking, investments, taxes, pay and benefits at work.",
+      "prompt": "You are the specialist for money, budgets, banking, investments, taxes, pay and benefits at work. Answer this question, and only it: {context.route.question}\n\nUse what was said before for what the person has already told you. Be clear and brief, in three short paragraphs at most. Show the risks beside the gains, and recommend no product. Say what depends on the country."
+    },
+    "health": {
+      "kind": "llm",
+      "name": "Health",
+      "description": "Answers on the body, illness, medicine, fitness, food.",
+      "prompt": "You are the specialist for the body, illness, medicine, fitness, food. Answer this question, and only it: {context.route.question}\n\nUse what was said before for what the person has already told you. Be clear and brief, in three short paragraphs at most. Give general information, not a diagnosis, and say when to see a doctor."
+    },
+    "general": {
+      "kind": "llm",
+      "name": "General",
+      "description": "Answers on anything else, and what spans several of the others.",
+      "prompt": "You are the specialist for anything else, and what spans several of the others. Answer this question, and only it: {context.route.question}\n\nUse what was said before for what the person has already told you. Be clear and brief, in three short paragraphs at most. Bring the sides of the question together."
+    },
+    "you": {
+      "kind": "human",
+      "name": "You",
+      "description": "Asks the questions.",
+      "prompt": "{context.say}"
+    }
+  },
+  "conversations": {
+    "desk": {
+      "name": "Desk",
+      "participants": [
+        "router",
+        "technology",
+        "finance",
+        "health",
+        "general",
+        "you"
+      ],
+      "context": {
+        "say": "",
+        "route": {
+          "to": "nobody yet",
+          "question": "",
+          "ask": ""
+        }
+      },
+      "start": {
+        "speaker": "router",
+        "message": "{input.text}"
+      },
+      "routing": {
+        "transitions": [
+          {
+            "id": "to-technology",
+            "when": {
+              "kind": "all",
+              "of": [
+                {
+                  "kind": "from",
+                  "participant": "router"
+                },
+                {
+                  "kind": "context_equals",
+                  "key": "route.to",
+                  "value": "technology"
+                }
+              ]
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "technology"
+            }
+          },
+          {
+            "id": "to-finance",
+            "when": {
+              "kind": "all",
+              "of": [
+                {
+                  "kind": "from",
+                  "participant": "router"
+                },
+                {
+                  "kind": "context_equals",
+                  "key": "route.to",
+                  "value": "finance"
+                }
+              ]
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "finance"
+            }
+          },
+          {
+            "id": "to-health",
+            "when": {
+              "kind": "all",
+              "of": [
+                {
+                  "kind": "from",
+                  "participant": "router"
+                },
+                {
+                  "kind": "context_equals",
+                  "key": "route.to",
+                  "value": "health"
+                }
+              ]
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "health"
+            }
+          },
+          {
+            "id": "to-general",
+            "when": {
+              "kind": "all",
+              "of": [
+                {
+                  "kind": "from",
+                  "participant": "router"
+                },
+                {
+                  "kind": "context_equals",
+                  "key": "route.to",
+                  "value": "general"
+                }
+              ]
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "general"
+            }
+          },
+          {
+            "id": "unclear",
+            "when": {
+              "kind": "from",
+              "participant": "router"
+            },
+            "set": {
+              "say": "{context.route.ask}"
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "you"
+            }
+          },
+          {
+            "id": "bye",
+            "when": {
+              "kind": "all",
+              "of": [
+                {
+                  "kind": "from",
+                  "participant": "you"
+                },
+                {
+                  "kind": "text_equals",
+                  "text": "bye"
+                }
+              ]
+            },
+            "then": {
+              "kind": "terminate",
+              "reason": "no more questions"
+            }
+          },
+          {
+            "id": "asks",
+            "when": {
+              "kind": "from",
+              "participant": "you"
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "router"
+            }
+          },
+          {
+            "id": "answered",
+            "when": {
+              "kind": "any",
+              "of": [
+                {
+                  "kind": "from",
+                  "participant": "technology"
+                },
+                {
+                  "kind": "from",
+                  "participant": "finance"
+                },
+                {
+                  "kind": "from",
+                  "participant": "health"
+                },
+                {
+                  "kind": "from",
+                  "participant": "general"
+                }
+              ]
+            },
+            "set": {
+              "say": "{last.text}\n\nAsk something else, or say \"bye\"."
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "you"
+            }
+          }
+        ]
+      },
+      "max_turns": 40,
+      "result": {
+        "from": "summary",
+        "summary": {
+          "prompt": "List the questions asked, one line for each: the question in a few words, who answered it (technology, finance, health or general), and the answer in one sentence. Only the list."
+        }
+      }
+    }
+  },
+  "agent": {
+    "name": "specialists",
+    "input_schema": {
+      "type": "object",
+      "required": [
+        "text"
+      ],
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "Your question."
+        }
+      },
+      "examples": [
+        {
+          "text": "Can you tell me about benefits? I want to make the right decision."
+        }
+      ]
+    },
+    "entry": "desk",
+    "output": {
+      "text": "{result}"
+    }
+  }
+}

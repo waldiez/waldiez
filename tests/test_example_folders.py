@@ -24,6 +24,7 @@ CANNOT_GO_ON = {
     "planning": "the choice picked 'This is a scripted reply",
     "react-search": "Reasoner",
     "remote-work": "Clerk",
+    "specialists": "Router",
 }
 
 

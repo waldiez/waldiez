@@ -30,3 +30,4 @@ waldiez edit examples/reflection/reflection.waldiez
 | [Research ideas](research-ideas/) | a live search with no key, an idea checked by a second agent and sent back when it has been done |
 | [Weather travel tips](weather-tips/) | a tool that speaks first, an advisor called only when the weather is dangerous, an input of several fields |
 | [Ask Wikipedia](ask-wikipedia/) | one assistant with two tools, searching then reading, in a chat with a person |
+| [Ask a specialist](specialists/) | a router passing each question to one of four, or asking what is meant |
