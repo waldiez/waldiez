@@ -27,6 +27,7 @@ import type { Path } from "./doc";
 import { download } from "./download";
 import { useJudging, type EditorHost } from "./host";
 import { CatalogAtFields } from "./catalog";
+import { ExportButton } from "./ExportButton";
 import { dropped, readDragged } from "./dragged";
 import { useFocusOnPick } from "./focus";
 import { Inspector } from "./Inspector";
@@ -202,6 +203,7 @@ export function Editor({ doc, colorMode = "system", host, onChange }: EditorProp
                     >
                         Download
                     </button>
+                    <ExportButton doc={state.doc} flow={loaded} host={host} />
                     <RunButton
                         doc={state.doc}
                         flow={loaded}

@@ -8,8 +8,9 @@
  * A flow runner's refusals are judged by this machine's `WALDIEZ_*` settings.
  * Run runs the flow as the editor has it, here (`waldiez/edit/runs.py`), and
  * shows the run live in the editor's place until the reader goes back to it.
+ * Export downloads the folder `waldiez export` makes of it, zipped.
  */
-import { Editor, type EditorHost, type Flow, type JsonObject } from "@waldiez/react";
+import { downloadExport, Editor, type EditorHost, type Flow, type JsonObject } from "@waldiez/react";
 import { useCallback, useEffect, useId, useRef, useState, type ReactElement } from "react";
 
 import { ANY_VERSION, ApiError, type Api, type FolderState } from "./api";
@@ -154,6 +155,17 @@ export function EditApp({ api }: EditAppProps): ReactElement {
         ...(catalog === undefined ? {} : { catalog }),
         onRun: (doc, flow) => {
             setTrial({ doc, flow });
+        },
+        onExport: doc => {
+            setStatus("Exporting…");
+            api.exported(doc).then(
+                answer => {
+                    setStatus(downloadExport(answer));
+                },
+                (error: unknown) => {
+                    setStatus(`Not exported: ${said(error)}`);
+                },
+            );
         },
     };
     return (

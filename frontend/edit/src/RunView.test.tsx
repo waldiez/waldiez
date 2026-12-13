@@ -30,6 +30,7 @@ class Server implements Api {
     readonly tools = async (): Promise<unknown> => Promise.reject(new Error("no catalog here"));
     readonly read = async (): Promise<FileRead> => Promise.resolve({ text: this.text, version: "v1" });
     readonly write = async (): Promise<string> => Promise.resolve("v2");
+    readonly exported = async (): Promise<unknown> => Promise.reject(new Error("no export here"));
 
     readonly runs = (listener: RunListener): RunLink => {
         this.listener = listener;

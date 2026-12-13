@@ -6,7 +6,7 @@
  * the folder's state, and its flow files read and written, each request with
  * the token the page's address carries.
  */
-import type { DataPathPolicy } from "@waldiez/react";
+import type { DataPathPolicy, JsonObject } from "@waldiez/react";
 
 /** The folder, as the server says it. */
 export interface FolderState {
@@ -61,6 +61,8 @@ export interface Api {
     readonly state: () => Promise<FolderState>;
     /** This machine's tool catalog, as the server sends it (`waldiez/tools/catalog.py`). */
     readonly tools: () => Promise<unknown>;
+    /** The folder `waldiez export` makes of ``doc``, zipped, as the server sends it (`downloadExport` saves it). */
+    readonly exported: (doc: JsonObject) => Promise<unknown>;
     /** Opens the run socket, telling ``listener`` what it says. */
     readonly runs: (listener: RunListener) => RunLink;
     readonly read: (name: string) => Promise<FileRead>;
@@ -118,6 +120,10 @@ export function connect(
     return {
         state: async () => (await (await ask("./api/state")).json()) as FolderState,
         tools: async () => (await (await ask("./api/tools")).json()) as unknown,
+        exported: async doc =>
+            (await (
+                await ask("./api/export", { method: "POST", body: JSON.stringify(doc) })
+            ).json()) as unknown,
         read: async name => {
             const response = await ask(file(name));
             return { text: await response.text(), version: versionOf(response) };

@@ -4,8 +4,9 @@
 A wactorz extension (entry point ``wactorz.extensions``), loaded once the
 deployment names waldiez in ``WACTORZ_EXTENSIONS``. It adds routes listing the
 flow agents running here with their flows, this runner's tool catalog
-(`waldiez.tools.catalog`) and the policy its flow runner judges a flow by
-(`waldiez.flow.policy`, from this process's ``WALDIEZ_*``), and one tab, whose script
+(`waldiez.tools.catalog`), the policy its flow runner judges a flow by
+(`waldiez.flow.policy`, from this process's ``WALDIEZ_*``) and a flow's export
+(`waldiez.ext.exporting`), and one tab, whose script
 (``panel.js``, built from ``frontend/panel``) draws them and follows each run
 on the agent's events topic, which the dashboard relays to it.
 
@@ -31,6 +32,7 @@ from waldiez.flow.policy import policy_state
 from waldiez.tools.catalog import CATALOG_TTL_S, CachedCatalog
 
 from . import agents, debug
+from .exporting import EXPORT_ROUTE, export_handler
 
 HERE = Path(__file__).parent
 
@@ -56,6 +58,7 @@ def setup(app: web.Application) -> None:
     _ = app.router.add_get(FLOWS_ROUTE, flows_handler)
     _ = app.router.add_get(TOOLS_ROUTE, tools_handler)
     _ = app.router.add_get(POLICY_ROUTE, policy_handler)
+    _ = app.router.add_post(EXPORT_ROUTE, export_handler)
     agents.add_routes(app)
     debug.add_routes(app)
 
@@ -101,10 +104,12 @@ async def policy_handler(_request: web.Request) -> web.Response:
 __all__ = [
     "CATALOG",
     "CATALOG_TTL_S",
+    "EXPORT_ROUTE",
     "FLOWS_ROUTE",
     "POLICY_ROUTE",
     "TOOLS_ROUTE",
     "CachedCatalog",
+    "export_handler",
     "flows_handler",
     "panel",
     "policy_handler",

@@ -1,7 +1,7 @@
 /**
  * SPDX-License-Identifier: Apache-2.0
  */
-/** The document as a file: its name, and the reader's download of it. */
+/** The document as a file, or its exported folder: each saved as the reader's download. */
 import type { JsonObject } from "../flow";
 
 /** The file a document is saved as: named for the flow's id, else `flow.waldiez`. */
@@ -12,11 +12,46 @@ export function fileName(doc: JsonObject): string {
 
 /** Saves ``doc`` as the reader's download, as `fileName` names it. */
 export function download(doc: JsonObject): void {
-    const blob = new Blob([`${JSON.stringify(doc, null, 2)}\n`], { type: "application/json" });
+    saveAs(new Blob([`${JSON.stringify(doc, null, 2)}\n`], { type: "application/json" }), fileName(doc));
+}
+
+/**
+ * Saves the folder a server exported a flow to (`waldiez.export.Zipped.to_json`)
+ * as the reader's download; what to say of it, the exporter's warnings included.
+ */
+export function downloadExport(answer: unknown): string {
+    const exported = exportedOf(answer);
+    if (exported === undefined) {
+        return "Not exported: the server's answer is not a folder";
+    }
+    const { file, bytes, warnings } = exported;
+    saveAs(new Blob([bytes], { type: "application/zip" }), file);
+    return [`Exported as ${file}`, ...warnings].join("; ");
+}
+
+interface Exported {
+    readonly file: string;
+    readonly bytes: Uint8Array<ArrayBuffer>;
+    readonly warnings: readonly string[];
+}
+
+function exportedOf(answer: unknown): Exported | undefined {
+    if (typeof answer !== "object" || answer === null) {
+        return undefined;
+    }
+    const { file, zip, warnings } = answer as Readonly<Record<string, unknown>>;
+    if (typeof file !== "string" || typeof zip !== "string") {
+        return undefined;
+    }
+    const said = Array.isArray(warnings) ? warnings.filter(w => typeof w === "string") : [];
+    return { file, bytes: Uint8Array.from(atob(zip), char => char.charCodeAt(0)), warnings: said };
+}
+
+function saveAs(blob: Blob, name: string): void {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = fileName(doc);
+    link.download = name;
     link.click();
     URL.revokeObjectURL(url);
 }

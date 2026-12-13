@@ -37,6 +37,12 @@ export interface EditorHost {
      * each needs, or that a name is not there.
      */
     readonly catalog?: ToolCatalog;
+    /**
+     * Exports the flow as it is now: the folder wactorz starts as an agent, saved
+     * as the reader's download (`downloadExport`). Export waits until the flow
+     * loads; without it, there is no Export.
+     */
+    readonly onExport?: (doc: JsonObject) => void;
     /** Told the document each time Download saves it as a file. */
     readonly onDownload?: (doc: JsonObject) => void;
 }

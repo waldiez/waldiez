@@ -60,6 +60,14 @@ test("each request carries the token; files are named in the path, new ones aske
     );
 });
 
+test("a flow is exported as the document it is, not as a file", async () => {
+    const { fetchFn, asked } = recording([Response.json({ file: "a.zip" })]);
+    expect(await connect("t", fetchFn).exported({ id: "a" })).toEqual({ file: "a.zip" });
+    expect(asked.map(([path, init]) => [path, init.method, init.body])).toEqual([
+        ["./api/export", "POST", '{"id":"a"}'],
+    ]);
+});
+
 test("a refusal is said in the server's words, or by its status when it says none", async () => {
     const { fetchFn } = recording([
         new Response("'a.waldiez' is already in this folder", { status: 409 }),

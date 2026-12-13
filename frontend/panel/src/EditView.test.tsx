@@ -6,7 +6,8 @@ import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
 
 import { example } from "../../testing/flows";
-import { docOf, POLICY_ROUTE, TOOLS_ROUTE } from "./EditView";
+import { saving } from "../../testing/saving";
+import { docOf, EXPORT_ROUTE, POLICY_ROUTE, TOOLS_ROUTE } from "./EditView";
 import { FLOWS_ROUTE } from "./flows";
 import type { Answer, PanelHost } from "./host";
 import { EDIT, PanelApp } from "./PanelApp";
@@ -36,6 +37,8 @@ class Dashboard implements PanelHost {
     readonly apiVersion = 1;
     path: string[];
     readonly asked: string[] = [];
+    /** The bodies posted. */
+    readonly posted: unknown[] = [];
     private readonly routeHandlers = new Set<(path: string[]) => void>();
 
     constructor(
@@ -61,8 +64,11 @@ class Dashboard implements PanelHost {
     subscribe(): () => void {
         return () => undefined;
     }
-    async request(path: string): Promise<Answer<unknown>> {
+    async request(path: string, init?: RequestInit): Promise<Answer<unknown>> {
         this.asked.push(path);
+        if (typeof init?.body === "string") {
+            this.posted.push(JSON.parse(init.body));
+        }
         return Promise.resolve(this.answers[path] ?? { ok: false, error: "not here" });
     }
 }
@@ -216,6 +222,28 @@ test("changes not downloaded: replacing them asks, Download keeps them, a reload
     expect(screen.queryByRole("alert")).toBeNull();
     expect(flowName().value).toBe("New flow");
     click.mockRestore();
+});
+
+test("Export downloads the flow's folder, made by this wactorz, or says why it cannot", async () => {
+    const user = userEvent.setup();
+    const { saved, done } = saving();
+    const made = { ok: true, value: { file: "new-flow.zip", zip: btoa("PK"), warnings: [] } } as const;
+    const host = new Dashboard({ ...HERE, [EXPORT_ROUTE]: made }, [EDIT]);
+    const { unmount } = render(<PanelApp host={host} />);
+    await screen.findByRole("textbox", { name: "Name" });
+    await rename(user, "Mine");
+    await user.click(screen.getByRole("button", { name: "Export" }));
+    expect(await screen.findByText("Exported as new-flow.zip")).toBeDefined();
+    expect(host.posted).toEqual([expect.objectContaining({ name: "Mine" })]);
+    expect(saved.map(file => file.name)).toEqual(["new-flow.zip"]);
+    expect(document.querySelector(".wz-panel-unkept")).not.toBeNull(); // the .waldiez is not in it
+    unmount();
+    render(<PanelApp host={new Dashboard(HERE, [EDIT])} />);
+    await screen.findByRole("textbox", { name: "Name" });
+    await user.click(screen.getByRole("button", { name: "Export" }));
+    expect(await screen.findByText("Not exported: not here")).toBeDefined();
+    expect(saved).toHaveLength(1);
+    done();
 });
 
 test("a flow kept that cannot be read, or storage that refuses, starts a new flow", () => {

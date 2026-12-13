@@ -48,13 +48,21 @@ class ExportError(ValueError):
         """A module name that would hide an importable module (``json``, ``wactorz``…)."""
         return cls(
             f"a module named {name!r} would hide the one Python already imports by that name;"
-            " name it with --module"
+            " name the agent otherwise, or its module with --module"
         )
 
     @classmethod
     def no_tool_module(cls, tid: str, top: str, folder: Path) -> "ExportError":
         """A module tool whose module is not in the flow's folder."""
         return cls(f"/tools/{tid}/ref: no module {top!r} in {folder} to copy")
+
+    @classmethod
+    def files_beside(cls, tids: list[str]) -> "ExportError":
+        """Module tools, whose files are beside the flow, where there is only the document."""
+        return cls(
+            f"its tools {', '.join(tids)} are Python files beside the flow, which are not here:"
+            " download the flow to their folder, and run `waldiez export` there"
+        )
 
     @classmethod
     def tool_named_as_agent(cls, tid: str, name: str) -> "ExportError":

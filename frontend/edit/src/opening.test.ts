@@ -11,6 +11,7 @@ function reading(text: string | Error): Api {
         read: async () =>
             text instanceof Error ? Promise.reject(text) : Promise.resolve({ text, version: "v1" }),
         write: async () => Promise.resolve("v2"),
+        exported: async () => Promise.reject(new Error("not asked")),
         runs: () => {
             throw new Error("not asked");
         },

@@ -18,7 +18,7 @@ export { blankFlow } from "./blank";
 export { readCatalog, type CatalogEntry, type CatalogNeed, type ToolCatalog } from "./catalog";
 export { CatalogNote, type CatalogNoteProps } from "./CatalogNote";
 export { getIn, pathOf, setIn, type Path } from "./doc";
-export { download, fileName } from "./download";
+export { download, downloadExport, fileName } from "./download";
 export { Editor, historyKey, type EditorProps } from "./Editor";
 export { NumberField, TextField, type NumberFieldProps, type Put, type TextFieldProps } from "./fields";
 export { useJudging, type EditorHost, type Judging } from "./host";

@@ -4,11 +4,13 @@
 /**
  * The editor in the tab: a new flow, a file from this computer, or a copy of
  * a flow running here, judged by this wactorz's flow runner settings and tool
- * catalog. The tab keeps no files: Download keeps the flow, and Run says how
+ * catalog. The tab keeps no files: Download keeps the flow, Export gives
+ * the folder wactorz starts (`waldiez/ext/exporting.py`), and Run says how
  * to run it ("Run this flow"), since a flow is run here only once deployed.
  */
 import {
     blankFlow,
+    downloadExport,
     Editor,
     readCatalog,
     type ColorScheme,
@@ -26,6 +28,8 @@ import type { Edited } from "./useEdited";
 export const POLICY_ROUTE = "/api/waldiez/policy";
 /** Where the tab reads the tools this wactorz offers. */
 export const TOOLS_ROUTE = "/api/waldiez/tools";
+/** Where the tab has a flow exported. */
+export const EXPORT_ROUTE = "/api/waldiez/export";
 
 export interface EditViewProps {
     readonly host: PanelHost;
@@ -49,14 +53,24 @@ export function EditView({
 }: EditViewProps): ReactElement {
     const fileId = useId();
     const [trouble, setTrouble] = useState<string>();
+    const [exported, setExported] = useState("");
     const { judging, unreadable } = useJudgedHere(host);
-    const editorHost: EditorHost = { ...judging, onDownload };
+    const onExport = (doc: JsonObject): void => {
+        setExported("Exporting…");
+        const body = JSON.stringify(doc);
+        const headers = { "Content-Type": "application/json" };
+        void host.request(EXPORT_ROUTE, { method: "POST", headers, body }).then(answer => {
+            setExported(answer.ok ? downloadExport(answer.value) : `Not exported: ${answer.error}`);
+        });
+    };
+    const editorHost: EditorHost = { ...judging, onDownload, onExport };
     const open = async (file: File): Promise<void> => {
         const read = docOf(file.name, await file.text());
         if (typeof read === "string") {
             setTrouble(read);
         } else {
             setTrouble(undefined);
+            setExported("");
             onOpen(read);
         }
     };
@@ -67,6 +81,7 @@ export function EditView({
                     type="button"
                     onClick={() => {
                         setTrouble(undefined);
+                        setExported("");
                         onOpen(blankFlow("New flow"));
                     }}
                 >
@@ -97,6 +112,9 @@ export function EditView({
                         defaults judge the flow.
                     </span>
                 )}
+                <span className="wz-panel-hint" role="status">
+                    {exported}
+                </span>
                 {trouble === undefined ? null : (
                     <span className="wz-panel-trouble" role="alert">
                         {trouble}

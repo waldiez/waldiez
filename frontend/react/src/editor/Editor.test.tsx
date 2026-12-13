@@ -193,6 +193,21 @@ test("the document downloads as a file named for the flow", async () => {
     expect(JSON.parse(await defined(made[0], "a download").text())).toEqual(review());
 });
 
+test("Export is the host's, for a flow that loads; with a host that has none, there is none", async () => {
+    const user = userEvent.setup();
+    const exported: unknown[] = [];
+    const host = { onExport: (doc: unknown) => exported.push(doc) };
+    const { unmount } = render(<Editor doc={review()} host={host} />);
+    await user.click(button("Export"));
+    expect(exported).toEqual([review()]);
+    unmount();
+    const { unmount: gone } = render(<Editor doc={{ schema: 1 }} host={host} />);
+    expect(button("Export")).toHaveProperty("disabled", true);
+    gone();
+    render(<Editor doc={review()} host={{}} />);
+    expect(screen.queryByRole("button", { name: "Export" })).toBeNull();
+});
+
 test("a document that is not a flow has nothing drawn, and says why", () => {
     render(<Editor doc={{ schema: 1 }} />);
     expect(screen.getByText("Nothing to draw until the document is a flow.")).toBeDefined();

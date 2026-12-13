@@ -7,6 +7,7 @@ import { StrictMode } from "react";
 
 import { axeRun } from "../../testing/axe";
 import { example, exampleText, put } from "../../testing/flows";
+import { saving } from "../../testing/saving";
 import {
     ANY_VERSION,
     ApiError,
@@ -44,6 +45,17 @@ class Memory implements Api {
     catalog: unknown = { tools: [], servers: [], problem: null };
 
     readonly tools = async (): Promise<unknown> => Promise.resolve(this.catalog);
+
+    /** The documents exported, and why an export is refused, when it is. */
+    readonly exports: unknown[] = [];
+    refuseExport: string | undefined;
+
+    readonly exported = async (doc: unknown): Promise<unknown> => {
+        this.exports.push(doc);
+        return this.refuseExport === undefined
+            ? Promise.resolve({ file: "draft-review.zip", zip: btoa("PK"), warnings: [] })
+            : Promise.reject(new ApiError(this.refuseExport));
+    };
 
     /** Whether the folder cannot be read now. */
     unreadable = false;
@@ -350,6 +362,7 @@ test("a folder that cannot be read says why", async () => {
         state: async () => Promise.reject(new ApiError("the token is wrong")),
         read: api.read,
         write: api.write,
+        exported: api.exported,
         runs: api.runs,
         tools: api.tools,
     };
@@ -363,6 +376,7 @@ test("while the folder is read, the page says so", () => {
         state: async () => new Promise(() => undefined),
         read: api.read,
         write: api.write,
+        exported: api.exported,
         runs: api.runs,
         tools: async () => new Promise(() => undefined), // nor the catalog: nothing comes after the test
     };
@@ -387,6 +401,7 @@ test("coming back while the folder is still read waits for it", async () => {
         },
         read: api.read,
         write: api.write,
+        exported: api.exported,
         runs: api.runs,
         tools: api.tools,
     };
@@ -426,6 +441,7 @@ test("Ctrl+S with nothing to save writes nothing", async () => {
                 state: async () => new Promise(() => undefined),
                 read: reading.read,
                 write: reading.write,
+                exported: reading.exported,
                 runs: reading.runs,
                 tools: reading.tools,
             }}
@@ -449,6 +465,7 @@ test("in strict mode, the folder asked for twice opens its flow once", async () 
         },
         read: api.read,
         write: api.write,
+        exported: api.exported,
         runs: api.runs,
         tools: api.tools,
     };
@@ -468,6 +485,7 @@ test("in strict mode, a folder that cannot be read is said once", async () => {
         state: async () => Promise.reject(new ApiError("the token is wrong")),
         read: api.read,
         write: api.write,
+        exported: api.exported,
         runs: api.runs,
         tools: api.tools,
     };
@@ -497,4 +515,23 @@ test("the tool inspector says what this machine's catalog says of a tool", async
         within(screen.getByRole("navigation", { name: "Library" })).getByRole("button", { name: /^web/ }),
     );
     expect(await screen.findByText("Searches the web.")).toBeDefined();
+});
+
+test("Export downloads the flow's folder as it is in the editor, saved or not, or says why it cannot", async () => {
+    const api = new Memory({ "review.waldiez": review });
+    const user = userEvent.setup();
+    const { saved, done } = saving();
+    render(<EditApp api={api} />);
+    await screen.findByRole("heading", { name: "Draft review" });
+    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Mine" } });
+    await user.click(screen.getByRole("button", { name: "Export" }));
+    expect(await screen.findByText("Exported as draft-review.zip")).toBeDefined();
+    expect(api.exports).toEqual([expect.objectContaining({ name: "Mine" })]);
+    expect(saved.map(file => file.name)).toEqual(["draft-review.zip"]);
+    expect(save().disabled).toBe(false); // an export keeps nothing
+    api.refuseExport = "no module 'tools' to copy";
+    await user.click(screen.getByRole("button", { name: "Export" }));
+    expect(await screen.findByText("Not exported: no module 'tools' to copy")).toBeDefined();
+    expect(saved).toHaveLength(1);
+    done();
 });

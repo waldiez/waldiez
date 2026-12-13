@@ -5,9 +5,11 @@
   folder's module registers with wactorz.
 - `folder`: `export`, a flow written out as that folder.
 - `texts`: what the folder's files say.
+- `zipped`: `zipped`, the folder as one file, for a page to download.
 """
 
 from .bind import build
 from .folder import Exported, ExportError, export
+from .zipped import Zipped, zipped
 
-__all__ = ["ExportError", "Exported", "build", "export"]
+__all__ = ["ExportError", "Exported", "Zipped", "build", "export", "zipped"]
