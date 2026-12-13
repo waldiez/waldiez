@@ -259,3 +259,96 @@ async def test_research_ideas_say_when_the_search_does_not_answer(
         with pytest.raises(ToolError, match="not answering: try again in a few minutes"):
             _ = await search.call("search_papers", {"words": "swarm"})
         done.set()
+
+
+ATHENS = [
+    {
+        "name": "Athens",
+        "latitude": 37.98,
+        "longitude": 23.73,
+        "admin1": "Attica",
+        "country": "Greece",
+    },
+    {"name": "Athens", "latitude": 33.96, "longitude": -83.38, "country": "United States"},
+]
+DAILY = {
+    "time": ["2026-07-20", "2026-07-21", "2026-01-05"],
+    "weather_code": [2, 96, 73],
+    "temperature_2m_max": [34.9, 35, -2],
+    "temperature_2m_min": [22, 24, -10],
+    "precipitation_probability_max": [0, 80, None],
+    "wind_gusts_10m_max": [59.9, 20, 60],
+}
+
+
+@pytest.fixture(name="weather")
+async def open_meteo(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[tuple[Toolset, list[str]]]:
+    """The weather tool with a stand-in for Open-Meteo, and where it asked for a forecast of."""
+    asked: list[str] = []
+
+    async def places(request: web.Request) -> web.Response:
+        await asyncio.sleep(0)
+        # With nothing found, the answer has no results at all.
+        return web.json_response({"results": ATHENS} if request.query["name"] == "athens" else {})
+
+    async def forecast(request: web.Request) -> web.Response:
+        await asyncio.sleep(0)
+        asked.append(f"{request.query['latitude']} for {request.query['forecast_days']}")
+        if request.query["forecast_days"] == "99":
+            return web.json_response({"error": True, "reason": "out of range"}, status=400)
+        if request.query["forecast_days"] == "98":
+            return web.json_response({"daily": {"time": DAILY["time"]}})
+        return web.json_response({"daily": DAILY})
+
+    app = web.Application()
+    _ = app.router.add_get("/places", places)
+    _ = app.router.add_get("/forecast", forecast)
+    tool = tools_of("weather-tips")["get_forecast"]
+    assert isinstance(tool, FunctionTool)
+    module = sys.modules[tool.function.__module__]
+    async with TestServer(app) as server:
+        monkeypatch.setattr(module, "PLACES", str(server.make_url("/places")))
+        monkeypatch.setattr(module, "FORECAST", str(server.make_url("/forecast")))
+        yield tool, asked
+
+
+async def test_the_weather_says_which_days_to_be_careful_of(
+    weather: tuple[Toolset, list[str]],
+) -> None:
+    tool, asked = weather
+    found = obj(await tool.call("get_forecast", {"place": "Athens", "days": 3}))
+    assert (found["place"], found["careful"]) == ("Athens, Attica, Greece", True)
+    days = found["days"]
+    assert isinstance(days, list)
+    assert [(obj(day)["day"], obj(day)["sky"], obj(day)["warnings"]) for day in days] == [
+        ("Monday 20 July", "partly cloudy", []),
+        ("Tuesday 21 July", "thunderstorm", ["thunderstorm", "extreme heat"]),
+        ("Monday 05 January", "snow", ["extreme cold", "strong wind"]),
+    ]
+    assert obj(days[2])["rain_chance"] is None
+    assert asked == ["37.98 for 3"]
+
+
+async def test_the_weather_finds_the_place_in_the_country_given(
+    weather: tuple[Toolset, list[str]],
+) -> None:
+    tool, asked = weather
+    found = obj(await tool.call("get_forecast", {"place": " athens, united states", "days": 1}))
+    assert found["place"] == "Athens, United States"
+    assert asked == ["33.96 for 1"]
+
+
+@pytest.mark.parametrize(
+    ("place", "days", "problem"),
+    [
+        ("Atlantis", 1, "no place called 'Atlantis' was found"),
+        ("Athens, France", 1, "no place called 'Athens, France' was found"),
+        ("Athens", 98, "the weather service gave a forecast with parts missing"),
+        ("Athens", 99, "the weather service did not answer (ClientResponseError)"),
+    ],
+)
+async def test_the_weather_says_why_there_is_no_forecast(
+    weather: tuple[Toolset, list[str]], place: str, days: int, problem: str
+) -> None:
+    found = await weather[0].call("get_forecast", {"place": place, "days": days})
+    assert found == {"place": place, "careful": False, "days": [], "problem": problem}

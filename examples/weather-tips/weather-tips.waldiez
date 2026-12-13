@@ -1,0 +1,169 @@
+{
+  "schema": 1,
+  "version": "0.8.0",
+  "id": "weather-tips",
+  "name": "Weather travel tips",
+  "description": "A place's forecast, fetched before anyone speaks; a safety advisor only when the weather calls for one; and a guide who plans the days around it.",
+  "tags": [
+    "example",
+    "tools"
+  ],
+  "models": {
+    "default": {
+      "provider": "system"
+    }
+  },
+  "tools": {
+    "get_forecast": {
+      "kind": "module",
+      "ref": "tools:get_forecast"
+    }
+  },
+  "participants": {
+    "weather": {
+      "kind": "function",
+      "name": "Weather",
+      "description": "Fetches the forecast.",
+      "tool": "get_forecast",
+      "args": {
+        "place": "{input.place}",
+        "days": "{input.days}"
+      },
+      "writes": "forecast"
+    },
+    "safety": {
+      "kind": "llm",
+      "name": "Safety",
+      "description": "Says what to be careful of.",
+      "prompt": "You advise travellers on dangerous weather. Someone goes to {context.forecast.place}, for: {input.plans}. From the forecast given, take the days that have warnings, and for each say in one or two sentences what the danger is for these plans, and what to do: avoid it, move it to other hours, or prepare. Use only the forecast's numbers."
+    },
+    "guide": {
+      "kind": "llm",
+      "name": "Guide",
+      "description": "Plans the days around the weather.",
+      "prompt": "You are a travel guide. Someone goes to {context.forecast.place}, for: {input.plans}. From the forecast given, write them a short plan: one line for each day, with its weather and what suits it best, then what to pack, in one line. Temperatures are in Celsius. When a safety advisor has spoken, follow the advice, and put what matters most of it first.\n\nWhen the forecast says there is a problem, say only what it is and what to try instead: give no weather."
+    }
+  },
+  "conversations": {
+    "tips": {
+      "name": "Tips",
+      "participants": [
+        "weather",
+        "safety",
+        "guide"
+      ],
+      "context": {
+        "forecast": {
+          "place": "",
+          "careful": false,
+          "days": []
+        }
+      },
+      "start": {
+        "speaker": "weather",
+        "message": "{input.plans}"
+      },
+      "routing": {
+        "transitions": [
+          {
+            "id": "careful",
+            "when": {
+              "kind": "all",
+              "of": [
+                {
+                  "kind": "from",
+                  "participant": "weather"
+                },
+                {
+                  "kind": "context_equals",
+                  "key": "forecast.careful",
+                  "value": true
+                }
+              ]
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "safety"
+            }
+          },
+          {
+            "id": "calm",
+            "when": {
+              "kind": "from",
+              "participant": "weather"
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "guide"
+            }
+          },
+          {
+            "id": "advised",
+            "when": {
+              "kind": "from",
+              "participant": "safety"
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "guide"
+            }
+          },
+          {
+            "id": "planned",
+            "when": {
+              "kind": "from",
+              "participant": "guide"
+            },
+            "then": {
+              "kind": "terminate",
+              "reason": "the plan is ready"
+            }
+          }
+        ]
+      },
+      "max_turns": 4,
+      "result": {
+        "from": "participant",
+        "participant": "guide"
+      }
+    }
+  },
+  "agent": {
+    "name": "weather-tips",
+    "input_schema": {
+      "type": "object",
+      "required": [
+        "place",
+        "days",
+        "plans"
+      ],
+      "properties": {
+        "place": {
+          "type": "string",
+          "description": "Where to: a town, with its country after a comma when there are several."
+        },
+        "days": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 7,
+          "description": "How many days, from today."
+        },
+        "plans": {
+          "type": "string",
+          "description": "What the trip is for."
+        }
+      },
+      "examples": [
+        {
+          "place": "Athens, Greece",
+          "days": 3,
+          "plans": "the Acropolis and a day at the sea"
+        }
+      ]
+    },
+    "entry": "tips",
+    "output": {
+      "text": "{result}"
+    }
+  }
+}

@@ -28,3 +28,4 @@ waldiez edit examples/reflection/reflection.waldiez
 | [Order desk](order-desk/) | agents handing over to one another, a person, sign-in before anything else |
 | [Remote work request](remote-work/) | a form filled in over several turns, a policy no model can bend, a person approving an email |
 | [Research ideas](research-ideas/) | a live search with no key, an idea checked by a second agent and sent back when it has been done |
+| [Weather travel tips](weather-tips/) | a tool that speaks first, an advisor called only when the weather is dangerous, an input of several fields |

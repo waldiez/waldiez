@@ -1,10 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 """The examples (`examples/`): each loads with nothing to say, exports, runs, has its notebook."""
 
+import asyncio
 import runpy
 import sys
 from pathlib import Path
+from typing import Never
 
+import aiohttp
 import pytest
 
 import waldiez
@@ -66,8 +69,15 @@ def test_an_example_loads_with_nothing_to_say_and_exports(flow: Path, tmp_path: 
 
 
 @pytest.mark.parametrize("flow", FLOWS, ids=[flow.parent.name for flow in FLOWS])
-async def test_an_example_runs_to_its_end(flow: Path) -> None:
+async def test_an_example_runs_to_its_end(flow: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     asked: list[str] = []
+
+    async def offline(*_args: object, **_kwargs: object) -> Never:
+        await asyncio.sleep(0)
+        raise aiohttp.ClientConnectionError
+
+    # A tool that is a step of the flow is called for real: it finds no network here.
+    monkeypatch.setattr(aiohttp.ClientSession, "_request", offline)
 
     def person(question: Question) -> str:
         asked.append(question.text)
