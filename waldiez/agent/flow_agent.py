@@ -47,7 +47,7 @@ import logging
 import os
 import random
 import uuid
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, cast
 
@@ -57,12 +57,9 @@ from typing_extensions import override
 from wactorz.agents.function_agent import AgentSpec, FunctionAgent
 from wactorz.llm_factory import ProviderUnavailableError
 
-from waldiez.engine import DoneEvent, Engine, Event
-from waldiez.engine.debug import Snapshot, Stepper, breakpoint_of
-from waldiez.engine.journal import Journal, JournalRuntime, replay
+from waldiez.engine.debug import Stepper, breakpoint_of
 from waldiez.engine.native import (
     Completer,
-    NativeRuntime,
     asks_for_words,
     other_models_used,
     unsupported,
@@ -74,7 +71,7 @@ from waldiez.flow.loader import DeployPath
 from waldiez.flow.model import AgentParticipant, JsonObject, Model
 from waldiez.tools import Toolset, close_tools, open_tools, resolve
 
-from .binding import binding, events_topic, hears, redacted, topic_refusals
+from .binding import binding, events_topic, hears, topic_refusals
 from .debug import DebugRun, DebugRuns
 from .detached import DetachedRuns
 from .errors import (
@@ -88,14 +85,9 @@ from .errors import (
     NoWordsError,
     RecordingError,
 )
-from .runs import (
-    RunBook,
-    RunOperator,
-    fingerprint,
-    flow_input,
-    run_of,
-    whole,
-)
+from .questions import run_of
+from .run import AgentRun
+from .runs import RunBook, fingerprint, flow_input
 
 if TYPE_CHECKING:
     from jsonschema.protocols import Validator
@@ -201,7 +193,7 @@ class FlowAgent(FunctionAgent):
         #: How many of those may go at once before `start_run` refuses another.
         self._most: int = max(1, bound.concurrency)
         #: Its runs as its state keeps them.
-        self.book: RunBook = RunBook(self.recall, self.persist)
+        self.book: RunBook = RunBook(self.recall, self.persist, self.RECORDED)
         #: The debug runs going, by run id.
         self.debug_runs: DebugRuns = DebugRuns(type(self).DEBUG_RUNS)
 
@@ -282,7 +274,7 @@ class FlowAgent(FunctionAgent):
         a task is answered with the error and a topic message is logged as a
         failure, never published as output.
         """
-        return await self._go(uuid.uuid4().hex, self._fresh(given), self.completer)
+        return await AgentRun(self, uuid.uuid4().hex, self._fresh(given)).go()
 
     def start_run(self, given: JsonObject) -> str:
         """Start a run of the flow on ``given``, and answer its id at once.
@@ -302,7 +294,7 @@ class FlowAgent(FunctionAgent):
         return run_id
 
     def _detach(self, run_id: str, record: JsonObject) -> None:
-        self._detached.start(run_id, self._alone(run_id, record, self.completer))
+        self._detached.start(run_id, self._alone(run_id, record))
 
     def stop_run(self, run_id: str) -> bool:
         """Stop for good a run nothing waits on; whether ``run_id`` was one going.
@@ -330,112 +322,9 @@ class FlowAgent(FunctionAgent):
             "events": 0,
         }
 
-    async def _go(
-        self,
-        run_id: str,
-        record: JsonObject,
-        completer: Completer | None,
-        debug: "DebugRun | None" = None,
-    ) -> JsonValue:
-        """Run (or resume) the run ``run_id`` from its record, kept until it ends.
-
-        A run that is cancelled keeps its record, to be resumed when the agent
-        starts again; one that ends, or fails, has it removed, and is recorded
-        (`recorded`). One that raises is told on the events topic as done with
-        an ``error``, so whoever follows it does not wait for it, and the
-        exception goes on. A debug run is held where its stepper says, each pause
-        told as a ``paused`` event, and told as done ``stopped`` if cancelled; it is
-        never kept to resume, and a replay answers from its recording alone. So is a
-        run `stop_run` stopped (told, and not kept), unlike one the agent stopping ended.
-        """
-        journal = Journal.from_json(record["journal"])
-        topic = self.events_topic
-        already = whole(record.get("events"))
-        sent = 0
-
-        def save() -> None:
-            record["journal"] = journal.to_json()
-            record["events"] = max(sent, already)
-            if debug is None:
-                self.book.keep(run_id, record)
-
-        async def publish(event: JsonObject) -> None:
-            nonlocal sent
-            sent += 1
-            if sent <= already:  # sent before the restart, and replayed since
-                return
-            await self.publish(topic, redacted({"run": run_id, "seq": sent, **event}))
-            save()
-
-        async def publish_event(event: Event) -> None:
-            await publish(event.to_json())
-
-        async def paused(held: DebugRun, snapshot: Snapshot) -> None:
-            held.held(snapshot, self.DEBUG_HOLD_S)
-            # Without the histories: each turn went out as it was taken, and the
-            # whole snapshot is the debug routes' to give.
-            await publish({"event": "paused", **snapshot.to_json(histories=False)})
-
-        stepper = None if debug is None else debug.stepper
-        if debug is not None:
-            debug.stepper.on_pause = lambda snapshot: paused(debug, snapshot)
-        rng = random.Random(whole(record.get("seed")))  # noqa: S311  # routing, not secrets
-        runtime = self._runtime(run_id, journal, completer, debug, save)
-        engine = Engine(self.flow, runtime, publish_event, rng=rng, debugger=stepper)
-        save()
-        return await self._to_end(run_id, record, debug, engine, lambda: max(sent, already) + 1)
-
-    async def _to_end(
-        self,
-        run_id: str,
-        record: JsonObject,
-        debug: "DebugRun | None",
-        engine: Engine,
-        next_seq: Callable[[], int],
-    ) -> JsonValue:
-        """Run ``engine`` on the record's input; an end the engine cannot tell is told here."""
-        try:
-            outcome = await engine.run(cast("JsonObject", record["input"]))
-        except asyncio.CancelledError:
-            if debug is not None:
-                await self._tell_done(run_id, next_seq(), DoneEvent.stopped(debug.stopped_why))
-            elif self._detached.stopping(run_id):
-                self.book.forget(run_id)
-                await self._tell_done(run_id, next_seq(), DoneEvent.stopped())
-            raise
-        except Exception as problem:
-            self._ended(run_id, record, debug, "error")
-            await self._tell_done(run_id, next_seq(), DoneEvent.broken(problem))
-            raise
-        self._ended(run_id, record, debug, "success" if outcome.failure is None else "failure")
-        return outcome.output
-
-    def _runtime(
-        self,
-        run_id: str,
-        journal: Journal,
-        completer: Completer | None,
-        debug: "DebugRun | None",
-        save: Callable[[], None],
-    ) -> JournalRuntime:
-        """What answers a run's core: its journal, then the native runtime (a replay: none)."""
-        if debug is not None and debug.replaying:
-            return replay(journal)
-        native = NativeRuntime(
-            self.flow,
-            completer,
-            resolve=self._resolve,
-            tools=self.tools,
-            operator=RunOperator(self, run_id, journal),
-            asker=self._ask_actor,
-        )
-        return JournalRuntime(native, journal, save)
-
-    def _ended(self, run_id: str, record: JsonObject, debug: "DebugRun | None", how: str) -> None:
-        """A run is over: not kept to resume, and recorded (a replay is not recorded again)."""
-        self.book.forget(run_id)
-        if debug is None or not debug.replaying:
-            self.book.record(run_id, record, how, keep=self.RECORDED)
+    def stopping(self, run_id: str) -> bool:
+        """Whether run ``run_id`` was asked to stop for good (`stop_run`)."""
+        return self._detached.stopping(run_id)
 
     # ── recordings and debug runs ─────────────────────────────────────────────
 
@@ -474,23 +363,11 @@ class FlowAgent(FunctionAgent):
     async def _debugged(self, run_id: str, record: JsonObject, debug: "DebugRun") -> None:
         """A debug run to its end; what breaks it is logged (and told, as any run's is)."""
         try:
-            _ = await self._go(run_id, record, self.completer, debug)
+            _ = await AgentRun(self, run_id, record, debug, self.DEBUG_HOLD_S).go()
         except asyncio.CancelledError:
             raise
         except Exception:
             logger.exception("[%s] debug run %s broke", self.name, run_id)
-
-    def _resolve(self, model_id: str, _model: Model) -> Completer:
-        """A run's provider for the flow's model ``model_id``, built with the agent."""
-        return self.models[model_id]
-
-    async def _tell_done(self, run_id: str, seq: int, done: DoneEvent) -> None:
-        """Say on the events topic that run ``run_id`` broke or stopped (logged, if that fails)."""
-        told = redacted({"run": run_id, "seq": seq, **done.to_json()})
-        try:
-            await self.publish(self.events_topic, told)
-        except Exception:  # the run's own error, or its cancellation, is the one to raise
-            logger.exception("[%s] could not say run %s is done", self.name, run_id)
 
     def runs(self) -> dict[str, JsonObject]:
         """The unfinished runs kept in this agent's state, by run id."""
@@ -517,12 +394,10 @@ class FlowAgent(FunctionAgent):
             resumed.append(run_id)
         return resumed
 
-    async def _alone(
-        self, run_id: str, record: JsonObject, completer: Completer | None
-    ) -> JsonValue:
+    async def _alone(self, run_id: str, record: JsonObject) -> JsonValue:
         """A run nothing waits on (resumed, or started): its output published as a message's."""
         try:
-            output = await self._go(run_id, record, completer)
+            output = await AgentRun(self, run_id, record).go()
         except asyncio.CancelledError:
             raise
         except Exception:
@@ -552,7 +427,7 @@ class FlowAgent(FunctionAgent):
             run_id,
         )
 
-    async def _ask_actor(self, actor: str, payload: JsonValue, timeout_s: float | None) -> object:
+    async def ask_actor(self, actor: str, payload: JsonValue, timeout_s: float | None) -> object:
         """An `agent` participant's task to ``actor``, answered (wactorz's timeout unless given)."""
         if timeout_s is None:
             return cast("object", await self.ask(actor, payload))

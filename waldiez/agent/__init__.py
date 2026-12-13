@@ -5,9 +5,11 @@
   (the data path, a ``wactorz.agents`` entry point).
 - `binding`: what wactorz is told of a flow (the agent's spec, its events
   topic) and what a spawn may not ask of it; run events redacted for the broker.
-- `runs`: what an agent keeps of its runs, and how it names them and their questions.
+- `run`: one run, from its record to its end.
+- `runs`: what an agent keeps of its runs.
 - `debug`: its debug runs going, and the limits on them.
 - `detached`: its runs going that nothing waits on, and stopping one.
+- `questions`: the questions its runs ask a person, and how they are named.
 - `errors`: why an agent refuses to be made, or to run.
 
 Each imports only those listed below it, and the package is used from outside
@@ -29,7 +31,8 @@ from .errors import (
     RecordingError,
 )
 from .flow_agent import FlowAgent, FlowRunner, run_flow
-from .runs import RECORDS_KEY, RUNS_KEY, fingerprint, flow_input, question_id, run_of
+from .questions import question_id, run_of
+from .runs import RECORDS_KEY, RUNS_KEY, fingerprint, flow_input
 
 __all__ = [
     "RECORDS_KEY",

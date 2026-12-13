@@ -1,0 +1,188 @@
+# SPDX-License-Identifier: Apache-2.0
+"""One run of a flow agent's flow, from its record to its end.
+
+`AgentRun` puts the parts of a run together: its journal, the runtime that
+answers its core, the operator that asks its person, and its events on the
+agent's topic. What outlives the run (its record, the agent's tools and models,
+the tasks runs go in) is the agent's, which a run knows as its `RunHost`.
+"""
+
+import asyncio
+import logging
+import random
+from dataclasses import dataclass, field
+from typing import Protocol, cast
+
+from pydantic import JsonValue
+
+from waldiez.engine import DoneEvent, Engine, Event, FlowOutcome
+from waldiez.engine.debug import Snapshot
+from waldiez.engine.journal import Journal, JournalRuntime, replay
+from waldiez.engine.native import Completer, NativeRuntime
+from waldiez.flow import Flow
+from waldiez.flow.model import JsonObject, Model
+from waldiez.tools import Toolset
+
+from .binding import redacted
+from .debug import DebugRun
+from .questions import Asks, RunOperator
+from .runs import RunBook, whole
+
+logger = logging.getLogger(__name__)
+
+
+class RunHost(Asks, Protocol):
+    """The agent a run is of, as much of it as a run uses."""
+
+    name: str
+    flow: Flow
+    tools: dict[str, Toolset]
+    completer: Completer | None
+    models: dict[str, Completer]
+    book: RunBook
+
+    @property
+    def events_topic(self) -> str:
+        """Where the run's events are published."""
+        ...
+
+    def stopping(self, run_id: str) -> bool:
+        """Whether the run was asked to stop for good, rather than the agent stopping."""
+        ...
+
+    async def publish(self, topic: str, payload: JsonValue) -> None:
+        """Publish ``payload`` on ``topic``."""
+        ...
+
+    async def ask_actor(self, actor: str, payload: JsonValue, timeout_s: float | None) -> object:
+        """Another actor's answer to ``payload``."""
+        ...
+
+
+@dataclass
+class AgentRun:
+    """The run ``run_id``, new or resumed, as its record has it; kept there until it ends.
+
+    A run that is cancelled keeps its record, to be resumed when the agent
+    starts again; one that ends, or fails, has it removed, and is recorded
+    (`RunBook.record`). One that raises is told on the events topic as done with
+    an ``error``, so whoever follows it does not wait for it, and the exception
+    goes on. A debug run is held where its stepper says, each pause told as a
+    ``paused`` event, and told as done ``stopped`` if cancelled; it is never kept
+    to resume, and a replay answers from its recording alone. So is a run stopped
+    for good (told, and not kept), unlike one the agent stopping ended.
+    """
+
+    agent: RunHost
+    run_id: str
+    record: JsonObject
+    debug: DebugRun | None = None
+    #: How long a debug run may be held at one pause, in seconds (0: no limit).
+    hold_s: float = 0
+    journal: Journal = field(init=False)
+    #: How many events were sent before a restart: replayed since, and not sent again.
+    _already: int = field(init=False)
+    _sent: int = field(default=0, init=False)
+
+    def __post_init__(self) -> None:
+        """Read the journal and the count of events from the record."""
+        self.journal = Journal.from_json(self.record["journal"])
+        self._already = whole(self.record.get("events"))
+
+    async def go(self) -> JsonValue:
+        """Run (or resume) it; its output."""
+        debug = self.debug
+        stepper = None if debug is None else debug.stepper
+        if debug is not None:
+            debug.stepper.on_pause = lambda snapshot: self._paused(debug, snapshot)
+        rng = random.Random(whole(self.record.get("seed")))  # noqa: S311  # routing, not secrets
+        engine = Engine(
+            self.agent.flow, self._runtime(), self._publish_event, rng=rng, debugger=stepper
+        )
+        self._save()
+        try:
+            outcome = await engine.run(cast("JsonObject", self.record["input"]))
+        except asyncio.CancelledError:
+            await self._cancelled()
+            raise
+        except Exception as problem:
+            self._ended("error")
+            await self._tell_done(DoneEvent.broken(problem))
+            raise
+        self._ended(_how(outcome))
+        return outcome.output
+
+    def _runtime(self) -> JournalRuntime:
+        """What answers the core: the journal, then the native runtime (a replay: none)."""
+        if self.debug is not None and self.debug.replaying:
+            return replay(self.journal)
+        native = NativeRuntime(
+            self.agent.flow,
+            self.agent.completer,
+            resolve=self._resolve,
+            tools=self.agent.tools,
+            operator=RunOperator(self.agent, self.run_id, self.journal),
+            asker=self.agent.ask_actor,
+        )
+        return JournalRuntime(native, self.journal, self._save)
+
+    def _resolve(self, model_id: str, _model: Model) -> Completer:
+        """The provider of the flow's model ``model_id``, built with the agent."""
+        return self.agent.models[model_id]
+
+    # ── its record ────────────────────────────────────────────────────────────
+
+    def _save(self) -> None:
+        self.record["journal"] = self.journal.to_json()
+        self.record["events"] = max(self._sent, self._already)
+        if self.debug is None:
+            self.agent.book.keep(self.run_id, self.record)
+
+    def _ended(self, how: str) -> None:
+        """It is over: not kept to resume, and recorded (a replay is not recorded again)."""
+        self.agent.book.forget(self.run_id)
+        if self.debug is None or not self.debug.replaying:
+            self.agent.book.record(self.run_id, self.record, how)
+
+    async def _cancelled(self) -> None:
+        """Stopped for good, so told; or the agent is stopping, and it is kept to resume."""
+        if self.debug is not None:
+            await self._tell_done(DoneEvent.stopped(self.debug.stopped_why))
+        elif self.agent.stopping(self.run_id):
+            self.agent.book.forget(self.run_id)
+            await self._tell_done(DoneEvent.stopped())
+
+    # ── its events ────────────────────────────────────────────────────────────
+
+    async def _publish(self, event: JsonObject) -> None:
+        self._sent += 1
+        if self._sent <= self._already:  # sent before the restart, and replayed since
+            return
+        told = redacted({"run": self.run_id, "seq": self._sent, **event})
+        await self.agent.publish(self.agent.events_topic, told)
+        self._save()
+
+    async def _publish_event(self, event: Event) -> None:
+        await self._publish(event.to_json())
+
+    async def _paused(self, debug: DebugRun, snapshot: Snapshot) -> None:
+        debug.held(snapshot, self.hold_s)
+        # Without the histories: each turn went out as it was taken, and the
+        # whole snapshot is the debug routes' to give.
+        await self._publish({"event": "paused", **snapshot.to_json(histories=False)})
+
+    async def _tell_done(self, done: DoneEvent) -> None:
+        """Say that it broke or stopped, which the engine cannot (logged, if that fails)."""
+        seq = max(self._sent, self._already) + 1
+        told = redacted({"run": self.run_id, "seq": seq, **done.to_json()})
+        try:
+            await self.agent.publish(self.agent.events_topic, told)
+        except Exception:  # the run's own error, or its cancellation, is the one to raise
+            logger.exception("[%s] could not say run %s is done", self.agent.name, self.run_id)
+
+
+def _how(outcome: FlowOutcome) -> str:
+    return "success" if outcome.failure is None else "failure"
+
+
+__all__ = ["AgentRun", "RunHost"]

@@ -184,12 +184,13 @@ layers = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "Inside the agent: the flow agent, then its runs and debug runs, its errors, then the binding"
+name = "Inside the agent: the flow agent, a run, what it keeps of its runs, its errors, then the binding"
 type = "layers"
 containers = ["waldiez.agent"]
 layers = [
     "flow_agent",
-    "debug | detached | runs",
+    "run",
+    "debug | detached | questions | runs",
     "errors",
     "binding",
 ]
