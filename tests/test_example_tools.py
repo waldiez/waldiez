@@ -1,22 +1,34 @@
 # SPDX-License-Identifier: Apache-2.0
 """The examples' own tools (``examples/<name>/tools.py``), called as their flows call them."""
 
+import sys
+from collections.abc import AsyncIterator
+from typing import cast
+
 import chess
 import pytest
+from aiohttp import web
+from aiohttp.test_utils import TestServer
 from pydantic import JsonValue
 
 from scripts.notebooks import EXAMPLES
 from tests.conftest import obj
-from waldiez.engine.tools import Toolset
+from waldiez.engine.tools import ToolError, Toolset
 from waldiez.flow import load
 from waldiez.tools import resolve
+from waldiez.tools.function import FunctionTool
+
+
+def tools_of(example: str) -> dict[str, Toolset]:
+    """An example's tools by id, made as a run of its flow makes them."""
+    folder = EXAMPLES / example
+    return resolve(load(folder / f"{example}.waldiez").flow, folder=folder)
 
 
 @pytest.fixture(name="board")
 def chess_tools() -> dict[str, Toolset]:
     """The chess flow's tools, by name."""
-    folder = EXAMPLES / "chess-game"
-    return resolve(load(folder / "chess-game.waldiez").flow, folder=folder)
+    return tools_of("chess-game")
 
 
 async def played(tools: dict[str, Toolset], *moves: str) -> dict[str, JsonValue]:
@@ -55,3 +67,54 @@ async def test_chess_says_when_the_game_is_over(board: dict[str, Toolset]) -> No
     game = await played(board, "f2f3", "e7e5", "g2g4", "d8h4")
     assert (game["turn"], game["over"]) == ("white", True)
     assert game["note"] == "black played Qh4# (d8h4). Checkmate: 0-1."
+
+
+FOUND = {"title": "France", "url": "https://example.org/france", "content": "Mont Blanc"}
+KEY = "tvly-test"
+
+
+@pytest.fixture(name="asked")
+async def tavily() -> AsyncIterator[tuple[str, list[JsonValue]]]:
+    """A stand-in for Tavily: where it is, and what it was asked by who has the key."""
+    asked: list[JsonValue] = []
+
+    async def answer(request: web.Request) -> web.Response:
+        if request.headers["Authorization"] != f"Bearer {KEY}":
+            return web.json_response({"detail": "Unauthorized"}, status=401)
+        asked.append(cast("JsonValue", await request.json()))
+        return web.json_response({"query": "q", "results": [{**FOUND, "score": 0.9}]})
+
+    app = web.Application()
+    _ = app.router.add_post("/search", answer)
+    async with TestServer(app) as server:
+        yield str(server.make_url("/search")), asked
+
+
+def searching(monkeypatch: pytest.MonkeyPatch, url: str, key: str) -> Toolset:
+    """The ReAct flow's search, sent to ``url`` with ``key``."""
+    search = tools_of("react-search")["web_search"]
+    assert isinstance(search, FunctionTool)
+    monkeypatch.setattr(sys.modules[search.function.__module__], "URL", url)
+    monkeypatch.setenv("TAVILY_API_KEY", key)
+    return search
+
+
+async def test_react_searches_the_web(
+    monkeypatch: pytest.MonkeyPatch, asked: tuple[str, list[JsonValue]]
+) -> None:
+    url, queries = asked
+    search = searching(monkeypatch, url, KEY)
+    assert await search.call("web_search", {"query": "highest mountain of France"}) == [FOUND]
+    assert queries == [{"query": "highest mountain of France", "max_results": 3}]
+
+
+async def test_react_says_what_is_wrong_with_its_key(
+    monkeypatch: pytest.MonkeyPatch, asked: tuple[str, list[JsonValue]]
+) -> None:
+    url, queries = asked
+    with pytest.raises(ToolError, match="TAVILY_API_KEY is not set"):
+        _ = await searching(monkeypatch, url, "").call("web_search", {"query": "q"})
+    with pytest.raises(ToolError, match="401") as refused:
+        _ = await searching(monkeypatch, url, "wrong").call("web_search", {"query": "q"})
+    assert "wrong" not in str(refused.value)
+    assert queries == []

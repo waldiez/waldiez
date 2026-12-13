@@ -24,3 +24,4 @@ waldiez edit examples/reflection/reflection.waldiez
 | [Travel planning](travel-planning/) | a group taking turns in order |
 | [Redundant: three approaches](redundant/) | sub-conversations chained, the best kept |
 | [Chess with tools](chess-game/) | two players with a tool, a tool as a participant, routing on what it returns |
+| [ReAct: searching the web](react-search/) | reasoning and searching in a loop, a reply with fields, a tool with a key |

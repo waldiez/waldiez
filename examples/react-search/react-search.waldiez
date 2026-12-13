@@ -1,0 +1,153 @@
+{
+  "schema": 1,
+  "version": "0.8.0",
+  "id": "react-search",
+  "name": "ReAct: searching the web",
+  "description": "A reasoner thinks, searches the web, reads what was found, and goes round again until it can answer.",
+  "tags": [
+    "example",
+    "tools",
+    "react"
+  ],
+  "models": {
+    "default": {
+      "provider": "system"
+    }
+  },
+  "tools": {
+    "web_search": {
+      "kind": "module",
+      "ref": "tools:web_search"
+    }
+  },
+  "participants": {
+    "reasoner": {
+      "kind": "llm",
+      "name": "Reasoner",
+      "description": "Thinks, then searches or answers.",
+      "prompt": "You answer the question by reasoning and searching the web, one step at a time.\n\nAt each step give:\n- thought: what you know so far, and what is still missing;\n- query: one thing to search the web for, when something is missing; else an empty string;\n- answer: the final answer in a sentence or two, once the searches support it; else an empty string.\n\nGive a query or an answer, never both. What a search finds comes as the next message. Rely on it rather than on memory, and answer after four searches at most.",
+      "response_schema": {
+        "type": "object",
+        "required": [
+          "thought",
+          "query",
+          "answer"
+        ],
+        "properties": {
+          "thought": {
+            "type": "string",
+            "description": "What is known, and what is missing."
+          },
+          "query": {
+            "type": "string",
+            "description": "What to search for, or empty."
+          },
+          "answer": {
+            "type": "string",
+            "description": "The final answer, or empty."
+          }
+        },
+        "additionalProperties": false
+      },
+      "writes": "step"
+    },
+    "search": {
+      "kind": "function",
+      "name": "Search",
+      "description": "Searches the web for what the reasoner asked.",
+      "tool": "web_search",
+      "args": {
+        "query": "{context.step.query}"
+      }
+    }
+  },
+  "conversations": {
+    "steps": {
+      "name": "Steps",
+      "participants": [
+        "reasoner",
+        "search"
+      ],
+      "start": {
+        "speaker": "reasoner",
+        "message": "{input.text}"
+      },
+      "routing": {
+        "transitions": [
+          {
+            "id": "answered",
+            "when": {
+              "kind": "all",
+              "of": [
+                {
+                  "kind": "from",
+                  "participant": "reasoner"
+                },
+                {
+                  "kind": "context_equals",
+                  "key": "step.query",
+                  "value": ""
+                }
+              ]
+            },
+            "then": {
+              "kind": "terminate",
+              "reason": "answered"
+            }
+          },
+          {
+            "id": "act",
+            "when": {
+              "kind": "from",
+              "participant": "reasoner"
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "search"
+            }
+          },
+          {
+            "id": "observe",
+            "when": {
+              "kind": "from",
+              "participant": "search"
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "reasoner"
+            }
+          }
+        ]
+      },
+      "max_turns": 11,
+      "result": {
+        "from": "participant",
+        "participant": "reasoner"
+      }
+    }
+  },
+  "agent": {
+    "name": "react-search",
+    "input_schema": {
+      "type": "object",
+      "required": [
+        "text"
+      ],
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "The question."
+        }
+      },
+      "examples": [
+        {
+          "text": "Which country hosted the 2024 Summer Olympics, and what is its highest mountain?"
+        }
+      ]
+    },
+    "entry": "steps",
+    "output": {
+      "text": "{result.answer}"
+    }
+  }
+}

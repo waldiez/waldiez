@@ -15,12 +15,21 @@ from waldiez.flow import load
 from waldiez.ipynb import example_input
 
 FLOWS = sorted(notebooks.EXAMPLES.glob("*/*.waldiez"))
-#: Where the fake model cannot go on, and so how the run ends: it names no speaker to pick.
-CANNOT_PICK = {"planning": "the choice picked 'This is a scripted reply"}
+#: Where the fake model cannot go on, and so how the run ends: it names no speaker to pick, and
+#: replies with no fields.
+CANNOT_GO_ON = {
+    "planning": "the choice picked 'This is a scripted reply",
+    "react-search": "Reasoner",
+}
 
 
 def test_every_example_is_in_a_folder_of_its_own_with_a_readme() -> None:
-    folders = [path for path in notebooks.EXAMPLES.iterdir() if path.is_dir()]
+    # What Python keeps of a tools.py stays behind when git takes an example away.
+    folders = [
+        path
+        for path in notebooks.EXAMPLES.iterdir()
+        if path.is_dir() and {kept.name for kept in path.iterdir()} - {"__pycache__"} != set()
+    ]
     assert sorted(folders) == sorted(flow.parent for flow in FLOWS)
     for folder in folders:
         assert len(list(folder.glob("*.waldiez"))) == 1, folder
@@ -65,7 +74,7 @@ async def test_an_example_runs_to_its_end(flow: Path) -> None:
 
     given = example_input(load(flow).flow)
     outcome = await waldiez.run(flow, given, llm="fake", show=False, ask=person)
-    ended = CANNOT_PICK.get(flow.parent.name)
+    ended = CANNOT_GO_ON.get(flow.parent.name)
     if ended is None:
         assert outcome.failure is None
     else:

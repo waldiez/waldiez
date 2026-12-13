@@ -36,6 +36,7 @@ pages = [
     { label = "Travel planning", source = "../examples/travel-planning/README.md" },
     { label = "Redundant", source = "../examples/redundant/README.md" },
     { label = "Chess with tools", source = "../examples/chess-game/README.md" },
+    { label = "ReAct: searching the web", source = "../examples/react-search/README.md" },
 ]
 
 [[link]]
