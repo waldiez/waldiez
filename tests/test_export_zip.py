@@ -77,7 +77,7 @@ async def test_the_editor_exports_a_document_with_the_tools_of_its_folder(tmp_pa
         put(raw, "tools.count.ref", "gone:count")
         refused = await client.post("/api/export", json=raw, headers=KEY)
         assert refused.status == HTTPStatus.UNPROCESSABLE_ENTITY
-        assert "no module 'gone'" in await refused.text()
+        assert "gone.py, which is not in" in await refused.text()
         unflowed = await client.post("/api/export", json={"schema": 1}, headers=KEY)
         assert unflowed.status == HTTPStatus.UNPROCESSABLE_ENTITY
         for body in ("{", "[]"):

@@ -22,10 +22,10 @@ waldiez edit examples/reflection/reflection.waldiez
 serves the editor for the flows of one folder (or the file's folder, with that file open)
 and opens it in the browser. Open a flow, start a new one, and Save (or Ctrl+S) back into
 the folder; leaving a flow with changes not saved asks first. A `.waldiez` file dropped on
-the page opens as a copy, which Save writes into the folder. It listens on this machine
-only, and its address carries a token: only a page opened from it reads or writes the
-folder's files or runs them. Ctrl-C stops it. `--port` picks the port, `--no-browser` only
-says the address.
+the page opens as a copy, which Save writes into the folder; a flow whose tools are Python
+files needs those copied there too, by hand. It listens on this machine only, and its
+address carries a token: only a page opened from it reads or writes the folder's files or
+runs them. Ctrl-C stops it. `--port` picks the port, `--no-browser` only says the address.
 
 Run runs the flow as the editor has it, and shows it live in the editor's place: each
 turn as it is taken, who is speaking, the cost and time so far, and a person's questions

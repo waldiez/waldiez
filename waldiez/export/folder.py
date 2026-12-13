@@ -54,7 +54,10 @@ class ExportError(ValueError):
     @classmethod
     def no_tool_module(cls, tid: str, top: str, folder: Path) -> "ExportError":
         """A module tool whose module is not in the flow's folder."""
-        return cls(f"/tools/{tid}/ref: no module {top!r} in {folder} to copy")
+        return cls(
+            f"the tool {tid} is Python code in {top}.py, which is not in {folder}:"
+            " put it there, beside the flow, and export again"
+        )
 
     @classmethod
     def files_beside(cls, tids: list[str]) -> "ExportError":

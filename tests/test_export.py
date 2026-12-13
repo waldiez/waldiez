@@ -243,7 +243,7 @@ def test_a_module_tool_that_is_not_there_or_named_as_the_agent_is_refused(
     put(raw, "tools", {"count": {"kind": "module", "ref": "tools:count"}})
     put(raw, "participants.writer.tools", ["count"])
     path = flow_file(tmp_path, raw)
-    with pytest.raises(ExportError, match="/tools/count/ref: no module 'tools'"):
+    with pytest.raises(ExportError, match=r"tool count is Python code in tools\.py, which is not"):
         _ = export(path, tmp_path / "out")
     _ = (tmp_path / "tools.py").write_text("def count(t: str) -> int:\n    return 1\n", "utf-8")
     with pytest.raises(ExportError, match="its module 'tools' has the agent module's name"):
