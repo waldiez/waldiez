@@ -1100,8 +1100,12 @@
   all: unset;
   box-sizing: border-box;
   display: flex;
+  /* An id with no room beside its name goes under it, never under the mark. */
+  flex-wrap: wrap;
+  align-items: baseline;
   justify-content: space-between;
-  gap: 6px;
+  gap: 0 6px;
+  overflow-wrap: anywhere;
   width: 100%;
   padding: 3px 6px;
   border-radius: 6px;
