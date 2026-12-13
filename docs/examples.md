@@ -15,6 +15,7 @@ itself, and a notebook that runs it. In the repository, each is a folder of
 | [Redundant: three approaches](../examples/redundant/README.md) | sub-conversations chained, the best kept |
 | [Chess with tools](../examples/chess-game/README.md) | two players with a tool, a tool as a participant, routing on what it returns |
 | [ReAct: searching the web](../examples/react-search/README.md) | reasoning and searching in a loop, a reply with fields, a tool with a key |
+| [Order desk](../examples/order-desk/README.md) | agents handing over to one another, a person, sign-in before anything else |
 
 Each is checked on every change: it loads with nothing to say, exports, runs to its end
 on the `fake` model, and its notebook is current.

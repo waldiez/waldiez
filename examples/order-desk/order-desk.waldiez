@@ -1,0 +1,354 @@
+{
+  "schema": 1,
+  "version": "0.8.0",
+  "id": "order-desk",
+  "name": "Order desk",
+  "description": "A shop's desk where agents hand a customer to one another: triage, sign-in, orders and returns, each with its own job.",
+  "tags": [
+    "example",
+    "handoffs",
+    "tools"
+  ],
+  "models": {
+    "default": {
+      "provider": "system"
+    }
+  },
+  "tools": {
+    "sign_in": {
+      "kind": "module",
+      "ref": "tools:sign_in"
+    },
+    "start_return": {
+      "kind": "module",
+      "ref": "tools:start_return"
+    }
+  },
+  "participants": {
+    "triage": {
+      "kind": "llm",
+      "name": "Triage",
+      "description": "Greets the customer and finds out what they need.",
+      "prompt": "You are the first contact at a shop's order desk. Anything about an order or a return needs the customer signed in: hand them to identity at once, without asking for details. Otherwise answer in one or two sentences, and ask how you can help.",
+      "handoffs": {
+        "to": [
+          "identity"
+        ]
+      }
+    },
+    "identity": {
+      "kind": "llm",
+      "name": "Identity",
+      "description": "Asks who the customer is.",
+      "prompt": "You sign customers in at a shop's order desk. Ask for their username, in one friendly sentence, and for nothing else. When a sign-in has failed, say the username was not found and ask again."
+    },
+    "customer": {
+      "kind": "human",
+      "name": "Customer",
+      "description": "The customer.",
+      "prompt": "{last.text}"
+    },
+    "sign_in": {
+      "kind": "function",
+      "name": "Sign-in",
+      "description": "Looks the username up.",
+      "tool": "sign_in",
+      "args": {
+        "said": "{last.text}"
+      },
+      "writes": "login"
+    },
+    "orders": {
+      "kind": "llm",
+      "name": "Orders",
+      "description": "Says where orders are.",
+      "prompt": "You handle orders at a shop's desk. The customer is {context.login.name} (username {context.login.username}), signed in. Their orders: {context.login.orders}\n\nAnswer what the customer asked, from those orders only, in one or two sentences, and ask if there is anything else. When they want to return something, hand them to returns. When they need nothing more, finish, with a short goodbye.",
+      "handoffs": {
+        "to": [
+          "returns"
+        ],
+        "finish": true
+      }
+    },
+    "returns": {
+      "kind": "llm",
+      "name": "Returns",
+      "description": "Starts returns.",
+      "prompt": "You handle returns at a shop's desk. The customer is {context.login.name} (username {context.login.username}), signed in. Their orders: {context.login.orders}\nReturns handled on this visit, not to be started again: {context.handled}\n\nFind out which order they want to return, if they have not said; then call start_return with their username, and always tell the customer what it answered. Answer anything else about their orders from the ones above. When they need nothing more, finish, with a short goodbye.",
+      "tools": [
+        "start_return"
+      ],
+      "handoffs": {
+        "finish": true
+      }
+    }
+  },
+  "conversations": {
+    "desk": {
+      "name": "Desk",
+      "participants": [
+        "triage",
+        "identity",
+        "sign_in",
+        "orders",
+        "returns",
+        "customer"
+      ],
+      "context": {
+        "desk": "triage",
+        "login": {
+          "ok": false,
+          "username": "",
+          "name": "",
+          "orders": []
+        },
+        "handled": "none yet"
+      },
+      "start": {
+        "speaker": "triage",
+        "message": "{input.text}"
+      },
+      "routing": {
+        "transitions": [
+          {
+            "id": "bye",
+            "when": {
+              "kind": "all",
+              "of": [
+                {
+                  "kind": "from",
+                  "participant": "customer"
+                },
+                {
+                  "kind": "text_equals",
+                  "text": "bye"
+                }
+              ]
+            },
+            "then": {
+              "kind": "terminate",
+              "reason": "the customer left"
+            }
+          },
+          {
+            "id": "check",
+            "when": {
+              "kind": "all",
+              "of": [
+                {
+                  "kind": "from",
+                  "participant": "customer"
+                },
+                {
+                  "kind": "context_equals",
+                  "key": "desk",
+                  "value": "identity"
+                }
+              ]
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "sign_in"
+            }
+          },
+          {
+            "id": "signed-in",
+            "when": {
+              "kind": "all",
+              "of": [
+                {
+                  "kind": "from",
+                  "participant": "sign_in"
+                },
+                {
+                  "kind": "context_equals",
+                  "key": "login.ok",
+                  "value": true
+                }
+              ]
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "orders"
+            }
+          },
+          {
+            "id": "not-found",
+            "when": {
+              "kind": "from",
+              "participant": "sign_in"
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "identity"
+            }
+          },
+          {
+            "id": "back-to-orders",
+            "when": {
+              "kind": "all",
+              "of": [
+                {
+                  "kind": "from",
+                  "participant": "customer"
+                },
+                {
+                  "kind": "context_equals",
+                  "key": "desk",
+                  "value": "orders"
+                }
+              ]
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "orders"
+            }
+          },
+          {
+            "id": "back-to-returns",
+            "when": {
+              "kind": "all",
+              "of": [
+                {
+                  "kind": "from",
+                  "participant": "customer"
+                },
+                {
+                  "kind": "context_equals",
+                  "key": "desk",
+                  "value": "returns"
+                }
+              ]
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "returns"
+            }
+          },
+          {
+            "id": "back-to-triage",
+            "when": {
+              "kind": "from",
+              "participant": "customer"
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "triage"
+            }
+          },
+          {
+            "id": "triage-speaks",
+            "when": {
+              "kind": "from",
+              "participant": "triage"
+            },
+            "set": {
+              "desk": "triage"
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "customer"
+            }
+          },
+          {
+            "id": "identity-speaks",
+            "when": {
+              "kind": "from",
+              "participant": "identity"
+            },
+            "set": {
+              "desk": "identity"
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "customer"
+            }
+          },
+          {
+            "id": "orders-speaks",
+            "when": {
+              "kind": "from",
+              "participant": "orders"
+            },
+            "set": {
+              "desk": "orders"
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "customer"
+            }
+          },
+          {
+            "id": "return-handled",
+            "when": {
+              "kind": "all",
+              "of": [
+                {
+                  "kind": "from",
+                  "participant": "returns"
+                },
+                {
+                  "kind": "tool_called",
+                  "tool": "start_return"
+                }
+              ]
+            },
+            "set": {
+              "desk": "returns",
+              "handled": "{last.text}"
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "customer"
+            }
+          },
+          {
+            "id": "returns-speaks",
+            "when": {
+              "kind": "from",
+              "participant": "returns"
+            },
+            "set": {
+              "desk": "returns"
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "customer"
+            }
+          }
+        ]
+      },
+      "max_turns": 30,
+      "result": {
+        "from": "summary",
+        "summary": {
+          "prompt": "Sum up this visit to the order desk for the shop's log, in one or two sentences: who came, about which order, and what was done."
+        }
+      }
+    }
+  },
+  "agent": {
+    "name": "order-desk",
+    "input_schema": {
+      "type": "object",
+      "required": [
+        "text"
+      ],
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "What the customer comes with."
+        }
+      },
+      "examples": [
+        {
+          "text": "Hi, where is my mattress? And I'd like to return the bed frame."
+        }
+      ]
+    },
+    "entry": "desk",
+    "output": {
+      "log": "{result}"
+    }
+  }
+}

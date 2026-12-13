@@ -118,3 +118,35 @@ async def test_react_says_what_is_wrong_with_its_key(
         _ = await searching(monkeypatch, url, "wrong").call("web_search", {"query": "q"})
     assert "wrong" not in str(refused.value)
     assert queries == []
+
+
+@pytest.mark.parametrize("said", ["maria", "Sorry, it's MARIA.", "maria, yes maria"])
+async def test_the_order_desk_signs_a_customer_in_with_their_own_orders(said: str) -> None:
+    signed = obj(await tools_of("order-desk")["sign_in"].call("sign_in", {"said": said}))
+    assert (signed["ok"], signed["name"]) == (True, "Maria Lopez")
+    orders = signed["orders"]
+    assert isinstance(orders, list)
+    assert [obj(order)["order"] for order in orders] == ["TR13845", "TR29384"]
+
+
+@pytest.mark.parametrize("said", ["", "I'm nobody", "mariana", "maria or kofi"])
+async def test_the_order_desk_signs_nobody_else_in(said: str) -> None:
+    signed = obj(await tools_of("order-desk")["sign_in"].call("sign_in", {"said": said}))
+    assert signed == {"ok": False, "username": "", "name": "", "orders": []}
+
+
+@pytest.mark.parametrize(
+    ("username", "order", "answer"),
+    [
+        ("maria", " tr29384", "Return R-TR29384 started for the bed frame"),
+        ("maria", "TR13845", "TR13845 is shipped: it can be returned once it is delivered."),
+        ("maria", "TR14234", "maria has no order TR14234."),
+        ("nobody", "TR14234", "nobody has no order TR14234."),
+    ],
+)
+async def test_the_order_desk_returns_a_customer_s_own_delivered_orders(
+    username: str, order: str, answer: str
+) -> None:
+    tool = tools_of("order-desk")["start_return"]
+    said = await tool.call("start_return", {"username": username, "order": order})
+    assert str(said).startswith(answer)
