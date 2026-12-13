@@ -2,6 +2,7 @@
 """The examples' own tools (``examples/<name>/tools.py``), called as their flows call them."""
 
 import asyncio
+import datetime as dt
 import sys
 from collections.abc import AsyncIterator
 from types import ModuleType
@@ -442,3 +443,83 @@ async def test_wikipedia_says_what_there_is_to_read(
 ) -> None:
     with pytest.raises(ToolError, match=problem):
         _ = await wikipedia[0]["read_page"].call("read_page", args)
+
+
+@pytest.fixture(name="press")
+async def press_stand_in(
+    monkeypatch: pytest.MonkeyPatch,
+) -> AsyncIterator[tuple[Toolset, dict[str, JsonValue], list[dt.date]]]:
+    """The morning paper's tool on a stand-in for Wikipedia, what that answers, the days asked."""
+    feed: dict[str, JsonValue] = {}
+    asked: list[dt.date] = []
+
+    async def answer(request: web.Request) -> web.Response:
+        await asyncio.sleep(0)
+        day = dt.date.fromisoformat(request.match_info["day"])
+        asked.append(day)
+        if "out" in feed:
+            raise web.HTTPServiceUnavailable
+        if "stories" not in feed:
+            return web.json_response(feed)
+        ago = cast("list[int | None]", feed["stories"])
+        link = {"extract": "Behind it.", "content_urls": {"desktop": {"page": "https://e.org/1"}}}
+        bare = {"content_urls": {"desktop": {"page": "https://e.org/2"}}}
+        news = [{"story": _added(day, days), "links": [link, bare]} for days in ago]
+        event = {"year": 1928, "text": "A premiere."}
+        return web.json_response({"news": news, "onthisday": [event]})
+
+    app = web.Application()
+    _ = app.router.add_get("/{day}", answer)
+    press = tools_of("morning-paper")["get_news"]
+    assert isinstance(press, FunctionTool)
+    module = sys.modules[press.function.__module__]
+    async with TestServer(app) as server:
+        monkeypatch.setattr(module, "URL", f"{server.make_url('/')}{{day:%Y-%m-%d}}")
+        yield press, feed, asked
+
+
+def _added(day: dt.date, ago: int | None) -> str:
+    """A story as Wikipedia writes it, added ``ago`` days before ``day``, or not saying when."""
+    added = None if ago is None else day - dt.timedelta(days=ago)
+    said = "" if added is None else f"<!--{added:%b} {added.day}-->"
+    return f'{said}<b id="m"><a href="./It">Something</a></b> happens \n&amp; ends.'
+
+
+async def test_the_press_says_which_stories_are_new(
+    press: tuple[Toolset, dict[str, JsonValue], list[dt.date]],
+) -> None:
+    get_news, feed, asked = press
+    feed["stories"] = [0, 1, 2, None]
+    news = obj(await get_news.call("get_news", {}))
+    day = asked[0]
+    story = {
+        "story": "Something happens & ends.",
+        "background": ["Behind it."],
+        "link": "https://e.org/1",
+    }
+    assert news == {
+        "ready": True,
+        "day": f"{day:%A} {day.day} {day:%B %Y}",
+        "stories": [{**story, "new": new} for new in (True, True, False, True)],
+        "on_this_day": ["1928: A premiere."],
+    }
+
+
+@pytest.mark.parametrize(
+    ("answer", "problem"),
+    [
+        ({}, "Wikipedia has no news today"),
+        ({"news": "None."}, "Wikipedia gave the news in a form not known here"),
+        ({"out": True}, "Wikipedia did not answer (ClientResponseError)"),
+    ],
+)
+async def test_the_press_says_why_there_is_no_news(
+    press: tuple[Toolset, dict[str, JsonValue], list[dt.date]],
+    answer: dict[str, JsonValue],
+    problem: str,
+) -> None:
+    get_news, feed, _ = press
+    feed.update(answer)
+    news = obj(await get_news.call("get_news", {}))
+    assert (news["ready"], news["stories"]) == (False, [])
+    assert news["problem"] == problem

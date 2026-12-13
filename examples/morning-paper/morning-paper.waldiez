@@ -1,0 +1,222 @@
+{
+  "schema": 1,
+  "version": "0.8.0",
+  "id": "morning-paper",
+  "name": "The morning paper",
+  "description": "Every morning: the day's news fetched, written up, checked against its source, and published.",
+  "tags": [
+    "example",
+    "schedule",
+    "news"
+  ],
+  "models": {
+    "default": {
+      "provider": "system"
+    }
+  },
+  "tools": {
+    "get_news": {
+      "kind": "module",
+      "ref": "tools:get_news"
+    }
+  },
+  "participants": {
+    "press": {
+      "kind": "function",
+      "name": "Press agency",
+      "description": "Fetches the day's news.",
+      "tool": "get_news",
+      "args": {},
+      "writes": "news"
+    },
+    "writer": {
+      "kind": "llm",
+      "name": "Writer",
+      "description": "Writes the paper.",
+      "prompt": [
+        "You write a short morning paper from the press agency's news, for a reader interested in: {input.interests}.",
+        "",
+        "- Start with the day, as a heading.",
+        "- Then the new stories (`new` is true), what this reader cares about first: two or three sentences each, and the story's link.",
+        "- Then, in one line each, the stories that are still in the news (`new` is false).",
+        "- Then one or two things that happened on this day, with the year.",
+        "",
+        "Write only what the agency says, in plain words: no detail, reason or opinion of your own, and no pronoun for a person that it does not give. Leave out a heading with nothing under it. At most 250 words, as Markdown, and nothing before or after the paper.",
+        "",
+        "When the checker sends it back, write the whole paper again with those things put right."
+      ]
+    },
+    "checker": {
+      "kind": "llm",
+      "name": "Checker",
+      "description": "Compares the paper with the news it is made from.",
+      "prompt": [
+        "You check a morning paper before it goes out; nobody reads it between you and its readers. Compare the writer's last paper with the press agency's news, one statement at a time: names, numbers, dates, who did what, links, and which stories are new.",
+        "",
+        "Send it back only for what is wrong or is not in the news, or for words that are not the paper, such as a note from the writer; not for style, or for a story or a link left out.",
+        "",
+        "If all is right, answer only: VERDICT: PRINT",
+        "Otherwise list what to put right, then, on a line of its own: VERDICT: FIX"
+      ]
+    }
+  },
+  "conversations": {
+    "paper": {
+      "name": "Paper",
+      "participants": [
+        "press",
+        "writer",
+        "checker"
+      ],
+      "start": {
+        "speaker": "press",
+        "message": "Today's paper, please."
+      },
+      "routing": {
+        "transitions": [
+          {
+            "id": "no-news",
+            "when": {
+              "kind": "all",
+              "of": [
+                {
+                  "kind": "from",
+                  "participant": "press"
+                },
+                {
+                  "kind": "context_equals",
+                  "key": "news.ready",
+                  "value": false
+                }
+              ]
+            },
+            "then": {
+              "kind": "terminate",
+              "reason": "there is no news to write from",
+              "outcome": "failure"
+            }
+          },
+          {
+            "id": "news",
+            "when": {
+              "kind": "from",
+              "participant": "press"
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "writer"
+            }
+          },
+          {
+            "id": "written",
+            "when": {
+              "kind": "from",
+              "participant": "writer"
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "checker"
+            }
+          },
+          {
+            "id": "print",
+            "when": {
+              "kind": "all",
+              "of": [
+                {
+                  "kind": "from",
+                  "participant": "checker"
+                },
+                {
+                  "kind": "text_contains",
+                  "text": "VERDICT: PRINT",
+                  "case_sensitive": true
+                }
+              ]
+            },
+            "then": {
+              "kind": "terminate",
+              "reason": "the paper is checked"
+            }
+          },
+          {
+            "id": "fix",
+            "when": {
+              "kind": "all",
+              "of": [
+                {
+                  "kind": "from",
+                  "participant": "checker"
+                },
+                {
+                  "kind": "context_equals",
+                  "key": "sent_back",
+                  "value": false
+                }
+              ]
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "writer"
+            },
+            "set": {
+              "sent_back": true
+            }
+          },
+          {
+            "id": "not-right",
+            "when": {
+              "kind": "from",
+              "participant": "checker"
+            },
+            "then": {
+              "kind": "terminate",
+              "reason": "the checker did not pass the paper",
+              "outcome": "failure"
+            }
+          }
+        ]
+      },
+      "max_turns": 8,
+      "context": {
+        "sent_back": false
+      },
+      "result": {
+        "from": "participant",
+        "participant": "writer"
+      }
+    }
+  },
+  "agent": {
+    "name": "morning-paper",
+    "publishes": "morning-paper/today",
+    "input_schema": {
+      "type": "object",
+      "required": [
+        "interests"
+      ],
+      "properties": {
+        "interests": {
+          "type": "string",
+          "description": "What the reader cares about most."
+        }
+      },
+      "examples": [
+        {
+          "interests": "science, nature and sport"
+        }
+      ]
+    },
+    "schedule": {
+      "type": "daily",
+      "at": "07:30"
+    },
+    "schedule_input": {
+      "interests": "science, nature and sport"
+    },
+    "entry": "paper",
+    "output": {
+      "text": "{result}"
+    }
+  }
+}

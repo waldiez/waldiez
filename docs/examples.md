@@ -23,6 +23,7 @@ itself, and a notebook that runs it. In the repository, each is a folder of
 | [Ask a specialist](../examples/specialists/README.md) | a router passing each question to one of four, or asking what is meant |
 | [A report by two teams](../examples/team-report/README.md) | a hierarchy: teams as sub-conversations, each with its manager, and a section sent back once |
 | [The gardener and the greenhouse](../examples/gardener/README.md) | a wactorz agent taking turns in a flow: asked, told what to do, and asked again |
+| [The morning paper](../examples/morning-paper/README.md) | a flow on a schedule, which publishes what it made only once a checker has compared it with its source |
 
 Each is checked on every change: it loads with nothing to say, exports, runs on the `fake`
 model (but for one that asks a wactorz agent, which needs a wactorz), and its notebook is

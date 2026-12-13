@@ -21,8 +21,9 @@ from waldiez.local import LocalRunError
 
 FLOWS = sorted(notebooks.EXAMPLES.glob("*/*.waldiez"))
 #: Where the fake model cannot go on, and so how the run ends: it names no speaker to pick, and
-#: replies with no fields.
+#: replies with no fields. Nor does the morning paper's news come with no network.
 CANNOT_GO_ON = {
+    "morning-paper": "there is no news to write from",
     "planning": "the choice picked 'This is a scripted reply",
     "react-search": "Reasoner",
     "remote-work": "Clerk",
