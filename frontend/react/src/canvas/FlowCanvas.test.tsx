@@ -106,6 +106,19 @@ test("an edge back along a row goes over it, and one that skips a card goes unde
     expect(skip).toMatchObject({ sourceHandle: "out-bottom", targetHandle: "in-bottom" });
 });
 
+test("an edge from the start or to the end goes under the cards it skips", () => {
+    const review = flowGraph(defined(parsed(example("review.waldiez")), "a flow"));
+    const joined = (source: string, target: string) => {
+        const edge = { id: "edge", kind: "transition" as const, source, target };
+        const [drawn] = canvasEdges({ nodes: review.nodes, edges: [edge] });
+        return [drawn?.sourceHandle, drawn?.targetHandle];
+    };
+    expect(joined("start:review", "participant:review:writer")).toEqual([undefined, undefined]);
+    expect(joined("start:review", "participant:review:critic")).toEqual([undefined, "in-bottom"]);
+    expect(joined("participant:review:writer", "end:review")).toEqual(["out-bottom", undefined]);
+    expect(joined("participant:review:critic", "end:review")).toEqual([undefined, undefined]);
+});
+
 test("each node says the size it is drawn at, so an edit does not make its edges blink", () => {
     const review = flowGraph(defined(parsed(example("review.waldiez")), "a flow"));
     for (const node of canvasNodes(review, liveOf(review, undefined))) {
