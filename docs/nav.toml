@@ -39,6 +39,7 @@ pages = [
     { label = "ReAct: searching the web", source = "../examples/react-search/README.md" },
     { label = "Order desk", source = "../examples/order-desk/README.md" },
     { label = "Remote work request", source = "../examples/remote-work/README.md" },
+    { label = "Research ideas", source = "../examples/research-ideas/README.md" },
 ]
 
 [[link]]

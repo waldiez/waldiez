@@ -1,13 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 """The examples' own tools (``examples/<name>/tools.py``), called as their flows call them."""
 
+import asyncio
 import sys
 from collections.abc import AsyncIterator
 from typing import cast
 
 import chess
 import pytest
-from aiohttp import web
+from aiohttp import ClientTimeout, web
 from aiohttp.test_utils import TestServer
 from pydantic import JsonValue
 
@@ -180,3 +181,81 @@ async def test_remote_work_writes_to_the_employee_s_own_manager() -> None:
         "",
         "Dear Richard,",
     ]
+
+
+RECORD = {
+    "url": "https://arxiv.org/abs/2103.06732",
+    "titles": [{"title": "Swarm Robots in Agriculture"}],
+    "dates": [
+        {"date": "2021-04-02T10:00:00Z", "dateType": "Submitted"},
+        {"date": "2021-03-11T13:00:00Z", "dateType": "Submitted"},
+        {"date": "2021-03", "dateType": "Available"},
+    ],
+    "descriptions": [
+        {"description": "12 pages", "descriptionType": "Other"},
+        {"description": "Many small tractors.", "descriptionType": "Abstract"},
+    ],
+}
+
+
+async def test_research_ideas_search_arxiv_s_papers(monkeypatch: pytest.MonkeyPatch) -> None:
+    asked: list[dict[str, str]] = []
+
+    async def answer(request: web.Request) -> web.Response:
+        await asyncio.sleep(0)
+        asked.append(dict(request.query))
+        return web.json_response({"data": [{"id": "x", "attributes": RECORD}], "meta": {}})
+
+    app = web.Application()
+    _ = app.router.add_get("/dois", answer)
+    search = tools_of("research-ideas")["search_papers"]
+    assert isinstance(search, FunctionTool)
+    async with TestServer(app) as server:
+        monkeypatch.setattr(
+            sys.modules[search.function.__module__], "URL", str(server.make_url("/dois"))
+        )
+        found = await search.call("search_papers", {"words": "Swarm robots", "sort": "newest"})
+        _ = await search.call("search_papers", {"words": 'x") OR (y', "max_results": 1})
+    assert found == [
+        {
+            "title": "Swarm Robots in Agriculture",
+            "published": "2021-03-11",
+            "link": "https://arxiv.org/abs/2103.06732",
+            "abstract": "Many small tractors.",
+        }
+    ]
+    newest, odd = asked
+    assert newest == {
+        "query": (
+            "(titles.title:(swarm OR swarms) OR descriptions.description:(swarm OR swarms)) AND "
+            "(titles.title:(robots OR robot) OR descriptions.description:(robots OR robot))"
+        ),
+        "client-id": "arxiv.content",
+        "sort": "-created",
+        "page[size]": "5",
+    }
+    # Only words are asked for, whatever the model writes between them.
+    assert odd["query"].count('"') == 0
+    assert (odd["sort"], odd["page[size]"]) == ("relevance", "1")
+
+
+async def test_research_ideas_say_when_the_search_does_not_answer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    done = asyncio.Event()
+
+    async def never(_request: web.Request) -> web.Response:
+        _ = await done.wait()
+        return web.Response()
+
+    app = web.Application()
+    _ = app.router.add_get("/dois", never)
+    search = tools_of("research-ideas")["search_papers"]
+    assert isinstance(search, FunctionTool)
+    module = sys.modules[search.function.__module__]
+    async with TestServer(app) as server:
+        monkeypatch.setattr(module, "URL", str(server.make_url("/dois")))
+        monkeypatch.setattr(module, "TIMEOUT", ClientTimeout(total=0.05))
+        with pytest.raises(ToolError, match="not answering: try again in a few minutes"):
+            _ = await search.call("search_papers", {"words": "swarm"})
+        done.set()

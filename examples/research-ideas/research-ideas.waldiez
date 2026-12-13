@@ -1,0 +1,149 @@
+{
+  "schema": 1,
+  "version": "0.8.0",
+  "id": "research-ideas",
+  "name": "Research ideas",
+  "description": "A researcher reads the newest papers on a topic, an inventor proposes an idea from them, and a reviewer searches for whether it has been done.",
+  "tags": [
+    "example",
+    "tools"
+  ],
+  "models": {
+    "default": {
+      "provider": "system"
+    }
+  },
+  "tools": {
+    "search_papers": {
+      "kind": "module",
+      "ref": "tools:search_papers"
+    }
+  },
+  "participants": {
+    "researcher": {
+      "kind": "llm",
+      "name": "Researcher",
+      "description": "Finds the newest papers on the topic.",
+      "tools": [
+        "search_papers"
+      ],
+      "prompt": "Find the newest papers on the topic given, with search_papers: two or three plain words, sorted by newest. When little on the topic is found, search once more with fewer or other words.\n\nThen report three papers at most, for a colleague who cannot see the search: each one's title, date and link, what it does, and what it leaves open. Report only what the search returned. If the search failed, say so, and name no papers."
+    },
+    "inventor": {
+      "kind": "llm",
+      "name": "Inventor",
+      "description": "Proposes an idea from the papers.",
+      "prompt": "Propose one idea for research that follows from what the papers found leave open. Give it a title, the question it asks, why it matters, how to test it in three steps at most, and the papers it builds on, with their links. Name only papers that the others have given.\n\nWhen the reviewer says it has been done, change the idea so that it is new, or propose another. Write the whole idea out each time, and only the idea: no notes on what changed. Always propose one: when there is little or nothing to build on, say so under the papers."
+    },
+    "reviewer": {
+      "kind": "llm",
+      "name": "Reviewer",
+      "description": "Checks whether the idea has been done.",
+      "tools": [
+        "search_papers"
+      ],
+      "prompt": "Check whether the idea just proposed has been done. Search with search_papers for its core, two or three plain words, sorted by relevance; search again, with fewer or other words, up to three times.\n\nThen name the closest paper found, with its link, and say in two or three sentences what the idea adds to it. End with one line: VERDICT: NEW when no paper found already does it, or VERDICT: DONE when one does. If the search failed, say that it could not be checked, and end with VERDICT: UNCHECKED."
+    }
+  },
+  "conversations": {
+    "ideas": {
+      "name": "Ideas",
+      "participants": [
+        "researcher",
+        "inventor",
+        "reviewer"
+      ],
+      "start": {
+        "speaker": "researcher",
+        "message": "{input.text}"
+      },
+      "routing": {
+        "transitions": [
+          {
+            "id": "papers",
+            "when": {
+              "kind": "from",
+              "participant": "researcher"
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "inventor"
+            }
+          },
+          {
+            "id": "idea",
+            "when": {
+              "kind": "from",
+              "participant": "inventor"
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "reviewer"
+            }
+          },
+          {
+            "id": "done-before",
+            "when": {
+              "kind": "all",
+              "of": [
+                {
+                  "kind": "from",
+                  "participant": "reviewer"
+                },
+                {
+                  "kind": "text_contains",
+                  "text": "VERDICT: DONE",
+                  "case_sensitive": true
+                }
+              ]
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "inventor"
+            }
+          },
+          {
+            "id": "reviewed",
+            "when": {
+              "kind": "from",
+              "participant": "reviewer"
+            },
+            "then": {
+              "kind": "terminate",
+              "reason": "the idea is reviewed"
+            }
+          }
+        ]
+      },
+      "max_turns": 7,
+      "result": {
+        "from": "participant",
+        "participant": "inventor"
+      }
+    }
+  },
+  "agent": {
+    "name": "research-ideas",
+    "input_schema": {
+      "type": "object",
+      "required": [
+        "text"
+      ],
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "The topic."
+        }
+      },
+      "examples": [
+        {
+          "text": "Swarm robots in farming"
+        }
+      ]
+    },
+    "entry": "ideas",
+    "output": {
+      "text": "{result}"
+    }
+  }
+}
