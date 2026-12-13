@@ -69,9 +69,12 @@ also says `version` (the waldiez that wrote it), and may say `description`, `tag
 - An **llm**'s `prompt` is its system prompt (a string, or a list of lines). Its `model`
   is one of the flow's `models`; without one, it uses the system's.
 - A **human** is asked `prompt` (by default, "Your turn as" and their name), shown the
-  last turn, offered `options` if given, and may type anything else. Where a person is
-  asked depends on where the flow runs: the terminal, the editor's page, a notebook's
-  view, or wactorz's dashboard.
+  last turn, and offered `options` if given. Where a person is asked depends on where the
+  flow runs: the terminal, the editor's page, a notebook's view, or wactorz's dashboard.
+  On wactorz a question with options takes only those, where the terminal takes other
+  words too: for both, give a participant with options one more, such as `change`, that
+  leads to a second one with none
+  ([Purchase requests](../examples/purchases/README.md) does).
 - A **function** calls its `tool` with `args`, by default `{"text": "{last.text}"}`;
   what the tool returns is the turn.
 - An **agent** sends the turn to a wactorz actor by name, and its reply is the turn. Which

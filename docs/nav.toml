@@ -46,6 +46,7 @@ pages = [
     { label = "A report by two teams", source = "../examples/team-report/README.md" },
     { label = "The gardener and the greenhouse", source = "../examples/gardener/README.md" },
     { label = "The morning paper", source = "../examples/morning-paper/README.md" },
+    { label = "Purchase requests", source = "../examples/purchases/README.md" },
 ]
 
 [[link]]

@@ -24,6 +24,7 @@ itself, and a notebook that runs it. In the repository, each is a folder of
 | [A report by two teams](../examples/team-report/README.md) | a hierarchy: teams as sub-conversations, each with its manager, and a section sent back once |
 | [The gardener and the greenhouse](../examples/gardener/README.md) | a wactorz agent taking turns in a flow: asked, told what to do, and asked again |
 | [The morning paper](../examples/morning-paper/README.md) | a flow on a schedule, which publishes what it made only once a checker has compared it with its source |
+| [Purchase requests](../examples/purchases/README.md) | a person approving a step, only when it is needed, for as long as it takes; requests taken from a topic |
 
 Each is checked on every change: it loads with nothing to say, exports, runs on the `fake`
 model (but for one that asks a wactorz agent, which needs a wactorz), and its notebook is

@@ -34,3 +34,4 @@ waldiez edit examples/reflection/reflection.waldiez
 | [A report by two teams](team-report/) | a hierarchy: teams as sub-conversations, each with its manager, and a section sent back once |
 | [The gardener and the greenhouse](gardener/) | a wactorz agent taking turns in a flow: asked, told what to do, and asked again |
 | [The morning paper](morning-paper/) | a flow on a schedule, which publishes what it made only once a checker has compared it with its source |
+| [Purchase requests](purchases/) | a person approving a step, only when it is needed, for as long as it takes; requests taken from a topic |

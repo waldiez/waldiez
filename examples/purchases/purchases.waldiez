@@ -1,0 +1,387 @@
+{
+  "schema": 1,
+  "version": "0.8.0",
+  "id": "purchases",
+  "name": "Purchase requests",
+  "description": "A request becomes an order: placed at once when it is small, and only with a person's approval when it is not.",
+  "tags": [
+    "example",
+    "human",
+    "approval"
+  ],
+  "models": {
+    "default": {
+      "provider": "system"
+    }
+  },
+  "tools": {
+    "catalogue": {
+      "kind": "module",
+      "ref": "tools:catalogue"
+    },
+    "quote": {
+      "kind": "module",
+      "ref": "tools:quote"
+    },
+    "settle": {
+      "kind": "module",
+      "ref": "tools:settle"
+    }
+  },
+  "participants": {
+    "stock": {
+      "kind": "function",
+      "name": "Catalogue",
+      "description": "Says what can be ordered.",
+      "tool": "catalogue",
+      "args": {}
+    },
+    "clerk": {
+      "kind": "llm",
+      "name": "Clerk",
+      "description": "Turns a request into an order.",
+      "prompt": [
+        "You turn a request for office supplies into an order from the catalogue. {input.who} asks:",
+        "",
+        "{input.text}",
+        "",
+        "Order only what is asked for, and one of each unless the request says how many. When more than one item would do, take the cheapest that does. Leave out what the catalogue does not have. If the till finds a problem, or the manager asks for a change, make the order again with that put right.",
+        "",
+        "Fill in:",
+        "- items: each with its id in the catalogue and the quantity; none, if nothing in the catalogue will do;",
+        "- say: for the manager, in a sentence or two, what each item is for, and what was asked for and is left out, if anything is. Do not give prices, or a reason that was not given."
+      ],
+      "response_schema": {
+        "type": "object",
+        "required": [
+          "items",
+          "say"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "description": "What to order.",
+            "items": {
+              "type": "object",
+              "required": [
+                "item",
+                "quantity"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "item": {
+                  "type": "string",
+                  "description": "Its id in the catalogue."
+                },
+                "quantity": {
+                  "type": "integer",
+                  "description": "How many."
+                }
+              }
+            }
+          },
+          "say": {
+            "type": "string",
+            "description": "What each is for, and what is left out."
+          }
+        }
+      },
+      "writes": "request"
+    },
+    "till": {
+      "kind": "function",
+      "name": "Till",
+      "description": "Prices the order.",
+      "tool": "quote",
+      "args": {
+        "items": "{context.request.items}"
+      },
+      "writes": "quote"
+    },
+    "manager": {
+      "kind": "human",
+      "name": "Manager",
+      "description": "Approves what costs more than 100 euros.",
+      "prompt": "{input.who} asks: {input.text}\n\n{context.request.say}\n\n{context.quote.lines}\nTotal: {context.quote.total} euros\n\nApprove it, decline it, or have it changed?",
+      "options": [
+        "approve",
+        "decline",
+        "change"
+      ],
+      "timeout_s": 86400,
+      "writes": "answer"
+    },
+    "changes": {
+      "kind": "human",
+      "name": "Manager's change",
+      "description": "Says what to change.",
+      "prompt": "What should change in the order?",
+      "timeout_s": 86400
+    },
+    "orders": {
+      "kind": "function",
+      "name": "Orders",
+      "description": "Places the order, if it may.",
+      "tool": "settle",
+      "args": {
+        "items": "{context.request.items}",
+        "answer": "{context.answer}",
+        "note": "{context.request.say}"
+      }
+    }
+  },
+  "conversations": {
+    "purchase": {
+      "name": "Purchase",
+      "participants": [
+        "stock",
+        "clerk",
+        "till",
+        "manager",
+        "changes",
+        "orders"
+      ],
+      "context": {
+        "answer": "",
+        "asked_again": false,
+        "request": {
+          "items": [],
+          "say": ""
+        },
+        "quote": {
+          "problem": "",
+          "lines": "",
+          "total": 0,
+          "costly": false
+        }
+      },
+      "start": {
+        "speaker": "stock",
+        "message": "{input.text}"
+      },
+      "routing": {
+        "transitions": [
+          {
+            "id": "listed",
+            "when": {
+              "kind": "from",
+              "participant": "stock"
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "clerk"
+            }
+          },
+          {
+            "id": "order",
+            "when": {
+              "kind": "from",
+              "participant": "clerk"
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "till"
+            }
+          },
+          {
+            "id": "costly",
+            "when": {
+              "kind": "all",
+              "of": [
+                {
+                  "kind": "from",
+                  "participant": "till"
+                },
+                {
+                  "kind": "context_equals",
+                  "key": "quote.costly",
+                  "value": true
+                }
+              ]
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "manager"
+            }
+          },
+          {
+            "id": "priced",
+            "when": {
+              "kind": "all",
+              "of": [
+                {
+                  "kind": "from",
+                  "participant": "till"
+                },
+                {
+                  "kind": "context_equals",
+                  "key": "quote.problem",
+                  "value": ""
+                }
+              ]
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "orders"
+            }
+          },
+          {
+            "id": "problem",
+            "when": {
+              "kind": "all",
+              "of": [
+                {
+                  "kind": "from",
+                  "participant": "till"
+                },
+                {
+                  "kind": "context_equals",
+                  "key": "asked_again",
+                  "value": false
+                }
+              ]
+            },
+            "set": {
+              "asked_again": true
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "clerk"
+            }
+          },
+          {
+            "id": "no-order",
+            "when": {
+              "kind": "from",
+              "participant": "till"
+            },
+            "then": {
+              "kind": "terminate",
+              "reason": "the clerk made no order that can be priced",
+              "outcome": "failure"
+            }
+          },
+          {
+            "id": "approve",
+            "when": {
+              "kind": "all",
+              "of": [
+                {
+                  "kind": "from",
+                  "participant": "manager"
+                },
+                {
+                  "kind": "text_equals",
+                  "text": "approve"
+                }
+              ]
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "orders"
+            }
+          },
+          {
+            "id": "decline",
+            "when": {
+              "kind": "all",
+              "of": [
+                {
+                  "kind": "from",
+                  "participant": "manager"
+                },
+                {
+                  "kind": "text_equals",
+                  "text": "decline"
+                }
+              ]
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "orders"
+            }
+          },
+          {
+            "id": "change",
+            "when": {
+              "kind": "from",
+              "participant": "manager"
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "changes"
+            }
+          },
+          {
+            "id": "changed",
+            "when": {
+              "kind": "from",
+              "participant": "changes"
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "clerk"
+            }
+          },
+          {
+            "id": "settled",
+            "when": {
+              "kind": "from",
+              "participant": "orders"
+            },
+            "then": {
+              "kind": "terminate",
+              "reason": "the request is settled"
+            }
+          }
+        ]
+      },
+      "max_turns": 30,
+      "result": {
+        "from": "participant",
+        "participant": "orders"
+      }
+    }
+  },
+  "agent": {
+    "name": "purchases",
+    "subscribes": [
+      "purchases/new"
+    ],
+    "publishes": "purchases/done",
+    "concurrency": 10,
+    "input_schema": {
+      "type": "object",
+      "required": [
+        "who",
+        "text"
+      ],
+      "properties": {
+        "who": {
+          "type": "string",
+          "description": "Who asks."
+        },
+        "text": {
+          "type": "string",
+          "description": "What they need."
+        }
+      },
+      "examples": [
+        {
+          "who": "Jane Doe",
+          "text": "We are out of printer paper, and I need a bigger monitor."
+        }
+      ]
+    },
+    "entry": "purchase",
+    "output": {
+      "who": "{input.who}",
+      "status": "{result.status}",
+      "order": "{result.order}",
+      "items": "{result.lines}",
+      "total": "{result.total}",
+      "note": "{result.note}"
+    }
+  }
+}

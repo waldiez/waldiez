@@ -523,3 +523,66 @@ async def test_the_press_says_why_there_is_no_news(
     news = obj(await get_news.call("get_news", {}))
     assert (news["ready"], news["stories"]) == (False, [])
     assert news["problem"] == problem
+
+
+@pytest.fixture(name="shop")
+def purchase_tools() -> dict[str, Toolset]:
+    """The purchase requests' tools, by name."""
+    return tools_of("purchases")
+
+
+def order_of(**quantities: int) -> JsonValue:
+    """An order, as the clerk fills it in."""
+    return [{"item": item, "quantity": quantity} for item, quantity in quantities.items()]
+
+
+async def test_the_shop_says_what_it_sells(shop: dict[str, Toolset]) -> None:
+    listed = str(await shop["catalogue"].call("catalogue", {}))
+    assert "- paper: Printer paper, 5 reams, 24 euros" in listed.splitlines()
+
+
+@pytest.mark.parametrize(
+    ("order", "total", "costly"),
+    [({}, 0, False), ({"lamp": 2, "paper": 1}, 94, False), ({"headset": 2}, 118, True)],
+)
+async def test_the_till_says_what_must_be_approved(
+    shop: dict[str, Toolset], order: dict[str, int], total: int, *, costly: bool
+) -> None:
+    priced = obj(await shop["quote"].call("quote", {"items": order_of(**order)}))
+    assert (priced["problem"], priced["total"], priced["costly"]) == ("", total, costly)
+
+
+@pytest.mark.parametrize(
+    ("order", "problem"),
+    [
+        ({"paper": 1, "yacht": 1}, "not in the catalogue: yacht"),
+        ({"paper": 0}, "a quantity is 1 or more"),
+        ({"laptop": 1, "paper": -50}, "a quantity is 1 or more"),
+    ],
+)
+async def test_the_till_says_what_it_cannot_price(
+    shop: dict[str, Toolset], order: dict[str, int], problem: str
+) -> None:
+    priced = obj(await shop["quote"].call("quote", {"items": order_of(**order)}))
+    assert priced == {"problem": problem, "lines": "", "total": 0, "costly": False}
+
+
+@pytest.mark.parametrize(
+    ("order", "answer", "status"),
+    [
+        ({"pens": 1}, "", "ordered"),
+        ({"laptop": 1}, "approve", "ordered"),
+        ({"laptop": 1}, "decline", "declined"),
+        ({"laptop": 1}, "", "declined"),  # nobody was asked: it is not placed
+        ({"laptop": 1}, "I approve of laptops", "declined"),
+        ({}, "approve", "nothing to order"),
+        ({"yacht": 1}, "approve", "nothing to order"),
+    ],
+)
+async def test_a_costly_order_is_placed_only_when_approved(
+    shop: dict[str, Toolset], order: dict[str, int], answer: str, status: str
+) -> None:
+    asked: dict[str, JsonValue] = {"items": order_of(**order), "answer": answer, "note": "So."}
+    settled = obj(await shop["settle"].call("settle", asked))
+    assert (settled["status"], settled["note"]) == (status, "So.")
+    assert str(settled["order"]).startswith("PO-") is (status == "ordered")
