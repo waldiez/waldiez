@@ -3,7 +3,7 @@
  */
 import { defined, example } from "../../../testing/flows";
 import { parseFlow, type Flow } from "../flow";
-import { canvasEdges, canvasNodes, edgePicker } from "./FlowCanvas";
+import { canvasEdges, canvasNodes, edgePicker, labelsLast } from "./FlowCanvas";
 import { flowGraph, type Graph } from "./graph";
 import { liveOf } from "./live";
 
@@ -117,6 +117,10 @@ test("an edge from the start or to the end goes under the cards it skips", () =>
     expect(joined("start:review", "participant:review:critic")).toEqual([undefined, "in-bottom"]);
     expect(joined("participant:review:writer", "end:review")).toEqual(["out-bottom", undefined]);
     expect(joined("participant:review:critic", "end:review")).toEqual([undefined, undefined]);
+});
+
+test("a labelled edge is drawn over the others, which would run through its label", () => {
+    expect(labelsLast(canvasEdges(graph)).map(edge => edge.id)).toEqual(["b", "d", "a", "c"]);
 });
 
 test("each node says the size it is drawn at, so an edit does not make its edges blink", () => {

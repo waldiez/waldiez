@@ -22,7 +22,15 @@ import {
     type Viewport,
     type XYPosition,
 } from "@xyflow/react";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
+import {
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+    type CSSProperties,
+    type ReactElement,
+} from "react";
 
 import { known, type Flow } from "../flow";
 import type { Run } from "../run";
@@ -33,6 +41,7 @@ import { Legend } from "./Legend";
 import { layout, type Placements } from "./layout";
 import { liveOf, type Live } from "./live";
 import { CARD_HANDLES, FRAME_HANDLES, MOOD_WORDS, NODE_TYPES, type CanvasNode, type CardData } from "./nodes";
+import { isCurved, labelOf, LANE, rowPaths, type RowPath } from "./rows";
 
 /** Light, dark, or whatever the reader's system is set to. */
 export type ColorScheme = "light" | "dark" | "system";
@@ -85,7 +94,7 @@ export function FlowCanvas({
             })),
         [placed, isPicked, dragging.moving],
     );
-    const edges = useMemo(() => canvasEdges(graph, isEdgePicked), [graph, isEdgePicked]);
+    const edges = useMemo(() => labelsLast(canvasEdges(graph, isEdgePicked)), [graph, isEdgePicked]);
     const pickEdge = useMemo(() => edgePicker(graph, onPickEdge), [graph, onPickEdge]);
     // Picking comes as a selection change, from a click or from Enter on a focused node.
     const onNodesChange = useCallback(
@@ -346,6 +355,8 @@ export function canvasNodes(graph: Graph, live: Live, placements?: Placements): 
                     ...common,
                     type: "frame",
                     zIndex: -1,
+                    // Where its side handles go: beside its cards, which its edges may push down.
+                    style: { "--wz-row": `${String(placed.middle)}px` } as CSSProperties,
                     data: { node, ...(state === undefined ? {} : { live: state }) },
                 };
             }
@@ -368,16 +379,16 @@ function inFrame(parent: string | undefined): { parentId?: string; extent?: "par
     return parent === undefined ? {} : { parentId: parent, extent: "parent" };
 }
 
+/** ``edges`` with the labelled ones last, so drawn over the rest: no line runs through a label. */
+export function labelsLast(edges: readonly Edge[]): Edge[] {
+    return [...edges.filter(e => e.label === undefined), ...edges.filter(e => e.label !== undefined)];
+}
+
 /** The graph's edges, as the canvas draws them. */
 export function canvasEdges(graph: Graph, isPicked: (edge: GraphEdge) => boolean = NOTHING_PICKED): Edge[] {
     const names = new Map(graph.nodes.map(node => [node.id, nameOf(node)]));
     const frames = new Set(graph.nodes.filter(node => node.type === "frame").map(node => node.id));
-    const row = new Map(
-        graph.nodes.flatMap(node => {
-            const at = rowPlace(node, graph);
-            return at === undefined ? [] : [[node.id, at] as const];
-        }),
-    );
+    const paths = rowPaths(graph);
     return graph.edges.map(edge => {
         const label = labelOf(edge);
         const from = names.get(edge.source) ?? edge.source;
@@ -386,7 +397,7 @@ export function canvasEdges(graph: Graph, isPicked: (edge: GraphEdge) => boolean
             id: edge.id,
             source: edge.source,
             target: edge.target,
-            type: edge.kind === "handoff" || edge.kind === "candidate" ? "default" : "smoothstep",
+            type: isCurved(edge) ? "default" : "smoothstep",
             className: [
                 "wz-edge",
                 `wz-edge-${edge.kind}`,
@@ -397,7 +408,7 @@ export function canvasEdges(graph: Graph, isPicked: (edge: GraphEdge) => boolean
             ariaLabel: `${KIND_WORDS[edge.kind]} from ${from} to ${to}${label === undefined ? "" : `: ${label}`}`,
             ...(label === undefined ? {} : { label }),
             ...frameHandles(edge, frames),
-            ...rowHandles(edge, row),
+            ...rowHandles(paths.get(edge.id)),
         };
     });
 }
@@ -421,60 +432,28 @@ function frameHandles(
     };
 }
 
-/** Where a node stands in its frame's row: its start stop, its cards, its end stop. */
-interface RowPlace {
-    readonly frame: string;
-    /** The cards from 0, the start stop before them and the end stop after. */
-    readonly index: number;
-    /** Whether it is a card: a stop has no handle but its side's. */
-    readonly card: boolean;
-}
-
-function rowPlace(node: GraphNode, graph: Graph): RowPlace | undefined {
-    switch (node.type) {
-        case "participant":
-            return { frame: node.frame, index: node.index, card: true };
-        case "start":
-            return { frame: node.frame, index: -1, card: false };
-        case "end": {
-            const cards = graph.nodes.filter(n => n.type === "participant" && n.frame === node.frame);
-            return { frame: node.frame, index: cards.length, card: false };
-        }
-        case "frame":
-        case "router":
-        case "choose":
-        case "trigger":
-        case "publish":
-            return undefined;
-    }
-}
-
-/**
- * Which handles an edge between two nodes of one row uses. Side to side suits
- * only the next one along: an edge back (or to itself) would run back along
- * the row, and one that skips a card would run behind it. An edge back goes
- * over the row, top to top; one that skips goes under it, bottom to bottom (a
- * stop's end of it stays at the stop's side).
- */
-function rowHandles(
-    edge: GraphEdge,
-    row: ReadonlyMap<string, RowPlace>,
-): { sourceHandle?: string; targetHandle?: string } {
-    const from = row.get(edge.source);
-    const to = row.get(edge.target);
-    if (to === undefined || from?.frame !== to.frame) {
+/** Which handles an edge within a row uses, for the way it runs, and how far out its lane is. */
+function rowHandles(path: RowPath | undefined): {
+    sourceHandle?: string;
+    targetHandle?: string;
+    pathOptions?: { offset: number } | { stepPosition: number };
+} {
+    if (path === undefined || path.way === "next") {
         return {};
     }
-    if (to.index <= from.index) {
-        return { sourceHandle: CARD_HANDLES.topOut, targetHandle: CARD_HANDLES.topIn };
+    if (path.way === "up") {
+        // Into a card from under it; to the end stop along beneath the cards, then up just before it.
+        return path.toCard ? { targetHandle: CARD_HANDLES.bottomIn } : { pathOptions: { stepPosition: 1 } };
     }
-    if (to.index > from.index + 1) {
-        return {
-            ...(from.card ? { sourceHandle: CARD_HANDLES.bottomOut } : {}),
-            ...(to.card ? { targetHandle: CARD_HANDLES.bottomIn } : {}),
-        };
-    }
-    return {};
+    const [out, into] =
+        path.way === "over"
+            ? [CARD_HANDLES.topOut, CARD_HANDLES.topIn]
+            : [CARD_HANDLES.bottomOut, CARD_HANDLES.bottomIn];
+    return {
+        ...(path.fromCard ? { sourceHandle: out } : {}),
+        ...(path.toCard ? { targetHandle: into } : {}),
+        ...(path.lane === 0 ? {} : { pathOptions: { offset: LANE.first + path.lane * LANE.step } }),
+    };
 }
 
 const KIND_WORDS: Readonly<Record<GraphEdge["kind"], string>> = {
@@ -488,14 +467,6 @@ const KIND_WORDS: Readonly<Record<GraphEdge["kind"], string>> = {
     sequence: "Then",
     binding: "wactorz",
 };
-
-function labelOf(edge: GraphEdge): string | undefined {
-    const priority = edge.priority === undefined ? "" : ` · priority ${String(edge.priority)}`;
-    if (edge.label === undefined) {
-        return priority === "" ? undefined : priority.slice(3);
-    }
-    return `${edge.label}${priority}`;
-}
 
 /** A node as a screen reader names it. */
 function spoken(node: GraphNode, live: Live): string {

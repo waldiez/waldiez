@@ -77,6 +77,8 @@ async def canvas(page: Page, example: str, scheme: Scheme) -> None:
     nodes = page.locator(drawn)  # not the edges' legend, outside the viewport
     await page.locator(".react-flow__viewport .react-flow__node").first.wait_for(timeout=STEP)
     await page.get_by_role("button", name="Fit View").click()
+    # The buttons sit in a corner that a tall flow's picture takes in.
+    _ = await page.locator(".react-flow__controls").evaluate("e => { e.style.display = 'none'; }")
     await page.wait_for_timeout(600)
     boxes = cast("list[list[float]]", await nodes.evaluate_all(DRAWN))
     left = min(box[0] for box in boxes) - MARGIN

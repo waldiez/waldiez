@@ -238,5 +238,5 @@ test("a row holds four frames, fewer when they are wide, and one to itself wider
     expect(rowsOf(6, 1)).toEqual([4, 2]); // one participant each: four to a row
     expect(rowsOf(4, 3)).toEqual([3, 1]); // three each: too wide for four
     expect(rowsOf(3, 12)).toEqual([1, 1, 1]); // wider than a row: one each
-    expect([ROW_FRAMES, ROW_WIDTH]).toEqual([4, 3600]);
+    expect([ROW_FRAMES, ROW_WIDTH]).toEqual([4, 3700]);
 });

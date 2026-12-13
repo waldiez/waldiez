@@ -456,7 +456,7 @@
 /* A frame's own handles sit on its sides, at the height of its participants' row. */
 .waldiez .wz-frame > .react-flow__handle-left,
 .waldiez .wz-frame > .react-flow__handle-right {
-  top: 116px;
+  top: var(--wz-row);
 }
 
 /* ── edges ──────────────────────────────────────────────────────────────── */

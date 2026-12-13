@@ -7,7 +7,8 @@
  * A layout of its own, the same for the same flow every time: frames left to
  * right in the order a run goes through them, each holding its participants in
  * a row, its start stop before them, its end stop after them, and its router
- * and choices in a row beneath. A node inside a frame is placed relative to
+ * and choices in a row beneath. Cards stand further apart for a label between
+ * them, and the row leaves room for the edges over and under it (`rows.ts`). A node inside a frame is placed relative to
  * the frame, as the canvas library draws a frame's children.
  *
  * What a file keeps under `ui.conversations` (where an editor's reader moved
@@ -17,10 +18,11 @@
  * leaves the others where they were.
  */
 import type { FramePlacement, Id, Point } from "../flow";
-import { own } from "../flow";
+import { known, own } from "../flow";
 import { isFramed, type FramedNode, type FrameNode, type Graph, type GraphNode } from "./graph";
+import { roomOf, rowPaths, type Room, type RowPath } from "./rows";
 
-export const CARD = { width: 184, height: 112 } as const;
+export const CARD = { width: 208, height: 120 } as const;
 export const STOP = { width: 56, height: 28 } as const;
 export const CHOICE = { width: 152, height: 56 } as const;
 export const ROUTER = { width: 20, height: 20 } as const;
@@ -33,6 +35,8 @@ const FOOTER = 40;
 const FRAME_GAP = 140;
 const END_GAP = 200;
 const BINDING_GAP = 120;
+/** What an edge shows of itself beside its label, between two cards. */
+const LABEL_GAP = 48;
 
 /** A node's place: relative to its frame for what is inside one. */
 export interface Placed {
@@ -43,6 +47,8 @@ export interface Placed {
     readonly height: number;
     /** The frame it is drawn inside, if any. */
     readonly parent?: string;
+    /** How far down a frame the middle of its row of cards is. */
+    readonly middle?: number;
 }
 
 /** Where an editor put each conversation's frame, and what is in it: `ui.conversations`. */
@@ -59,7 +65,7 @@ export const ROW_FRAMES = 4;
  * a row holds one frame at least. Frames of many participants go fewer to a
  * row (three group chats), and the incident example's three frames fit in one.
  */
-export const ROW_WIDTH = 3600;
+export const ROW_WIDTH = 3700;
 
 /**
  * Every node of ``graph``, placed. Frames come before what they hold, as the
@@ -71,9 +77,10 @@ export const ROW_WIDTH = 3600;
  * publish node after the last, each level with its frame's cards.
  */
 export function layout(graph: Graph, placements: Placements = NO_PLACEMENTS): Placed[] {
+    const paths = rowPaths(graph);
     const frames = graph.nodes
         .filter((n): n is FrameNode => n.type === "frame")
-        .map(frame => measure(graph, frame, own(placements, frame.conversation)));
+        .map(frame => measure(graph, frame, paths, own(placements, frame.conversation)));
     const top = frames.filter(f => f.frame.step !== undefined);
     const called = frames.filter(f => f.frame.step === undefined);
     const rows = rowsOf(top);
@@ -98,8 +105,11 @@ export function layout(graph: Graph, placements: Placements = NO_PLACEMENTS): Pl
  * sequence's are not drawn), left of where the sequence starts, one below the other.
  */
 function placeBinding(graph: Graph, placed: readonly Placed[]): Placed[] {
-    const frames = new Map(placed.flatMap(p => (p.node.type === "frame" ? [[p.node.id, p] as const] : [])));
-    const middle = HEADER + CARD.height / 2 - BINDING.height / 2;
+    const frames = new Map(
+        placed.flatMap(p =>
+            p.middle === undefined ? [] : [[p.node.id, { ...p, middle: p.middle }] as const],
+        ),
+    );
     return graph.nodes.flatMap((node): Placed[] => {
         if (node.type !== "trigger" && node.type !== "publish") {
             return [];
@@ -115,7 +125,7 @@ function placeBinding(graph: Graph, placed: readonly Placed[]): Placed[] {
             node.type === "trigger"
                 ? joined.x - BINDING.width - BINDING_GAP
                 : joined.x + joined.width + BINDING_GAP;
-        return [{ node, x, y: joined.y + middle, ...BINDING }];
+        return [{ node, x, y: joined.y + joined.middle - BINDING.height / 2, ...BINDING }];
     });
 }
 
@@ -204,32 +214,57 @@ interface Measured {
     readonly inside: readonly Placed[];
     readonly width: number;
     readonly height: number;
+    readonly middle: number;
     readonly at: Point | undefined;
 }
 
-function measure(graph: Graph, frame: FrameNode, placement: FramePlacement | undefined): Measured {
+function measure(
+    graph: Graph,
+    frame: FrameNode,
+    paths: ReadonlyMap<string, RowPath>,
+    placement: FramePlacement | undefined,
+): Measured {
     const held = graph.nodes.filter(isFramed).filter(n => n.frame === frame.id);
     const choices = held.filter(n => n.type === "choose").length;
     const routed = choices > 0 || held.some(n => n.type === "router");
     const cards = Math.max(frame.width, 1);
-    // The end stop sits further out than the gap between cards: an edge into it carries a label.
-    const end = held.some(n => n.type === "end") ? END_GAP + STOP.width : 0;
-    const rowWidth = STOP.width + GAP + cards * CARD.width + (cards - 1) * GAP + end;
-    const lowerWidth = ROUTER.width + GAP + choices * (CHOICE.width + GAP);
-    const lower = HEADER + CARD.height + GAP;
-    const row = { middle: HEADER + CARD.height / 2, lower, first: PAD + STOP.width + GAP, cards };
+    const room = roomOf(graph, frame.id, paths);
+    const top = HEADER + room.over;
+    const lefts = cardLefts(cards, room);
+    const end = lefts.right + Math.max(END_GAP, (room.labels.get(cards) ?? 0) + LABEL_GAP);
+    const rowWidth = held.some(n => n.type === "end") ? end + STOP.width : lefts.right;
+    const lowerWidth = PAD + ROUTER.width + GAP + choices * (CHOICE.width + GAP);
+    const lower = top + CARD.height + GAP + room.under;
+    const middle = top + CARD.height / 2;
+    const row = { top, middle, lower, lefts: lefts.cards, end };
     const inside = held.map(node => moved(place(node, row), placement?.nodes));
     return {
         frame,
         inside,
         // Big enough for what it holds where it was put, and never smaller than its own layout.
-        width: Math.max(PAD * 2 + Math.max(rowWidth, lowerWidth), ...inside.map(p => p.x + p.width + PAD)),
+        width: Math.max(PAD + Math.max(rowWidth, lowerWidth), ...inside.map(p => p.x + p.width + PAD)),
         height: Math.max(
-            (routed ? lower + CHOICE.height : HEADER + CARD.height) + FOOTER + PAD,
+            (routed ? lower + CHOICE.height : top + CARD.height + room.under) + FOOTER + PAD,
             ...inside.map(p => p.y + p.height + FOOTER + PAD),
         ),
+        middle,
         at: pointOf(placement),
     };
+}
+
+/** Where each of ``count`` cards starts in its row, and where the last one ends. */
+function cardLefts(
+    count: number,
+    room: Room,
+): { readonly cards: ReadonlyMap<number, number>; readonly right: number } {
+    const cards = new Map<number, number>();
+    let right = PAD + STOP.width;
+    for (let index = 0; index < count; index += 1) {
+        const left = right + Math.max(GAP, (room.labels.get(index) ?? 0) + LABEL_GAP);
+        cards.set(index, left);
+        right = left + CARD.width;
+    }
+    return { cards, right };
 }
 
 /** ``placed`` where its frame's placement puts it, when it does; never above or left of the frame. */
@@ -250,9 +285,9 @@ function pointOf(value: Partial<Point> | undefined): Point | undefined {
 
 /** A frame at its own place, else at (x, y), and what it holds inside it. */
 function placeFrame(measured: Measured, x: number, y: number): Placed[] {
-    const { frame, inside, width, height, at } = measured;
+    const { frame, inside, width, height, middle, at } = measured;
     return [
-        { node: frame, x: at?.x ?? x, y: at?.y ?? y, width, height },
+        { node: frame, x: at?.x ?? x, y: at?.y ?? y, width, height, middle },
         ...inside.map(placed => ({ ...placed, parent: frame.id })),
     ];
 }
@@ -271,36 +306,37 @@ function callerLeft(
 
 /** Where things go inside one frame. */
 interface Row {
-    /** The middle of the participants' row, which the stops sit on. */
+    /** The top of the participants' row. */
+    readonly top: number;
+    /** Its middle, which the stops sit on. */
     readonly middle: number;
     /** The top of the row beneath, of the router and choices. */
     readonly lower: number;
-    /** Where the first card starts. */
-    readonly first: number;
-    /** How many cards the row holds. */
-    readonly cards: number;
+    /** Where each card starts. */
+    readonly lefts: ReadonlyMap<number, number>;
+    /** Where the end stop starts. */
+    readonly end: number;
 }
 
 /** A node inside a frame, where its kind goes. */
 function place(node: FramedNode, row: Row): Placed {
-    const step = CARD.width + GAP;
     switch (node.type) {
         case "start":
             return { node, x: PAD, y: row.middle - STOP.height / 2, ...STOP };
         case "participant":
-            return { node, x: row.first + node.index * step, y: HEADER, ...CARD };
+            return { node, x: known(row.lefts, node.index), y: row.top, ...CARD };
         case "end":
-            return {
-                node,
-                x: row.first + row.cards * step - GAP + END_GAP,
-                y: row.middle - STOP.height / 2,
-                ...STOP,
-            };
+            return { node, x: row.end, y: row.middle - STOP.height / 2, ...STOP };
         case "router": {
             const x = PAD + (STOP.width - ROUTER.width) / 2;
             return { node, x, y: row.lower + (CHOICE.height - ROUTER.height) / 2, ...ROUTER };
         }
         case "choose":
-            return { node, x: row.first + node.index * (CHOICE.width + GAP), y: row.lower, ...CHOICE };
+            return {
+                node,
+                x: PAD + STOP.width + GAP + node.index * (CHOICE.width + GAP),
+                y: row.lower,
+                ...CHOICE,
+            };
     }
 }
