@@ -4,7 +4,7 @@
 import asyncio
 import json
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Protocol, cast
 
 import pytest
 from wactorz.agents.llm.providers.fake import FakeProvider
@@ -30,6 +30,12 @@ def fake_model(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setattr(waldiez.widget, "SCRIPT", built)
 
 
+class Comm(Protocol):
+    """The kernel's side of a widget, as used here: how it is typed depends on what is installed."""
+
+    def handle_msg(self, msg: dict[str, object]) -> None: ...
+
+
 def said(widget: FlowWidget, content: object) -> None:
     """``content`` sent from the view, as the kernel hands a widget its message."""
     buffers: list[bytes] = []
@@ -37,7 +43,7 @@ def said(widget: FlowWidget, content: object) -> None:
         "content": {"data": {"method": "custom", "content": content}},
         "buffers": buffers,
     }
-    widget.comm.handle_msg(message)  # pyright: ignore[reportUnknownMemberType, reportOptionalMemberAccess, reportUnusedCallResult]  # ipywidgets has no types
+    cast("Comm", widget.comm).handle_msg(message)
 
 
 async def until(done: "asyncio.Future[object] | Running") -> None:
