@@ -25,10 +25,17 @@
       "kind": "human",
       "name": "admin",
       "description": "Approves the plan.",
-      "prompt": "The plan:\n\n{last.text}\n\nApprove it, or say what to change.",
+      "prompt": "The plan:\n\n{last.text}\n\nApprove it, or have it changed?",
       "options": [
-        "approve"
+        "approve",
+        "change"
       ]
+    },
+    "changes": {
+      "kind": "human",
+      "name": "admin's change",
+      "description": "Says what to change in the plan.",
+      "prompt": "What should change in the plan?"
     },
     "researcher": {
       "kind": "llm",
@@ -49,6 +56,7 @@
       "participants": [
         "planner",
         "admin",
+        "changes",
         "researcher",
         "writer"
       ],
@@ -90,16 +98,27 @@
             }
           },
           {
-            "id": "revise",
+            "id": "change",
             "when": {
               "kind": "from",
               "participant": "admin"
             },
             "then": {
               "kind": "participant",
-              "participant": "planner"
+              "participant": "changes"
             },
             "priority": -1
+          },
+          {
+            "id": "revise",
+            "when": {
+              "kind": "from",
+              "participant": "changes"
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "planner"
+            }
           },
           {
             "id": "done",
