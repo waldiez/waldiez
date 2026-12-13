@@ -19,6 +19,7 @@ itself, and a notebook that runs it. In the repository, each is a folder of
 | [Remote work request](../examples/remote-work/README.md) | a form filled in over several turns, a policy no model can bend, a person approving an email |
 | [Research ideas](../examples/research-ideas/README.md) | a live search with no key, an idea checked by a second agent and sent back when it has been done |
 | [Weather travel tips](../examples/weather-tips/README.md) | a tool that speaks first, an advisor called only when the weather is dangerous, an input of several fields |
+| [Ask Wikipedia](../examples/ask-wikipedia/README.md) | one assistant with two tools, searching then reading, in a chat with a person |
 
 Each is checked on every change: it loads with nothing to say, exports, runs to its end
 on the `fake` model, and its notebook is current.

@@ -41,6 +41,7 @@ pages = [
     { label = "Remote work request", source = "../examples/remote-work/README.md" },
     { label = "Research ideas", source = "../examples/research-ideas/README.md" },
     { label = "Weather travel tips", source = "../examples/weather-tips/README.md" },
+    { label = "Ask Wikipedia", source = "../examples/ask-wikipedia/README.md" },
 ]
 
 [[link]]

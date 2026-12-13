@@ -1,0 +1,133 @@
+{
+  "schema": 1,
+  "version": "0.8.0",
+  "id": "ask-wikipedia",
+  "name": "Ask Wikipedia",
+  "description": "An assistant that looks things up on Wikipedia before it answers, and takes follow-up questions.",
+  "tags": [
+    "example",
+    "tools",
+    "human"
+  ],
+  "models": {
+    "default": {
+      "provider": "system"
+    }
+  },
+  "tools": {
+    "search_wikipedia": {
+      "kind": "module",
+      "ref": "tools:search_wikipedia"
+    },
+    "read_page": {
+      "kind": "module",
+      "ref": "tools:read_page"
+    }
+  },
+  "participants": {
+    "assistant": {
+      "kind": "llm",
+      "name": "Assistant",
+      "description": "Looks things up, then answers.",
+      "tools": [
+        "search_wikipedia",
+        "read_page"
+      ],
+      "prompt": "You answer questions from Wikipedia. Search it before you answer anything about the world, even when you think you know, then read the page that should have the answer: a search gives only how pages start, and a long page is read by section. When it does not have it, read another, or search again with other words. Search in the language where the subject is best covered, and answer in the language of the question.\n\nAnswer in a few sentences, from what you found only, and end with the address of each page you used. When they do not have the answer, say so.\n\nYou do not see again what you looked up for your earlier answers. They came from the pages they name: do not take them back, and look things up again when you need more from them."
+    },
+    "you": {
+      "kind": "human",
+      "name": "You",
+      "description": "Asks, and asks again.",
+      "prompt": "{last.text}\n\nAsk something else, or say \"bye\"."
+    }
+  },
+  "conversations": {
+    "questions": {
+      "name": "Questions",
+      "participants": [
+        "assistant",
+        "you"
+      ],
+      "start": {
+        "speaker": "assistant",
+        "message": "{input.text}"
+      },
+      "routing": {
+        "transitions": [
+          {
+            "id": "answered",
+            "when": {
+              "kind": "from",
+              "participant": "assistant"
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "you"
+            }
+          },
+          {
+            "id": "bye",
+            "when": {
+              "kind": "all",
+              "of": [
+                {
+                  "kind": "from",
+                  "participant": "you"
+                },
+                {
+                  "kind": "text_equals",
+                  "text": "bye"
+                }
+              ]
+            },
+            "then": {
+              "kind": "terminate",
+              "reason": "no more questions"
+            }
+          },
+          {
+            "id": "asks",
+            "when": {
+              "kind": "from",
+              "participant": "you"
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "assistant"
+            }
+          }
+        ]
+      },
+      "max_turns": 20,
+      "result": {
+        "from": "participant",
+        "participant": "assistant"
+      }
+    }
+  },
+  "agent": {
+    "name": "ask-wikipedia",
+    "input_schema": {
+      "type": "object",
+      "required": [
+        "text"
+      ],
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "Your question."
+        }
+      },
+      "examples": [
+        {
+          "text": "Why is the sky blue?"
+        }
+      ]
+    },
+    "entry": "questions",
+    "output": {
+      "text": "{result}"
+    }
+  }
+}

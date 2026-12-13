@@ -4,6 +4,7 @@
 import asyncio
 import sys
 from collections.abc import AsyncIterator
+from types import ModuleType
 from typing import cast
 
 import chess
@@ -352,3 +353,92 @@ async def test_the_weather_says_why_there_is_no_forecast(
 ) -> None:
     found = await weather[0].call("get_forecast", {"place": place, "days": days})
     assert found == {"place": place, "careful": False, "days": [], "problem": problem}
+
+
+Wikipedia = tuple[dict[str, Toolset], ModuleType, list[str]]
+TURING = "Alan Turing.\n\n== Life ==\nBorn.\n=== School ===\nSums.\n== Death ==\nIn 1954."
+PAGES = {
+    "Alan Turing": {"title": "Alan Turing", "fullurl": "https://en.example.org/Alan_Turing"},
+    "Nobody": {"title": "Nobody", "missing": True, "fullurl": "https://en.example.org/Nobody"},
+}
+
+
+@pytest.fixture(name="wikipedia")
+async def wikipedia_stand_in(
+    monkeypatch: pytest.MonkeyPatch,
+) -> AsyncIterator[tuple[dict[str, Toolset], ModuleType, list[str]]]:
+    """The assistant's tools with a stand-in for Wikipedia, their module, and who asked it."""
+    agents: list[str] = []
+
+    async def answer(request: web.Request) -> web.Response:
+        await asyncio.sleep(0)
+        agents.append(request.headers["User-Agent"])
+        if "titles" in request.query:
+            page = {"extract": TURING, **PAGES[request.query["titles"]]}
+            return web.json_response({"query": {"pages": [page]}})
+        if request.query["gsrsearch"] == "nothing":
+            return web.json_response({"batchcomplete": True})
+        found = [
+            {"title": title, "index": index, "fullurl": f"https://example.org/{title}"}
+            for title, index in (("Second", 2), ("First", 1))
+        ]
+        return web.json_response({"query": {"pages": [{**p, "extract": "x" * 900} for p in found]}})
+
+    app = web.Application()
+    _ = app.router.add_get("/{language}/api", answer)
+    tools = tools_of("ask-wikipedia")
+    search = tools["search_wikipedia"]
+    assert isinstance(search, FunctionTool)
+    module = sys.modules[search.function.__module__]
+    async with TestServer(app) as server:
+        monkeypatch.setattr(module, "URL", f"{server.make_url('/')}{{language}}/api")
+        yield tools, module, agents
+
+
+async def test_wikipedia_is_searched_best_first(wikipedia: Wikipedia) -> None:
+    tools, _, agents = wikipedia
+    search = tools["search_wikipedia"]
+    assert await search.call("search_wikipedia", {"words": "turing", "language": "el"}) == [
+        {"title": title, "url": f"https://example.org/{title}", "introduction": "x" * 600}
+        for title in ("First", "Second")
+    ]
+    assert await search.call("search_wikipedia", {"words": "nothing"}) == []
+    assert agents == ["flow-example/1.0"] * 2
+    with pytest.raises(ToolError, match=r"'evil\.example/' is not a language's code"):
+        _ = await search.call("search_wikipedia", {"words": "x", "language": "evil.example/"})
+
+
+async def test_wikipedia_s_pages_are_read_whole_or_by_section(
+    wikipedia: Wikipedia, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tools, module, _ = wikipedia
+
+    async def read(**args: JsonValue) -> dict[str, JsonValue]:
+        return obj(await tools["read_page"].call("read_page", {"title": "Alan Turing", **args}))
+
+    whole = await read()
+    assert (whole["text"], whole["cut"], whole["sections"]) == (TURING, False, [])
+    life = await read(section=" life")
+    assert life["text"] == "== Life ==\nBorn.\n=== School ===\nSums.\n"
+    assert (await read(section="Death"))["text"] == "== Death ==\nIn 1954."
+    monkeypatch.setattr(module, "TEXT", 12)
+    long = await read()
+    assert (long["text"], long["cut"]) == ("Alan Turing.", True)
+    assert long["sections"] == ["Life", "School", "Death"]
+
+
+@pytest.mark.parametrize(
+    ("args", "problem"),
+    [
+        ({"title": "Nobody"}, "there is no page 'Nobody' in the Wikipedia of 'en': search for it"),
+        (
+            {"title": "Alan Turing", "section": "Pets"},
+            "it has no section 'Pets', only: Life, School, Death",
+        ),
+    ],
+)
+async def test_wikipedia_says_what_there_is_to_read(
+    wikipedia: Wikipedia, args: dict[str, JsonValue], problem: str
+) -> None:
+    with pytest.raises(ToolError, match=problem):
+        _ = await wikipedia[0]["read_page"].call("read_page", args)
