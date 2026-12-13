@@ -14,7 +14,7 @@ the result as the output (`{result.answer}`), and a tool that reads a key (`need
 ## Run it
 
 The search is [Tavily](https://tavily.com)'s and needs a key, in the environment or in a
-`.env` file. From the repository's root:
+`.env` file (from `.env.example`, at the root). From the repository's root:
 
 ```sh
 export TAVILY_API_KEY=...

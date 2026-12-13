@@ -40,7 +40,15 @@ uv run waldiez run examples/reflection/reflection.waldiez --llm ollama --model q
 
 Without `--llm` and `--model`, the model is the one wactorz's settings name
 (`LLM_PROVIDER`, `LLM_MODEL`, and its key `LLM_API_KEY`): from the environment, or a
-`.env` file given with `--env-file` (else one here). `--step` holds the run at each turn.
+`.env` file given with `--env-file` (else one here). To make one, copy `.env.example`, at
+the repository's root, to `.env` and fill in the key:
+
+```sh
+cp .env.example .env
+uv run waldiez run examples/reflection/reflection.waldiez -i "Write a short post about bees."
+```
+
+`--step` holds the run at each turn.
 
 ## Edit it in the browser
 
