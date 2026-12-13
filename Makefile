@@ -69,7 +69,7 @@ help:
 	@echo "js-*          the frontend alone: install, fmt, lint, test, build, check"
 
 install-dev: js-install
-	uv sync --locked --extra dev
+	uv sync --locked --extra dev --extra all
 
 hooks:
 	$(VENV_BIN)/prek install

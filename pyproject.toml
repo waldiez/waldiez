@@ -43,7 +43,7 @@ dependencies = [
 
 [project.optional-dependencies]
 # MCP tools (`"kind": "mcp"`): the client that connects to MCP servers.
-mcp = ["mcp>=2.3,<3"]
+mcp = ["wactorz[mcp]>=0.8.2,<0.9"]
 # A flow on a cron schedule: what wactorz reads a cron expression with.
 cron = ["wactorz[cron]>=0.8.2,<0.9"]
 # A run's live view in a notebook's cell (`waldiez.start`): a widget JupyterLab, Notebook,
@@ -51,6 +51,14 @@ cron = ["wactorz[cron]>=0.8.2,<0.9"]
 notebook = ["anywidget>=0.9,<1"]
 # The docs site (`python -m scripts.docs`): the guide from Markdown, the Python API with pdoc.
 docs = ["markdown>=3.10", "pygments>=2.21", "pdoc>=16.0"]
+anthropic = ["wactorz[anthropic]>=0.8.2,<0.9"]
+openai    = ["wactorz[openai]>=0.8.2,<0.9"]
+google    = ["wactorz[google]>=0.8.2,<0.9"]
+llm = [
+    "waldiez[anthropic]",
+    "waldiez[openai]",
+    "waldiez[google]",
+]
 dev = [
     "mcp>=2.3,<3",
     "wactorz[cron]>=0.8.2,<0.9",
@@ -71,6 +79,12 @@ dev = [
     "pyrefly>=1.4",
     # The layers below (`[tool.importlinter]`), checked as `lint-imports`.
     "import-linter>=2.17",
+]
+all = [
+    "waldiez[mcp]",
+    "waldiez[cron]",
+    "waldiez[notebook]",
+    "waldiez[llm]",
 ]
 
 [project.scripts]
