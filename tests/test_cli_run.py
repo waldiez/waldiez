@@ -8,7 +8,7 @@ import json
 import os
 import sys
 from collections.abc import AsyncGenerator, Coroutine
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
@@ -17,6 +17,7 @@ from typer.testing import CliRunner
 from typing_extensions import override
 from wactorz.agents.llm.providers.fake import FakeProvider
 from wactorz.client import RejectedError
+from wactorz.config import CONFIG
 from wactorz.llm_factory import ProviderUnavailableError
 
 import waldiez.cli.run
@@ -232,6 +233,38 @@ def test_a_provider_not_installed_says_what_to_install_and_how_to_choose_another
     assert 'its package is not installed (pip install "wactorz[anthropic]")' in said
     assert said.endswith(waldiez.local.CHOOSING_A_MODEL)
     assert "--llm fake" in said
+
+
+def test_a_model_whose_key_is_not_set_is_refused_before_the_run(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def made(_provider: str, _model: str | None) -> FakeProvider:
+        return FakeProvider()  # as Anthropic's client: made without a key
+
+    monkeypatch.setattr(waldiez.local, "create_provider", made)
+    monkeypatch.setattr(waldiez.local, "CONFIG", replace(CONFIG, llm_api_key=""))
+    for variable in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"):
+        monkeypatch.setenv(variable, "")
+    with pytest.raises(LocalRunError) as caught:
+        _ = prepare(REVIEW, llm="Anthropic ")
+    said = str(caught.value)
+    assert "(ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN or LLM_API_KEY)" in said
+    assert said.endswith(waldiez.local.CHOOSING_A_MODEL)
+
+    monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "a token")
+    assert prepare(REVIEW, llm="anthropic").system is not None
+    monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "")
+    monkeypatch.setattr(waldiez.local, "CONFIG", replace(CONFIG, llm_api_key="a key"))
+    assert prepare(REVIEW, llm="anthropic").system is not None
+
+
+def test_a_client_that_refuses_to_be_built_is_said(monkeypatch: pytest.MonkeyPatch) -> None:
+    def refused(_provider: str, _model: str | None) -> object:
+        raise RuntimeError("Missing credentials")  # noqa: EM101, TRY003  # as OpenAI's client
+
+    monkeypatch.setattr(waldiez.local, "create_provider", refused)
+    with pytest.raises(LocalRunError, match="'openai' gives none: Missing credentials"):
+        _ = prepare(REVIEW, llm="openai")
 
 
 def test_the_flows_other_models_are_made_or_said(

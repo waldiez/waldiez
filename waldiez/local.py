@@ -15,6 +15,7 @@ none here. Such a flow runs exported, or on wactorz (``waldiez run --wactorz``).
 Nothing is kept: a run here is never resumed or recorded.
 """
 
+import os
 import random
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -43,6 +44,7 @@ from waldiez.engine.native import (
 )
 from waldiez.flow import Flow, FlowError, Problem, load
 from waldiez.flow.model import AgentParticipant, JsonObject, Model
+from waldiez.flow.needs import PROVIDER_KEYS, SHARED_KEY
 from waldiez.flow.replies import reply_problems
 from waldiez.tools import close_tools, open_tools, resolve
 
@@ -73,6 +75,16 @@ class LocalRunError(ValueError):
             provider, f'its package is not installed (pip install "wactorz[{provider}]")'
         )
 
+    @classmethod
+    def no_key(cls, provider: str) -> "LocalRunError":
+        """The provider's key is not set, in any variable it is read from."""
+        named = " or ".join((*PROVIDER_KEYS[provider], SHARED_KEY))
+        return cls.no_system_model(provider, f"its key is not set ({named})")
+
+
+#: The provider whose client is built without a key all the same, and then fails on the first
+#: call, not saying why. The others' refuse to be built, or need none.
+BUILT_WITHOUT_A_KEY = "anthropic"
 
 #: How the system's model is chosen, said with every refusal for want of one.
 CHOOSING_A_MODEL = (
@@ -198,10 +210,14 @@ def _system_model(provider: str, model: str | None) -> LLMProvider:
         system = create_provider(provider, model)
     except ImportError:  # the provider's SDK
         raise LocalRunError.provider_not_installed(provider) from None
-    except ValueError as why:  # an unknown name, a missing key
+    except Exception as why:  # noqa: BLE001  # an unknown name, or the client's own refusal
         raise LocalRunError.no_system_model(provider, str(why)) from None
     if system is None:
         raise LocalRunError.no_system_model(provider)
+    if provider.strip().lower() == BUILT_WITHOUT_A_KEY:
+        own = [os.environ.get(variable, "") for variable in PROVIDER_KEYS[BUILT_WITHOUT_A_KEY]]
+        if not any(key != "" for key in (*own, CONFIG.llm_api_key)):
+            raise LocalRunError.no_key(BUILT_WITHOUT_A_KEY)
     return system
 
 
