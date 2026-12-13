@@ -128,7 +128,7 @@ async def asked(count: int = 1) -> None:
 
 
 def events(run: str) -> list[JsonObject]:
-    sent = [obj(p) for t, p in Published.sent if t.startswith("waldiez/")]
+    sent = [obj(p) for t, p in Published.sent if t.startswith("extensions/waldiez/")]
     return [e for e in sent if e["run"] == run]
 
 
@@ -213,7 +213,9 @@ async def test_a_question_still_open_on_resume_is_waited_for() -> None:
     _ = await asyncio.gather(*second.detached)
     assert len(Operated.book) == 1
     assert second.runs() == {}
-    assert [t for t, _ in Published.sent if not t.startswith("waldiez/")] == []  # publishes none
+    assert [
+        t for t, _ in Published.sent if not t.startswith("extensions/waldiez/")
+    ] == []  # publishes none
 
 
 async def test_a_stop_cancels_resumed_runs_and_keeps_them(

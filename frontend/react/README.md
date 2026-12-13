@@ -38,7 +38,7 @@ told apart and refused with a word about it.
 ## Follow its runs
 
 A flow agent publishes one event per turn and one per conversation's end, each with the
-id of its run, on `waldiez/<agent>/turns` (`eventsTopic(agent)`). Read each payload with
+id of its run, on `extensions/waldiez/<agent>/turns` (`eventsTopic(agent)`). Read each payload with
 `readEvent`, which drops anything that is not an event, and fold it into the runs with
 `follow`:
 

@@ -55,7 +55,6 @@ from jsonschema import Draft202012Validator
 from pydantic import JsonValue
 from typing_extensions import override
 from wactorz.agents.function_agent import AgentSpec, FunctionAgent
-from wactorz.core.topic_bus import topic_matches
 from wactorz.llm_factory import ProviderUnavailableError
 
 from waldiez.engine import DoneEvent, Engine, Event
@@ -75,7 +74,7 @@ from waldiez.flow.loader import DeployPath
 from waldiez.flow.model import AgentParticipant, JsonObject, Model
 from waldiez.tools import Toolset, close_tools, open_tools, resolve
 
-from .binding import binding, events_topic, redacted, topic_refusals
+from .binding import binding, events_topic, hears, redacted, topic_refusals
 from .debug import DebugRun, DebugRuns
 from .detached import DetachedRuns
 from .errors import (
@@ -180,7 +179,7 @@ class FlowAgent(FunctionAgent):
             if isinstance(part, AgentParticipant) and part.actor == self.name:
                 raise AskSelfError(self.name)
         for topic in bound.subscribes:
-            if topic_matches(topic, self.events_topic):
+            if hears(topic, self.events_topic):
                 raise HearsItselfError(self.name, topic)
         #: The flow this agent runs.
         self.flow: Flow = loaded

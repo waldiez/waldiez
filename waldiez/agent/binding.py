@@ -12,22 +12,31 @@ import logging
 from dataclasses import dataclass
 
 from pydantic import JsonValue
+from wactorz.core import topics
 from wactorz.core.avatars import Avatar, AvatarError, checked_avatar
-from wactorz.core.topics import OWN_ROOTS, publish_topic_error
+from wactorz.core.topic_bus import topic_matches
 from wactorz.monitoring.log_redaction import REDACTED, redact
 
 from waldiez.flow import Flow, Problem
 from waldiez.flow.model import JsonObject
 
-#: The topic family a flow agent's events go out on: ``waldiez/<actor>/turns``.
-EVENTS_PREFIX = "waldiez"
-
 logger = logging.getLogger(__name__)
 
 
 def events_topic(actor_name: str) -> str:
-    """Where the actor named ``actor_name`` publishes its runs' events."""
-    return f"{EVENTS_PREFIX}/{actor_name}/turns"
+    """Where the actor named ``actor_name`` publishes its runs' events.
+
+    ``extensions/waldiez/<actor>/turns``, under the root wactorz keeps for
+    extensions. Bare, without the install's namespace: wactorz puts that on as a
+    topic is published, subscribed to or followed by a tab, and takes it off
+    what the dashboard is shown.
+    """
+    return topics.display_topic(topics.extension_topic("waldiez", actor_name, "turns"))
+
+
+def hears(subscribed: str, topic: str) -> bool:
+    """Whether subscribing to ``subscribed`` takes in ``topic``, either written bare or not."""
+    return topic_matches(topics.wire_topic(subscribed), topics.wire_topic(topic))
 
 
 @dataclass(frozen=True)
@@ -84,9 +93,9 @@ def worn_avatar(flow: Flow) -> Avatar | None:
 def topic_refusals(flow: Flow) -> list[Problem]:
     """What the data path refuses in a flow's topics, beyond what cannot be published.
 
-    wactorz's own roots are refused, and so is ``waldiez/``, where every flow
-    agent's run events go: a flow there could read other runs, or publish as
-    another agent and so fake its canvas.
+    wactorz's own roots are refused, bare or under the install's namespace. Every
+    flow agent's run events go under one of them (`events_topic`): a flow there
+    could read other runs, or publish as another agent and so fake its canvas.
     """
     problems: list[Problem] = []
     subs = binding(flow).subscribes
@@ -96,27 +105,28 @@ def topic_refusals(flow: Flow) -> list[Problem]:
             if isinstance(flow.agent.subscribes, str)
             else f"/agent/subscribes/{i}"
         )
-        root = topic.split("/", 1)[0]
-        if root in OWN_ROOTS or root in {"#", "+"} or root.startswith("$"):
+        roots = _roots(topic)
+        if not roots.isdisjoint({*topics.OWN_ROOTS, "#", "+"}) or topic.startswith("$"):
             problems.append(Problem(at, f"{topic!r} reaches wactorz's own topics"))
-        elif root == EVENTS_PREFIX:
-            problems.append(Problem(at, f"{topic!r} reaches flow agents' run events"))
     publishes = flow.agent.publishes
     if publishes is not None:
-        error = publish_topic_error(publishes)
+        error = topics.publish_topic_error(publishes)
         if error is not None:
             problems.append(
                 Problem("/agent/publishes", f"{publishes!r} cannot be published: {error}")
             )
-        elif publishes.split("/", 1)[0] in OWN_ROOTS:
+        elif not _roots(publishes).isdisjoint(topics.OWN_ROOTS):
             problems.append(
                 Problem("/agent/publishes", f"{publishes!r} is one of wactorz's own topics")
             )
-        elif publishes.split("/", 1)[0] == EVENTS_PREFIX:
-            problems.append(
-                Problem("/agent/publishes", f"{publishes!r} is where flow agents' events go")
-            )
     return problems
+
+
+def _roots(topic: str) -> set[str]:
+    """The levels of ``topic`` that may be its root: the first, and the one after the namespace."""
+    first, _, rest = topic.partition("/")
+    under_namespace = topics.NAMESPACE != "" and first == topics.NAMESPACE
+    return {first, rest.split("/", 1)[0]} if under_namespace else {first}
 
 
 def redacted(value: JsonValue) -> JsonValue:
@@ -147,10 +157,10 @@ def _as_tuple(value: str | list[str]) -> tuple[str, ...]:
 
 
 __all__ = [
-    "EVENTS_PREFIX",
     "Binding",
     "binding",
     "events_topic",
+    "hears",
     "redacted",
     "topic_refusals",
     "worn_avatar",

@@ -98,7 +98,7 @@ test("the flows running here are listed, and the first is shown", async () => {
     );
     expect(screen.getByRole("heading", { name: "Draft review" })).toBeDefined();
     expect(host.listings()).toEqual(["/api/waldiez/flows"]);
-    expect(host.subscribed).toEqual(["waldiez/+/turns"]);
+    expect(host.subscribed).toEqual(["extensions/waldiez/+/turns"]);
 });
 
 test("the address picks the flow shown, and a tab moves the address", async () => {
@@ -133,9 +133,14 @@ test("a run's events are followed live", async () => {
         text: "v1",
         cost_usd: 0,
     };
-    await host.send("waldiez/draft-review/turns", turn);
-    await host.send("waldiez/draft-review/turns", { ...turn, turn: 2, speaker: "critic", text: "APPROVED" });
-    await host.send("waldiez/draft-review/turns", {
+    await host.send("extensions/waldiez/draft-review/turns", turn);
+    await host.send("extensions/waldiez/draft-review/turns", {
+        ...turn,
+        turn: 2,
+        speaker: "critic",
+        text: "APPROVED",
+    });
+    await host.send("extensions/waldiez/draft-review/turns", {
         run: "r1",
         event: "end",
         conversation: "review",
@@ -147,7 +152,7 @@ test("a run's events are followed live", async () => {
     });
     const turns = screen.getByRole("region", { name: "Turns" });
     expect(within(turns).getByText("running")).toBeDefined(); // until the run says it is done
-    await host.send("waldiez/draft-review/turns", {
+    await host.send("extensions/waldiez/draft-review/turns", {
         run: "r1",
         event: "done",
         outcome: "success",
@@ -163,7 +168,7 @@ test("what is not an event, or not a flow agent's, is left alone", async () => {
     const host = new FakeHost(listing(["draft-review", REVIEW]));
     render(<PanelApp host={host} />);
     await screen.findByRole("heading", { name: "Draft review" });
-    await host.send("waldiez/draft-review/turns", { hello: "there" });
+    await host.send("extensions/waldiez/draft-review/turns", { hello: "there" });
     await host.send("agents/main/heartbeat", {});
     expect(screen.queryByRole("region", { name: "Turns" })).toBeNull();
     expect(host.listings()).toHaveLength(1);
@@ -176,7 +181,7 @@ test("an event from an agent started since the list was read reads the list agai
     );
     render(<PanelApp host={host} />);
     await screen.findByRole("heading", { name: "Draft review" });
-    await host.send("waldiez/desk/turns", {
+    await host.send("extensions/waldiez/desk/turns", {
         run: "r",
         event: "turn",
         conversation: "desk",
@@ -206,7 +211,7 @@ test("an agent that publishes without running reads the list once a gap, not onc
         cost_usd: 0,
     };
     for (let i = 0; i < 50; i += 1) {
-        await host.send("waldiez/ghost/turns", { ...turn, run: `r${String(i)}` });
+        await host.send("extensions/waldiez/ghost/turns", { ...turn, run: `r${String(i)}` });
     }
     await act(async () => {
         await Promise.resolve();
@@ -259,7 +264,7 @@ test("a list read again that cannot be read keeps the one shown, said to be as l
     );
     render(<PanelApp host={host} />);
     expect(await screen.findByRole("heading", { name: "Draft review" })).toBeDefined();
-    await host.send("waldiez/desk/turns", {}); // an agent not listed: read again, and refused
+    await host.send("extensions/waldiez/desk/turns", {}); // an agent not listed: read again, and refused
     expect((await screen.findByRole("alert")).textContent).toBe(
         "The flows could not be read again (the server is restarting): these are as last read. Try again",
     );

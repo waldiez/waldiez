@@ -20,7 +20,7 @@ DRAFT: JsonObject = {"id": "d-1", "text": "a draft"}
 
 
 def events(of: str | None = None) -> list[JsonObject]:
-    found = [obj(p) for t, p in Published.sent if t.startswith("waldiez/")]
+    found = [obj(p) for t, p in Published.sent if t.startswith("extensions/waldiez/")]
     return [e for e in found if of is None or e["run"] == of]
 
 
@@ -53,7 +53,9 @@ async def test_a_debug_run_is_held_at_its_first_stop_and_told_as_paused() -> Non
     agent.debug_runs[run].stepper.go()
     await finished(agent, run)
     assert [e["event"] for e in events(run)][-2:] == ["end", "done"]
-    assert [t for t, _ in Published.sent if not t.startswith("waldiez/")] == []  # not published
+    assert [
+        t for t, _ in Published.sent if not t.startswith("extensions/waldiez/")
+    ] == []  # not published
     assert [r["run"] for r in agent.recorded()] == [run]
 
 

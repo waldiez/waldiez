@@ -6,7 +6,7 @@
  * read as untrusted data: each entry's flow is checked as any file is, and one
  * that is not a flow is kept with what is wrong with it.
  */
-import { parseFlow, type Flow, type JsonObject, type Problem } from "@waldiez/react";
+import { eventsTopic, parseFlow, type Flow, type JsonObject, type Problem } from "@waldiez/react";
 
 /** Where the list of flow agents is read from. */
 export const FLOWS_ROUTE = "/api/waldiez/flows";
@@ -37,12 +37,10 @@ export function readListing(value: unknown): Listed[] {
     });
 }
 
-/** The flow agent an events topic is of (`waldiez/<agent>/turns`), if it is one. */
+/** The flow agent an events topic is of (`extensions/waldiez/<agent>/turns`), if it is one. */
 export function agentOf(topic: string): string | undefined {
-    const [root, agent, leaf, ...rest] = topic.split("/");
-    return root === "waldiez" && leaf === "turns" && rest.length === 0 && agent !== undefined && agent !== ""
-        ? agent
-        : undefined;
+    const agent = topic.split("/")[2];
+    return agent !== undefined && agent !== "" && topic === eventsTopic(agent) ? agent : undefined;
 }
 
 function isObject(value: unknown): value is Readonly<Record<string, unknown>> {

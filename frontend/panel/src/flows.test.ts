@@ -29,12 +29,14 @@ test("entries without an agent's name are left out", () => {
 });
 
 test.each([
-    ["waldiez/draft-review/turns", "draft-review"],
-    ["waldiez//turns", undefined],
-    ["waldiez/a/turns/more", undefined],
-    ["waldiez/a/other", undefined],
+    ["extensions/waldiez/draft-review/turns", "draft-review"],
+    ["extensions/waldiez//turns", undefined],
+    ["extensions/waldiez/a/turns/more", undefined],
+    ["extensions/waldiez/a/other", undefined],
     ["agents/a/turns", undefined],
-    ["waldiez", undefined],
+    ["extensions/other/a/turns", undefined],
+    ["waldiez/a/turns", undefined],
+    ["extensions", undefined],
 ])("%s is of %j", (topic, agent) => {
     expect(agentOf(topic)).toBe(agent);
 });

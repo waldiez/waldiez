@@ -14,7 +14,7 @@ Each imports only those listed below it, and the package is used from outside
 by the names here.
 """
 
-from .binding import EVENTS_PREFIX, Binding, events_topic, redacted, topic_refusals
+from .binding import Binding, events_topic, redacted, topic_refusals
 from .debug import DebugRun, DebugRuns
 from .detached import DetachedRuns
 from .errors import (
@@ -32,7 +32,6 @@ from .flow_agent import FlowAgent, FlowRunner, run_flow
 from .runs import RECORDS_KEY, RUNS_KEY, fingerprint, flow_input, question_id, run_of
 
 __all__ = [
-    "EVENTS_PREFIX",
     "RECORDS_KEY",
     "RUNS_KEY",
     "AskSelfError",

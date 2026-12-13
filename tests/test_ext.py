@@ -78,7 +78,7 @@ async def test_the_policy_is_this_processs_or_why_it_cannot_be_read(
 def test_the_tab_follows_every_flow_agents_events() -> None:
     tab = panel(web.Application())
     assert isinstance(tab, Panel)
-    assert tab.topics == ("waldiez/+/turns",)
+    assert tab.topics == ("extensions/waldiez/+/turns",)
     assert tab.script.name == "panel.js"
     assert isinstance(tab.icon, Path)
     assert tab.icon.parent == tab.script.parent

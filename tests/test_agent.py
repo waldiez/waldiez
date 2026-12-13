@@ -15,6 +15,7 @@ from pydantic import JsonValue
 from typing_extensions import override
 from wactorz.agents.llm.base import ToolCompletion
 from wactorz.agents.llm.providers.fake import FakeProvider
+from wactorz.core import topics
 from wactorz.core.actor import Actor
 from wactorz.core.avatars import AvatarError
 from wactorz.plugins import plugin_from
@@ -81,7 +82,7 @@ async def test_a_built_flow_runs_as_a_wactorz_agent() -> None:
     output = await call(agent, {"id": "d-7", "text": "a draft"})
     assert output == {"id": "d-7", "text": "v2"}
     topics = {topic for topic, _ in Published.sent}
-    assert topics == {"waldiez/draft-review/turns"}
+    assert topics == {"extensions/waldiez/draft-review/turns"}
     events = [obj(p) for _t, p in Published.sent]
     assert len({str(e["run"]) for e in events}) == 1
     assert [e["speaker"] for e in turns()] == ["writer", "critic", "writer", "critic"]
@@ -97,7 +98,11 @@ def test_a_built_class_tells_wactorz_what_the_flow_says() -> None:
     assert plugin.input_schema["required"] == ["text"]
     agent = built(waldiez.build(REVIEW))
     assert (agent.spec.concurrency, agent.spec.subscribes) == (2, ("drafts/new",))
-    assert agent.events_topic == events_topic("draft-review") == "waldiez/draft-review/turns"
+    assert (
+        agent.events_topic
+        == events_topic("draft-review")
+        == "extensions/waldiez/draft-review/turns"
+    )
 
 
 def test_build_takes_a_loaded_flow_and_names_its_class() -> None:
@@ -280,7 +285,7 @@ async def test_the_flow_runner_runs_the_flow_a_spawn_hands_it() -> None:
     assert isinstance(runner, FlowAgent)
     assert (runner.name, runner.spec.publishes) == ("desk-1", "drafts/reviewed")
     assert await call(runner, {"id": "d", "text": "a draft"}) == {"id": "d", "text": "v2"}
-    assert {topic for topic, _ in Published.sent} == {"waldiez/desk-1/turns"}
+    assert {topic for topic, _ in Published.sent} == {"extensions/waldiez/desk-1/turns"}
 
 
 def test_the_actors_name_is_wactorzs_to_give() -> None:
@@ -305,9 +310,13 @@ def test_a_flow_option_is_never_read_as_a_path(tmp_path: Path) -> None:
         ("subscribes", "#", "reaches wactorz's own topics"),
         ("subscribes", ["drafts/new", "$SYS/broker"], "reaches wactorz's own topics"),
         ("publishes", "main/chat", "is one of wactorz's own topics"),
-        ("subscribes", "waldiez/+/turns", "reaches flow agents' run events"),
-        ("subscribes", ["drafts/new", "waldiez/other/turns"], "reaches flow agents' run events"),
-        ("publishes", "waldiez/other/turns", "is where flow agents' events go"),
+        ("subscribes", "extensions/waldiez/+/turns", "reaches wactorz's own topics"),
+        (
+            "subscribes",
+            ["drafts/new", "extensions/waldiez/other/turns"],
+            "reaches wactorz's own topics",
+        ),
+        ("publishes", "extensions/waldiez/other/turns", "is one of wactorz's own topics"),
         ("publishes", "drafts/+", "cannot be published: the topic contains '+'"),
     ],
 )
@@ -321,14 +330,65 @@ def test_the_data_path_keeps_flows_off_wactorzs_own_topics(
     _ = waldiez.build(raw)  # an export is a person's choice
 
 
-@pytest.mark.parametrize("topic", ["waldiez/+/turns", "waldiez/draft-review/#", "waldiez/#"])
+@pytest.mark.parametrize(
+    "topic",
+    ["extensions/waldiez/+/turns", "extensions/waldiez/draft-review/#", "extensions/waldiez/#"],
+)
 def test_an_agent_never_subscribes_to_its_own_events(topic: str) -> None:
     raw = read(REVIEW)
     put(raw, "agent.subscribes", ["drafts/new", topic])
     with pytest.raises(HearsItselfError, match="would take in its own events"):
         _ = built(waldiez.build(raw))
-    put(raw, "agent.subscribes", "waldiez/other-agent/turns")  # another agent's: a person's choice
+    put(
+        raw, "agent.subscribes", "extensions/waldiez/other-agent/turns"
+    )  # another agent's: a person's choice
     _ = built(waldiez.build(raw))
+
+
+@pytest.fixture
+def namespace(monkeypatch: pytest.MonkeyPatch) -> str:
+    """An install with a namespace, as ``WACTORZ_NAMESPACE=lab`` makes it."""
+    monkeypatch.setattr(topics, "NAMESPACE", "lab")
+    return "lab"
+
+
+def test_the_events_topic_is_bare_whatever_the_namespace(namespace: str) -> None:
+    # As the dashboard shows it, which is what a run is followed by; wactorz adds the namespace.
+    assert events_topic("desk") == "extensions/waldiez/desk/turns"
+    assert topics.wire_topic(events_topic("desk")).startswith(f"{namespace}/extensions/")
+
+
+@pytest.mark.usefixtures("namespace")
+@pytest.mark.parametrize(
+    ("where", "topic"),
+    [
+        ("subscribes", "lab/extensions/waldiez/+/turns"),
+        ("subscribes", "lab/#"),
+        ("publishes", "lab/extensions/waldiez/desk/turns"),
+    ],
+)
+def test_the_data_path_sees_wactorzs_topics_under_the_namespace(where: str, topic: str) -> None:
+    raw = read(REVIEW)
+    put(raw, f"agent.{where}", topic)
+    with pytest.raises(FlowError, match="wactorz's own topics"):
+        _ = built(FlowRunner, options={"flow": raw})
+
+
+@pytest.mark.usefixtures("namespace")
+@pytest.mark.parametrize("where", ["subscribes", "publishes"])
+def test_a_topic_of_the_worlds_may_start_as_the_namespace_does(where: str) -> None:
+    raw = read(REVIEW)
+    put(raw, f"agent.{where}", "lab/temperature")
+    assert built(FlowRunner, options={"flow": raw}).flow.agent.name == "draft-review"
+
+
+@pytest.mark.usefixtures("namespace")
+@pytest.mark.parametrize("topic", ["extensions/waldiez/#", "lab/extensions/waldiez/+/turns"])
+def test_an_agent_knows_its_own_events_under_the_namespace(topic: str) -> None:
+    raw = read(REVIEW)
+    put(raw, "agent.subscribes", topic)
+    with pytest.raises(HearsItselfError, match="would take in its own events"):
+        _ = built(waldiez.build(raw))
 
 
 def test_the_flow_runner_is_registered_and_waits_to_be_spawned() -> None:

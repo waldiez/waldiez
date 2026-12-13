@@ -14,7 +14,7 @@
  * `seq` numbers a run's events from 1, in order, so a frame the broker delivers
  * twice is seen as one; an event without one is taken as it comes.
  *
- * The flow agent publishes each on `waldiez/<agent>/turns` with the id of the
+ * The flow agent publishes each on `extensions/waldiez/<agent>/turns` with the id of the
  * run it belongs to (`waldiez/engine/events.py` and `waldiez/agent.py` on the
  * Python side). A payload comes from a broker, so it is read as untrusted
  * data: anything that is not an event of this shape is left out.
@@ -87,7 +87,7 @@ export type RunEvent = SpeakingEvent | TurnEvent | EndEvent | DoneEvent;
 
 /** The topic a flow agent's events are published on. */
 export function eventsTopic(agent: string): string {
-    return `waldiez/${agent}/turns`;
+    return `extensions/waldiez/${agent}/turns`;
 }
 
 /** The event in a payload as published, or undefined when it is not one. */

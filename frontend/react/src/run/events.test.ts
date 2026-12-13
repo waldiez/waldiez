@@ -45,7 +45,7 @@ const DONE = {
 };
 
 test("the topic is the flow agent's own", () => {
-    expect(eventsTopic("draft-review")).toBe("waldiez/draft-review/turns");
+    expect(eventsTopic("draft-review")).toBe("extensions/waldiez/draft-review/turns");
 });
 
 test("a turn and an end read as published", () => {

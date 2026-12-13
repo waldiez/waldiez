@@ -4,7 +4,7 @@
 /**
  * When to read the list of flow agents again, and whose runs to keep.
  *
- * Any agent may publish on `waldiez/<agent>/turns`, listed or not. An event
+ * Any agent may publish on `extensions/waldiez/<agent>/turns`, listed or not. An event
  * from an agent the last reading did not name asks for the list again, since
  * the agent may have started since. Only one reading is out at a time, and the
  * readings events ask for are at least `RELIST_GAP_MS` apart, so an agent that
