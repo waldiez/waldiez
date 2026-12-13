@@ -44,6 +44,7 @@ pages = [
     { label = "Ask Wikipedia", source = "../examples/ask-wikipedia/README.md" },
     { label = "Ask a specialist", source = "../examples/specialists/README.md" },
     { label = "A report by two teams", source = "../examples/team-report/README.md" },
+    { label = "The gardener and the greenhouse", source = "../examples/gardener/README.md" },
 ]
 
 [[link]]

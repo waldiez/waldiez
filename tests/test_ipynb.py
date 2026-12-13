@@ -52,6 +52,28 @@ def test_text_given_as_an_example_is_passed_as_text(tmp_path: Path) -> None:
     assert "Ünïcode draft" in notebook_text(flow, "f.waldiez")  # kept as written
 
 
+def test_a_flow_that_asks_wactorz_agents_is_run_by_the_command(tmp_path: Path) -> None:
+    doc = read(REVIEW)
+    asker: JsonObject = {"kind": "agent", "name": "Critic", "actor": "style-critic"}
+    put(doc, "participants.critic", asker)
+    put(doc, "agent.input_schema.examples", [{"text": "It's a draft"}])
+    flow = load(flow_of(doc, tmp_path)).flow
+    about, running = sources(notebook_of(flow, "review.waldiez"))
+    assert about.startswith(f"# {flow.name}\n\n{flow.description}\n\n")
+    assert "(`style-critic`)" in about
+    assert running == (
+        'import shlex\n\nflow = "review.waldiez"\n'
+        'given = "{\\"text\\": \\"It\'s a draft\\"}"\n'
+        "!waldiez run --wactorz {shlex.quote(flow)} -i {shlex.quote(given)}"
+    )
+    put(doc, "agent.input_schema", {"type": "string", "examples": ["A draft"]})
+    flow = load(flow_of(doc, tmp_path)).flow
+    assert '\ngiven = "A draft"\n' in sources(notebook_of(flow, "r.waldiez"))[1]
+    drop(doc, "agent.input_schema")
+    flow = load(flow_of(doc, tmp_path)).flow
+    assert sources(notebook_of(flow, "r.waldiez"))[1].endswith("--wactorz {shlex.quote(flow)}")
+
+
 def test_with_no_example_the_flow_is_started_on_nothing(tmp_path: Path) -> None:
     doc = read(REVIEW)
     drop(doc, "description")

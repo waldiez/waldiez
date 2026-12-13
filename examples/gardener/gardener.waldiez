@@ -1,0 +1,149 @@
+{
+  "schema": 1,
+  "version": "0.8.0",
+  "id": "gardener",
+  "name": "The gardener and the greenhouse",
+  "description": "A gardener asks a wactorz agent how its beds are, has it water the dry ones, and looks again.",
+  "tags": [
+    "example",
+    "wactorz",
+    "agent"
+  ],
+  "models": {
+    "default": {
+      "provider": "system"
+    }
+  },
+  "participants": {
+    "greenhouse": {
+      "kind": "agent",
+      "name": "Greenhouse",
+      "description": "Says how wet the beds are, and waters one.",
+      "actor": "greenhouse",
+      "timeout_s": 30
+    },
+    "gardener": {
+      "kind": "llm",
+      "name": "Gardener",
+      "description": "Decides what to water.",
+      "prompt": "You look after a greenhouse. You are told how wet each bed's soil is, in percent. Tomatoes want 40 to 60, lettuce 50 to 70, basil 35 to 55. The request was: {input.text}\n\nIf the request only asks something, water nothing: answer it, and say which beds are too dry, if any. Only if it asks you to water or to do your round: at each turn, water one bed that is too dry, the driest first: a litre adds about 4 percent, and 10 litres is the most at once. Then you are told how the beds are after it. When no bed is too dry, water nothing more and say in a sentence or two how the beds are and what was watered.\n\nFill in:\n- water: the bed to water, or an empty string for none;\n- litres: how many, or 0;\n- say: what you do and why, in a sentence, or how it all stands at the end.",
+      "response_schema": {
+        "type": "object",
+        "required": [
+          "water",
+          "litres",
+          "say"
+        ],
+        "properties": {
+          "water": {
+            "type": "string",
+            "description": "The bed to water, or empty."
+          },
+          "litres": {
+            "type": "integer",
+            "description": "How many litres, or 0."
+          },
+          "say": {
+            "type": "string",
+            "description": "What you do and why, or how it all stands."
+          }
+        },
+        "additionalProperties": false
+      },
+      "writes": "order"
+    }
+  },
+  "conversations": {
+    "round": {
+      "name": "Round",
+      "participants": [
+        "greenhouse",
+        "gardener"
+      ],
+      "start": {
+        "speaker": "greenhouse",
+        "message": "{input.text}"
+      },
+      "routing": {
+        "transitions": [
+          {
+            "id": "told",
+            "when": {
+              "kind": "from",
+              "participant": "greenhouse"
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "gardener"
+            }
+          },
+          {
+            "id": "all-well",
+            "when": {
+              "kind": "all",
+              "of": [
+                {
+                  "kind": "from",
+                  "participant": "gardener"
+                },
+                {
+                  "kind": "context_equals",
+                  "key": "order.water",
+                  "value": ""
+                }
+              ]
+            },
+            "then": {
+              "kind": "terminate",
+              "reason": "nothing more to water"
+            }
+          },
+          {
+            "id": "water",
+            "when": {
+              "kind": "from",
+              "participant": "gardener"
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "greenhouse"
+            }
+          }
+        ]
+      },
+      "max_turns": 12,
+      "result": {
+        "from": "participant",
+        "participant": "gardener"
+      }
+    }
+  },
+  "agent": {
+    "name": "gardener",
+    "subscribes": [
+      "gardener/ask"
+    ],
+    "publishes": "gardener/report",
+    "input_schema": {
+      "type": "object",
+      "required": [
+        "text"
+      ],
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "What to do, or a question about the beds."
+        }
+      },
+      "examples": [
+        {
+          "text": "Do your round: water what is dry."
+        }
+      ]
+    },
+    "entry": "round",
+    "output": {
+      "text": "{result.say}"
+    }
+  }
+}

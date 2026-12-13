@@ -22,9 +22,11 @@ itself, and a notebook that runs it. In the repository, each is a folder of
 | [Ask Wikipedia](../examples/ask-wikipedia/README.md) | one assistant with two tools, searching then reading, in a chat with a person |
 | [Ask a specialist](../examples/specialists/README.md) | a router passing each question to one of four, or asking what is meant |
 | [A report by two teams](../examples/team-report/README.md) | a hierarchy: teams as sub-conversations, each with its manager, and a section sent back once |
+| [The gardener and the greenhouse](../examples/gardener/README.md) | a wactorz agent taking turns in a flow: asked, told what to do, and asked again |
 
-Each is checked on every change: it loads with nothing to say, exports, runs to its end
-on the `fake` model, and its notebook is current.
+Each is checked on every change: it loads with nothing to say, exports, runs on the `fake`
+model (but for one that asks a wactorz agent, which needs a wactorz), and its notebook is
+current.
 
 ```sh
 waldiez run examples/standup-comedians/standup-comedians.waldiez --llm fake

@@ -156,7 +156,7 @@ notice-rgx = "SPDX-License-Identifier: Apache-2.0"
 [tool.basedpyright]
 typeCheckingMode = "all"
 pythonVersion = "3.11"
-include = ["waldiez", "tests", "scripts", "examples/*/tools.py"]
+include = ["waldiez", "tests", "scripts", "examples/*/*.py"]
 # Ruff owns string style, and its ISC003 asks for implicit concatenation over `+`.
 reportImplicitStringConcatenation = false
 
@@ -242,7 +242,7 @@ forbidden_modules = ["wactorz"]
 [tool.pyrefly]
 # Beside basedpyright: pyrefly is fast (the editor's checker) and adds
 # implicit-bool; basedpyright's `all` mode is the stricter on Any.
-project-includes = ["waldiez", "tests", "scripts", "examples/*/tools.py"]
+project-includes = ["waldiez", "tests", "scripts", "examples/*/*.py"]
 python-version = "3.11.0"
 python-interpreter-path = ".venv/bin/python"
 preset = "all"

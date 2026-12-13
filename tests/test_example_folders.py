@@ -15,7 +15,9 @@ from scripts import notebooks
 from waldiez.engine.native import Question
 from waldiez.export import export
 from waldiez.flow import load
+from waldiez.flow.model import AgentParticipant
 from waldiez.ipynb import example_input
+from waldiez.local import LocalRunError
 
 FLOWS = sorted(notebooks.EXAMPLES.glob("*/*.waldiez"))
 #: Where the fake model cannot go on, and so how the run ends: it names no speaker to pick, and
@@ -84,7 +86,12 @@ async def test_an_example_runs_to_its_end(flow: Path, monkeypatch: pytest.Monkey
         asked.append(question.text)
         return question.options[0] if question.options != () else "bye"
 
-    given = example_input(load(flow).flow)
+    loaded = load(flow).flow
+    given = example_input(loaded)
+    if any(isinstance(part, AgentParticipant) for part in loaded.participants.values()):
+        with pytest.raises(LocalRunError, match="--wactorz"):
+            _ = await waldiez.run(flow, given, llm="fake", show=False)
+        return
     outcome = await waldiez.run(flow, given, llm="fake", show=False, ask=person)
     ended = CANNOT_GO_ON.get(flow.parent.name)
     if ended is None:

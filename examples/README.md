@@ -32,3 +32,4 @@ waldiez edit examples/reflection/reflection.waldiez
 | [Ask Wikipedia](ask-wikipedia/) | one assistant with two tools, searching then reading, in a chat with a person |
 | [Ask a specialist](specialists/) | a router passing each question to one of four, or asking what is meant |
 | [A report by two teams](team-report/) | a hierarchy: teams as sub-conversations, each with its manager, and a section sent back once |
+| [The gardener and the greenhouse](gardener/) | a wactorz agent taking turns in a flow: asked, told what to do, and asked again |

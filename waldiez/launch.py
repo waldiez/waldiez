@@ -167,9 +167,12 @@ def wactorz_command(port: int, how: "Launch") -> list[str]:
     """How wactorz is started: minimal, the dashboard on ``port``, the model named.
 
     A provider its ``--llm`` takes is named there; one it does not (`UNLISTED_LLMS`)
-    is set by `wactorz_with`, which reads the same arguments.
+    is set by `wactorz_with`, which reads the same arguments. Without one, the
+    settings' ``LLM_PROVIDER`` is named: a minimal wactorz takes no other notice of it.
     """
-    llm, model = how.llm, how.model
+    named = how.environ.get("LLM_PROVIDER", "").strip().lower()
+    settings = None if named in {"", "none"} else named
+    llm, model = settings if how.llm is None else how.llm, how.model
     options = ["--minimal", "--interface", "rest", "--port", "0", "--monitor-port", str(port)]
     if llm in UNLISTED_LLMS:
         return [sys.executable, "-c", WACTORZ_WITH, llm, *options]

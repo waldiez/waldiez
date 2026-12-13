@@ -35,7 +35,7 @@ BUN ?= bun --cwd=frontend
 # The most lines a module may have, tests too; ESLint's `max-lines` holds the frontend to it.
 MAX_LINES ?= 600
 # The examples' own tools: code beside a flow, checked as the rest is.
-EXAMPLE_TOOLS := $(wildcard examples/*/tools.py)
+EXAMPLE_TOOLS := $(wildcard examples/*/*.py)
 # `make dev`: the folder `waldiez edit` opens (gitignored, seeded with the example flows,
 # so a Save never touches the tests'), its port, and the system model's provider if not
 # wactorz's LLM_PROVIDER (e.g. LLM=fake, LLM=ollama MODEL=qwen2.5:7b).

@@ -101,7 +101,13 @@ def test_wactorz_is_started_minimal_with_the_model_named() -> None:
         *("--monitor-port", "8888", "--llm", "ollama", "--ollama-model", "qwen"),
     ]
     assert wactorz_command(1, Launch(llm="anthropic", model="m"))[-2:] == ["--llm", "anthropic"]
-    assert "--llm" not in wactorz_command(1, Launch())
+    assert "--llm" not in wactorz_command(1, Launch(environ={}))
+    assert "--llm" not in wactorz_command(1, Launch(environ={"LLM_PROVIDER": "none"}))
+    # Named in the settings only: a minimal wactorz builds no model unless told on its line.
+    settings = {"LLM_PROVIDER": "OpenAI"}
+    assert wactorz_command(1, Launch(environ=settings))[-2:] == ["--llm", "openai"]
+    chosen = Launch(environ=settings, llm="anthropic")
+    assert wactorz_command(1, chosen)[-2:] == ["--llm", "anthropic"]
     # Scripted replies: wactorz builds them, and its --llm does not list them.
     assert wactorz_command(1, Launch(llm="fake", model="m")) == [
         sys.executable,
