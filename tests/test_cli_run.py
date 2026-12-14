@@ -382,6 +382,21 @@ async def test_a_line_is_read_when_it_is_there(monkeypatch: pytest.MonkeyPatch) 
         assert await reading == "yes\n"
 
 
+async def test_lines_that_arrive_together_are_read_one_at_a_time(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    readable, writable = os.pipe()
+    with os.fdopen(readable) as stream:
+        monkeypatch.setattr(sys, "stdin", stream)
+        with os.fdopen(writable, "w") as writer:
+            _ = writer.write("first\nsecond\nno end")
+            writer.flush()
+            # Open still, with nothing more in it: what waits for more would wait for ever.
+            async with asyncio.timeout(5):
+                assert [await read_line(""), await read_line("")] == ["first\n", "second\n"]
+        assert [await read_line(""), await read_line("")] == ["no end", ""]
+
+
 @dataclass
 class There:
     """What `waldiez run --wactorz` was given, with `launched` and `follow` faked."""

@@ -32,7 +32,8 @@ waldiez run examples/onboarding/onboarding.waldiez --llm fake
 - Each turn is printed as it is taken; a person in the flow is asked in the terminal,
   with their options listed.
 - `--json` prints each event as a line of JSON instead, as a flow agent publishes them.
-- `--env-file` names the `.env` to read (by default, one in the working folder).
+- `--env-file` names the `.env` to read (by default, one in the working folder; no other
+  is looked for).
 - Module tools are imported from the flow's folder.
 
 ### Step by step

@@ -294,6 +294,21 @@ test("whoever is making a turn is thinking, and the rest of the conversation idl
     expect(within(node(/^Conversation Review/)).getByText("turn 1 of 6")).toBeDefined();
 });
 
+test("a person whose turn it is has been asked, not left thinking", () => {
+    const flow = flowOf("review.waldiez", ["participants.critic", { kind: "human", name: "critic" }]);
+    const asked: RunEvent = {
+        event: "speaking",
+        run: "r1",
+        conversation: "review",
+        depth: 0,
+        turn: 2,
+        speaker: "critic",
+        cost_usd: 0,
+    };
+    render(<FlowView flow={flow} runs={runsOf([turn("r1", 1, "writer", "v1"), asked])} />);
+    expect(node("critic, human, asked")).toBeDefined();
+});
+
 test("a colour scheme can be forced", () => {
     render(<FlowView flow={REVIEW} colorMode="dark" />);
     expect(document.querySelector(".waldiez")?.getAttribute("data-color-mode")).toBe("dark");

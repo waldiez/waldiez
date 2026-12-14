@@ -63,3 +63,17 @@ def test_no_file_reads_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.chdir(tmp_path)
     _unset(monkeypatch)
     assert _ran(monkeypatch, ["edit"]) == [None]
+
+
+def test_no_settings_file_but_those_is_looked_for(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # wactorz would take one it finds above where it is installed, and the keys in it.
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("WACTORZ_ENV_FILE", "")
+    monkeypatch.delenv("WACTORZ_ENV_FILE")
+    _ = _ran(monkeypatch, ["edit"])
+    assert os.environ["WACTORZ_ENV_FILE"] == ""
+    monkeypatch.setenv("WACTORZ_ENV_FILE", "mine.env")
+    _ = _ran(monkeypatch, ["edit"])
+    assert os.environ["WACTORZ_ENV_FILE"] == "mine.env"

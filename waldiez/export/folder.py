@@ -28,6 +28,7 @@ from waldiez.engine.native import unsupported, uses_system_model
 from waldiez.flow import Flow, FlowError, load
 from waldiez.flow.model import JsonObject, McpTool, ModuleTool
 from waldiez.needs import env_needs
+from waldiez.tools.beside import module_beside, with_imported
 
 from .texts import Folder, env_example, flow_text, module_text, readme, requirements
 
@@ -165,7 +166,7 @@ def _check_module(name: str) -> None:
 
 
 def _tool_modules(flow: Flow, origin: Path, name: str) -> list[Path]:
-    """The files and packages the flow's module tools import, in the flow's folder."""
+    """The files and packages of the flow's module tools, and those they import beside them."""
     found: dict[str, Path] = {}
     for tid, tool in flow.tools.items():
         if not isinstance(tool, ModuleTool):
@@ -173,14 +174,11 @@ def _tool_modules(flow: Flow, origin: Path, name: str) -> list[Path]:
         top = tool.ref.split(":", 1)[0].split(".", 1)[0]
         if top == name:
             raise ExportError.tool_named_as_agent(tid, name)
-        package, file = origin / top, origin / f"{top}.py"
-        if (package / "__init__.py").is_file():
-            found[top] = package
-        elif file.is_file():
-            found[top] = file
-        else:
+        module = module_beside(origin, top)
+        if module is None:
             raise ExportError.no_tool_module(tid, top, origin)
-    return list(found.values())
+        found[top] = module
+    return with_imported(origin, list(found.values()))
 
 
 def _not_copied(flow: Flow) -> list[str]:

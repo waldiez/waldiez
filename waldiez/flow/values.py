@@ -21,7 +21,11 @@ class NotJsonError(ValueError):
 
 def strict_json(text: str) -> JsonValue:
     """``text`` read as JSON; raises ``ValueError`` (``json.JSONDecodeError``, `NotJsonError`)."""
-    return cast("JsonValue", json.loads(text, parse_constant=_not_json))
+    try:
+        return cast("JsonValue", json.loads(text, parse_constant=_not_json))
+    except RecursionError:
+        msg = "it is nested too deep to be read"
+        raise ValueError(msg) from None
 
 
 def _not_json(constant: str) -> JsonValue:

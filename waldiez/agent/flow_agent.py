@@ -56,7 +56,6 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, cast
 
-from jsonschema import Draft202012Validator
 from pydantic import JsonValue
 from typing_extensions import override
 from wactorz.agents.function_agent import AgentSpec, FunctionAgent
@@ -74,6 +73,7 @@ from waldiez.flow import DataPathPolicy, Flow, FlowError, load
 from waldiez.flow.errors import Problem
 from waldiez.flow.loader import DeployPath
 from waldiez.flow.model import AgentParticipant, JsonObject, Model
+from waldiez.flow.schemas import validator
 from waldiez.tools import Toolset, close_tools, open_tools, resolve
 
 from .binding import binding, events_topic, hears, topic_refusals
@@ -195,7 +195,7 @@ class FlowAgent(FunctionAgent):
         #: The flow's other models by id, as this agent meters them (``me.llm_for``).
         self.models: dict[str, Completer] = self._other_models(loaded)
         schema = loaded.agent.input_schema
-        self._input: Validator | None = None if schema is None else Draft202012Validator(schema)
+        self._input: Validator | None = None if schema is None else validator(schema)
         #: The runs going that nothing waits on (resumed, or started by `start_run`): the
         #: agent stopping cancels them (and keeps their records), `stop_run` one for good.
         self._detached: DetachedRuns = DetachedRuns()

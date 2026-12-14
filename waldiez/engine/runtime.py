@@ -15,7 +15,7 @@ the run's events can say all of it.
 """
 
 from dataclasses import dataclass
-from typing import Literal, Protocol
+from typing import Literal, Protocol, runtime_checkable
 
 from pydantic import JsonValue
 
@@ -142,6 +142,40 @@ class TurnFailedError(Exception):
         return cls(f"{who}: {actor!r}: {problem}")
 
 
+@dataclass(frozen=True)
+class TimedOut:
+    """A ``timeout_s`` that ran out: whose, and on the conversation or on writing its summary."""
+
+    conversation: str
+    depth: int
+    summary: bool = False
+
+
+class KeptTimeoutError(Exception):
+    """What was asked was never answered when the run was first made: ``timed_out`` came first."""
+
+    def __init__(self, timed_out: TimedOut) -> None:
+        """Carry the timeout, which the core ends that conversation by."""
+        super().__init__(f"{timed_out.conversation} timed out here")
+        self.timed_out: TimedOut = timed_out
+
+
+@runtime_checkable
+class KeepsTimeouts(Protocol):
+    """A runtime that keeps when a run's conversations timed out, so a replay ends them there.
+
+    What it is asked may then raise `KeptTimeoutError`.
+    """
+
+    def keep_timeout(self, timed_out: TimedOut) -> None:
+        """Keep that this ran out now."""
+        ...
+
+    def timed_out_here(self, timed_out: TimedOut) -> bool:
+        """Whether this is what came next when the run was first made; if so, it is passed."""
+        ...
+
+
 class Runtime(Protocol):
     """Makes turns, choices and summaries for the routing core."""
 
@@ -162,11 +196,14 @@ __all__ = [
     "ChooseRequest",
     "Entry",
     "EntryKind",
+    "KeepsTimeouts",
+    "KeptTimeoutError",
     "Picked",
     "Reply",
     "Runtime",
     "SpeakRequest",
     "SummaryRequest",
+    "TimedOut",
     "TurnFailedError",
     "Written",
 ]

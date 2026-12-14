@@ -76,10 +76,13 @@ from .events import DoneEvent, EndEvent, Event, Listener, SpeakingEvent, TurnEve
 from .runtime import (
     ChooseRequest,
     Entry,
+    KeepsTimeouts,
+    KeptTimeoutError,
     Reply,
     Runtime,
     SpeakRequest,
     SummaryRequest,
+    TimedOut,
     TurnFailedError,
 )
 
@@ -261,28 +264,45 @@ class Engine:
         fails the conversation, with no result.
         """
         deadline = asyncio.timeout(run.conv.timeout_s)
+        timed_out = TimedOut(run.cid, run.depth, summary=True)
         try:
             async with deadline:
                 return await self._result(run), ended
         except TimeoutError:
-            if deadline.expired():
-                return "", EndedError.summary_timeout()
-            raise
+            if not deadline.expired():
+                raise
+            self._keep_timeout(timed_out)
+        except KeptTimeoutError as kept:
+            if kept.timed_out != timed_out:
+                raise
+        return "", EndedError.summary_timeout()
 
     async def _until_ended(self, run: _Run) -> EndedError:
         deadline = asyncio.timeout(run.conv.timeout_s)
         run.deadline = deadline
+        timed_out = TimedOut(run.cid, run.depth)
         try:
             async with deadline:
                 await self._loop(run)
         except EndedError as end:
-            return end
+            # The first time, it may have run out just before this end was reached.
+            keeper = self.runtime
+            if not isinstance(keeper, KeepsTimeouts) or not keeper.timed_out_here(timed_out):
+                return end
         except TimeoutError:
-            if deadline.expired():  # the conversation's own, not a turn's
-                return EndedError.timeout()
-            raise
+            if not deadline.expired():  # a turn's, not the conversation's own
+                raise
+            self._keep_timeout(timed_out)
+        except KeptTimeoutError as kept:
+            if kept.timed_out != timed_out:  # an outer conversation's, which cut this one off
+                raise
         finally:
             run.deadline = None
+        return EndedError.timeout()
+
+    def _keep_timeout(self, timed_out: TimedOut) -> None:
+        if isinstance(self.runtime, KeepsTimeouts):
+            self.runtime.keep_timeout(timed_out)
 
     async def _loop(self, run: _Run) -> NoReturn:
         cap = run.conv.turn_cap

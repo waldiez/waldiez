@@ -7,10 +7,12 @@ A line is read without holding the event loop (`read_line`), so a person's
 
 import asyncio
 import json
+import os
 import sys
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, TextIO
+from weakref import WeakKeyDictionary
 
 import typer
 from pydantic import JsonValue
@@ -58,18 +60,36 @@ async def read_line(prompt: str) -> str:
     """
     typer.echo(prompt, nl=False)
     stream = sys.stdin
+    unread = _UNREAD.setdefault(stream, bytearray())
+    while b"\n" not in unread:
+        try:
+            fd = stream.fileno()
+            await _something_to_read(fd)
+        except (OSError, ValueError, NotImplementedError):  # io.UnsupportedOperation is both
+            return await asyncio.to_thread(stream.readline)
+        more = os.read(fd, 65536)
+        if more == b"":  # its end: what is left is the last line
+            break
+        unread += more
+    line, newline, rest = unread.partition(b"\n")
+    unread[:] = rest
+    return (line + newline).decode(stream.encoding, "replace")
+
+
+#: What was read of a stream past the line asked for: several may arrive at once, and a line
+#: the stream itself held would not wake whoever waits for the next.
+_UNREAD: WeakKeyDictionary[TextIO, bytearray] = WeakKeyDictionary()
+
+
+async def _something_to_read(fd: int) -> None:
+    """Until ``fd`` has something to read, or is at its end."""
     loop = asyncio.get_running_loop()
-    try:
-        fd = stream.fileno()
-        ready: asyncio.Future[None] = loop.create_future()
-        loop.add_reader(fd, lambda: None if ready.done() else ready.set_result(None))
-    except (OSError, ValueError, NotImplementedError):  # io.UnsupportedOperation is both
-        return await asyncio.to_thread(stream.readline)
+    ready: asyncio.Future[None] = loop.create_future()
+    loop.add_reader(fd, lambda: None if ready.done() else ready.set_result(None))
     try:
         await ready
     finally:
         _ = loop.remove_reader(fd)
-    return stream.readline()
 
 
 @dataclass

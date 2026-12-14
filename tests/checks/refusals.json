@@ -394,5 +394,441 @@
       "min_schedule_s": null
     },
     "problems": []
+  },
+  {
+    "name": "a schema that contains itself",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "agent.input_schema",
+        "value": {
+          "type": "object",
+          "required": [
+            "text"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            },
+            "more": {
+              "$ref": "#"
+            }
+          }
+        }
+      }
+    ],
+    "problems": [
+      "/agent/input_schema: a schema that contains itself can take time without bound to match: export only, refused by the flow runner"
+    ]
+  },
+  {
+    "name": "a schema small to write and huge to match, or nested deep",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "agent.input_schema",
+        "value": {
+          "type": "object",
+          "required": [
+            "text"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "allOf": [
+            {
+              "$ref": "#/$defs/d0"
+            }
+          ],
+          "$defs": {
+            "d0": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/d1"
+                },
+                {
+                  "$ref": "#/$defs/d1"
+                },
+                {
+                  "$ref": "#/$defs/d1"
+                },
+                {
+                  "$ref": "#/$defs/d1"
+                },
+                {
+                  "$ref": "#/$defs/d1"
+                },
+                {
+                  "$ref": "#/$defs/d1"
+                },
+                {
+                  "$ref": "#/$defs/d1"
+                },
+                {
+                  "$ref": "#/$defs/d1"
+                },
+                {
+                  "$ref": "#/$defs/d1"
+                },
+                {
+                  "$ref": "#/$defs/d1"
+                }
+              ]
+            },
+            "d1": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/d2"
+                },
+                {
+                  "$ref": "#/$defs/d2"
+                },
+                {
+                  "$ref": "#/$defs/d2"
+                },
+                {
+                  "$ref": "#/$defs/d2"
+                },
+                {
+                  "$ref": "#/$defs/d2"
+                },
+                {
+                  "$ref": "#/$defs/d2"
+                },
+                {
+                  "$ref": "#/$defs/d2"
+                },
+                {
+                  "$ref": "#/$defs/d2"
+                },
+                {
+                  "$ref": "#/$defs/d2"
+                },
+                {
+                  "$ref": "#/$defs/d2"
+                }
+              ]
+            },
+            "d2": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/d3"
+                },
+                {
+                  "$ref": "#/$defs/d3"
+                },
+                {
+                  "$ref": "#/$defs/d3"
+                },
+                {
+                  "$ref": "#/$defs/d3"
+                },
+                {
+                  "$ref": "#/$defs/d3"
+                },
+                {
+                  "$ref": "#/$defs/d3"
+                },
+                {
+                  "$ref": "#/$defs/d3"
+                },
+                {
+                  "$ref": "#/$defs/d3"
+                },
+                {
+                  "$ref": "#/$defs/d3"
+                },
+                {
+                  "$ref": "#/$defs/d3"
+                }
+              ]
+            },
+            "d3": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/d4"
+                },
+                {
+                  "$ref": "#/$defs/d4"
+                },
+                {
+                  "$ref": "#/$defs/d4"
+                },
+                {
+                  "$ref": "#/$defs/d4"
+                },
+                {
+                  "$ref": "#/$defs/d4"
+                },
+                {
+                  "$ref": "#/$defs/d4"
+                },
+                {
+                  "$ref": "#/$defs/d4"
+                },
+                {
+                  "$ref": "#/$defs/d4"
+                },
+                {
+                  "$ref": "#/$defs/d4"
+                },
+                {
+                  "$ref": "#/$defs/d4"
+                }
+              ]
+            },
+            "d4": {
+              "type": "object"
+            }
+          }
+        }
+      },
+      {
+        "put": "agent.output_schema",
+        "value": {
+          "$ref": "#/$defs/d0",
+          "$defs": {
+            "d0": {
+              "$ref": "#/$defs/d1"
+            },
+            "d1": {
+              "$ref": "#/$defs/d2"
+            },
+            "d2": {
+              "$ref": "#/$defs/d3"
+            },
+            "d3": {
+              "$ref": "#/$defs/d4"
+            },
+            "d4": {
+              "$ref": "#/$defs/d5"
+            },
+            "d5": {
+              "$ref": "#/$defs/d6"
+            },
+            "d6": {
+              "$ref": "#/$defs/d7"
+            },
+            "d7": {
+              "$ref": "#/$defs/d8"
+            },
+            "d8": {
+              "$ref": "#/$defs/d9"
+            },
+            "d9": {
+              "$ref": "#/$defs/d10"
+            },
+            "d10": {
+              "$ref": "#/$defs/d11"
+            },
+            "d11": {
+              "$ref": "#/$defs/d12"
+            },
+            "d12": {
+              "$ref": "#/$defs/d13"
+            },
+            "d13": {
+              "$ref": "#/$defs/d14"
+            },
+            "d14": {
+              "$ref": "#/$defs/d15"
+            },
+            "d15": {
+              "$ref": "#/$defs/d16"
+            },
+            "d16": {
+              "$ref": "#/$defs/d17"
+            },
+            "d17": {
+              "$ref": "#/$defs/d18"
+            },
+            "d18": {
+              "$ref": "#/$defs/d19"
+            },
+            "d19": {
+              "$ref": "#/$defs/d20"
+            },
+            "d20": {
+              "$ref": "#/$defs/d21"
+            },
+            "d21": {
+              "$ref": "#/$defs/d22"
+            },
+            "d22": {
+              "$ref": "#/$defs/d23"
+            },
+            "d23": {
+              "$ref": "#/$defs/d24"
+            },
+            "d24": {
+              "$ref": "#/$defs/d25"
+            },
+            "d25": {
+              "$ref": "#/$defs/d26"
+            },
+            "d26": {
+              "$ref": "#/$defs/d27"
+            },
+            "d27": {
+              "$ref": "#/$defs/d28"
+            },
+            "d28": {
+              "$ref": "#/$defs/d29"
+            },
+            "d29": {
+              "$ref": "#/$defs/d30"
+            },
+            "d30": {
+              "$ref": "#/$defs/d31"
+            },
+            "d31": {
+              "$ref": "#/$defs/d32"
+            },
+            "d32": {
+              "$ref": "#/$defs/d33"
+            },
+            "d33": {
+              "$ref": "#/$defs/d34"
+            },
+            "d34": {
+              "$ref": "#/$defs/d35"
+            },
+            "d35": {
+              "$ref": "#/$defs/d36"
+            },
+            "d36": {
+              "$ref": "#/$defs/d37"
+            },
+            "d37": {
+              "$ref": "#/$defs/d38"
+            },
+            "d38": {
+              "$ref": "#/$defs/d39"
+            },
+            "d39": {
+              "$ref": "#/$defs/d40"
+            },
+            "d40": {
+              "$ref": "#/$defs/d41"
+            },
+            "d41": {
+              "$ref": "#/$defs/d42"
+            },
+            "d42": {
+              "$ref": "#/$defs/d43"
+            },
+            "d43": {
+              "$ref": "#/$defs/d44"
+            },
+            "d44": {
+              "$ref": "#/$defs/d45"
+            },
+            "d45": {
+              "$ref": "#/$defs/d46"
+            },
+            "d46": {
+              "$ref": "#/$defs/d47"
+            },
+            "d47": {
+              "$ref": "#/$defs/d48"
+            },
+            "d48": {
+              "$ref": "#/$defs/d49"
+            },
+            "d49": {
+              "$ref": "#/$defs/d50"
+            },
+            "d50": {
+              "$ref": "#/$defs/d51"
+            },
+            "d51": {
+              "$ref": "#/$defs/d52"
+            },
+            "d52": {
+              "$ref": "#/$defs/d53"
+            },
+            "d53": {
+              "$ref": "#/$defs/d54"
+            },
+            "d54": {
+              "$ref": "#/$defs/d55"
+            },
+            "d55": {
+              "$ref": "#/$defs/d56"
+            },
+            "d56": {
+              "$ref": "#/$defs/d57"
+            },
+            "d57": {
+              "$ref": "#/$defs/d58"
+            },
+            "d58": {
+              "$ref": "#/$defs/d59"
+            },
+            "d59": {
+              "$ref": "#/$defs/d60"
+            },
+            "d60": {
+              "$ref": "#/$defs/d61"
+            },
+            "d61": {
+              "$ref": "#/$defs/d62"
+            },
+            "d62": {
+              "$ref": "#/$defs/d63"
+            },
+            "d63": {
+              "$ref": "#/$defs/d64"
+            },
+            "d64": {
+              "$ref": "#/$defs/d65"
+            },
+            "d65": {
+              "$ref": "#/$defs/d66"
+            },
+            "d66": {
+              "$ref": "#/$defs/d67"
+            },
+            "d67": {
+              "$ref": "#/$defs/d68"
+            },
+            "d68": {
+              "$ref": "#/$defs/d69"
+            },
+            "d69": {
+              "$ref": "#/$defs/d70"
+            },
+            "d70": {
+              "type": "object"
+            }
+          }
+        }
+      }
+    ],
+    "problems": [
+      "/agent/input_schema: a schema this large once its $refs are followed can take time without bound to match: export only, refused by the flow runner",
+      "/agent/output_schema: a schema this large once its $refs are followed can take time without bound to match: export only, refused by the flow runner"
+    ]
+  },
+  {
+    "name": "a schema whose $ref names nothing is refused on every path, not here",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "agent.output_schema",
+        "value": {
+          "$ref": "#/$defs/gone"
+        }
+      }
+    ],
+    "problems": []
   }
 ]

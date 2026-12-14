@@ -24,7 +24,7 @@
   --wz-fail: #c0392b;
   --wz-warn: #9a6700;
   --wz-handoff: #9f5bbf;
-  --wz-wactorz: #2f6fdf;
+  --wz-wactorz: #2863cc;
   --wz-wactorz-tint: #eaf1fe;
 
   color-scheme: light;
@@ -620,6 +620,11 @@
   flex: 1;
 }
 
+/* Inside its edge, which the panel would cut off. */
+.waldiez .wz-turns:focus-visible {
+  outline-offset: -2px;
+}
+
 .waldiez .wz-turn {
   display: flex;
   gap: 10px;
@@ -849,6 +854,7 @@
 
 .waldiez .wz-tools {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   margin-left: auto;
 }

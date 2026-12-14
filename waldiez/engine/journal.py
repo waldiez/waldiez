@@ -18,13 +18,16 @@ A turn the runtime could not make (`TurnFailedError`: a person who did not
 answer, an actor that failed) is kept too, as ``{"failed": reason}``, and
 raised again in its place, so a run that failed replays to the same end.
 
-What a replay does not bring back: wall-clock time (a conversation's
-``timeout_s`` counts again from the resume), and anything a tool did, which is
+A conversation that ran out of its ``timeout_s`` is kept where it did, as
+``{"timeout": ...}``, so a replay ends it at the same step.
+
+What a replay does not bring back: wall-clock time (the ``timeout_s`` of a
+conversation still open counts again from the resume), and anything a tool did, which is
 not done again: its result is in the journal.
 """
 
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from typing import Literal, cast
 
 from pydantic import JsonValue
@@ -33,17 +36,21 @@ from waldiez.flow.model import JsonObject
 
 from .runtime import (
     ChooseRequest,
+    KeptTimeoutError,
     Picked,
     Reply,
     Runtime,
     SpeakRequest,
     SummaryRequest,
+    TimedOut,
     TurnFailedError,
     Written,
 )
 
 #: What the core asked of the runtime at a step.
 Ask = Literal["speak", "choose", "summarize"]
+#: What is kept where a conversation timed out, in place of an answer.
+TIMEOUT = "timeout"
 
 
 class JournalMismatchError(RuntimeError):
@@ -81,6 +88,33 @@ class Journal:
         self.replayed += 1
         return entry[kept]
 
+    @property
+    def timeout(self) -> TimedOut | None:
+        """The timeout kept at this step, if that is what came next."""
+        kept = self.entries[self.replayed].get(TIMEOUT) if self.replaying else None
+        if not isinstance(kept, dict):
+            return None
+        depth = kept.get("depth")
+        return TimedOut(
+            str(kept.get("conversation")),
+            depth if isinstance(depth, int) else 0,
+            summary=kept.get("summary") is True,
+        )
+
+    def pass_timeout(self) -> None:
+        """Go past the timeout at this step."""
+        self.replayed += 1
+
+    def keep_timeout(self, timed_out: TimedOut) -> None:
+        """Add a timeout where the run is now.
+
+        One that runs out during a replay ends the run's conversation earlier
+        than it first ended: what was kept after it is not what happens now.
+        """
+        del self.entries[self.replayed :]
+        self.entries.append({TIMEOUT: cast("JsonObject", asdict(timed_out))})
+        self.replayed = len(self.entries)
+
     def keep(self, asked: Ask, answer: JsonValue) -> None:
         """Add a new answer, at the end."""
         self.entries.append({asked: answer})
@@ -103,7 +137,7 @@ def _is_entry(value: JsonValue) -> bool:
     return isinstance(value, dict) and len(value) == 1 and next(iter(value)) in _ASKS
 
 
-_ASKS: frozenset[str] = frozenset({"speak", "choose", "summarize"})
+_ASKS: frozenset[str] = frozenset({"speak", "choose", "summarize", TIMEOUT})
 
 
 def reply_json(reply: Reply) -> JsonObject:
@@ -222,8 +256,24 @@ class JournalRuntime:
         self._keep("summarize", {"text": written.text, "cost_usd": written.cost_usd})
         return written
 
+    def keep_timeout(self, timed_out: TimedOut) -> None:
+        """Keep that this ran out, at this step."""
+        self.journal.keep_timeout(timed_out)
+        self.saved()
+
+    def timed_out_here(self, timed_out: TimedOut) -> bool:
+        """Whether this is what the journal has next; if so, it is passed."""
+        if self.journal.timeout != timed_out:
+            return False
+        self.journal.pass_timeout()
+        return True
+
     def _kept(self, asked: Ask) -> JsonObject:
-        """The kept answer to ``asked``; a kept failure is raised again."""
+        """The kept answer to ``asked``; a kept failure, or a timeout before one, is raised."""
+        timed_out = self.journal.timeout
+        if timed_out is not None:
+            self.journal.pass_timeout()
+            raise KeptTimeoutError(timed_out)
         kept = cast("JsonObject", self.journal.next(asked))
         failed = kept.get("failed")
         if isinstance(failed, str):

@@ -38,6 +38,7 @@ from waldiez.engine.tools import ENGINE_TOOL_NAMES, Toolset
 from waldiez.flow.errors import FlowError, Problem
 from waldiez.flow.model import Flow, LlmParticipant, McpTool, ModuleTool, RegisteredTool
 
+from .beside import module_beside
 from .function import FunctionTool, SignatureError
 from .mcp import McpConnectError, McpToolset, available, by_command, by_server, by_url
 from .servers import ENV_VAR as SERVERS_ENV_VAR
@@ -276,6 +277,10 @@ class _Modules:
             # else missing is the module's own import, said as it is.
             if missing.name is not None and f"{name}.".startswith(f"{missing.name}."):
                 msg = f"no module {dotted!r} in {self._root}"
+                raise ImportError(msg) from None
+            top = "" if missing.name is None else missing.name.partition(".")[0]
+            if module_beside(self._root, top) is not None:
+                msg = f"{top!r} is beside the flow: import it as .{top} (from .{top} import ...)"
                 raise ImportError(msg) from None
             raise
 

@@ -15,6 +15,7 @@ import { Reach } from "./names";
 import { quoted, type Problem } from "./problems";
 import { own, sequence } from "./rules";
 import { scheduleProblems } from "./schedule";
+import { refProblems } from "./schemas";
 import { bare } from "./text";
 import type {
     AllAny,
@@ -22,6 +23,7 @@ import type {
     Conversation,
     Flow,
     Id,
+    JsonObject,
     LlmParticipant,
     Not,
     Participant,
@@ -285,7 +287,7 @@ class Checker {
         }
         this.problems.push(...scheduleProblems("/agent/schedule", agent.schedule));
         // A schema that is not one is said where it is (`checkSchemas`).
-        if (agent.input_schema === undefined || schemaProblem(agent.input_schema) !== undefined) {
+        if (agent.input_schema === undefined || !isSound(agent.input_schema)) {
             return;
         }
         const given = agent.schedule_input ?? {};
@@ -301,6 +303,10 @@ class Checker {
             const problem = schemaProblem(schema);
             if (problem !== undefined) {
                 this.error(at, `not a valid JSON Schema: ${problem}`);
+                continue;
+            }
+            for (const [where, why] of refProblems(schema)) {
+                this.error(at + where, why);
             }
         }
     }
@@ -350,4 +356,9 @@ function* cycles(
         }
     }
     done.add(cid);
+}
+
+/** Whether a value can be matched against `schema`: a valid one, which refers to nothing else. */
+function isSound(schema: JsonObject): boolean {
+    return schemaProblem(schema) === undefined && refProblems(schema).length === 0;
 }

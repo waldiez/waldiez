@@ -63,6 +63,8 @@ STATIC = Path(__file__).parent / "static"
 TOKEN_HEADER = "X-Waldiez-Token"  # noqa: S105  # a header's name, not a secret
 #: The run socket's route.
 RUN_ROUTE = "/api/run"
+#: The largest flow taken, in bytes: aiohttp's own limit, 1 MiB, refuses to save a long one.
+LARGEST = 16 * 1024 * 1024
 #: The names a loopback address goes by.
 LOOPBACK = frozenset({"127.0.0.1", "localhost", "::1"})
 
@@ -92,7 +94,7 @@ TOOLS = web.AppKey("tools", CachedCatalog)
 
 def make_app(editing: Editing) -> web.Application:
     """The server's application for ``editing``."""
-    app = web.Application(middlewares=[_guard])
+    app = web.Application(middlewares=[_guard], client_max_size=LARGEST)
     app[EDITING] = editing
     environ = editing.environ
     app[TOOLS] = (
@@ -195,7 +197,7 @@ async def _tools(request: web.Request) -> web.Response:
 async def _export(request: web.Request) -> web.Response:
     try:
         document = cast("JsonValue", json.loads(await request.text()))
-    except ValueError:
+    except (ValueError, RecursionError):  # nested past what Python reads
         raise web.HTTPBadRequest(text="the body is a flow, as JSON") from None
     if not isinstance(document, dict):
         raise web.HTTPBadRequest(text="the body is a flow, as JSON")

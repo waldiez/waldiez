@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """`waldiez edit`'s server: the page, the folder's files behind the token, and its guards."""
 
+import io
+import json
 from collections.abc import AsyncIterator
 from http import HTTPStatus
 from pathlib import Path
@@ -56,6 +58,24 @@ async def test_the_state_says_the_folder_its_files_the_one_opened_and_the_policy
     assert state["opened"] == "new.waldiez"
     assert cast("dict[str, JsonValue]", state["policy"])["actor_allowlist"] == ["uptime"]
     assert state["policy_problems"] == []
+
+
+async def test_a_file_that_is_not_text_is_said_to_be_so(client: Client, tmp_path: Path) -> None:
+    _ = (tmp_path / "flows" / "odd.waldiez").write_bytes(b"\xff\xfe{}")
+    read = await client.get("/api/files/odd.waldiez", headers=KEY)
+    assert read.status == HTTPStatus.BAD_REQUEST
+    assert await read.text() == "odd.waldiez is not a flow: it is not text in UTF-8"
+
+
+async def test_a_long_flow_is_saved_and_one_nested_without_end_refused(client: Client) -> None:
+    long = json.dumps({"id": "x" * (2 * 1024 * 1024)})
+    put = await client.put("/api/files/review.waldiez", data=io.BytesIO(long.encode()), headers=KEY)
+    assert put.status == HTTPStatus.NO_CONTENT
+    nested = "[" * 100_000 + "]" * 100_000
+    exported = await client.post("/api/export", data=nested, headers=KEY)
+    assert exported.status == HTTPStatus.BAD_REQUEST
+    saved = await client.put("/api/files/review.waldiez", data=nested, headers=KEY)
+    assert saved.status == HTTPStatus.BAD_REQUEST
 
 
 async def test_files_are_read_written_and_made_new(client: Client) -> None:

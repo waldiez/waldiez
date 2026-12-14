@@ -5,17 +5,18 @@ The flow runner builds a flow from a spawn config, and a spawn config may be
 written by a model. So on that path a flow is data and nothing else: it
 cannot bring code, start a program, install a package, talk to an actor the
 deployment has not allowed, reach an address of its choosing (an MCP server is
-one the deployment names), or bring a regex, which can take time without bound
-to match. It calls only the models the deployment allows: the system's, and
-others only when the policy names them (they are paid for with the system's
-keys). Nor can it ask for more than the deployment allows of what a run
-uses up: model calls (each conversation's turn cap, how deep sub-conversations
-nest, and the most turns a run can take with all of them) and slots (its
-``concurrency``). Wall time is not capped: a run waiting on a person costs one
-slot, and a deadline would end the flows that wait on people. A schedule may
-not run the flow more often than the deployment allows, and a cron schedule,
-whose rate is not known without reading it, is export only. The same file
-stays valid for an export, where a person chose to ship the folder it lives in.
+one the deployment names), or bring a schema that can take time without bound to
+match (a regex, or one that contains itself). It calls only the models the
+deployment allows: the system's, and others only when the policy names them
+(they are paid for with the system's keys). Nor can it ask for more than the
+deployment allows of what a run uses up: model calls (each conversation's turn
+cap, how deep sub-conversations nest, and the most turns a run can take with all
+of them) and slots (its ``concurrency``). Wall time is not capped: a run waiting
+on a person costs one slot, and a deadline would end the flows that wait on
+people. A schedule may not run the flow more often than the deployment allows,
+and a cron schedule, whose rate is not known without reading it, is export only.
+The same file stays valid for an export, where a person chose to ship the folder
+it lives in.
 (No flow, on any path, names a key, an endpoint or a price: wactorz has its own.)
 """
 
@@ -23,21 +24,23 @@ from collections.abc import Callable, Iterator
 from importlib import metadata
 
 from packaging.requirements import InvalidRequirement, Requirement
-from pydantic import JsonValue
 
 from .errors import Problem, pointer
-from .model import AgentParticipant, Flow, McpTool, Model, ModuleTool, ToConversation
+from .model import (
+    AgentParticipant,
+    Flow,
+    JsonSchema,
+    McpTool,
+    Model,
+    ModuleTool,
+    ToConversation,
+)
 from .policy import WACTORZ_OWN_ACTORS, DataPathPolicy
 from .schedules import CronSchedule, shortest_gap_s
+from .schemas import keywords, ref_problems, unbounded
 
 #: The JSON Schema keywords that match a regex against the data.
 REGEX_KEYWORDS: frozenset[str] = frozenset({"pattern", "patternProperties"})
-#: Keywords whose value maps names (not keywords) to subschemas.
-_NAMED_SUBSCHEMAS = frozenset(
-    {"$defs", "definitions", "dependentSchemas", "patternProperties", "properties"}
-)
-#: Keywords whose value is data, never a schema.
-_DATA = frozenset({"const", "default", "enum", "examples"})
 
 #: Tells whether a requirement is met where the flow would run.
 Installed = Callable[[Requirement], bool]
@@ -62,7 +65,7 @@ def refusals(
         *_actor_refusals(flow, policy),
         *_model_refusals(flow, policy),
         *_package_refusals(flow, is_installed),
-        *_regex_refusals(flow),
+        *_schema_refusals(flow),
         *_cap_refusals(flow, policy),
     ]
 
@@ -236,44 +239,22 @@ def _model_refusals(flow: Flow, policy: DataPathPolicy) -> Iterator[Problem]:
             )
 
 
-def _regex_refusals(flow: Flow) -> Iterator[Problem]:
+def _schema_refusals(flow: Flow) -> Iterator[Problem]:
     for at, schema in flow.schemas():
-        for parts in regexes(schema):
-            yield Problem(
-                at + pointer(parts),
-                "a regex can take time without bound to match: export only,"
-                " refused by the flow runner",
-            )
+        for parts, why in schema_refusals(schema):
+            yield Problem(at + pointer(parts), why)
 
 
-def regexes(schema: JsonValue) -> Iterator[list[str | int]]:
-    """Where in ``schema`` a regex keyword is, as path parts."""
-    return _regexes(schema, [])
-
-
-def _regexes(schema: JsonValue, at: list[str | int]) -> Iterator[list[str | int]]:
-    """Where in ``schema``, found at ``at``, a regex keyword is, as path parts.
-
-    A ``$ref`` may point anywhere in a schema, so every value is walked as one
-    may be a schema, except data (``const``, ``enum``…) and the names a keyword
-    such as ``properties`` maps from.
-    """
-    if isinstance(schema, list):
-        for i, item in enumerate(schema):
-            yield from _regexes(item, [*at, i])
-        return
-    if not isinstance(schema, dict):
-        return
-    for key, value in schema.items():
+def schema_refusals(schema: JsonSchema) -> Iterator[tuple[list[str | int], str]]:
+    """What in ``schema`` can take time without bound to match, each by its path."""
+    without_bound = "can take time without bound to match: export only, refused by the flow runner"
+    for parts, key, _ in keywords(schema):
         if key in REGEX_KEYWORDS:
-            yield [*at, key]
-        if key in _DATA:
-            continue
-        if key in _NAMED_SUBSCHEMAS and isinstance(value, dict):
-            for name, sub in value.items():
-                yield from _regexes(sub, [*at, key, name])
-        else:
-            yield from _regexes(value, [*at, key])
+            yield parts, f"a regex {without_bound}"
+    if ref_problems(schema) == []:  # else refused already, on every path
+        what = unbounded(schema)
+        if what is not None:
+            yield [], f"{what} {without_bound}"
 
 
 def _package_refusals(flow: Flow, is_installed: Installed) -> Iterator[Problem]:
@@ -297,6 +278,6 @@ __all__ = [
     "installed",
     "nesting",
     "refusals",
-    "regexes",
+    "schema_refusals",
     "worst_turns",
 ]

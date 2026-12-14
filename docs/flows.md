@@ -231,6 +231,8 @@ its text, or the object of a structured reply, or what a tool returned.
   `schedule_input` as each run's input, once the flow is
   [on wactorz](running.md#on-a-schedule).
 - `requires.packages` are installed with an exported agent.
+- A `$ref` in any of a flow's schemas names a place in that schema (`#/$defs/order`), never an
+  address or a file. A flow runner also refuses a schema with a regex, or one that contains itself.
 
 `waldiez validate` says whether a flow loads, and everything it would refuse, with where:
 

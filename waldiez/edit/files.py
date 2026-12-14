@@ -36,6 +36,11 @@ class FolderError(ValueError):
         return cls(f"{name!r} is not a .waldiez file's name in this folder")
 
     @classmethod
+    def not_text(cls, name: str) -> "FolderError":
+        """A file that is not UTF-8."""
+        return cls(f"{name} is not a flow: it is not text in UTF-8")
+
+    @classmethod
     def no_folder(cls, folder: Path) -> "FolderError":
         """A file's folder that is not there."""
         return cls(f"there is no folder {str(folder)!r}")
@@ -103,7 +108,10 @@ class Folder:
         path = self.path(name)
         if not path.is_file():
             raise FolderError.missing(name)
-        return path.read_bytes().decode("utf-8")  # as it is: its version is of these bytes
+        try:
+            return path.read_bytes().decode("utf-8")  # as it is: its version is of these bytes
+        except UnicodeDecodeError:
+            raise FolderError.not_text(name) from None
 
     def write(self, name: str, text: str, *, new: bool = False, over: str | None = None) -> None:
         """Write ``text``, JSON, as the file ``name``: the whole of it or nothing.

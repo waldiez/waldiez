@@ -56,9 +56,15 @@ export const MOOD_WORDS: Readonly<Record<Mood, string>> = {
     failed: "failed",
 };
 
-/** What a card says of a participant in a run: that it speaks next, in a held one, or its mood. */
-export function cardWords({ mood, next }: Pick<CardData, "mood" | "next">): string {
-    return next === true ? "speaks next" : MOOD_WORDS[mood];
+/**
+ * What a card says of a participant in a run: that it speaks next, in a held one, or its mood.
+ * A person whose turn it is has been asked: the run waits on them.
+ */
+export function cardWords({ mood, next, node }: Pick<CardData, "mood" | "next" | "node">): string {
+    if (next === true) {
+        return "speaks next";
+    }
+    return mood === "thinking" && node.data.kind === "human" ? "asked" : MOOD_WORDS[mood];
 }
 
 /** What a frame says while the run is held at its start or its end. */

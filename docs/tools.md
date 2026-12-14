@@ -36,6 +36,9 @@ flow, so it runs where a person chose to put it (`waldiez run`, a notebook, an e
 agent) and never on a flow runner, which takes flows as data. `requires` lists the
 packages it needs, installed with an export.
 
+It imports another file beside it with a dot, `from .helpers import clean`, and an export
+takes that file along.
+
 ## MCP
 
 The tools of an [MCP](https://modelcontextprotocol.io/) server (with `waldiez[mcp]`

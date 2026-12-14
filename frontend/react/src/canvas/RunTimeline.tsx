@@ -76,7 +76,8 @@ export function RunTimeline({ flow, run, children }: RunTimelineProps): ReactEle
                 )}
             </header>
             {children}
-            <ol className="wz-turns">
+            {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- it scrolls, with nothing in it to focus: the keyboard scrolls it once on it */}
+            <ol className="wz-turns" tabIndex={0}>
                 {run.turns.map(turn => (
                     <TurnItem key={turn.seq} flow={flow} turn={turn} />
                 ))}

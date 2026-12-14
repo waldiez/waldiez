@@ -14,6 +14,7 @@ from waldiez.flow import FlowError, load
 from waldiez.flow.errors import Problem
 from waldiez.flow.loader import DeployPath
 from waldiez.flow.policy import DataPathPolicy, PolicyError
+from waldiez.tools.beside import missing_modules
 
 from .app import FlowFile, app, examples
 
@@ -124,7 +125,8 @@ def validation(flow: Path, path: DeployPath) -> list[Problem]:
         Problem(p.pointer, f"the native engine cannot run this yet: {p.message}")
         for p in unsupported(loaded.flow, other_models=True)
     ]
-    return [*cannot, *loaded.warnings]
+    missing = missing_modules(loaded.flow, flow.resolve().parent) if path == "export" else []
+    return [*cannot, *loaded.warnings, *missing]
 
 
 __all__ = ["export_command", "validate", "validation"]

@@ -6,9 +6,10 @@ wactorz reads its settings once, when it is first imported (``wactorz.config``):
 import it. So ``--env-file`` (or a ``.env`` in the working folder) is put in the
 environment before the commands are: a run here (``waldiez run``, ``waldiez
 edit``'s Run) takes the same settings as a wactorz started for the run. A
-variable already set wins over the file, as it does over wactorz's own ``.env``.
+variable already set wins over the file. No other file is read.
 """
 
+import os
 import sys
 from pathlib import Path
 
@@ -33,6 +34,9 @@ def main() -> None:
     path = settings_file(sys.argv[1:])
     if path.is_file():
         _ = load_dotenv(path, override=False)
+    # Else wactorz looks for a .env of its own, upwards from where it is installed: one in a
+    # project's virtual environment would take that project's keys, wherever this is run.
+    _ = os.environ.setdefault("WACTORZ_ENV_FILE", "")
     # Only now: importing the commands imports wactorz, which reads its settings then.
     from waldiez.cli import main as command  # noqa: PLC0415
 

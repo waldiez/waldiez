@@ -11,11 +11,11 @@
  * flow agent refuses (`waldiez/agent/binding.py`).
  */
 import { modelRefs } from "./needs";
-import { escape } from "./templates";
 import type { Problem } from "./problems";
 import { quoted } from "./problems";
 import { maxTurns, modelFor, sequence } from "./rules";
-import type { Conversation, Flow, Id, JsonValue, Model, Schedule } from "./types";
+import { keywords, refProblems, unbounded } from "./schemas";
+import type { Conversation, Flow, Id, Model, Schedule } from "./types";
 import { callsOf, schemasOf } from "./walk";
 
 /** How a flow runner judges the flows it is handed (`DataPathPolicy` in Python; null: any). */
@@ -64,7 +64,7 @@ export function refusals(flow: Flow, policy: DataPathPolicy = DEFAULT_POLICY): P
         ...toolRefusals(flow),
         ...actorRefusals(flow, policy),
         ...modelRefusals(flow, policy),
-        ...regexRefusals(flow),
+        ...schemaRefusals(flow),
         ...capRefusals(flow, policy),
     ].map(([pointer, message]) => ({ pointer, message, severity: "error" }));
 }
@@ -138,62 +138,22 @@ function* modelRefusals(flow: Flow, policy: DataPathPolicy): Generator<Refusal> 
     }
 }
 
-function* regexRefusals(flow: Flow): Generator<Refusal> {
-    for (const [at, schema] of schemasOf(flow)) {
-        for (const where of regexes(schema, at)) {
-            yield [
-                where,
-                "a regex can take time without bound to match: export only, refused by the flow runner",
-            ];
-        }
-    }
-}
-
+const WITHOUT_BOUND = "can take time without bound to match: export only, refused by the flow runner";
 const REGEX_KEYWORDS: ReadonlySet<string> = new Set(["pattern", "patternProperties"]);
-const NAMED_SUBSCHEMAS: ReadonlySet<string> = new Set([
-    "$defs",
-    "definitions",
-    "dependentSchemas",
-    "patternProperties",
-    "properties",
-]);
-const DATA: ReadonlySet<string> = new Set(["const", "default", "enum", "examples"]);
 
-/**
- * Where in ``schema`` (found at ``at``) a regex keyword is. Every value is
- * walked as one may be a schema (a `$ref` may point anywhere), except data
- * and the names a keyword such as `properties` maps from.
- */
-export function* regexes(schema: JsonValue, at: string): Generator<string> {
-    if (Array.isArray(schema)) {
-        for (const [i, item] of (schema as readonly JsonValue[]).entries()) {
-            yield* regexes(item, `${at}/${String(i)}`);
+function* schemaRefusals(flow: Flow): Generator<Refusal> {
+    for (const [at, schema] of schemasOf(flow)) {
+        for (const [where, key] of keywords(schema, at)) {
+            if (REGEX_KEYWORDS.has(key)) {
+                yield [`${where}/${key}`, `a regex ${WITHOUT_BOUND}`];
+            }
         }
-    } else if (isObject(schema)) {
-        for (const [key, value] of Object.entries(schema)) {
-            yield* keywordRegexes(key, value, `${at}/${escape(key)}`);
+        // One with a wrong reference is refused already, on every path.
+        const what = refProblems(schema).length === 0 ? unbounded(schema) : undefined;
+        if (what !== undefined) {
+            yield [at, `${what} ${WITHOUT_BOUND}`];
         }
     }
-}
-
-function* keywordRegexes(key: string, value: JsonValue, here: string): Generator<string> {
-    if (REGEX_KEYWORDS.has(key)) {
-        yield here;
-    }
-    if (DATA.has(key)) {
-        return;
-    }
-    if (NAMED_SUBSCHEMAS.has(key) && isObject(value)) {
-        for (const [name, sub] of Object.entries(value)) {
-            yield* regexes(sub, `${here}/${escape(name)}`);
-        }
-    } else {
-        yield* regexes(value, here);
-    }
-}
-
-function isObject(value: JsonValue): value is Readonly<Record<string, JsonValue>> {
-    return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /**

@@ -1740,5 +1740,217 @@
     "problems": [
       "warning /participants/writer/prompt: an empty prompt: the model is told nothing of its part"
     ]
+  },
+  {
+    "name": "a schema's $ref names a place in it, not a page, a file or nothing",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "agent.input_schema",
+        "value": {
+          "type": "object",
+          "required": [
+            "text"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "allOf": [
+            {
+              "$ref": "https://example.com/x.json"
+            },
+            {
+              "$ref": "file:///etc/x.json"
+            },
+            {
+              "$ref": "#/$defs/gone"
+            },
+            {
+              "$ref": "#named"
+            },
+            {
+              "$ref": "#/required/0"
+            },
+            {
+              "$ref": "#/required/x"
+            },
+            {
+              "$ref": "#/allOf/9"
+            },
+            {
+              "$ref": "#/title/x"
+            }
+          ],
+          "title": "t"
+        }
+      },
+      {
+        "put": "agent.schedule",
+        "value": {
+          "type": "interval",
+          "seconds": 600
+        }
+      }
+    ],
+    "problems": [
+      "error /agent/input_schema/allOf/0/$ref: a $ref names a place in its own schema, as #/$defs/name does",
+      "error /agent/input_schema/allOf/1/$ref: a $ref names a place in its own schema, as #/$defs/name does",
+      "error /agent/input_schema/allOf/2/$ref: a $ref names a place in its own schema, as #/$defs/name does",
+      "error /agent/input_schema/allOf/3/$ref: a $ref names a place in its own schema, as #/$defs/name does",
+      "error /agent/input_schema/allOf/4/$ref: a $ref names a place in its own schema, as #/$defs/name does",
+      "error /agent/input_schema/allOf/5/$ref: a $ref names a place in its own schema, as #/$defs/name does",
+      "error /agent/input_schema/allOf/6/$ref: a $ref names a place in its own schema, as #/$defs/name does",
+      "error /agent/input_schema/allOf/7/$ref: a $ref names a place in its own schema, as #/$defs/name does"
+    ]
+  },
+  {
+    "name": "a schema's $ref is followed to wherever it names",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "agent.input_schema",
+        "value": {
+          "type": "object",
+          "required": [
+            "text"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            },
+            "tree": {
+              "$ref": "#/$defs/tree"
+            }
+          },
+          "$id": "https://example.com/whole",
+          "allOf": [
+            {
+              "$ref": "#/$defs/a~1b"
+            },
+            {
+              "$ref": "#/$defs/a%20b"
+            },
+            {
+              "$ref": "#/allOf/0"
+            },
+            {
+              "$ref": "#/$defs/any"
+            }
+          ],
+          "$defs": {
+            "a/b": {
+              "type": "object"
+            },
+            "a b": {
+              "type": "object"
+            },
+            "any": true,
+            "tree": {
+              "type": "object",
+              "properties": {
+                "of": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/tree"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    ],
+    "problems": []
+  },
+  {
+    "name": "what would move or hide a reference is refused",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "agent.input_schema",
+        "value": {
+          "type": "object",
+          "required": [
+            "text"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "$defs": {
+            "a": {
+              "$id": "https://example.com/a"
+            },
+            "b": {
+              "$dynamicRef": "#x"
+            }
+          }
+        }
+      }
+    ],
+    "problems": [
+      "error /agent/input_schema/$defs/a/$id: only the whole schema can have a $id",
+      "error /agent/input_schema/$defs/b/$dynamicRef: $dynamicRef is not followed: use $ref"
+    ]
+  },
+  {
+    "name": "a schema's $refs do not go round",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "agent.input_schema",
+        "value": {
+          "type": "object",
+          "required": [
+            "text"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            },
+            "a": {
+              "$ref": "#/$defs/a"
+            }
+          },
+          "$defs": {
+            "a": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/b"
+                }
+              ]
+            },
+            "b": {
+              "$ref": "#/$defs/a"
+            }
+          }
+        }
+      },
+      {
+        "put": "agent.schedule",
+        "value": {
+          "type": "interval",
+          "seconds": 600
+        }
+      }
+    ],
+    "problems": [
+      "error /agent/input_schema: its $refs lead back to where they started"
+    ]
   }
 ]

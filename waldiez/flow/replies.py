@@ -8,16 +8,11 @@ own structured mode, a tool) is the engine's business; what counts as a match is
 decided here, once, with the full JSON Schema the flow gives.
 """
 
-from typing import TYPE_CHECKING
-
-from jsonschema import Draft202012Validator
 from pydantic import JsonValue
 
 from .errors import pointer
 from .model import JsonSchema
-
-if TYPE_CHECKING:
-    from jsonschema.protocols import Validator
+from .schemas import validator
 
 #: How many of a reply's problems are named; the rest are counted.
 NAMED_PROBLEMS = 5
@@ -29,12 +24,8 @@ def reply_problems(schema: JsonSchema, value: JsonValue) -> list[str]:
     Each problem names where it is (a JSON pointer into the reply) unless it is
     about the whole reply. Empty when ``value`` matches.
     """
-    found = [(pointer(e.absolute_path), e.message) for e in _validator(schema).iter_errors(value)]
+    found = [(pointer(e.absolute_path), e.message) for e in validator(schema).iter_errors(value)]
     return [f"at {at}: {message}" if at != "" else message for at, message in sorted(found)]
-
-
-def _validator(schema: JsonSchema) -> "Validator":
-    return Draft202012Validator(schema)
 
 
 def mismatch(who: str, problems: list[str]) -> str:
