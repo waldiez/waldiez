@@ -3,6 +3,7 @@
 
 import os
 import sys
+import warnings
 from pathlib import Path
 
 import pytest
@@ -77,3 +78,24 @@ def test_no_settings_file_but_those_is_looked_for(
     monkeypatch.setenv("WACTORZ_ENV_FILE", "mine.env")
     _ = _ran(monkeypatch, ["edit"])
     assert os.environ["WACTORZ_ENV_FILE"] == "mine.env"
+
+
+def _heard(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """What is warned of once the command runs, of asyncssh's code and of a tool's."""
+    with warnings.catch_warnings(record=True) as caught:
+        _ = _ran(monkeypatch, ["edit"])
+        for module in ("asyncssh.crypto.dsa", "tools"):
+            warnings.warn_explicit(module, UserWarning, f"{module}.py", 1, module=module)
+    return [str(warning.message) for warning in caught]
+
+
+def test_asyncssh_s_warnings_are_not_the_reader_s(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("WACTORZ_ENV_FILE", "")
+    with warnings.catch_warnings():
+        warnings.resetwarnings()
+        assert _heard(monkeypatch) == ["tools"]
+        warnings.simplefilter("always")  # as `python -W always` asks
+        assert _heard(monkeypatch) == ["asyncssh.crypto.dsa", "tools"]

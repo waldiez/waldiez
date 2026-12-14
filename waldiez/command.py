@@ -11,6 +11,7 @@ variable already set wins over the file. No other file is read.
 
 import os
 import sys
+import warnings
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -37,6 +38,9 @@ def main() -> None:
     # Else wactorz looks for a .env of its own, upwards from where it is installed: one in a
     # project's virtual environment would take that project's keys, wherever this is run.
     _ = os.environ.setdefault("WACTORZ_ENV_FILE", "")
+    # asyncssh, which wactorz imports, uses what newer cryptography releases deprecate: nothing
+    # for the person at the terminal to do. After the filters given (`python -W`), which win.
+    warnings.filterwarnings("ignore", module=r"asyncssh\.", append=True)
     # Only now: importing the commands imports wactorz, which reads its settings then.
     from waldiez.cli import main as command  # noqa: PLC0415
 
