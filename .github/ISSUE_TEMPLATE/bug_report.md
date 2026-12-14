@@ -12,7 +12,7 @@ labels: bug
 
 ## Expected Behavior
 
-<!-- How did you expect to happen? -->
+<!-- What did you expect to happen? -->
 
 ## Actual Behavior
 

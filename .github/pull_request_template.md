@@ -9,7 +9,7 @@
 <!-- You can check the boxes now or later by just clicking on them. -->
 <!-- Replace a tick box with NA if the item is not applicable to your PR. -->
 
-- [ ] PR only contains one change (considered splitting up PR)
+- [ ] PR only contains one change (consider splitting it up otherwise)
 - [ ] tests added
 - [ ] documentation updated (if necessary)
-- [ ] `CHANGELOG.md` updated (if necessary)
+- [ ] `make check` passes

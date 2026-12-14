@@ -6,8 +6,8 @@ Waldiez 0.8 is not released yet: it runs from a checkout of the
 ```sh
 git clone https://github.com/waldiez/waldiez
 cd waldiez
-uv sync --extra dev
-make build    # the editor's pages and the notebook view, once, with bun (https://bun.sh)
+make install-dev    # the Python side with uv, the editor's with bun (https://bun.sh)
+make build          # the editor's pages and the notebook view, once
 ```
 
 The steps below use the [reflection example](examples.md): a writer drafts a blog post,

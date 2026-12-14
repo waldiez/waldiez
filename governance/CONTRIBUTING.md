@@ -2,7 +2,7 @@
 
 Thank you for your interest in contributing to our projects! This document outlines the guidelines for contributing to Waldiez projects, including how to report issues, submit code changes, and adhere to our code of conduct.
 
-## [Project Specific Guidelines]
+## Project-specific guidelines
 
 Each project may have its own specific guidelines for contributing. Please refer to the project's CONTRIBUTING.md file for any additional instructions or requirements. If a project does not have a specific CONTRIBUTING.md file, you can follow the general guidelines outlined in this document.
 
@@ -28,11 +28,11 @@ If you would like to contribute code changes, please follow these steps:
 1. Fork the repository (prefer the dev branch if available) and create a new branch for your changes.
 2. Work on your changes in the new branch. Ensure that your code adheres to our coding standards and best practices.
 3. Run tests to ensure that your changes do not introduce any new issues.
-4. Submit a pull request to the dev (or main a dev is not available) branch of the original repository.
+4. Submit a pull request to the dev (or main if there is no dev) branch of the original repository.
 5. Include a description of your changes and reference any related issues in the pull request.
 6. Ensure that your pull request passes all checks and adheres to our contribution guidelines.
 7. Be responsive to feedback and make any necessary changes to your pull request.
-8. Once your pull request is approved, it will be merged into the main branch.
+8. Once your pull request is approved, it will be merged.
 9. Celebrate your contribution to the Waldiez community!
 
 ## Contributor License Agreement (CLA)

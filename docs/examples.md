@@ -26,9 +26,9 @@ itself, and a notebook that runs it. In the repository, each is a folder of
 | [The morning paper](../examples/morning-paper/README.md) | a flow on a schedule, which publishes what it made only once a checker has compared it with its source |
 | [Purchase requests](../examples/purchases/README.md) | a person approving a step, only when it is needed, for as long as it takes; requests taken from a topic |
 
-Each is checked on every change: it loads with nothing to say, exports, runs on the `fake`
-model (but for one that asks a wactorz agent, which needs a wactorz), and its notebook is
-current.
+Each is checked on every change: it loads with nothing to say, exports, runs on canned
+replies, and its notebook is current. The `fake` model takes most of them to their end, but
+not those that need a reply with fields, a choice or the network: those need a real model.
 
 ```sh
 waldiez run examples/standup-comedians/standup-comedians.waldiez --llm fake

@@ -1,8 +1,66 @@
-# Security Policy
+# Security policy
 
-## Reporting a Vulnerability
+## Reporting a vulnerability
 
-Please report security issues by emailing `development @ waldiez.io` .
+Please email `development @ waldiez.io`, and do not open a public issue. Say:
 
-The project maintainers will then work with you to resolve any issues where required, prior to any
-public disclosure.
+- the version (`waldiez --version`), and wactorz's if it is involved;
+- where the flow ran: `waldiez run` or `waldiez edit`, a notebook, an exported agent, or the
+  flow runner;
+- the steps that show it, with a flow file if one is needed.
+
+We will confirm the report, agree with you when to make it public, and credit you in the
+release notes unless you would rather we did not.
+
+## Supported versions
+
+| Version | Supported |
+| --- | --- |
+| 0.8.x | yes |
+| before 0.8 | no |
+
+Fixes are released on the latest 0.8 release.
+
+## What is yours to trust
+
+**A flow you run can be code.** Its module tools are Python files beside it, and an MCP server
+given by `command` is a program it starts. Both run as you, with your files and your
+environment, under `waldiez run`, `waldiez edit`'s Run, a notebook and an exported agent.
+Exporting a flow can import its tools too. Run or export a flow from someone else only after
+reading it and the files beside it. Opening, editing or validating one runs none of its code.
+
+**Models act on what they read.** A web page, a message or a tool's result can tell a model
+what to do, and nothing here can separate that from your instructions. Give a participant only
+the tools it needs, and put what must not happen behind a person's approval or a check in a
+tool's own code, as [Purchase requests](examples/purchases/README.md) does, not in a prompt.
+
+**What goes over the broker is readable there.** A flow agent publishes its runs' turns on
+MQTT. What looks like a secret is replaced first, which is best effort. Use a broker you
+trust, with TLS and credentials.
+
+**An agent keeps its runs.** Runs not finished, and the last finished ones, are kept with
+their input and replies in wactorz's state, to resume and to replay. Protect that folder as
+you would the data.
+
+## What waldiez guards
+
+**The flow runner takes flows as data.** A flow sent to a running wactorz may have been
+written by a model, so it cannot bring code, start a program, install a package or reach an
+address of its own. It may ask only the actors and call only the models the deployment
+allows, within its [limits](docs/running.md#send-it-as-data-the-flow-runner). A spawn cannot
+change those settings. A way around any of this is a vulnerability.
+
+**`waldiez edit` answers its own page only.** It listens on this machine, refuses requests
+made under another host's name or from another page, and asks for the token in the address it
+prints: whoever has that address can read and write the folder's flows, and run them. It reads
+and writes only `.waldiez` files directly in that folder.
+
+**Keys stay out of flows.** A flow file names neither keys nor model endpoints: they come from
+the environment, and an export lists only the variables' names. A key written by hand into a
+prompt, a tool's arguments or an MCP server's `url` is part of the file, and is shared
+with it.
+
+**The dashboard tab is as open as wactorz's dashboard.** Its routes start, stop and step runs,
+which cost money. They are behind the dashboard's own sign-in (`API_KEY`) and its check of
+where a request comes from. See
+[wactorz's security policy](https://github.com/waldiez/wactorz/blob/main/SECURITY.md).
