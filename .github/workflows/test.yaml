@@ -4,13 +4,15 @@ on:
   push:
     branches: [main, dev]
   pull_request:
+  # A release runs all of this first (publish.yaml).
+  workflow_call:
 
 permissions:
   contents: read
 
-# A newer push to a branch replaces the run of the one before.
+# A newer push to a branch replaces the run of the one before; a release's run is its own.
 concurrency:
-  group: test-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

@@ -57,3 +57,19 @@ Keep a pull request to one change, and give it a title as
 An example is a folder in `examples/`, with its flow, a README, a notebook, and its tools if it
 has any. `tests/test_example_folders.py` runs each on canned replies, and `make try-examples`
 on a real model.
+
+## A release
+
+For maintainers. The Python package and `@waldiez/react` are released together, from one tag.
+
+1. Set the version in `waldiez/_version.py`, and as npm writes it in
+   `frontend/react/package.json` (`0.8.0a1` is `0.8.0-alpha.1`). Give the version's heading in
+   the [changelog](CHANGELOG.md) its date. `python -m scripts.release v0.8.0a1` says what is
+   missing, or shows the release's notes.
+2. Once that is on GitHub, run the `publish` workflow by hand on it: a rehearsal, which does
+   everything but publish.
+3. Tag that commit `v0.8.0a1` and push the tag. npm gets a pre-release under `next`. If a step
+   fails, run the failed jobs again: what is already published is left alone.
+
+Neither registry has a token here. Each trusts `.github/workflows/publish.yaml` by its name, with
+the environment `npmi` on npm and `pypi` on PyPI.
