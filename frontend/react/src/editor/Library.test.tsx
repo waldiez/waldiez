@@ -113,7 +113,7 @@ test("picking one selects it, and the one selected is marked", async () => {
 
 test("a participant is added to the conversation selected, or the one its participant was picked in", async () => {
     const inDesk = show(support(), { kind: "conversation", id: "desk" });
-    expect(screen.getByText("Added to Desk.")).toBeDefined();
+    expect(screen.getByText("A new one joins Desk.")).toBeDefined();
     await userEvent.click(screen.getByRole("button", { name: "+ llm" }));
     expect(inDesk.changes[0]?.selection).toEqual({ kind: "participant", id: "llm-1", conversation: "desk" });
 });
@@ -130,7 +130,9 @@ test("picked in a frame, a participant's frame is where the next goes; else nowh
 
 test("with nothing that holds participants selected, one is added to no conversation", async () => {
     const shown = show(support(), { kind: "participant", id: "triage" });
-    expect(screen.getByText("Added to no conversation yet.")).toBeDefined();
+    expect(
+        screen.getByText("A new one joins no conversation: select one first to add it there."),
+    ).toBeDefined();
     await userEvent.click(screen.getByRole("button", { name: "+ human" }));
     expect(shown.changes[0]?.selection).toEqual({ kind: "participant", id: "human-1" });
 });

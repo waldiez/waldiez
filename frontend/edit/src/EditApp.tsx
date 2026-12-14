@@ -3,7 +3,8 @@
  */
 /**
  * The page `waldiez edit` serves: the folder's flows, one open in the editor,
- * New, and Save (or Ctrl+S) back into the folder. A file dropped on the page
+ * New, and Save (or Ctrl+S) back into the folder; an empty folder offers
+ * examples to start from. A file dropped on the page
  * opens too, as a copy the folder has once saved. Leaving a flow with changes
  * not saved, for another or a new one, asks first; so does closing the page.
  * A flow runner's refusals are judged by this machine's `WALDIEZ_*` settings.
@@ -25,6 +26,7 @@ import logo from "../../assets/logo.svg";
 import { ANY_VERSION, ApiError, type Api, type FolderState } from "./api";
 import { openDropped, openFile, openNew, said, type Opened } from "./opening";
 import { RunView } from "./RunView";
+import { Starting } from "./Starting";
 import { useRunning } from "./useRunning";
 import { useTools } from "./useTools";
 
@@ -248,7 +250,7 @@ export function EditApp({ api }: EditAppProps): ReactElement {
                 />
             )}
             <div className="wz-edit-stage" hidden={trial !== undefined}>
-                <Stage shown={shown} host={host} onChange={onChange} />
+                <Stage shown={shown} host={host} onOpen={show} onChange={onChange} />
             </div>
         </main>
     );
@@ -419,17 +421,21 @@ function Bar({ folder, shown, canSave, status, onOpen, onNew, onSave }: BarProps
 function Stage({
     shown,
     host,
+    onOpen,
     onChange,
 }: {
     readonly shown: Shown | undefined;
     readonly host: EditorHost;
+    readonly onOpen: (opened: Opened) => void;
     readonly onChange: (doc: JsonObject) => void;
 }): ReactElement {
     if (shown === undefined) {
         return (
-            <p className="wz-edit-empty">
-                No flows here yet: name one and press New, or drop a .waldiez file here.
-            </p>
+            <Starting
+                onExample={({ file, doc }) => {
+                    onOpen({ name: file, written: false, doc });
+                }}
+            />
         );
     }
     if (!("doc" in shown)) {

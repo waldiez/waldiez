@@ -8,6 +8,7 @@ import { axeRun } from "../../testing/axe";
 import { example, put, type Json } from "../../testing/flows";
 import type { Answer, PanelHost } from "./host";
 import { PanelApp } from "./PanelApp";
+import { RELIST_GAP_MS } from "./relist";
 
 beforeEach(() => {
     sessionStorage.clear(); // the tab keeps its flow there
@@ -210,15 +211,23 @@ test("an agent that publishes without running reads the list once a gap, not onc
         text: "x",
         cost_usd: 0,
     };
-    for (let i = 0; i < 50; i += 1) {
-        await host.send("extensions/waldiez/ghost/turns", { ...turn, run: `r${String(i)}` });
+    // However long the events take to send, they come within one gap.
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    try {
+        for (let i = 0; i < 50; i += 1) {
+            await host.send("extensions/waldiez/ghost/turns", { ...turn, run: `r${String(i)}` });
+        }
+        await act(async () => {
+            await Promise.resolve();
+        });
+        expect(host.listings()).toHaveLength(2); // the first, and one for the ghost
+        expect(screen.queryByRole("button", { name: "ghost" })).toBeNull();
+        unmount(); // the reading waiting out the gap is cancelled
+        vi.advanceTimersByTime(2 * RELIST_GAP_MS);
+        expect(host.listings()).toHaveLength(2);
+    } finally {
+        vi.useRealTimers();
     }
-    await act(async () => {
-        await Promise.resolve();
-    });
-    expect(host.listings()).toHaveLength(2); // the first, and one for the ghost
-    expect(screen.queryByRole("button", { name: "ghost" })).toBeNull();
-    unmount(); // the reading waiting out the gap is cancelled
 });
 
 test("a flow the server lists that is not a flow says what is wrong", async () => {

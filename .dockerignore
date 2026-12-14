@@ -3,6 +3,8 @@
 *
 !frontend
 !tests/flows
+!examples
+examples/*/*.webp
 !waldiez
 !pyproject.toml
 !uv.lock

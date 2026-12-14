@@ -15,6 +15,7 @@ async def test_a_first_flow_from_nothing_to_a_run(watched: Watched, tmp_path: Pa
     async with editing(tmp_path, tmp_path, settings()) as address:
         _ = await page.goto(address)
         await page.get_by_placeholder("New flow's name").wait_for()
+        await page.get_by_role("button", name="Ask a specialist").wait_for()
         await watched.look("an empty folder")
 
         await page.get_by_placeholder("New flow's name").fill("support desk")

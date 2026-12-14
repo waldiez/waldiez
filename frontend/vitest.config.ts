@@ -15,13 +15,20 @@ export default defineConfig({
     plugins: [react()],
     resolve: { alias: { "@waldiez/react": library } },
     // The Python side's example flows and schema are read, and nothing else outside this folder.
-    server: { fs: { allow: [".", "../tests/flows", "../tests/conformance", "../waldiez/flow/schema"] } },
+    server: {
+        fs: {
+            allow: [".", "../examples", "../tests/flows", "../tests/conformance", "../waldiez/flow/schema"],
+        },
+    },
     test: {
         environment: "happy-dom",
         globals: true,
         include: ["{react,site,panel,edit,widget}/src/**/*.test.{ts,tsx}"],
         setupFiles: ["./scripts/test-setup.ts"],
         restoreMocks: true,
+        // Far above the slowest test: for one that never ends, not for a busy machine.
+        testTimeout: 60_000,
+        hookTimeout: 60_000,
         env: { WALDIEZ_REPO: repo },
         coverage: {
             provider: "v8",

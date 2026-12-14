@@ -157,7 +157,7 @@ export function roomOf(graph: Graph, frame: string, paths: ReadonlyMap<string, R
 }
 
 /** About how wide the canvas draws ``label``, its box included. */
-function labelWidth(label: string): number {
+export function labelWidth(label: string): number {
     return label.length * 6 + 8;
 }
 

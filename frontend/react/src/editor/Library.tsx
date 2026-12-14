@@ -227,8 +227,8 @@ export function Library({
             </div>
             <p className="wz-field-hint">
                 {target === undefined
-                    ? "Added to no conversation yet."
-                    : `Added to ${wordsFor(doc, "conversations")(target)}.`}
+                    ? "A new one joins no conversation: select one first to add it there."
+                    : `A new one joins ${wordsFor(doc, "conversations")(target)}.`}
             </p>
             <h3 className="wz-library-head">Models</h3>
             {list("model", byId(doc, "models"))}

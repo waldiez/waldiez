@@ -14,6 +14,7 @@ FROM docker.io/oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198
 WORKDIR /src
 COPY frontend/ frontend/
 COPY tests/flows/ tests/flows/
+COPY examples/ examples/
 COPY waldiez/ waldiez/
 WORKDIR /src/frontend
 RUN bun install --frozen-lockfile && bun run build

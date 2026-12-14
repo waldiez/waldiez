@@ -18,11 +18,13 @@ import {
     useReactFlow,
     useViewportStore,
     type Edge,
+    type EdgeTypes,
     type NodeChangeset,
     type Viewport,
     type XYPosition,
 } from "@xyflow/react";
 import {
+    memo,
     useCallback,
     useEffect,
     useMemo,
@@ -50,6 +52,10 @@ import { layout, type Placements } from "./layout";
 import { followsNext, liveOf, speaksNext, type Live } from "./live";
 import { CARD_HANDLES, cardWords, HELD_WORDS, NODE_TYPES, type CanvasNode, type CardData } from "./nodes";
 import { isCurved, labelOf, LANE, rowPaths, type RowPath } from "./rows";
+import { StepEdge } from "./StepEdge";
+
+/** The canvas library's own step edge, but for where its label goes. */
+const EDGE_TYPES: EdgeTypes = { smoothstep: memo(StepEdge) };
 
 /** Light, dark, or whatever the reader's system is set to. */
 export type ColorScheme = "light" | "dark" | "system";
@@ -128,6 +134,7 @@ export function FlowCanvas({
             nodes={nodes}
             edges={edges}
             nodeTypes={NODE_TYPES}
+            edgeTypes={EDGE_TYPES}
             {...(colorMode === "system" ? {} : { forceColorMode: colorMode })}
             nodesDraggable={onMove !== undefined}
             // A click that wanders a pixel or two is still a click, not a move.

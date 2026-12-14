@@ -2,6 +2,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { checkFlow, parseFlow } from "@waldiez/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
 
@@ -19,6 +20,7 @@ import {
     type RunListener,
 } from "./api";
 import { EditApp } from "./EditApp";
+import { EXAMPLES } from "./Starting";
 
 /** A folder held in memory, as the server would answer for it. */
 class Memory implements Api {
@@ -228,6 +230,27 @@ test("leaving a flow with changes not saved asks first: staying keeps them, disc
     await user.click(screen.getByRole("button", { name: "Discard them" }));
     expect(await screen.findByRole("heading", { name: "Support desk" })).toBeDefined();
     expect(save().disabled).toBe(true);
+});
+
+test("an empty folder offers examples, each opened as a copy that Save writes", async () => {
+    const user = userEvent.setup();
+    const api = new Memory({});
+    render(<EditApp api={api} />);
+    await user.click(await screen.findByRole("button", { name: "Ask a specialist" }));
+    expect(screen.getByRole("heading", { name: "Ask a specialist" })).toBeDefined();
+    expect(flowPicker().value).toBe("specialists.waldiez");
+    expect(save().disabled).toBe(false);
+    await user.click(save());
+    expect(await screen.findByText("Saved specialists.waldiez")).toBeDefined();
+});
+
+test("an example offered is whole in its one file: no tool of its own is Python, and it has no problem", () => {
+    for (const { doc, description } of EXAMPLES) {
+        const parsed = parseFlow(doc);
+        expect(parsed.ok && checkFlow(parsed.flow)).toEqual([]);
+        expect(JSON.stringify(doc)).not.toContain('"kind":"module"');
+        expect(description).not.toBe("");
+    }
 });
 
 test("a new flow is named, opened unsaved, and its file named for it", async () => {

@@ -139,6 +139,27 @@ body,
   color: var(--edit-dim);
 }
 
+.wz-edit-empty h2 {
+  margin: 24px 0 8px;
+  font-size: 1rem;
+  color: var(--edit-text);
+}
+
+.wz-edit-examples {
+  display: grid;
+  gap: 12px;
+  max-width: 80ch;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wz-edit-examples li {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+}
+
 /* ── a run from the page ────────────────────────────────────────────────── */
 
 .wz-edit-stage[hidden] {
