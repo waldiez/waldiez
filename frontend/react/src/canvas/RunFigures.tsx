@@ -12,9 +12,9 @@ import { maxTurns, own, type Flow } from "../flow";
 import type { Run, RunTimes } from "../run";
 import { dollars } from "./RunTimeline";
 
-/** The turn ``run`` is taking (or took last), and the most its conversation takes. */
+/** The turn ``run`` is taking (or took last, or is held after), and the most its conversation takes. */
 export function runTurn(flow: Flow, run: Run): { readonly turn: number; readonly max: number } | undefined {
-    const at = run.speaking ?? run.turns.at(-1);
+    const at = run.paused?.stop ?? run.speaking ?? run.turns.at(-1);
     const conversation = at === undefined ? undefined : own(flow.conversations, at.conversation);
     return at === undefined || conversation === undefined
         ? undefined

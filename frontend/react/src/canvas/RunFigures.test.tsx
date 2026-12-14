@@ -5,7 +5,7 @@ import { act, render, screen } from "@testing-library/react";
 
 import { defined, example } from "../../../testing/flows";
 import { parseFlow, type Flow } from "../flow";
-import { follow, NO_RUNS, type RunEvent } from "../run";
+import { follow, NO_RUNS, type RunEvent, type TurnEvent } from "../run";
 import { FlowView } from "./FlowView";
 import { elapsed, RunFigures, runTurn, TICK_MS } from "./RunFigures";
 
@@ -17,7 +17,7 @@ function review(): Flow {
     return parsed.flow;
 }
 
-const said = (n: number, cost: number): RunEvent => ({
+const said = (n: number, cost: number): TurnEvent => ({
     event: "turn",
     run: "r1",
     conversation: "review",

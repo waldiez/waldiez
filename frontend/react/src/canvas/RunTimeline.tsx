@@ -14,7 +14,7 @@ import type { Run, RunOutcome, Turn } from "../run";
 export interface RunTimelineProps {
     readonly flow: Flow;
     readonly run: Run;
-    /** Over its turns: what the run waits on a person for. */
+    /** Over its turns: where it is held, and what it waits on a person for. */
     readonly children?: ReactNode;
 }
 
@@ -70,7 +70,7 @@ export function RunTimeline({ flow, run, children }: RunTimelineProps): ReactEle
                 <span>{run.turns.length === 1 ? "1 turn" : `${String(run.turns.length)} turns`}</span>
                 <span>{dollars(run.cost)}</span>
                 {run.ended === undefined ? (
-                    <span className="wz-running">running</span>
+                    <span className="wz-running">{run.paused === undefined ? "running" : "paused"}</span>
                 ) : (
                     <Ending outcome={run.ended.outcome} reason={run.ended.reason} />
                 )}

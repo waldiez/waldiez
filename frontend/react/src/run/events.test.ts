@@ -43,6 +43,15 @@ const DONE = {
     output: { text: "v1" },
     total_cost_usd: 0.875,
 };
+const STANDING = { conversation: "review", depth: 0, turn: 2, speaker: "critic" };
+const STOP = { kind: "turn", ...STANDING, why: "default", transition: null };
+const PAUSED = {
+    run: "r1",
+    event: "paused",
+    stop: STOP,
+    open: [{ ...STANDING, context: { approval: "yes" } }],
+    spent_usd: 0.25,
+};
 
 test("the topic is the flow agent's own", () => {
     expect(eventsTopic("draft-review")).toBe("extensions/waldiez/draft-review/turns");
@@ -81,6 +90,21 @@ test("a turn starting or an end that says no cost cost nothing", () => {
     expect(readEvent(ended)).toEqual({ ...ended, cost_usd: 0 });
 });
 
+test("a pause reads as published, at each kind of stop", () => {
+    expect(readEvent({ ...PAUSED, seq: 4 })).toEqual({ ...PAUSED, seq: 4 });
+    for (const stop of [
+        { ...STOP, kind: "start" },
+        { ...STOP, kind: "end", why: "approved" },
+        { ...STOP, kind: "transition", transition: "approved" },
+    ]) {
+        expect(readEvent({ ...PAUSED, stop })).toEqual({ ...PAUSED, stop });
+    }
+    // Only a transition's stop names one.
+    const { transition: _transition, ...bare } = STOP;
+    expect(readEvent({ ...PAUSED, stop: bare })).toEqual(PAUSED);
+    expect(readEvent({ ...PAUSED, stop: { ...STOP, transition: "approved" } })).toEqual(PAUSED);
+});
+
 test.each([
     ["not an object", "turn"],
     ["a list", [TURN]],
@@ -110,6 +134,18 @@ test.each([
     ["a done with no reason", { ...DONE, reason: undefined }],
     ["a done in no known conversation", { ...DONE, conversation: 7 }],
     ["a done with no run", { ...DONE, run: undefined }],
+    ["a pause nowhere", { ...PAUSED, stop: null }],
+    ["a pause in no conversation", { ...PAUSED, stop: { ...STOP, conversation: "" } }],
+    ["a pause at another kind of stop", { ...PAUSED, stop: { ...STOP, kind: "handoff" } }],
+    ["a pause that does not say why", { ...PAUSED, stop: { ...STOP, why: null } }],
+    ["a pause at no one's turn", { ...PAUSED, stop: { ...STOP, speaker: "" } }],
+    ["a pause at a turn with no number", { ...PAUSED, stop: { ...STOP, turn: "2" } }],
+    ["a pause at a transition it does not name", { ...PAUSED, stop: { ...STOP, kind: "transition" } }],
+    ["a pause with nothing open", { ...PAUSED, open: undefined }],
+    ["a pause with something else open", { ...PAUSED, open: ["review"] }],
+    ["a pause with a conversation open nowhere", { ...PAUSED, open: [{ context: {} }] }],
+    ["a pause with a context that is a list", { ...PAUSED, open: [{ ...STANDING, context: [] }] }],
+    ["a pause with an endless cost", { ...PAUSED, spent_usd: Number.POSITIVE_INFINITY }],
     ["an event numbered from 0", { ...TURN, seq: 0 }],
     ["an event numbered in words", { ...TURN, seq: "3" }],
     ["a numbered event that is no event", { ...TURN, seq: 3, text: null }],

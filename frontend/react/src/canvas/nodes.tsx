@@ -23,6 +23,8 @@ export interface CardData extends Record<string, unknown> {
     readonly mood: Mood;
     /** What it just said, while it is the one speaking. */
     readonly said?: string;
+    /** The run is held before its turn. */
+    readonly next?: boolean;
 }
 export interface FrameData extends Record<string, unknown> {
     readonly node: FrameNode;
@@ -53,6 +55,14 @@ export const MOOD_WORDS: Readonly<Record<Mood, string>> = {
     waiting: "waiting",
     failed: "failed",
 };
+
+/** What a card says of a participant in a run: that it speaks next, in a held one, or its mood. */
+export function cardWords({ mood, next }: Pick<CardData, "mood" | "next">): string {
+    return next === true ? "speaks next" : MOOD_WORDS[mood];
+}
+
+/** What a frame says while the run is held at its start or its end. */
+export const HELD_WORDS = { start: "starts next", end: "ends next" } as const;
 
 /** A frame's handles: its sides for the sequence, its top for sub-conversations. */
 export const FRAME_HANDLES = {
@@ -151,7 +161,8 @@ function Ends({ row = false }: { readonly row?: boolean }): ReactElement {
 }
 
 function Card({ data }: NodeProps<CardNode>): ReactElement {
-    const { node, mood, said } = data;
+    const { node, mood, said, next } = data;
+    const words = cardWords(data);
     const { data: participant } = node;
     const kind: CharacterKind = participant.kind;
     const character = {
@@ -161,7 +172,7 @@ function Card({ data }: NodeProps<CardNode>): ReactElement {
     };
     const { model } = node;
     return (
-        <div className={`wz-card wz-kind-${kind}`} data-mood={mood}>
+        <div className={`wz-card wz-kind-${kind}`} data-mood={mood} data-held={next === true}>
             <Ends row />
             {node.turn === undefined ? null : (
                 <span className="wz-card-turn" title={`Takes turn ${String(node.turn)} in order`}>
@@ -189,17 +200,36 @@ function Card({ data }: NodeProps<CardNode>): ReactElement {
                         {node.facts.join(" · ")}
                     </div>
                 )}
-                {MOOD_WORDS[mood] === "" ? null : <div className="wz-mood">{MOOD_WORDS[mood]}</div>}
+                {words === "" ? null : <div className="wz-mood">{words}</div>}
             </div>
             {said === undefined ? null : <p className="wz-said">{said}</p>}
         </div>
     );
 }
 
+/** Where a run stands in a conversation, beyond its turns: held, or ended and how. */
+function Standing({ live }: { readonly live: FrameLive }): ReactElement {
+    return (
+        <>
+            {live.held === undefined ? null : <span className="wz-frame-held">{HELD_WORDS[live.held]}</span>}
+            {live.ended === undefined ? null : (
+                <span className="wz-frame-ended" data-outcome={live.ended.outcome}>
+                    {ending(live.ended.outcome, live.ended.reason).words}
+                </span>
+            )}
+        </>
+    );
+}
+
 function Frame({ data }: NodeProps<FrameBoxNode>): ReactElement {
     const { node, live } = data;
     return (
-        <div className="wz-frame" data-current={live?.current === true} data-outcome={live?.ended?.outcome}>
+        <div
+            className="wz-frame"
+            data-current={live?.current === true}
+            data-held={live?.held !== undefined}
+            data-outcome={live?.ended?.outcome}
+        >
             <FrameEnds />
             <div className="wz-frame-head">
                 {node.step === undefined ? null : <span className="wz-step">{node.step}</span>}
@@ -214,11 +244,7 @@ function Frame({ data }: NodeProps<FrameBoxNode>): ReactElement {
                         {fact}
                     </span>
                 ))}
-                {live?.ended === undefined ? null : (
-                    <span className="wz-frame-ended" data-outcome={live.ended.outcome}>
-                        {ending(live.ended.outcome, live.ended.reason).words}
-                    </span>
-                )}
+                {live === undefined ? null : <Standing live={live} />}
             </div>
             <div className="wz-frame-foot">
                 {node.chips.map(chip => (

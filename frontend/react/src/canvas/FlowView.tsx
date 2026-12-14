@@ -6,7 +6,8 @@
  * turns of that run, a picker when there are several, and over its turns the
  * questions it waits on a person for, when its host gives them (another run's
  * are one click away). A host that can stop runs gets "Stop run" beside the
- * figures of the one followed, while it goes.
+ * figures of the one followed, while it goes; one that can step runs gets the
+ * buttons that do over the turns, where a run that is held says what is next.
  *
  * It styles itself (its stylesheet goes in the page once, however many views
  * there are), so an embedder imports nothing but the component, and it works
@@ -24,6 +25,7 @@ import { Questions, type Asked } from "./Questions";
 import { RunFigures } from "./RunFigures";
 import { RunPicker } from "./RunPicker";
 import { RunTimeline } from "./RunTimeline";
+import { StepPanel, type Stepping } from "./StepPanel";
 import { Styles } from "./Styles";
 
 /** The run's turns and what it asks a person; questions no run shown asks, on their own. */
@@ -34,6 +36,7 @@ function Side({
     questions = NO_QUESTIONS,
     onAnswer,
     onPick,
+    stepping,
 }: {
     readonly flow: Flow;
     readonly runs: Runs;
@@ -41,6 +44,7 @@ function Side({
     readonly questions: readonly Asked[] | undefined;
     readonly onAnswer: ((id: string, answer: string) => void) | undefined;
     readonly onPick: (run: string) => void;
+    readonly stepping: Stepping | undefined;
 }): ReactElement | null {
     // A run not kept here (begun before the page was opened) is answered with the one shown.
     const asked = questions.filter(q => q.run === undefined || q.run === run?.id || !runs.byId.has(q.run));
@@ -69,6 +73,7 @@ function Side({
     if (run !== undefined) {
         return (
             <RunTimeline flow={flow} run={run}>
+                <StepPanel key={run.id} flow={flow} run={run} stepping={stepping} />
                 {shown}
             </RunTimeline>
         );
@@ -160,6 +165,11 @@ export interface FlowViewProps {
     readonly times?: ReadonlyMap<string, RunTimes>;
     /** Stops a run: "Stop run" is offered for the run followed while it goes, if `can` says so. */
     readonly stop?: Stopping;
+    /**
+     * Steps runs: "Step", "Go on" and "Pause" are offered over the turns of the run followed
+     * while it goes, if `can` says so. Where a held run is shows either way.
+     */
+    readonly stepping?: Stepping;
 }
 
 export function FlowView({
@@ -171,6 +181,7 @@ export function FlowView({
     onAnswer,
     times,
     stop: latestStop,
+    stepping: latestStepping,
 }: FlowViewProps): ReactElement {
     // What a run tells can resize the canvas (its turns beside it, the bar above it). The
     // canvas hears of a new size while the browser lays the page out, and React then draws
@@ -179,6 +190,7 @@ export function FlowView({
     const runs = useDeferredValue(latestRuns);
     const questions = useDeferredValue(latestQuestions);
     const stop = useDeferredValue(latestStop);
+    const stepping = useDeferredValue(latestStepping);
     // The run the reader picked; while none is, the view follows the newest.
     const [picked, setPicked] = useState<string | undefined>(undefined);
     const followed = picked !== undefined && runs.byId.has(picked) ? picked : runs.order.at(-1);
@@ -213,6 +225,7 @@ export function FlowView({
                     questions={questions}
                     onAnswer={onAnswer}
                     onPick={setPicked}
+                    stepping={stepping}
                 />
             </div>
             <ProblemList problems={problems} />

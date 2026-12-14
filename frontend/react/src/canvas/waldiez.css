@@ -266,6 +266,15 @@
 .waldiez .wz-card[data-mood="waiting"] {
   opacity: 0.6;
 }
+.waldiez .wz-card[data-held="true"] {
+  opacity: 1;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--wz-focus) 45%, transparent);
+}
+.waldiez .wz-card[data-held="true"] .wz-mood,
+.waldiez .wz-frame-held {
+  color: var(--wz-focus);
+  font-size: 12px;
+}
 .waldiez .wz-card[data-mood="failed"] {
   border-color: var(--wz-fail);
 }
@@ -351,6 +360,9 @@
 
 .waldiez .wz-frame[data-current="true"] {
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--wz-frame) 30%, transparent);
+}
+.waldiez .wz-frame[data-held="true"] {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--wz-focus) 45%, transparent);
 }
 .waldiez .wz-frame[data-outcome="failure"] {
   border-color: var(--wz-fail);
@@ -1546,6 +1558,11 @@
   cursor: pointer;
 }
 
+.waldiez .wz-edge.wz-edge-held .react-flow__edge-path {
+  stroke: var(--wz-focus);
+  stroke-width: 3;
+}
+
 .waldiez .wz-edge.wz-picked .react-flow__edge-path {
   stroke: var(--wz-focus);
   stroke-width: 2.5;
@@ -1740,6 +1757,66 @@
 
 .waldiez .wz-catalog-missing {
   color: var(--wz-warn);
+}
+
+/* ── stepping a run ─────────────────────────────────────────────────────── */
+
+.waldiez .wz-stepping {
+  max-height: 60%;
+  overflow-y: auto;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--wz-line);
+}
+
+.waldiez .wz-stepping > p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.waldiez .wz-stepping-why {
+  font-size: 13px;
+  color: var(--wz-dim);
+}
+
+.waldiez .wz-stepping summary {
+  margin-top: 6px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.waldiez .wz-stepping pre {
+  margin: 4px 0 0;
+  max-height: 14em;
+  overflow: auto;
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.waldiez .wz-stepping-buttons {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.waldiez .wz-stepping-buttons button {
+  font: inherit;
+  color: var(--wz-text);
+  background: var(--wz-bg);
+  border: 1px solid var(--wz-line);
+  border-radius: 6px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+
+.waldiez .wz-stepping-buttons button[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.waldiez .wz-stepping :is(button, summary):focus-visible {
+  outline: 2px solid var(--wz-focus);
+  outline-offset: 1px;
 }
 
 /* ── what a run waits on a person for ───────────────────────────────────── */

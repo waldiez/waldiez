@@ -10,6 +10,7 @@ export { layout, placeName, type Placed, type Placements } from "./layout";
 export { elapsed, RunFigures, runTurn, TICK_MS, type RunFiguresProps } from "./RunFigures";
 export { RunPicker, type RunPickerProps } from "./RunPicker";
 export { RunTimeline, type RunTimelineProps } from "./RunTimeline";
+export { StepPanel, type Stepping, type StepPanelProps } from "./StepPanel";
 export { Styles } from "./Styles";
 export { FlowChips, flowChips } from "./FlowChips";
 export {

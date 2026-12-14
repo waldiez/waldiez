@@ -7,6 +7,7 @@ import {
     readEvent,
     type DoneEvent,
     type EndEvent,
+    type PausedEvent,
     type RunEvent,
     type SpeakingEvent,
     type TurnEvent,
@@ -48,9 +49,51 @@ function done(run: string, outcome: DoneEvent["outcome"], conversation: string |
     return { event: "done", run, outcome, conversation, reason: outcome, output: null, total_cost_usd: null };
 }
 
+function paused(run: string, conversation: string, n: number, kind: "start" | "turn" | "end"): PausedEvent {
+    const place = { conversation, depth: 0, turn: n, speaker: "writer" };
+    const stop = { kind, ...place, why: "default", transition: null };
+    return { event: "paused", run, stop, open: [{ ...place, context: { n } }], spent_usd: 9 };
+}
+
 function play(events: readonly RunEvent[]): Runs {
     return events.reduce(follow, NO_RUNS);
 }
+
+test("a run is held from a pause to its next event, at no cost", () => {
+    const pause = paused("r1", "review", 1, "turn");
+    const told = [turn("r1", "review", 1, "writer", 0.25), pause];
+    const held = play(told).byId.get("r1");
+    expect(held?.paused).toEqual({ stop: pause.stop, open: pause.open });
+    expect(held?.pauses).toBe(1);
+    expect(held?.cost).toBe(0.25);
+    expect(held?.conversations.get("review")).toEqual({ turns: 1 });
+    for (const next of [
+        speaking("r1", "review", 2, "critic"),
+        end("r1", "review", "success"),
+        done("r1", "stopped"),
+    ]) {
+        const gone = play([...told, next]).byId.get("r1");
+        expect(gone).not.toHaveProperty("paused");
+        expect(gone?.pauses).toBe(1);
+    }
+    expect(play([...told, paused("r1", "review", 1, "end")]).byId.get("r1")?.pauses).toBe(2);
+});
+
+test("a run held before its end is making no turn: the one that failed is over", () => {
+    const run = play([speaking("r1", "review", 1, "writer"), paused("r1", "review", 0, "end")]).byId.get(
+        "r1",
+    );
+    expect(run).not.toHaveProperty("speaking");
+});
+
+test("a conversation held before it starts again has no turns yet, and has not ended", () => {
+    const run = play([
+        turn("r1", "review", 1, "writer"),
+        end("r1", "review", "success"),
+        paused("r1", "review", 0, "start"),
+    ]).byId.get("r1");
+    expect(run?.conversations.get("review")).toEqual({ turns: 0 });
+});
 
 test("a run's turns, cost and last speaker", () => {
     const runs = play([turn("r1", "review", 1, "writer", 0.25), turn("r1", "review", 2, "critic", 0.5)]);

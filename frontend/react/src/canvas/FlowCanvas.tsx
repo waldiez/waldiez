@@ -33,15 +33,22 @@ import {
 } from "react";
 
 import { known, type Flow } from "../flow";
-import type { Run } from "../run";
+import type { Run, RunStop } from "../run";
 import { callEnds, type Ends } from "./calls";
 import { dropping, type OnDrop } from "./dropping";
-import { flowGraph, type Graph, type GraphEdge, type GraphNode, type ParticipantNode } from "./graph";
+import {
+    flowGraph,
+    type FrameNode,
+    type Graph,
+    type GraphEdge,
+    type GraphNode,
+    type ParticipantNode,
+} from "./graph";
 import { triggerLines } from "./binding";
 import { Legend } from "./Legend";
 import { layout, type Placements } from "./layout";
-import { liveOf, type Live } from "./live";
-import { CARD_HANDLES, MOOD_WORDS, NODE_TYPES, type CanvasNode, type CardData } from "./nodes";
+import { followsNext, liveOf, speaksNext, type Live } from "./live";
+import { CARD_HANDLES, cardWords, HELD_WORDS, NODE_TYPES, type CanvasNode, type CardData } from "./nodes";
 import { isCurved, labelOf, LANE, rowPaths, type RowPath } from "./rows";
 
 /** Light, dark, or whatever the reader's system is set to. */
@@ -95,7 +102,10 @@ export function FlowCanvas({
             })),
         [placed, isPicked, dragging.moving],
     );
-    const edges = useMemo(() => labelsLast(canvasEdges(graph, isEdgePicked)), [graph, isEdgePicked]);
+    const edges = useMemo(
+        () => labelsLast(canvasEdges(graph, isEdgePicked, live.stop)),
+        [graph, isEdgePicked, live.stop],
+    );
     const pickEdge = useMemo(() => edgePicker(graph, onPickEdge), [graph, onPickEdge]);
     // Picking comes as a selection change, from a click or from Enter on a focused node.
     const onNodesChange = useCallback(
@@ -328,7 +338,12 @@ export function addedFrames(
 function cardData(node: ParticipantNode, live: Live): CardData {
     const mood = live.moods.get(node.id) ?? "idle";
     const said = mood === "speaking" ? live.last?.text : undefined;
-    return { node, mood, ...(said === undefined ? {} : { said }) };
+    return {
+        node,
+        mood,
+        ...(said === undefined ? {} : { said }),
+        ...(speaksNext(node, live.stop) ? { next: true } : {}),
+    };
 }
 
 /** The graph's nodes, placed, with the run's state in each. */
@@ -386,8 +401,12 @@ export function labelsLast(edges: readonly Edge[]): Edge[] {
     return edges.toSorted((a, b) => length(a) - length(b));
 }
 
-/** The graph's edges, as the canvas draws them. */
-export function canvasEdges(graph: Graph, isPicked: (edge: GraphEdge) => boolean = NOTHING_PICKED): Edge[] {
+/** The graph's edges, as the canvas draws them, with the one a run held at ``stop`` follows next. */
+export function canvasEdges(
+    graph: Graph,
+    isPicked: (edge: GraphEdge) => boolean = NOTHING_PICKED,
+    stop?: RunStop,
+): Edge[] {
     const names = new Map(graph.nodes.map(node => [node.id, nameOf(node)]));
     const ends = callEnds(graph);
     const paths = rowPaths(graph);
@@ -395,6 +414,7 @@ export function canvasEdges(graph: Graph, isPicked: (edge: GraphEdge) => boolean
         const label = labelOf(edge);
         const from = names.get(edge.source) ?? edge.source;
         const to = names.get(edge.target) ?? edge.target;
+        const held = followsNext(edge, stop);
         return {
             id: edge.id,
             source: edge.source,
@@ -405,9 +425,10 @@ export function canvasEdges(graph: Graph, isPicked: (edge: GraphEdge) => boolean
                 `wz-edge-${edge.kind}`,
                 ...(edge.failure === true ? ["wz-edge-failure"] : []),
                 ...(isPicked(edge) ? ["wz-picked"] : []),
+                ...(held ? ["wz-edge-held"] : []),
             ].join(" "),
             markerEnd: { type: MarkerType.ArrowClosed },
-            ariaLabel: `${KIND_WORDS[edge.kind]} from ${from} to ${to}${label === undefined ? "" : `: ${label}`}`,
+            ariaLabel: `${KIND_WORDS[edge.kind]} from ${from} to ${to}${label === undefined ? "" : `: ${label}`}${held ? ", taken next" : ""}`,
             ...(label === undefined ? {} : { label }),
             ...ends.get(edge.id),
             ...rowHandles(paths.get(edge.id)),
@@ -452,12 +473,8 @@ function spoken(node: GraphNode, live: Live): string {
     switch (node.type) {
         case "participant":
             return spokenCard(node, live);
-        case "frame": {
-            const state = live.frames.get(node.id);
-            const turns =
-                state === undefined ? "" : `, turn ${String(state.turns)} of ${String(node.maxTurns)}`;
-            return `Conversation ${node.title}${turns}`;
-        }
+        case "frame":
+            return spokenFrame(node, live);
         case "choose":
             return `Choose the next speaker, by ${node.by}`;
         case "start":
@@ -473,10 +490,18 @@ function spoken(node: GraphNode, live: Live): string {
     }
 }
 
+/** A frame as a screen reader names it: title, and how far a run has got in it. */
+function spokenFrame(node: FrameNode, live: Live): string {
+    const state = live.frames.get(node.id);
+    const turns = state === undefined ? "" : `, turn ${String(state.turns)} of ${String(node.maxTurns)}`;
+    const held = state?.held === undefined ? "" : `, ${HELD_WORDS[state.held]}`;
+    return `Conversation ${node.title}${turns}${held}`;
+}
+
 /** A card as a screen reader names it: name, kind, and how it is doing in a run. */
 function spokenCard(node: ParticipantNode, live: Live): string {
-    const mood = MOOD_WORDS[live.moods.get(node.id) ?? "idle"];
-    return `${node.data.name}, ${node.data.kind}${mood === "" ? "" : `, ${mood}`}`;
+    const words = cardWords(cardData(node, live));
+    return `${node.data.name}, ${node.data.kind}${words === "" ? "" : `, ${words}`}`;
 }
 
 /** How an edge's ends are named. */

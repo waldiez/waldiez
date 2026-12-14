@@ -16,7 +16,15 @@
  * where no id can be mistaken for something every object has.
  */
 import type { Id, JsonValue, Outcome } from "../flow";
-import type { DoneEvent, EndEvent, RunEvent, RunOutcome, SpeakingEvent, TurnEvent } from "./events";
+import type {
+    DoneEvent,
+    EndEvent,
+    PausedEvent,
+    RunEvent,
+    RunOutcome,
+    SpeakingEvent,
+    TurnEvent,
+} from "./events";
 
 /** How many runs are kept; the oldest ended ones go first. */
 export const MAX_RUNS = 20;
@@ -46,6 +54,9 @@ export interface RunEnding {
 /** The turn being made: who is speaking, where, and the number the turn will have. */
 export type Speaking = Omit<SpeakingEvent, "event" | "run" | "cost_usd">;
 
+/** Where a stepped run is held, and what its open conversations hold. */
+export type Paused = Pick<PausedEvent, "stop" | "open">;
+
 /** Where one conversation of a run stands. */
 export interface ConversationState {
     /** The turns taken in its latest run (a sub-conversation may run more than once). */
@@ -65,6 +76,10 @@ export interface Run {
     readonly conversations: ReadonlyMap<Id, ConversationState>;
     /** The turn being made, from its start until it is taken or its conversation ends. */
     readonly speaking?: Speaking;
+    /** Where it is held, while it is: from its `paused` until its next event. */
+    readonly paused?: Paused;
+    /** How many times it has been held, once it has. */
+    readonly pauses?: number;
     /** How the run ended, once its `done` came. */
     readonly ended?: RunEnding;
     /** The number of the latest event it took, when its events are numbered. */
@@ -90,7 +105,7 @@ export function follow(runs: Runs, event: RunEvent): Runs {
     }
     const started = known === undefined ? runs.started + 1 : runs.started;
     const run = known ?? { id: event.run, number: started, turns: [], cost: 0, conversations: new Map() };
-    const taken = withEvent(run, event);
+    const taken = withEvent(goneOn(run), event);
     const next = event.seq === undefined ? taken : { ...taken, seq: event.seq };
     const byId = new Map(runs.byId).set(event.run, next);
     const all = known === undefined ? [...runs.order, event.run] : runs.order;
@@ -116,6 +131,8 @@ function withEvent(run: Run, event: RunEvent): Run {
             return withTurn(run, event);
         case "end":
             return withEnd(run, event);
+        case "paused":
+            return withPaused(run, event);
         case "done":
             return withDone(run, event);
     }
@@ -124,6 +141,17 @@ function withEvent(run: Run, event: RunEvent): Run {
 /** ``run`` with no turn being made. */
 function settled({ speaking: _speaking, ...run }: Run): Run {
     return run;
+}
+
+/** ``run`` held no longer: any event after a pause says it went on. */
+function goneOn({ paused: _paused, ...run }: Run): Run {
+    return run;
+}
+
+function withPaused(run: Run, { stop, open }: PausedEvent): Run {
+    // Its turns as the stop has them: none at its start, when it may have run (and ended) before.
+    const conversations = new Map(run.conversations).set(stop.conversation, { turns: stop.turn });
+    return { ...settled(run), conversations, paused: { stop, open }, pauses: (run.pauses ?? 0) + 1 };
 }
 
 function withSpeaking(run: Run, event: SpeakingEvent): Run {

@@ -5,7 +5,8 @@
  * What a running flow says, in order: `speaking` when a participant's turn
  * begins, `turn` when it is taken, `end` when a conversation ends, and one
  * `done` when the run is over. A turn that fails has a `speaking` and no
- * `turn`: its conversation's `end` says why.
+ * `turn`: its conversation's `end` says why. A run being stepped also says
+ * `paused` each time it is held, until its next event.
  *
  * `cost_usd` on `speaking`, `turn` and `end` is what the conversation spent
  * since its previous event (choosing the speaker, the turn, then a summary or
@@ -83,7 +84,42 @@ export interface DoneEvent extends Numbered {
     readonly total_cost_usd: number | null;
 }
 
-export type RunEvent = SpeakingEvent | TurnEvent | EndEvent | DoneEvent;
+/** Where a stepped run is held: what is about to happen, and in which conversation. */
+export interface StopPlace {
+    readonly conversation: Id;
+    readonly depth: number;
+    /** The turns the conversation has taken. */
+    readonly turn: number;
+    /** Who is about to speak (a start, a turn), or who spoke last (a transition, an end). */
+    readonly speaker: Id;
+    /** How it came to this: what chose the speaker, or how the conversation ended. */
+    readonly why: string;
+}
+
+/** A stop before a conversation starts, a turn is taken, a transition is followed, or a conversation ends. */
+export type RunStop =
+    | (StopPlace & { readonly kind: "start" | "turn" | "end"; readonly transition: null })
+    | (StopPlace & { readonly kind: "transition"; readonly transition: Id });
+
+/** A conversation open in a held run, as it stands. */
+export interface OpenConversation {
+    readonly conversation: Id;
+    readonly depth: number;
+    readonly turn: number;
+    readonly speaker: Id;
+    readonly context: JsonObject;
+}
+
+/** A stepped run is held: where, and what the conversations open in it hold, outermost first. */
+export interface PausedEvent extends Numbered {
+    readonly event: "paused";
+    readonly stop: RunStop;
+    readonly open: readonly OpenConversation[];
+    /** What the run has spent so far: told again by the events after it, so never added to a cost. */
+    readonly spent_usd: number;
+}
+
+export type RunEvent = SpeakingEvent | TurnEvent | EndEvent | PausedEvent | DoneEvent;
 
 /** The topic a flow agent's events are published on. */
 export function eventsTopic(agent: string): string {
@@ -111,6 +147,7 @@ const readers: Readonly<Record<RunEvent["event"], Reader>> = {
     speaking: readSpeaking,
     turn: readTurn,
     end: readEnd,
+    paused: readPaused,
     done: readDone,
 };
 
@@ -155,6 +192,52 @@ function readEnd(payload: Payload, run: string): EndEvent | undefined {
         return undefined;
     }
     return { event: "end", run, ...place, reason, outcome, result, context, cost_usd: cost };
+}
+
+function readPaused(payload: Payload, run: string): PausedEvent | undefined {
+    const { stop: at, open: held, spent_usd: spent } = payload;
+    if (!Array.isArray(held) || !isCost(spent)) {
+        return undefined;
+    }
+    const stop = readStop(at);
+    const open = held.flatMap(each => readOpen(each) ?? []);
+    // One that cannot be read spoils the whole: what a run holds is not told in part.
+    return stop === undefined || open.length !== held.length
+        ? undefined
+        : { event: "paused", run, stop, open, spent_usd: spent };
+}
+
+function readStop(value: unknown): RunStop | undefined {
+    if (!isObject(value)) {
+        return undefined;
+    }
+    const place = standing(value);
+    const { kind, why, transition = null } = value;
+    if (place === undefined || typeof why !== "string") {
+        return undefined;
+    }
+    if (kind === "transition") {
+        return isText(transition) ? { kind, ...place, why, transition } : undefined;
+    }
+    return kind === "start" || kind === "turn" || kind === "end"
+        ? { kind, ...place, why, transition: null }
+        : undefined;
+}
+
+function readOpen(value: unknown): OpenConversation | undefined {
+    if (!isObject(value)) {
+        return undefined;
+    }
+    const place = standing(value);
+    const { context } = value;
+    return place === undefined || !isObject(context) ? undefined : { ...place, context };
+}
+
+/** Where a conversation of a held run stands, or undefined when ``value`` does not say. */
+function standing(value: Payload): Omit<OpenConversation, "context"> | undefined {
+    const place = placeOf(value);
+    const { turn, speaker } = value;
+    return place !== undefined && isCount(turn) && isText(speaker) ? { ...place, turn, speaker } : undefined;
 }
 
 function readDone(payload: Payload, run: string): DoneEvent | undefined {
