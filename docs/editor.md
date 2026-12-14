@@ -10,7 +10,7 @@ It is in three places, the same editor in each:
 | --- | --- | --- | --- |
 | `waldiez edit` | a folder's flows | saves into the folder | here, or on a wactorz started for the run |
 | the dashboard tab | a new flow, a file, a copy of one running | Download | no: says how to deploy it |
-| the static page | a file, a drop, an address, an example | Download | no |
+| the static page | a new flow, a file, a drop, an address, an example | Download | no |
 
 ## On your machine: `waldiez edit`
 

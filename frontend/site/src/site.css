@@ -195,6 +195,21 @@ body,
   outline-offset: 1px;
 }
 
+.wz-site-leaving {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--site-line);
+  background: var(--site-code);
+}
+
+button.wz-site-button:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 1px;
+}
+
 .wz-site-file {
   position: absolute;
   width: 1px;

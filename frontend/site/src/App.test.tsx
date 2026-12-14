@@ -1,7 +1,7 @@
 /**
  * SPDX-License-Identifier: Apache-2.0
  */
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { axeRun } from "../../testing/axe";
@@ -72,8 +72,60 @@ test("a choice that is no example opens nothing", () => {
 
 test("choosing no file leaves what is open", () => {
     render(<App search="" />);
-    fireEvent.change(screen.getByLabelText("Open a file…"), { target: { files: { item: () => null } } });
+    fireEvent.change(screen.getByLabelText("Open a file…"), { target: { files: [] } });
     expect(screen.getByText(/drop one here/)).toBeDefined();
+});
+
+/** A new flow, with the assistant's prompt changed. */
+async function changed(user: ReturnType<typeof userEvent.setup>): Promise<void> {
+    await user.click(screen.getByRole("button", { name: "New flow" }));
+    const library = screen.getByRole("navigation", { name: "Library" });
+    await user.click(within(library).getByRole("button", { name: "assistant" }));
+    await user.type(screen.getByRole("textbox", { name: "Prompt" }), " Be brief.");
+}
+
+/** Whether closing the page now asks first. */
+function asksToLeave(): boolean {
+    return !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+}
+
+test("a new flow starts from nothing, with no problem in it", async () => {
+    const user = userEvent.setup();
+    render(<App search="" />);
+    await user.click(screen.getByRole("button", { name: "New flow" }));
+    expect(screen.getByRole("heading", { name: "New flow" })).toBeDefined();
+    expect(asksToLeave()).toBe(false);
+});
+
+test("changes not downloaded are lost only once the reader agrees", async () => {
+    const user = userEvent.setup();
+    render(<App search="" />);
+    await changed(user);
+    expect(asksToLeave()).toBe(true);
+    const picker = screen.getByLabelText<HTMLSelectElement>("or an example");
+    await user.selectOptions(picker, "Support desk");
+    expect(screen.getByRole("alert").textContent).toContain("changes not downloaded");
+    expect(screen.getByRole("heading", { name: "New flow" })).toBeDefined();
+    await user.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect(screen.queryByText(/changes not downloaded/)).toBeNull();
+    expect(screen.getByRole("textbox", { name: "Prompt" }).textContent).toContain("Be brief.");
+    expect(picker.value).toBe("");
+
+    await user.selectOptions(picker, "Support desk");
+    await user.click(screen.getByRole("button", { name: "Discard them" }));
+    expect(screen.getByRole("heading", { name: "Support desk" })).toBeDefined();
+    expect(picker.value).toBe("Support desk");
+    expect(asksToLeave()).toBe(false);
+});
+
+test("a downloaded flow is kept: another opens with nothing asked", async () => {
+    const user = userEvent.setup();
+    render(<App search="" />);
+    await changed(user);
+    await user.click(screen.getByRole("button", { name: "Download" }));
+    expect(asksToLeave()).toBe(false);
+    await user.selectOptions(screen.getByLabelText("or an example"), "Draft review");
+    expect(screen.getByRole("heading", { name: "Draft review" })).toBeDefined();
 });
 
 test("the address can ask for a flow", async () => {

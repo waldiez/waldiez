@@ -2,16 +2,17 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 /**
- * The page: open a flow (a file, a drop, an address, an example), see it
- * drawn, and edit it. A file that is not a flow says what is wrong with it,
+ * The page: start a flow or open one (a file, a drop, an address, an
+ * example), see it drawn, edit it, and download it. A file that is not a flow says what is wrong with it,
  * where.
  */
-import { Editor, own, useFileDrop, type ColorScheme } from "@waldiez/react";
+import { blankFlow, Editor, own, useFileDrop, type ColorScheme } from "@waldiez/react";
 import { useCallback, useEffect, useId, useState, type ReactElement } from "react";
 
 import logo from "../../assets/logo.svg";
-import { askedFor, EXAMPLES, openAddress, openFile, openText, type Opened } from "./open";
+import { askedFor, EXAMPLES, openAddress, openFile, openText } from "./open";
 import { keepTheme, keptTheme, THEMES } from "./theme";
+import { useOpened, type OpenedPage } from "./useOpened";
 
 export interface AppProps {
     /** What the page's address asks for, `location.search`. */
@@ -23,16 +24,8 @@ export interface AppProps {
 }
 
 export function App({ search, fetchText, storage }: AppProps): ReactElement {
-    // What was opened last, and how many openings there have been: each starts the editor afresh,
-    // even of the same file again.
-    const [shown, setShown] = useState<{ readonly opened?: Opened; readonly openings: number }>({
-        openings: 0,
-    });
-    const setOpened = useCallback((opened: Opened) => {
-        setShown(before => ({ opened, openings: before.openings + 1 }));
-    }, []);
-    // The example on show, if the flow on show is one.
-    const [example, setExample] = useState("");
+    const page = useOpened();
+    const { open } = page;
     const [theme, setTheme] = useState<ColorScheme>(() => keptTheme(storage));
     const fileId = useId();
     const exampleId = useId();
@@ -41,20 +34,22 @@ export function App({ search, fetchText, storage }: AppProps): ReactElement {
     useEffect(() => {
         const address = askedFor(search);
         if (address !== undefined) {
-            void openAddress(address, fetchText).then(setOpened);
+            void openAddress(address, fetchText).then(opened => {
+                open(opened);
+            });
         }
-    }, [search, fetchText, setOpened]);
+    }, [search, fetchText, open]);
 
     // A file dropped anywhere on the page opens, beside the picker that is the way in for everyone.
-    const dragging = useFileDrop(
-        useCallback(
-            (file: File) => {
-                setExample("");
-                void openFile(file).then(setOpened);
-            },
-            [setOpened],
-        ),
+    const pick = useCallback(
+        (file: File) => {
+            void openFile(file).then(opened => {
+                open(opened);
+            });
+        },
+        [open],
     );
+    const dragging = useFileDrop(pick);
 
     return (
         <main className="wz-site" data-dragging={dragging} data-color-mode={theme}>
@@ -63,6 +58,15 @@ export function App({ search, fetchText, storage }: AppProps): ReactElement {
                     <img src={logo} alt="" />
                     Waldiez canvas
                 </h1>
+                <button
+                    type="button"
+                    className="wz-site-button"
+                    onClick={() => {
+                        open(openText(JSON.stringify(blankFlow("New flow")), "New flow"));
+                    }}
+                >
+                    New flow
+                </button>
                 <label htmlFor={fileId} className="wz-site-button">
                     Open a file…
                 </label>
@@ -72,23 +76,22 @@ export function App({ search, fetchText, storage }: AppProps): ReactElement {
                     type="file"
                     accept=".waldiez,.json,application/json"
                     onChange={event => {
-                        const file = event.target.files?.item(0);
-                        if (file !== null && file !== undefined) {
-                            setExample("");
-                            void openFile(file).then(setOpened);
+                        const file = event.target.files?.[0];
+                        event.target.value = ""; // the same file again is opened again
+                        if (file !== undefined) {
+                            pick(file);
                         }
                     }}
                 />
                 <label htmlFor={exampleId}>or an example</label>
                 <select
                     id={exampleId}
-                    value={example}
+                    value={page.example}
                     onChange={event => {
                         const name = event.target.value;
                         const text = own(EXAMPLES, name);
                         if (text !== undefined) {
-                            setExample(name);
-                            setOpened(openText(text, name));
+                            open(openText(text, name), name);
                         }
                     }}
                 >
@@ -122,29 +125,45 @@ export function App({ search, fetchText, storage }: AppProps): ReactElement {
                     ))}
                 </select>
             </header>
-            <Shown key={shown.openings} opened={shown.opened} theme={theme} />
+            {page.asking ? <Leaving page={page} /> : null}
+            <Shown key={page.openings} page={page} theme={theme} />
         </main>
     );
 }
 
-function Shown({
-    opened,
-    theme,
-}: {
-    readonly opened: Opened | undefined;
-    readonly theme: ColorScheme;
-}): ReactElement {
+function Leaving({ page }: { readonly page: OpenedPage }): ReactElement {
+    return (
+        <div className="wz-site-leaving" role="alert">
+            <span>This flow has changes not downloaded.</span>
+            <button type="button" className="wz-site-button" onClick={page.discard}>
+                Discard them
+            </button>
+            <button type="button" className="wz-site-button" onClick={page.stay}>
+                Keep editing
+            </button>
+        </div>
+    );
+}
+
+function Shown({ page, theme }: { readonly page: OpenedPage; readonly theme: ColorScheme }): ReactElement {
+    const { opened } = page;
     if (opened === undefined) {
         return (
             <p className="wz-site-empty">
-                Open a <code>.waldiez</code> file, drop one here, or choose an example.
+                Start a new flow, open a <code>.waldiez</code> file, drop one here, or choose an example.
+                Nothing leaves this page: Download keeps what you make.
             </p>
         );
     }
     if (opened.ok) {
         return (
             <div className="wz-site-stage">
-                <Editor doc={opened.doc} colorMode={theme} />
+                <Editor
+                    doc={opened.doc}
+                    colorMode={theme}
+                    host={{ onDownload: page.downloaded }}
+                    onChange={page.change}
+                />
             </div>
         );
     }

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""On the static page: an example opened, then a file, edited and downloaded."""
+"""On the static page: a flow made from nothing; an example, then a file, edited and downloaded."""
 
 import functools
 import http.server
@@ -30,6 +30,28 @@ def served_site() -> Iterator[str]:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         yield f"http://127.0.0.1:{server.server_port}/"
         server.shutdown()
+
+
+async def test_a_flow_is_made_from_nothing(watched: Watched, site: str, tmp_path: Path) -> None:
+    page = watched.page
+    _ = await page.goto(site)
+    await page.get_by_role("button", name="New flow").click()
+    library = page.get_by_role("navigation", name="Library")
+    await library.get_by_role("button", name="assistant", exact=True).click()
+    await page.get_by_role("textbox", name="Prompt").fill("Answer in one sentence.")
+    _ = await page.get_by_label("or an example").select_option(index=1)
+    await page.get_by_text("changes not downloaded").wait_for()
+    await watched.look("asked before losing a change")
+    await page.get_by_role("button", name="Keep editing").click()
+    async with page.expect_download() as started:
+        await page.get_by_role("button", name="Download").click()
+    kept = tmp_path / "made.waldiez"
+    await (await started.value).save_as(kept)
+    loaded = waldiez.load(kept)
+    assert loaded.warnings == []
+    assert (
+        getattr(loaded.flow.participants["assistant"], "prompt", None) == "Answer in one sentence."
+    )
 
 
 async def test_a_flow_is_opened_changed_and_downloaded(
