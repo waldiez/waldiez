@@ -18,7 +18,7 @@
     "planner": {
       "kind": "llm",
       "name": "planner",
-      "prompt": "Given a task, write a short numbered plan of the information needed to complete it, and who should gather each part: the researcher. Revise the plan when the admin asks for changes.",
+      "prompt": "Given a report to write, plan what the researcher should find out for it: a numbered list of at most four steps, one line each. Put related questions in one step. Leave out checking sources and writing the report. Revise the plan, still in at most four steps, when the admin asks for changes.",
       "description": "Plans the report; revises the plan when asked."
     },
     "admin": {

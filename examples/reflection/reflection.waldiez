@@ -18,13 +18,13 @@
     "writer": {
       "kind": "llm",
       "name": "writer",
-      "prompt": "You are a writer. You write engaging and concise blog posts, with a title. Revise your work when given feedback. Reply with the post only.",
+      "prompt": "You are a writer. You write engaging and concise blog posts, with a title. Revise your work when given feedback. Leave nothing for someone else to fill in: what you do not know, such as today's date, leave out. Reply with the post only.",
       "description": "Writes and revises the post."
     },
     "critic": {
       "kind": "llm",
       "name": "critic",
-      "prompt": "You are a critic. The reviewers' notes on the latest draft:\n\n{context.reviews}\n\nTurn them into a short list of changes for the writer. When nothing is left to change, reply APPROVED.",
+      "prompt": "You are a critic. The reviewers' notes on the latest draft:\n\n{context.reviews}\n\nReviewers always find something more to suggest. Pass on only what matters, as a short list of changes for the writer: what is wrong, misleading, or not what was asked for, and never what you asked for before. When nothing of that kind is left, reply only APPROVED.",
       "description": "Sends the reviewers' notes to the writer, or approves."
     },
     "seo": {
