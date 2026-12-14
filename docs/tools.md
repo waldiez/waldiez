@@ -43,19 +43,20 @@ installed), narrowed to `include` when given:
 
 - `server`: one the deployment names in the file `WALDIEZ_MCP_SERVERS` points to (TOML or
   JSON). The same flow then reaches a different server on a laptop and on a hosted
-  runner, each holding its own address and keys:
-
-  ```toml
-  [kb]
-  description = "The support knowledge base"
-  url = "https://kb.internal/mcp"
-  headers = { Authorization = "env:KB_TOKEN" }
-  ```
-
+  runner, each holding its own address and keys.
 - `url`: one at an address. Export only: a flow runner reaches only the servers the
   deployment names.
 - `command`: one the flow starts, as a program in its folder, with the environment
   variables named in `env`. Export only, as module tools are.
+
+A server named in the `WALDIEZ_MCP_SERVERS` file:
+
+```toml
+[kb]
+description = "The support knowledge base"
+url = "https://kb.internal/mcp"
+headers = { Authorization = "env:KB_TOKEN" }
+```
 
 A server is connected when the flow's agent starts. A call that fails is told to the
 model as the call's result, rather than ending the run.
