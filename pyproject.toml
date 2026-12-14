@@ -194,6 +194,7 @@ layers = [
     "waldiez.cli | waldiez.ext | waldiez.widget",
     "waldiez.notebook",
     "waldiez.edit",
+    "waldiez.follow",
     "waldiez.launch",
     "waldiez.export | waldiez.ipynb | waldiez.local | waldiez.telling",
     "waldiez.agent | waldiez.needs",

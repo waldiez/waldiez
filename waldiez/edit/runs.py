@@ -4,7 +4,8 @@
 The page sends the flow as it is in the editor, saved or not, and the run's
 input; its module tools come from the folder ``waldiez edit`` opened. A run
 here is one in this process (`waldiez.local`); one on wactorz is the flow
-exported, a wactorz started with it and followed there (`waldiez.launch`), so
+exported, a wactorz started with it (`waldiez.launch`) and followed there
+(`waldiez.follow`), so
 ``agent`` participants ask the actors it runs, and stopped with the run. One
 run at a time on a socket; a socket that closes stops its run.
 
@@ -48,7 +49,8 @@ from waldiez.engine.native import Question
 from waldiez.export import ExportError
 from waldiez.flow import FlowError
 from waldiez.flow.model import JsonObject
-from waldiez.launch import Following, Launch, LaunchError, follow, launched
+from waldiez.follow import Following, follow
+from waldiez.launch import Launch, LaunchError, launched
 from waldiez.local import LocalRun, LocalRunError, prepare, run_local
 
 #: Sends the page one message.

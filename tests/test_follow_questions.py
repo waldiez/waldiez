@@ -13,10 +13,11 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from tests.test_launch import AGENT, Dashboard, Person, dashboard, heard
+from tests.test_follow import AGENT, Dashboard, Person, dashboard, heard
 from waldiez.agent import question_id
 from waldiez.engine.native import Question
-from waldiez.launch import Launched, follow
+from waldiez.follow import follow
+from waldiez.launch import Launched
 
 if TYPE_CHECKING:
     from pydantic import JsonValue

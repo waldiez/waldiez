@@ -21,7 +21,8 @@ from waldiez.edit import Editing, Folder
 from waldiez.edit.runs import Session, given_input
 from waldiez.edit.server import make_app
 from waldiez.engine.native import Question
-from waldiez.launch import FollowError, Following, Launch, Launched
+from waldiez.follow import FollowError, Following
+from waldiez.launch import Launch, Launched
 
 if TYPE_CHECKING:
     from pydantic import JsonValue
@@ -226,7 +227,7 @@ def test_the_input_is_an_object_text_or_nothing(text: str, given: "JsonObject") 
 
 
 # ── on a wactorz started for the run ─────────────────────────────────────────
-# `waldiez.launch` is tested against a stand-in wactorz (`test_launch`); here the
+# `waldiez.launch` and `waldiez.follow` have their own tests (a stand-in wactorz); here the
 # run's start and following are stood in for, to see what the page is told.
 
 ON_WACTORZ = "wactorz"

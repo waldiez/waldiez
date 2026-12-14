@@ -27,7 +27,8 @@ from waldiez.export import ExportError
 from waldiez.flow import FlowError, load
 from waldiez.flow.model import JsonObject, JsonSchema
 from waldiez.flow.replies import reply_problems
-from waldiez.launch import FollowError, Following, Launch, LaunchError, follow, launched
+from waldiez.follow import FollowError, Following, follow
+from waldiez.launch import Launch, LaunchError, launched
 from waldiez.local import LocalRun, LocalRunError, prepare, run_local
 
 from .app import (

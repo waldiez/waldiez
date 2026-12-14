@@ -29,14 +29,15 @@ from waldiez.cli import app
 from waldiez.cli.terminal import NoInputError, TerminalOperator, read_line
 from waldiez.engine.native import Question
 from waldiez.flow import FlowError
-from waldiez.launch import FollowError, Following, Launch, Launched, LaunchError
+from waldiez.follow import FollowError, Following
+from waldiez.launch import Launch, Launched, LaunchError
 from waldiez.local import LocalRunError, prepare, run_local
 
 if TYPE_CHECKING:
     from pydantic import JsonValue
 
     from waldiez.flow.model import JsonObject
-    from waldiez.launch import PauseHandler
+    from waldiez.follow import PauseHandler
 
 FLOWS = REVIEW.parent
 
