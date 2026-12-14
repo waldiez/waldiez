@@ -236,9 +236,10 @@ export function EditApp({ api }: EditAppProps): ReactElement {
                 <RunView
                     flow={trial.flow}
                     state={running.state}
-                    onStart={(input, where) => {
-                        running.start(trial.doc, input, where);
+                    onStart={(input, where, step) => {
+                        running.start(trial.doc, input, where, step);
                     }}
+                    stepping={running.stepping}
                     onAnswer={running.answer}
                     onStop={running.stop}
                     onBack={() => {

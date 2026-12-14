@@ -3,12 +3,13 @@
  */
 /**
  * A flow run from the page: its input, where it runs (here, or on a wactorz
- * started for it, which a flow asking actors needs), Start (and Run again), Stop, the
+ * started for it, which a flow asking actors needs), Start (and Run again), Step
+ * through (the run held at its every stop until the reader says), Stop, the
  * questions waiting on the person, and the run drawn live (`FlowView`). The
  * flow is the one the editor had when Run was pressed; editing waits until
  * the reader goes back to it.
  */
-import { actorsAsked, FlowView, inputHint, type Flow } from "@waldiez/react";
+import { actorsAsked, FlowView, inputHint, type Flow, type Stepping } from "@waldiez/react";
 import { useId, useState, type ReactElement } from "react";
 
 import type { RunState, Where } from "./runState";
@@ -16,13 +17,22 @@ import type { RunState, Where } from "./runState";
 export interface RunViewProps {
     readonly flow: Flow;
     readonly state: RunState;
-    readonly onStart: (input: string, where: Where) => void;
+    readonly onStart: (input: string, where: Where, step: boolean) => void;
+    readonly stepping: Stepping;
     readonly onAnswer: (id: string, answer: string) => void;
     readonly onStop: () => void;
     readonly onBack: () => void;
 }
 
-export function RunView({ flow, state, onStart, onAnswer, onStop, onBack }: RunViewProps): ReactElement {
+export function RunView({
+    flow,
+    state,
+    onStart,
+    stepping,
+    onAnswer,
+    onStop,
+    onBack,
+}: RunViewProps): ReactElement {
     // What the reader chose is kept here, across the runs: the form goes while one runs.
     const [input, setInput] = useState("");
     // Only wactorz runs the actors a flow asks: its runs go there.
@@ -79,6 +89,7 @@ export function RunView({ flow, state, onStart, onAnswer, onStop, onBack }: RunV
                     times={state.times}
                     questions={state.questions}
                     onAnswer={onAnswer}
+                    stepping={stepping}
                 />
             </div>
         </section>
@@ -122,7 +133,7 @@ function StartForm({
     readonly again: boolean;
     readonly chosen: Chosen;
     readonly onChoose: (chosen: Chosen) => void;
-    readonly onStart: (input: string, where: Where) => void;
+    readonly onStart: (input: string, where: Where, step: boolean) => void;
 }): ReactElement {
     const inputId = useId();
     const whereId = useId();
@@ -133,7 +144,7 @@ function StartForm({
             className="wz-run-start"
             onSubmit={event => {
                 event.preventDefault();
-                onStart(input, where);
+                onStart(input, where, false);
             }}
         >
             <label htmlFor={inputId}>Input</label>
@@ -161,6 +172,15 @@ function StartForm({
                 <option value="wactorz">on a wactorz started for it</option>
             </select>
             <button type="submit">{again ? "Run again" : "Start"}</button>
+            <button
+                type="button"
+                title="Start it paused, and go on a step at a time"
+                onClick={() => {
+                    onStart(input, where, true);
+                }}
+            >
+                Step through
+            </button>
         </form>
     );
 }

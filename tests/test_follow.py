@@ -6,7 +6,7 @@ wactorz's dashboard is a fake one here: the real thing is run by hand (``waldiez
 """
 
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
@@ -18,7 +18,7 @@ from wactorz.client import NotOfferedError, RejectedError
 
 from waldiez.agent import events_topic, question_id
 from waldiez.engine.native import Question
-from waldiez.follow import FollowError, Following, follow
+from waldiez.follow import FollowError, Following, Steering, follow
 from waldiez.launch import Launched
 
 if TYPE_CHECKING:
@@ -44,6 +44,10 @@ class Dashboard:
     failed_listings: int = 0
     #: The status an answer gets (a question closed meanwhile: 404).
     answered_status: int = 200
+    #: Whether the stepped run is over by the time it is told something.
+    gone: bool = False
+    #: What a run that is over is answered with, when not as the debug route says it.
+    over: web.Response | None = None
     #: Told each listing of the questions, before it is answered.
     on_listed: Callable[[], None] = lambda: None
 
@@ -87,6 +91,12 @@ class Dashboard:
         return web.json_response({"run": "r1", "paused": {"stop": {"kind": "start"}}})
 
     async def act(self, request: web.Request) -> web.Response:
+        if self.gone:
+            why = "held at one pause for longer than 1800 s"
+            self.event("r1", {"event": "done", "outcome": "stopped", "reason": why})
+            if self.over is not None:
+                return self.over
+            raise web.HTTPNotFound(text="no debug run 'r1' is going")
         self.actions.append(request.match_info["action"])
         self.event("r1", {"event": "done", "outcome": "success"})
         return web.json_response({})
@@ -173,24 +183,48 @@ async def test_the_runs_questions_are_put_to_the_person(
     assert events[-1]["event"] == "done"
 
 
-async def test_a_stepped_run_is_held_at_each_pause(dashboard: tuple[Dashboard, Launched]) -> None:
+async def test_a_stepped_run_is_steered_from_each_pause(
+    dashboard: tuple[Dashboard, Launched],
+) -> None:
     board, running = dashboard
-    _events, how = heard()
+    events, how = heard()
     seen: list[tuple[JsonObject, JsonValue]] = []
 
-    async def pause(stop: "JsonObject", view: "Callable[[], Awaitable[JsonValue]]") -> str:
-        seen.append((stop, await view()))
-        return "go" if len(seen) > 1 else "step"
+    async def pause(event: "JsonObject", steering: Steering) -> None:
+        seen.append((event, await steering.view()))
+        await steering.tell("go" if len(seen) > 1 else "step")
+
+    how.at_pause = pause
+    first: JsonObject = {"event": "paused", "stop": {"kind": "start"}, "open": []}
+    board.event("r1", first)
+    board.event("r1", {"event": "paused", "stop": {"kind": "turn"}})
+    done = await follow(running, {}, how)
+    assert done["outcome"] == "success"
+    assert seen[0] == (
+        {"run": "r1", **first},
+        {"run": "r1", "paused": {"stop": {"kind": "start"}}},
+    )
+    assert board.actions == ["step", "go"]
+    assert board.started[0][0].endswith("/debug")
+    assert [e["event"] for e in events] == ["done"]  # a pause is its handler's to tell
+
+
+@pytest.mark.parametrize("in_json", [True, False])
+async def test_a_stepped_run_over_before_it_is_told_to_go_on_still_says_how_it_ended(
+    dashboard: tuple[Dashboard, Launched], *, in_json: bool
+) -> None:
+    board, running = dashboard
+    board.over = web.json_response({"error": "no run"}, status=404) if in_json else None
+    board.gone = True
+    _events, how = heard()
+
+    async def pause(_event: "JsonObject", steering: Steering) -> None:
+        await steering.tell("step")
 
     how.at_pause = pause
     board.event("r1", {"event": "paused", "stop": {"kind": "start"}})
-    board.event("r1", {"event": "paused"})  # a pause that says no stop
     done = await follow(running, {}, how)
-    assert done["outcome"] == "success"
-    assert [stop for stop, _view in seen] == [{"kind": "start"}, {}]
-    assert seen[0][1] == {"run": "r1", "paused": {"stop": {"kind": "start"}}}
-    assert board.actions == ["step", "go"]
-    assert board.started[0][0].endswith("/debug")
+    assert done["reason"] == "held at one pause for longer than 1800 s"
 
 
 async def test_a_run_the_agent_refuses_says_why(dashboard: tuple[Dashboard, Launched]) -> None:

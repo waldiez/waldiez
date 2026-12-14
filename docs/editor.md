@@ -80,6 +80,11 @@ Run shows the flow as it runs, read only. Give it an input, or nothing, pick whe
 (here, or on a wactorz started for the run) and press Start. When a person's turn comes,
 the side panel asks; each turn is listed as it is taken, with its cost.
 
+Step through, beside Start, runs it paused: before each conversation starts, each turn,
+each transition and each end, the canvas marks what comes next and the side panel says
+it, with what chose the speaker and the conversation's context. Step goes on to the next
+stop, Go on to the end, and Pause stops it again on the way.
+
 ![A run: the assistant asked for the order number; your turn again](assets/editor/run-light.webp)
 
 The chat here had its "Most turns" set to 4 (select the conversation): the run ends after

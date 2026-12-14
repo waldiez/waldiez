@@ -7,13 +7,17 @@ here is one in this process (`waldiez.local`); one on wactorz is the flow
 exported, a wactorz started with it (`waldiez.launch`) and followed there
 (`waldiez.follow`), so
 ``agent`` participants ask the actors it runs, and stopped with the run. One
-run at a time on a socket; a socket that closes stops its run.
+run at a time on a socket; a socket that closes stops its run. A run started to be
+stepped is held at its every stop until the page says to go on; no other run is ever held.
 
 The page says, as JSON text messages:
 
-- ``{"type": "run", "doc": {...}, "input": "...", "where": "here"}``: run the
+- ``{"type": "run", "doc": {...}, "input": "...", "where": "here", "step": false}``: run the
   document, ``where`` ``here`` (the default) or ``wactorz``; the input is a JSON
-  object, or text (given as ``{"text": ...}``), or empty (``{}``);
+  object, or text (given as ``{"text": ...}``), or empty (``{}``); ``step`` true holds it
+  at its first stop;
+- ``{"type": "step"}``, ``{"type": "go"}``, ``{"type": "pause"}``: the stepped run goes on
+  to its next stop, or to its end, or is held at its next stop again;
 - ``{"type": "answer", "id": "...", "answer": "..."}``: a person's answer;
 - ``{"type": "stop"}``: stop the run.
 
@@ -21,7 +25,7 @@ The server says:
 
 - ``{"type": "event", "event": {...}}``: the run's events, each with its ``run``
   and ``seq``, as a flow agent publishes them (on wactorz, they are its), so the
-  live canvas follows them;
+  live canvas follows them; a stepped run's say ``paused`` each time it is held;
   the last is ``done`` (outcome ``stopped`` when stopped, ``error`` when it broke);
 - ``{"type": "question", "id", "text", "options", "context"}``: a person is asked
   (no options: in their own words); ``{"type": "asked", "id"}``
@@ -37,7 +41,7 @@ import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import cast
+from typing import Protocol, cast, get_args
 
 from aiohttp import WSMsgType, web
 from pydantic import JsonValue
@@ -45,16 +49,43 @@ from wactorz.client import ClientError
 
 from waldiez.agent import InvalidInputError, flow_input
 from waldiez.engine import DoneEvent, Event
+from waldiez.engine.debug import Snapshot, Stepper
 from waldiez.engine.native import Question
 from waldiez.export import ExportError
 from waldiez.flow import FlowError
 from waldiez.flow.model import JsonObject
-from waldiez.follow import Following, follow
+from waldiez.follow import Action, Following, Steering, follow
 from waldiez.launch import Launch, LaunchError, launched
 from waldiez.local import LocalRun, LocalRunError, prepare, run_local
 
 #: Sends the page one message.
 Send = Callable[[JsonObject], Awaitable[None]]
+#: What a stepped run can be told, each a message's type.
+ACTIONS: tuple[Action, ...] = get_args(Action)
+
+
+class Steered(Protocol):
+    """A stepped run, here or on wactorz (`waldiez.follow.Steering`)."""
+
+    async def tell(self, action: Action, /) -> None:
+        """Tell the run to go on, or to be held again."""
+        ...
+
+
+@dataclass(frozen=True)
+class Here:
+    """A stepped run in this process."""
+
+    stepper: Stepper
+
+    async def tell(self, action: Action, /) -> None:
+        """Tell the run to go on, or to be held again."""
+        if action == "step":
+            self.stepper.step()
+        elif action == "go":
+            self.stepper.go()
+        else:
+            self.stepper.pause()
 
 
 def given_input(text: str) -> JsonObject:
@@ -68,6 +99,31 @@ def given_input(text: str) -> JsonObject:
     return flow_input(parsed) if isinstance(parsed, dict) else flow_input(text)
 
 
+#: Where a run goes: here, or on a wactorz started for it.
+WHERE = ("here", "wactorz")
+
+
+@dataclass(frozen=True)
+class Asked:
+    """A run the page asks for."""
+
+    doc: JsonObject
+    given: JsonObject
+    where: str
+    step: bool
+
+
+def _asked(message: JsonObject) -> Asked | None:
+    """The run ``message`` asks for; None when it does not say one."""
+    doc, given = message.get("doc"), message.get("input", "")
+    where, step = message.get("where", "here"), message.get("step", False)
+    if not isinstance(doc, dict) or not isinstance(given, str):
+        return None
+    if not isinstance(where, str) or where not in WHERE or not isinstance(step, bool):
+        return None
+    return Asked(doc, given_input(given), where, step)
+
+
 @dataclass
 class Session:
     """One socket's runs: the one going, and the questions it waits on."""
@@ -78,6 +134,8 @@ class Session:
     #: How runs start: the system model, and wactorz's settings for a run there.
     launch: Launch = field(default_factory=Launch)
     running: asyncio.Task[None] | None = None
+    #: The run going, when it is stepped (on wactorz, from its first pause).
+    steered: Steered | None = None
     waiting: dict[str, asyncio.Future[str]] = field(
         default_factory=dict[str, "asyncio.Future[str]"]
     )
@@ -94,6 +152,8 @@ class Session:
             self._answer(message)
         elif kind == "stop":
             self._stop()
+        elif kind in ACTIONS:
+            await self._steer(kind)
         else:
             await self.send({"type": "error", "message": f"no message of type {kind!r} is taken"})
 
@@ -129,20 +189,19 @@ class Session:
         if self.running is not None and not self.running.done():
             await self._refuse("a run is going on this page: stop it first")
             return
-        doc, given, where = (
-            message.get("doc"),
-            message.get("input", ""),
-            message.get("where", "here"),
-        )
-        if not isinstance(doc, dict) or not isinstance(given, str) or where not in WHERE:
-            await self._refuse("a run is a flow document, its input as text, and here or wactorz")
+        asked = _asked(message)
+        if asked is None:
+            await self._refuse(
+                "a run is a flow document, its input as text, here or wactorz, and whether to"
+                " step it"
+            )
             return
-        if where == "wactorz":
-            self.running = asyncio.create_task(self._run_there(doc, given_input(given)))
+        if asked.where == "wactorz":
+            self.running = asyncio.create_task(self._run_there(asked))
             return
         try:
             prepared = prepare(
-                doc, folder=self.folder, llm=self.launch.llm, model=self.launch.model
+                asked.doc, folder=self.folder, llm=self.launch.llm, model=self.launch.model
             )
         except FlowError as refused:
             await self._refuse(str(refused), [str(p) for p in refused.problems])
@@ -150,21 +209,30 @@ class Session:
         except LocalRunError as refused:
             await self._refuse(str(refused))
             return
-        self.running = asyncio.create_task(self._run(prepared, given_input(given)))
+        self.running = asyncio.create_task(self._run(prepared, asked))
 
-    async def _run(self, prepared: LocalRun, given: JsonObject) -> None:
+    async def _run(self, prepared: LocalRun, asked: Asked) -> None:
         run_id = uuid.uuid4().hex
         seq = 0
 
-        async def listen(event: Event) -> None:
+        async def say(event: JsonObject) -> None:
             nonlocal seq
             seq += 1
-            await self.send(
-                {"type": "event", "event": {**event.to_json(), "run": run_id, "seq": seq}}
-            )
+            await self.send({"type": "event", "event": {**event, "run": run_id, "seq": seq}})
 
+        async def listen(event: Event) -> None:
+            await say(event.to_json())
+
+        async def paused(snapshot: Snapshot) -> None:
+            # As a flow agent says it: each turn of the histories was told as it was taken.
+            await say({"event": "paused", **snapshot.to_json(histories=False)})
+
+        stepper = Stepper(on_pause=paused) if asked.step else None
+        self.steered = None if stepper is None else Here(stepper)
         try:
-            _ = await run_local(prepared, given, listener=listen, operator=self)
+            _ = await run_local(
+                prepared, asked.given, listener=listen, operator=self, debugger=stepper
+            )
         except InvalidInputError as refused:
             await self._refuse(f"the input does not fit the flow: {refused}")
         except asyncio.CancelledError:
@@ -172,8 +240,10 @@ class Session:
             raise
         except Exception as problem:  # noqa: BLE001  # a model or tool that broke: said, as the CLI says it
             await listen(DoneEvent.broken(problem))
+        finally:
+            self.steered = None
 
-    async def _run_there(self, doc: JsonObject, given: JsonObject) -> None:
+    async def _run_there(self, asked: Asked) -> None:
         last: JsonObject = {}
 
         async def listen(event: JsonObject) -> None:
@@ -181,9 +251,17 @@ class Session:
             last.update(event)
             await self.send({"type": "event", "event": event})
 
+        async def paused(event: JsonObject, steering: Steering) -> None:
+            self.steered = steering
+            await listen(event)
+
+        following = Following(listen, self, paused if asked.step else None)
         try:
-            async with launched(doc, self.launch, origin=self.folder) as running:
-                _ = await follow(running, given, Following(listen, self))
+            async with launched(asked.doc, self.launch, origin=self.folder) as running:
+                try:
+                    _ = await follow(running, asked.given, following)
+                finally:
+                    self.steered = None  # what steers it goes with the follow
         except FlowError as refused:
             await self._refuse(str(refused), [str(p) for p in refused.problems])
         except (ExportError, LaunchError, ClientError) as refused:
@@ -193,6 +271,15 @@ class Session:
             raise
         except Exception as problem:  # noqa: BLE001  # its events lost (FollowError), or it broke: said as its end
             await listen(_ending(DoneEvent.broken(problem), last))
+
+    async def _steer(self, action: Action) -> None:
+        """Tell the stepped run ``action``; with none going (it has just ended), nothing."""
+        if self.steered is None:
+            return
+        try:
+            await self.steered.tell(action)
+        except ClientError as problem:
+            await self.send({"type": "error", "message": f"the run was not told: {problem}"})
 
     def _answer(self, message: JsonObject) -> None:
         qid, answer = message.get("id"), message.get("answer")
@@ -212,10 +299,6 @@ class Session:
                 "problems": list[JsonValue]([] if problems is None else problems),
             }
         )
-
-
-#: Where a run goes: here, or on a wactorz started for it.
-WHERE = ("here", "wactorz")
 
 
 def _ending(done: DoneEvent, last: JsonObject) -> JsonObject:

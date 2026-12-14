@@ -33,6 +33,8 @@ export interface RunState {
     readonly going: boolean;
     /** A run on wactorz that has told nothing yet: wactorz is starting. */
     readonly starting: boolean;
+    /** The run asked for last was asked to be stepped. */
+    readonly stepped: boolean;
     readonly refused?: Refusal;
     /** What the server could not take, or that the socket is gone. */
     readonly trouble?: string;
@@ -45,18 +47,25 @@ export const NOTHING_RUN: RunState = {
     questions: [],
     going: false,
     starting: false,
+    stepped: false,
     times: new Map(),
 };
 
-/** The state once a run is asked for, ``where``: going, with nothing refused yet. */
-export function asked(state: RunState, where: Where): RunState {
+/** The state once a run is asked for, ``where``, to ``step`` it or not: going, with nothing refused yet. */
+export function asked(state: RunState, where: Where, step: boolean): RunState {
     return {
         runs: state.runs,
         times: state.times,
         questions: [],
         going: true,
         starting: where === "wactorz",
+        stepped: step,
     };
+}
+
+/** Whether ``run`` is the page's to step: the one going (the newest, as one goes at a time), asked to be. */
+export function steppable(state: RunState, run: string): boolean {
+    return state.going && state.stepped && state.runs.order.at(-1) === run;
 }
 
 /**
@@ -84,6 +93,16 @@ export function heard(state: RunState, message: unknown, now: number): RunState 
     }
 }
 
+/**
+ * Whether the socket's ``message`` says that what the run was told reached it:
+ * it went on (an event), or the server could not (an error); undefined for neither.
+ */
+export function reached(message: unknown): boolean | undefined {
+    const type: unknown =
+        typeof message === "object" && message !== null && "type" in message ? message.type : undefined;
+    return type === "event" ? true : type === "error" ? false : undefined;
+}
+
 /** The state once the socket is gone, at ``now``: nothing more will come for a run going. */
 export function lost(state: RunState, now: number): RunState {
     return {
@@ -101,8 +120,10 @@ function withEvent(state: RunState, payload: unknown, now: number): RunState {
     if (event === undefined) {
         return state;
     }
+    // What went wrong with a message is over once the run goes on.
+    const { trouble: _trouble, ...rest } = state;
     const runs = follow(state.runs, event);
-    const told = { ...state, runs, times: clocked(state.times, runs, event, now), starting: false };
+    const told = { ...rest, runs, times: clocked(state.times, runs, event, now), starting: false };
     return event.event === "done" ? { ...told, going: false, questions: [] } : told;
 }
 

@@ -1,7 +1,7 @@
 /**
  * SPDX-License-Identifier: Apache-2.0
  */
-import { asked, heard, lost, NOTHING_RUN, type RunState } from "./runState";
+import { asked, heard, lost, NOTHING_RUN, reached, steppable, type RunState } from "./runState";
 
 const speaking = { event: "speaking", run: "r1", seq: 1, conversation: "c", depth: 0, turn: 1, speaker: "a" };
 const done = {
@@ -25,7 +25,7 @@ const question = {
 function after(...messages: unknown[]): RunState {
     return messages.reduce<RunState>(
         (state, message) => heard(state, message, 0),
-        asked(NOTHING_RUN, "here"),
+        asked(NOTHING_RUN, "here", false),
     );
 }
 
@@ -41,7 +41,7 @@ test("a run's events are followed, and its done ends it, with whatever it still 
 });
 
 test("a run on wactorz is starting until it tells something, or is refused", () => {
-    const starting = asked(NOTHING_RUN, "wactorz");
+    const starting = asked(NOTHING_RUN, "wactorz", false);
     expect(starting.starting).toBe(true);
     expect(heard(starting, { type: "event", event: speaking }, 0).starting).toBe(false);
     expect(heard(starting, { type: "refused", message: "no" }, 0).starting).toBe(false);
@@ -65,7 +65,7 @@ test("a new run starts with nothing refused or asked, its runs kept", () => {
         { type: "event", event: speaking },
         { type: "refused", message: "no", problems: [] },
     );
-    const again = asked(before, "here");
+    const again = asked(before, "here", false);
     expect([again.going, again.refused, again.runs.order]).toEqual([true, undefined, ["r1"]]);
 });
 
@@ -76,7 +76,7 @@ test.each([
     { type: "event", event: { event: "nope" } },
     { type: "question", id: 1 },
 ])("%j changes nothing", message => {
-    const state = asked(NOTHING_RUN, "here");
+    const state = asked(NOTHING_RUN, "here", false);
     expect(heard(state, message, 0)).toBe(state);
 });
 
@@ -87,7 +87,7 @@ test("a socket lost ends what was going, and says so", () => {
 });
 
 test("each run is timed by the page, from its first event to its done; a lost socket ends them", () => {
-    const begun = heard(asked(NOTHING_RUN, "wactorz"), { type: "event", event: speaking }, 1000);
+    const begun = heard(asked(NOTHING_RUN, "wactorz", false), { type: "event", event: speaking }, 1000);
     expect(begun.times.get("r1")).toEqual({ began: 1000 });
     const ended = heard(begun, { type: "event", event: done }, 42_000);
     expect(ended.times.get("r1")).toEqual({ began: 1000, ended: 42_000 });
@@ -97,9 +97,35 @@ test("each run is timed by the page, from its first event to its done; a lost so
 });
 
 test("the times of runs no longer kept go with them", () => {
-    let state = asked(NOTHING_RUN, "here");
+    let state = asked(NOTHING_RUN, "here", false);
     for (let n = 1; n <= 30; n += 1) {
         state = heard(state, { type: "event", event: { ...speaking, run: `r${String(n)}` } }, n);
     }
     expect([...state.times.keys()]).toEqual(state.runs.order);
+});
+
+test("only a run asked to be stepped can be, the one going, until it is done", () => {
+    const event = { type: "event", event: speaking };
+    const going = heard(asked(NOTHING_RUN, "here", true), event, 0);
+    expect(steppable(going, "r1")).toBe(true);
+    expect(steppable(going, "r0")).toBe(false);
+    expect(steppable(heard(going, { type: "event", event: done }, 0), "r1")).toBe(false);
+    expect(steppable(after(event), "r1")).toBe(false);
+});
+
+test("what went wrong with a message is said until the run goes on", () => {
+    const told = after({ type: "error", message: "the run was not told" });
+    expect(told.trouble).toBe("the run was not told");
+    expect(heard(told, { type: "event", event: speaking }, 0)).not.toHaveProperty("trouble");
+});
+
+test.each([
+    [{ type: "event" }, true],
+    [{ type: "error" }, false],
+    [{ type: "question" }, undefined],
+    [{}, undefined],
+    [null, undefined],
+    ["event", undefined],
+])("%j says whether what the run was told reached it: %s", (message, did) => {
+    expect(reached(message)).toBe(did);
 });

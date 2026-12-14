@@ -21,7 +21,7 @@ from waldiez.edit import Editing, Folder
 from waldiez.edit.runs import Session, given_input
 from waldiez.edit.server import make_app
 from waldiez.engine.native import Question
-from waldiez.follow import FollowError, Following
+from waldiez.follow import Action, FollowError, Following
 from waldiez.launch import Launch, Launched
 
 if TYPE_CHECKING:
@@ -32,6 +32,8 @@ if TYPE_CHECKING:
 TOKEN = "t"  # noqa: S105  # a test's own token
 #: The writer's draft for every start, and the critic's approval of it (as `test_cli_run`).
 SCRIPT = {"draft:": "Clean draft, done.", "Clean draft, done.": "APPROVED"}
+
+NOT_A_RUN = "a run is a flow document, its input as text, here or wactorz, and whether to step it"
 
 Client = TestClient[web.Request, web.Application]
 Message = dict[str, "JsonValue"]
@@ -121,6 +123,56 @@ async def test_stop_stops_the_run_and_says_so(client: Client) -> None:
     _ = await ws.close()
 
 
+async def test_a_stepped_run_is_held_at_its_stops_until_the_page_says(client: Client) -> None:
+    ws = await socket(client)
+    await ws.send_json({"type": "run", "doc": read(REVIEW), "input": "hi", "step": True})
+    told = events(await until(ws, "event", "paused"))
+    assert told[-1]["stop"] == {
+        "kind": "start",
+        "conversation": "review",
+        "depth": 0,
+        "turn": 0,
+        "speaker": "writer",
+        "why": "start",
+        "transition": None,
+    }
+    assert "history" not in json.dumps(told[-1])
+    await ws.send_json({"type": "step"})
+    told += events(await until(ws, "event", "paused"))
+    assert cast("JsonObject", told[-1]["stop"])["kind"] == "turn"
+    await ws.send_json({"type": "go"})
+    told += events(await until(ws, "event", "done"))
+    assert [e["event"] for e in told] == [
+        *["paused", "paused", "speaking", "turn", "speaking", "turn", "end", "done"]
+    ]
+    assert [e["seq"] for e in told] == [1, 2, 3, 4, 5, 6, 7, 8]
+    assert len({str(e["run"]) for e in told}) == 1
+    # Over: what it is told now goes nowhere, and the next run is not held.
+    await ws.send_json({"type": "step"})
+    await ws.send_json({"type": "run", "doc": read(REVIEW), "input": "hi"})
+    heard = await until(ws, "event", "done")
+    assert all(m["type"] == "event" for m in heard)
+    assert "paused" not in [e["event"] for e in events(heard)]
+    _ = await ws.close()
+
+
+async def test_a_stepped_run_that_goes_on_is_held_again_when_told_to_pause(client: Client) -> None:
+    ws = await socket(client)
+    doc = with_editor(options=["APPROVED"])
+    await ws.send_json({"type": "run", "doc": doc, "input": "hi", "step": True})
+    _ = await until(ws, "event", "paused")
+    await ws.send_json({"type": "go"})
+    asked = (await until(ws, "question"))[-1]
+    await ws.send_json({"type": "pause"})
+    await ws.send_json({"type": "answer", "id": asked["id"], "answer": "APPROVED"})
+    held = events(await until(ws, "event", "paused"))[-1]
+    assert cast("JsonObject", held["stop"])["kind"] == "transition"
+    await ws.send_json({"type": "stop"})
+    done = events(await until(ws, "event", "done"))[-1]
+    assert (done["seq"], done["outcome"]) == (cast("int", held["seq"]) + 1, "stopped")
+    _ = await ws.close()
+
+
 async def test_what_cannot_run_is_refused_with_why(client: Client) -> None:
     ws = await socket(client)
     broken = read(REVIEW)
@@ -131,9 +183,11 @@ async def test_what_cannot_run_is_refused_with_why(client: Client) -> None:
     await ws.send_json({"type": "run", "doc": read(REVIEW.parent / "support.waldiez"), "input": ""})
     refused = (await until(ws, "refused"))[-1]
     assert "an agent participant asks another wactorz actor" in str(refused["message"])
-    await ws.send_json({"type": "run", "doc": [], "input": ""})
-    refused = (await until(ws, "refused"))[-1]
-    assert refused["message"] == "a run is a flow document, its input as text, and here or wactorz"
+    wrongs: list[JsonObject] = [{"doc": []}, {"input": 1}, {"where": 1}, {"step": "yes"}]
+    for wrong in wrongs:
+        await ws.send_json({"type": "run", "doc": read(REVIEW), "input": "", **wrong})
+        refused = (await until(ws, "refused"))[-1]
+        assert refused["message"] == NOT_A_RUN
     await ws.send_json({"type": "run", "doc": read(REVIEW), "input": '{"id": "d1"}'})
     refused = (await until(ws, "refused"))[-1]
     assert str(refused["message"]).startswith("the input does not fit the flow:")
@@ -237,6 +291,14 @@ def speaking(seq: int) -> "JsonObject":
     return {"event": "speaking", "run": "w1", "seq": seq, "conversation": "review", "depth": 0}
 
 
+PAUSED: "JsonObject" = {
+    "event": "paused",
+    "run": "w1",
+    "seq": 2,
+    "stop": {"kind": "start", "conversation": "review"},
+}
+
+
 @dataclass
 class There:
     """A wactorz run that tells one event, asks a question, and ends with its answer."""
@@ -246,6 +308,8 @@ class There:
     )
     #: Raised by the follow, once its first event is told.
     raises: BaseException | None = None
+    #: The run, when it is stepped: held once, until it is told something.
+    stepped: "Remote | None" = None
     #: The launch never gets as far as following.
     hangs: bool = False
     #: Set once a launch has begun.
@@ -265,6 +329,12 @@ class There:
         await how.listener(speaking(1))
         if self.raises is not None:
             raise self.raises
+        if self.stepped is not None:
+            assert how.at_pause is not None
+            await how.at_pause(PAUSED, self.stepped)
+            _ = await self.stepped.told.get()
+        else:
+            assert how.at_pause is None
         answer = await how.operator.ask(Question("Approve?", ("yes", "no"), str(given["text"])))
         done: JsonObject = {
             "event": "done",
@@ -300,6 +370,45 @@ async def test_a_run_on_wactorz_is_told_as_wactorz_tells_it(
         {"event": "done", "run": "w1", "seq": 2, "outcome": "success", "reason": "yes"},
     ]
     assert there.started == [(read(REVIEW), tmp_path)]
+    _ = await ws.close()
+
+
+@dataclass
+class Remote:
+    """A stepped run on the stand-in wactorz, and what it was told."""
+
+    told: asyncio.Queue[str] = field(default_factory=asyncio.Queue[str])
+    broken: ClientError | None = None
+
+    async def view(self) -> "JsonValue":
+        return {}
+
+    async def tell(self, action: Action, /) -> None:
+        if self.broken is not None:
+            broken, self.broken = self.broken, None
+            raise broken
+        self.told.put_nowait(action)
+
+
+async def test_a_stepped_run_on_wactorz_is_told_what_the_page_says(
+    client: Client, there: There
+) -> None:
+    remote = Remote(broken=ClientError("wactorz is busy"))
+    there.stepped = remote
+    ws = await socket(client)
+    asked: JsonObject = {"type": "run", "doc": read(REVIEW), "input": "hi", "where": ON_WACTORZ}
+    await ws.send_json({**asked, "step": True})
+    held = events(await until(ws, "event", "paused"))[-1]
+    assert held == PAUSED
+    await ws.send_json({"type": "step"})
+    trouble = (await until(ws, "error"))[-1]
+    assert trouble["message"] == "the run was not told: wactorz is busy"
+    await ws.send_json({"type": "step"})
+    question = (await until(ws, "question"))[-1]
+    await ws.send_json({"type": "pause"})
+    assert await asyncio.wait_for(remote.told.get(), 5) == "pause"
+    await ws.send_json({"type": "answer", "id": question["id"], "answer": "yes"})
+    _ = await until(ws, "event", "done")
     _ = await ws.close()
 
 
@@ -355,9 +464,7 @@ async def test_what_cannot_start_on_wactorz_is_refused_with_why(client: Client) 
     await ws.send_json({"type": "run", "doc": broken, "input": "", "where": ON_WACTORZ})
     assert (await until(ws, "refused"))[-1]["problems"] != []
     await ws.send_json({"type": "run", "doc": read(REVIEW), "input": "", "where": "moon"})
-    assert (await until(ws, "refused"))[-1]["message"] == (
-        "a run is a flow document, its input as text, and here or wactorz"
-    )
+    assert (await until(ws, "refused"))[-1]["message"] == NOT_A_RUN
     _ = await ws.close()
 
 

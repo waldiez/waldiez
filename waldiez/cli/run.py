@@ -27,7 +27,7 @@ from waldiez.export import ExportError
 from waldiez.flow import FlowError, load
 from waldiez.flow.model import JsonObject, JsonSchema
 from waldiez.flow.replies import reply_problems
-from waldiez.follow import FollowError, Following, follow
+from waldiez.follow import FollowError, Following, Steering, follow
 from waldiez.launch import Launch, LaunchError, launched
 from waldiez.local import LocalRun, LocalRunError, prepare, run_local
 
@@ -138,11 +138,12 @@ def _there(flow: Path, given: JsonObject, how: Launch, *, as_json: bool, step: b
     async def listen(event: JsonObject) -> None:
         (show_json if as_json else show)(event)
 
-    following = Following(
-        listen,
-        TerminalOperator(),
-        (lambda stop, view: at_pause(stop, view, read_line)) if step else None,
-    )
+    async def pause(event: JsonObject, steering: Steering) -> None:
+        stop = event.get("stop")
+        shown = stop if isinstance(stop, dict) else {}
+        await steering.tell(await at_pause(shown, steering.view, read_line))
+
+    following = Following(listen, TerminalOperator(), pause if step else None)
 
     async def go() -> JsonObject:
         async with launched(flow, how) as running:

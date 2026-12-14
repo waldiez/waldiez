@@ -450,15 +450,24 @@ def test_wactorz_reads_a_dotenv_here(monkeypatch: pytest.MonkeyPatch, tmp_path: 
     assert "EMPTY" not in faked.launches[0].environ
     following = faked.followed[0][1]
     assert following.at_pause is not None
-    monkeypatch.setattr(sys, "stdin", io.StringIO("g\n"))
+    monkeypatch.setattr(sys, "stdin", io.StringIO("g\ng\n"))
 
-    async def view() -> "JsonValue":
-        return {}
+    told: list[str] = []
 
-    async def paused(at_pause: "PauseHandler") -> str:
-        return await at_pause({"kind": "start"}, view)
+    class Told:
+        async def view(self) -> "JsonValue":
+            return {}
 
-    assert asyncio.run(paused(following.at_pause)) == "go"
+        async def tell(self, action: str, /) -> None:
+            told.append(action)
+
+    async def paused(at_pause: "PauseHandler") -> None:
+        steering = Told()
+        await at_pause({"event": "paused", "stop": {"kind": "start"}}, steering)
+        await at_pause({"event": "paused"}, steering)  # a pause that says no stop
+
+    asyncio.run(paused(following.at_pause))
+    assert told == ["go", "go"]
 
 
 @pytest.mark.parametrize(

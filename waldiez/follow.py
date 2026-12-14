@@ -5,18 +5,27 @@ The run is started through the extension's runs route (its debug route, to step
 it) and followed through the dashboard's socket with wactorz's own client
 (`follow`): the socket relays the agent's events topic, which the extension's
 panel declares. A person answers the run's questions on wactorz's questions API,
-which the run's question ids are matched on (`waldiez.agent.run_of`).
+which the run's question ids are matched on (`waldiez.agent.run_of`). A stepped run
+is told what to do at its pauses, and while it goes, through its debug route (`Steering`).
 """
 
 import asyncio
 import contextlib
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
-from typing import NoReturn, cast
+from typing import Literal, NoReturn, Protocol, cast
 from urllib.parse import quote
 
 from pydantic import JsonValue
-from wactorz.client import Client, ClientError, Disconnected, Dropped, Frame
+from wactorz.client import (
+    Client,
+    ClientError,
+    Disconnected,
+    Dropped,
+    Frame,
+    NotFoundError,
+    NotOfferedError,
+)
 from wactorz.client import Question as AskedQuestion
 
 from waldiez.agent import events_topic, run_of
@@ -39,8 +48,48 @@ class FollowError(RuntimeError):
 
 #: Told each of the run's events, as the agent publishes it.
 EventListener = Callable[[JsonObject], Awaitable[None]]
-#: At a pause of a stepped run: the stop, and what the run holds when asked; "step" or "go".
-PauseHandler = Callable[[JsonObject, Callable[[], Awaitable[JsonValue]]], Awaitable[str]]
+#: What a stepped run is told: go to its next stop, to its end, or stop at the next stop again.
+Action = Literal["step", "go", "pause"]
+
+
+class Steering(Protocol):
+    """A stepped run going on wactorz: what it holds, and what it is told to do."""
+
+    async def view(self) -> JsonValue:
+        """What the run holds, its conversations' histories included."""
+        ...
+
+    async def tell(self, action: Action, /) -> None:
+        """Tell the run ``action``; one that is over is told nothing."""
+        ...
+
+
+@dataclass(frozen=True)
+class _Steering:
+    """A run steered through its debug route."""
+
+    client: Client
+    #: The run's debug route.
+    route: str
+
+    async def view(self) -> JsonValue:
+        """What the run holds, its conversations' histories included."""
+        return cast("JsonValue", await self.client.request("GET", self.route))
+
+    async def tell(self, action: Action, /) -> None:
+        """Tell the run ``action``, unless it is over.
+
+        It may be over without having been told so: held at one pause for longer
+        than its agent allows. Its ``done`` is on its way, and says why.
+        """
+        # A dashboard says a missing run in JSON or, as the debug route does, in text.
+        with contextlib.suppress(NotFoundError, NotOfferedError):
+            _ = cast("object", await self.client.request("POST", f"{self.route}/{action}"))
+
+
+#: At a pause of a stepped run: its ``paused`` event, and what tells the run to go on.
+#: The run's next events wait for it to return, not the run for it: it goes once told to.
+PauseHandler = Callable[[JsonObject, Steering], Awaitable[None]]
 
 
 @dataclass
@@ -86,7 +135,7 @@ async def _events(
     client: Client, frames: AsyncIterator[object], run: str, launched: Launched, how: Following
 ) -> JsonObject:
     topic = events_topic(launched.agent)
-    debug = f"/api/waldiez/flows/{quote(launched.agent, safe='')}/debug/{run}"
+    steering = _Steering(client, f"/api/waldiez/flows/{quote(launched.agent, safe='')}/debug/{run}")
     while True:
         frame = await anext(frames)  # a socket that fails raises the client's error
         if isinstance(frame, Disconnected | Dropped):
@@ -99,13 +148,7 @@ async def _events(
         if payload.get("run") != run:
             continue
         if payload.get("event") == "paused" and how.at_pause is not None:
-            stop = payload.get("stop")
-
-            async def view() -> JsonValue:
-                return cast("JsonValue", await client.request("GET", debug))
-
-            action = await how.at_pause(stop if isinstance(stop, dict) else {}, view)
-            _ = cast("object", await client.request("POST", f"{debug}/{action}"))
+            await how.at_pause(payload, steering)
             continue
         await how.listener(payload)
         if payload.get("event") == "done":
@@ -176,4 +219,4 @@ async def _send(client: Client, question: AskedQuestion, answer: str) -> None:
     _ = cast("object", await client.request("POST", path, json={"text": answer}))
 
 
-__all__ = ["FollowError", "Following", "PauseHandler", "follow"]
+__all__ = ["Action", "FollowError", "Following", "PauseHandler", "Steering", "follow"]

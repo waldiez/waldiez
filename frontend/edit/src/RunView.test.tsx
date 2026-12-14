@@ -81,7 +81,7 @@ test("Run shows the run in the editor's place; Start sends the document and its 
     await user.type(screen.getByRole("textbox", { name: "Input" }), "hi");
     await user.click(screen.getByRole("button", { name: "Start" }));
     expect(server.sent).toEqual([
-        { type: "run", doc: JSON.parse(review) as unknown, input: "hi", where: "here" },
+        { type: "run", doc: JSON.parse(review) as unknown, input: "hi", where: "here", step: false },
     ]);
     expect(screen.getByText("Running · read-only")).toBeDefined();
     expect(screen.getByRole("button", { name: "Back to editing" })).toHaveProperty("disabled", true);
@@ -224,4 +224,45 @@ test("a flow that asks no actors can be run on wactorz all the same", async () =
     expect(server.sent[0]).toMatchObject({ where: "wactorz" });
     server.say({ type: "refused", message: "no broker", problems: [] });
     expect(screen.getByRole("combobox", { name: "Run" })).toHaveProperty("value", "wactorz");
+});
+
+test("Step through starts a run held at its stops, stepped from the panel over its turns", async () => {
+    const server = new Server(review);
+    const user = await opened(server);
+    await user.type(screen.getByRole("textbox", { name: "Input" }), "hi");
+    await user.click(screen.getByRole("button", { name: "Step through" }));
+    expect(server.sent[0]).toMatchObject({ type: "run", input: "hi", where: "here", step: true });
+    const paused = (kind: string, seq: number): void => {
+        const at = { conversation: "review", depth: 0, turn: 0, speaker: "writer" };
+        const stop = { kind, ...at, why: "start", transition: null };
+        server.say({
+            type: "event",
+            event: { event: "paused", run: "r1", seq, stop, open: [], spent_usd: 0 },
+        });
+    };
+    const off = (name: string): string | null =>
+        screen.getByRole("button", { name }).getAttribute("aria-disabled");
+    paused("start", 1);
+    const press = async (name: string): Promise<void> => user.click(screen.getByRole("button", { name }));
+    await press("Step");
+    expect(off("Step")).toBe("true");
+    // The run was not told: it says so, and can be told again.
+    server.say({ type: "error", message: "the run was not told: busy" });
+    await screen.findByText("the run was not told: busy");
+    expect(off("Step")).toBe("false");
+    await press("Step");
+    paused("turn", 2);
+    expect(screen.queryByText("the run was not told: busy")).toBeNull();
+    expect(screen.getByRole("region", { name: "Stepping" }).textContent).toContain("writer takes turn 1");
+    await press("Go on");
+    server.say(event({ event: "speaking", turn: 1, speaker: "writer" }, 3));
+    await press("Pause");
+    expect(server.sent.slice(1)).toEqual([
+        { type: "step" },
+        { type: "step" },
+        { type: "go" },
+        { type: "pause" },
+    ]);
+    server.lose();
+    expect(screen.queryByRole("region", { name: "Stepping" })).toBeNull();
 });
