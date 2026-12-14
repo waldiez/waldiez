@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Every conformance fixture runs through the routing core as the prototype ran it.
 
-The fixtures come from the routing prototype (`.local/revive/prototype`); any
+The fixtures were recorded from a prototype of the routing, before this engine; any
 engine must produce the same events, in the same order, and the same output,
 and ask each turn the same: the prompt rendered on the same names, and the
 same history.

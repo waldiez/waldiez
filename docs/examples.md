@@ -2,7 +2,7 @@
 
 Flows to start from, each with a page saying what it shows and how to run it, the flow
 itself, and a notebook that runs it. In the repository, each is a folder of
-[`examples/`](https://github.com/waldiez/waldiez/tree/main/examples/).
+[`examples/`](https://github.com/waldiez/waldiez/tree/dev/examples/).
 
 | Example | Shows |
 | --- | --- |

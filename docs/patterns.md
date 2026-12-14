@@ -87,9 +87,8 @@ offered a tool for each; a person, an option. A handoff wins over the transition
 "billing": { "kind": "llm", …, "handoffs": { "finish": true } }
 ```
 
-Example: the support desk in the repository's tests,
-[`tests/flows/support.waldiez`](https://github.com/waldiez/waldiez/blob/main/tests/flows/support.waldiez):
-a triage, billing and tech, and a supervisor (a person) approving large refunds.
+Example: the [order desk](../examples/order-desk/README.md), where a triage, a sign-in, orders
+and returns hand a customer to one another.
 
 ## Nested chat
 

@@ -13,13 +13,14 @@ import subprocess
 import tarfile
 import venv
 import zipfile
+from collections.abc import Callable
 from pathlib import Path
 from urllib.request import urlopen
 
 import pytest
 
 from e2e.stack import FLOWS, ROOT, settings
-from scripts.release import npm_version
+from scripts.release import notes, npm_version
 from waldiez import __version__
 
 PYTHON = ROOT / "dist" / "python"
@@ -27,6 +28,11 @@ NPM = ROOT / "dist" / "npm"
 #: The frontend's built files, which git does not hold and a wheel without them still installs.
 BUILT = ("waldiez/edit/static/index.html", "waldiez/ext/panel.js", "waldiez/widget.js")
 SCHEMA = "waldiez/flow/schema/"
+#: The address of a file of the repository, at a branch or a tag.
+IN_REPOSITORY = re.compile(
+    r"https://(?:github\.com/waldiez/waldiez/(?:blob|tree)|raw\.githubusercontent\.com/waldiez/waldiez)"
+    r"/(?P<at>[^/]+)/(?P<path>[^#?]*)(?:#(?P<heading>.+))?"
+)
 
 
 def only(folder: Path, pattern: str) -> Path:
@@ -67,13 +73,52 @@ def test_the_built_files_are_in_both() -> None:
         assert any(name.startswith(SCHEMA) for name in names)
 
 
-def test_pypi_s_page_has_no_link_to_a_file_beside_it() -> None:
+def pypi_s_page() -> str:
     with zipfile.ZipFile(only(PYTHON, "*.whl")) as wheel:
-        page = wheel.read(f"waldiez-{__version__}.dist-info/METADATA").decode()
-    links = re.findall(r'(?:\]\(|src="|srcset=")([^)"\s]+)', page)
+        return wheel.read(f"waldiez-{__version__}.dist-info/METADATA").decode()
+
+
+def npm_s_page() -> str:
+    with tarfile.open(only(NPM, "*.tgz")) as package:
+        readme = package.extractfile("package/README.md")
+        assert readme is not None
+        return readme.read().decode()
+
+
+def release_s_page() -> str:
+    return notes((ROOT / "CHANGELOG.md").read_text("utf-8"), __version__)
+
+
+def broken(link: str) -> bool:
+    """Whether ``link`` leads nowhere from a page that has no files beside it.
+
+    One to a file of the repository is to the release's tag, where what is here will be: to
+    a branch, it would be another version's by the time it is followed.
+    """
+    if not link.startswith("https://"):
+        return True
+    file = IN_REPOSITORY.match(link)
+    if file is None:
+        return False
+    path = ROOT / file["path"]
+    if file["at"] != f"v{__version__}" or not path.exists():
+        return True
+    return file["heading"] is not None and file["heading"] not in headings(path)
+
+
+def headings(page: Path) -> set[str]:
+    """What GitHub calls ``page``'s headings in an address."""
+    titles = re.findall(r"^#+ (.+)$", page.read_text("utf-8"), re.MULTILINE)
+    return {re.sub(r"[^\w\- ]", "", title).lower().replace(" ", "-") for title in titles}
+
+
+@pytest.mark.parametrize("page", [pypi_s_page, npm_s_page, release_s_page])
+def test_every_link_of_a_release_s_pages_leads_somewhere(page: Callable[[], str]) -> None:
+    links = re.findall(
+        r'(?:\]\(|src="|srcset="|^Project-URL: .*, )([^)"\s]+)', page(), re.MULTILINE
+    )
     assert links != []
-    assert [link for link in links if not link.startswith(("https://", "#"))] == []
-    assert f"/v{__version__}/docs/assets/" in page
+    assert [link for link in links if broken(link)] == []
 
 
 def test_the_command_runs_and_says_nothing_else(installed: Path, tmp_path: Path) -> None:

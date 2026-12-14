@@ -7,7 +7,7 @@ followed live as the flow agent publishes them.
 notebook view are all made with it.
 
 > 0.8 is a pre-release and shares nothing with 0.7's `Waldiez` component. See the
-> [changelog](https://github.com/waldiez/waldiez/blob/main/CHANGELOG.md).
+> [releases](https://github.com/waldiez/waldiez/releases).
 
 ## Install
 

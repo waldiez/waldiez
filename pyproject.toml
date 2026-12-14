@@ -109,7 +109,7 @@ waldiez-flow-runner = "waldiez.agent:FlowRunner"
 Homepage = "https://waldiez.io"
 Repository = "https://github.com/waldiez/waldiez"
 Documentation = "https://docs.waldiez.io"
-Changelog = "https://github.com/waldiez/waldiez/blob/main/CHANGELOG.md"
+Changelog = "https://github.com/waldiez/waldiez/releases"
 "Bug Tracker" = "https://github.com/waldiez/waldiez/issues"
 
 [tool.hatch.version]
