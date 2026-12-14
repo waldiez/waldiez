@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Literal, cast
 
 from PIL import Image
-from playwright.async_api import Page, async_playwright
+from playwright.async_api import Locator, Page, async_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "docs" / "assets" / "editor"
@@ -115,6 +115,17 @@ async def tour(page: Page, scheme: Scheme) -> None:
     await shoot(page, "problem", scheme)
 
     await prompt.fill("You help customers with their orders.")
+    await runs(page, library, scheme)
+
+    await page.get_by_role("button", name="Back to editing").click()
+    await library.get_by_text("Patterns", exact=True).click()
+    await library.get_by_role("button", name="+ Reflection loop").click()
+    await page.get_by_role("button", name="Fit View").click()
+    await shoot(page, "pattern", scheme)
+
+
+async def runs(page: Page, library: Locator, scheme: Scheme) -> None:
+    """The flow run to its end, then stepped, and stopped while it is paused."""
     # Two answers and two replies, then the run ends at its most turns.
     await library.get_by_role("button", name="chat", exact=True).click()
     await page.get_by_label("Most turns").fill("4")
@@ -130,19 +141,22 @@ async def tour(page: Page, scheme: Scheme) -> None:
 
     await answer.fill("A-1042")
     await page.get_by_role("button", name="Answer").click()
-    back = page.get_by_role("button", name="Back to editing")
-    await page.wait_for_function(
-        "() => [...document.querySelectorAll('button')].some("
-        "b => b.textContent.trim() === 'Back to editing' && !b.disabled)",
-        timeout=STEP,
-    )
+    through = page.get_by_role("button", name="Step through")
+    await through.wait_for(timeout=STEP)  # shown again once the run is over
     await shoot(page, "done", scheme)
 
-    await back.click()
-    await library.get_by_text("Patterns", exact=True).click()
-    await library.get_by_role("button", name="+ Reflection loop").click()
-    await page.get_by_role("button", name="Fit View").click()
-    await shoot(page, "pattern", scheme)
+    await through.click()
+    stepping = page.get_by_role("region", name="Stepping")
+    step = stepping.get_by_role("button", name="Step", exact=True)
+    for held in ("chat starts", "you takes turn 1"):
+        await stepping.get_by_text(held).first.wait_for(timeout=STEP)
+        await step.click()
+    await answer.fill("My order has not arrived.")
+    await page.get_by_role("button", name="Answer").click()
+    await stepping.get_by_text("assistant takes turn 2").first.wait_for(timeout=STEP)
+    await shoot(page, "step", scheme)
+    await page.get_by_role("button", name="Stop run").click()
+    await through.wait_for(timeout=STEP)
 
 
 async def served(flow: Path, then: Callable[[str], Awaitable[None]]) -> None:
@@ -200,7 +214,7 @@ async def main() -> None:
 
                     await served(folder / f"{name}.waldiez", visit)
         await browser.close()
-    _ = sys.stdout.write(f"Wrote {2 * (len(examples) + 7)} images\n")
+    _ = sys.stdout.write(f"Wrote {2 * (len(examples) + 8)} images\n")
 
 
 if __name__ == "__main__":

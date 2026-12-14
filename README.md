@@ -6,8 +6,10 @@ Work in progress (0.8, branch `revive`).
 
 | Where | What |
 | --- | --- |
-| `waldiez/` | The Python package: the flow format (`flow`), the engine (`engine`), the flow as a wactorz agent (`agent`), and the dashboard tab's route (`ext`). |
-| `frontend/` | The canvas: `@waldiez/react`, the static page, and the dashboard tab. See its [README](frontend/README.md). |
+| `waldiez/` | The Python package: the flow format (`flow`), the engine (`engine`), the flow as a wactorz agent (`agent`) and its `export`, the `waldiez` command (`cli`), the editor's server (`edit`), the notebook view (`widget.py`), and the dashboard tab's routes (`ext`). |
+| `frontend/` | The canvas and editor: `@waldiez/react`, and its hosts: the static page, the dashboard tab, the editor's page and the notebook view. See its [README](frontend/README.md). |
+| `examples/` | Flows to start from, each with a README and a notebook. |
+| `docs/` | The docs site's pages. |
 | `tests/` | The Python tests, and the example flows and conformance fixtures both sides read. |
 
 ```sh

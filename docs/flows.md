@@ -53,9 +53,10 @@ A writer improves a draft and a critic reviews it, until the critic approves:
 - `agent`: the flow as one agent: what conversation it starts with (`entry`) and what
   it answers with (`output`). On wactorz it is an agent of its own.
 
-Ids are lower-case words (`writer`, `status-check`); names are what people read. The file
-also says `version` (the waldiez that wrote it), and may say `description`, `tags`, and
-`ui` (where the editor draws things). Any key starting with `x-` is kept and ignored.
+Ids are words of letters, digits, `-` and `_` (`writer`, `status-check`); names are what
+people read. The file also says `version` (the waldiez that wrote it), and may say
+`description`, `tags`, and `ui` (where the editor draws things). Any key starting with
+`x-` is kept and ignored.
 
 ## Participants
 
@@ -67,18 +68,24 @@ also says `version` (the waldiez that wrote it), and may say `description`, `tag
 | `agent` | asking a wactorz actor | `actor`, `timeout_s` |
 
 - An **llm**'s `prompt` is its system prompt (a string, or a list of lines). Its `model`
-  is one of the flow's `models`; without one, it uses the system's.
+  is one of the flow's `models`; without one, it uses the flow's `default` model, or the
+  system's when the flow has none. A reply that does not match its `response_schema` is
+  asked for again, twice at most.
 - A **human** is asked `prompt` (by default, "Your turn as" and their name), shown the
   last turn, and offered `options` if given. Where a person is asked depends on where the
   flow runs: the terminal, the editor's page, a notebook's view, or wactorz's dashboard.
-  On wactorz a question with options takes only those, where the terminal takes other
-  words too: for both, give a participant with options one more, such as `change`, that
-  leads to a second one with none
-  ([Purchase requests](../examples/purchases/README.md) does).
+  A question with options takes only those. To let the person say more, add an option such
+  as `change` that leads to a second person's turn with no options
+  ([Purchase requests](../examples/purchases/README.md) does). No answer within
+  `timeout_s` fails the turn.
 - A **function** calls its `tool` with `args`, by default `{"text": "{last.text}"}`;
   what the tool returns is the turn.
 - An **agent** sends the turn to a wactorz actor by name, and its reply is the turn. Which
   actors a flow may ask is the deployment's to say.
+
+A model reads the conversation so far, each turn under its speaker's name, but not the tool
+calls behind a turn: what a later turn should know of a tool's result has to be in the
+reply, or in the context.
 
 Any of them can store its turn in the conversation's context with `writes` (see
 [Context](#context-and-templates)).
@@ -97,10 +104,11 @@ Any of them can store its turn in the conversation's context with `writes` (see
 ```
 
 `system` is the model wactorz's settings name (`LLM_PROVIDER`, `LLM_MODEL`): the flow does
-not say which, so the same flow runs on whatever its deployment uses. Other providers are
-`anthropic`, `openai`, `gemini`, `nim` and `ollama`, each with its `model`. Keys and
-endpoints are never in the flow: they come from wactorz's environment. On a flow runner,
-models other than the system's must be allowed by the deployment.
+not say which, so the same flow runs on whatever its deployment uses. The model with the
+id `default` is the one used where none is named. Other providers are `anthropic`,
+`openai`, `gemini`, `nim` and `ollama`, each with its `model`. Keys and endpoints are
+never in the flow: they come from wactorz's environment. On a flow runner, models other
+than the system's must be allowed by the deployment.
 
 ## Conversations and routing
 
@@ -117,8 +125,9 @@ It also ends at `max_turns` (10 unless said) or after `timeout_s`. Those ends ar
 successes; a turn that fails, or a `terminate` with `"outcome": "failure"`, is not.
 
 **Conditions** (`when`): `always`; `from` a participant; `tool_called`; `text_contains` or
-`text_equals` (not case-sensitive unless `case_sensitive`); `context_equals` a value; and
-`all`, `any` or `not` of others.
+`text_equals` (not case-sensitive unless `case_sensitive`; `text_equals` leaves out the
+spaces and punctuation around the text); `context_equals` a value; and `all`, `any` or
+`not` of others.
 
 **Targets** (`then`, `default`):
 
@@ -213,8 +222,8 @@ its text, or the object of a structured reply, or what a tool returned.
 
 - `entry` is the first conversation; `then`, more run after it in order, each seeing
   `{previous.result}`. A failure stops the sequence.
-- `input_schema` checks a run's input before it starts; `output` is a template object
-  (`output_schema` can check it).
+- `input_schema` checks a run's input before it starts; `output` is a template object,
+  `{"result": "{result}"}` by default (`output_schema` can check it).
 - On wactorz, `subscribes` names the topics whose messages start runs, and `publishes`
   where each run's output goes. `concurrency` is how many runs go at once;
   `max_run_turns` caps a run's turns over all its conversations.

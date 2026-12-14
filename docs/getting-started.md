@@ -48,7 +48,8 @@ cp .env.example .env
 uv run waldiez run examples/reflection/reflection.waldiez -i "Write a short post about bees."
 ```
 
-`--step` holds the run at each turn.
+`--step` holds the run before each turn, so you can go through it
+[step by step](running.md#step-by-step).
 
 ## Edit it in the browser
 

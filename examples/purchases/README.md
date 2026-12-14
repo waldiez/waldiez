@@ -15,7 +15,7 @@ and the limit, and places a costly order only when the manager's answer is `appr
 the request or the clerk says. What is placed is the order the manager saw. The catalogue is
 made up, and nothing is bought.
 
-A question on wactorz has buttons or a box to type in, not both: `change` is a third button,
+A question has buttons or a box to type in, not both: `change` is a third button,
 and what to change is a second question, with no `options`.
 
 ## Run it

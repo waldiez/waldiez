@@ -77,14 +77,16 @@ it; await `running` in a later cell, once the run is over, as a notebook hears n
 while a cell is running. With `waldiez.run` you type what next in the input box, as in the
 terminal.
 
-Each [example](examples.md) comes with a
-notebook that runs it.
+Each [example](examples.md) comes with a notebook that runs it.
 
 ## On wactorz
 
 On wactorz, a flow is an agent: it starts a run for each message on the topics it
 `subscribes` to, publishes each run's output, takes tasks, and is listed, followed and
-answered on the dashboard. There are three ways to get it there.
+answered on the dashboard. A run that was going when its agent stopped, or that waits on a
+person, goes on when the agent starts again (unless its flow was changed): turns already
+taken are not taken again, and the person is not asked twice. There are three ways to get
+a flow there.
 
 ### Try it: `--wactorz`
 
@@ -118,19 +120,18 @@ with `{"flow": {...}}` in its options, it runs that flow. A spawn may be written
 model, so on this path a flow is data only: no module tools, no programs started, only
 the actors, models and MCP servers the deployment allows, within its limits:
 
-| Variable | Says |
-| --- | --- |
-| `WALDIEZ_ALLOWED_ACTORS` | the actors an `agent` participant may ask (comma separated; `*`: any but wactorz's own) |
-| `WALDIEZ_ALLOWED_MODELS` | models other than the system's (`provider` or `provider:model`; `*`: any with a key) |
-| `WALDIEZ_MAX_TURNS` | the most turns a conversation may take |
-| `WALDIEZ_MAX_DEPTH` | how deep sub-conversations may nest |
-| `WALDIEZ_MAX_RUN_TURNS` | the most turns a run may take |
-| `WALDIEZ_MAX_CONCURRENCY` | the most runs a flow may have going at once |
-| `WALDIEZ_MIN_SCHEDULE_S` | the fewest seconds between scheduled runs |
+| Variable | Says | Unset |
+| --- | --- | --- |
+| `WALDIEZ_ALLOWED_ACTORS` | the actors an `agent` participant may ask (comma separated; `*`: any but wactorz's own) | none |
+| `WALDIEZ_ALLOWED_MODELS` | models other than the system's (`provider` or `provider:model`, comma separated; `*`: any with a key) | none |
+| `WALDIEZ_MAX_TURNS` | the most turns a conversation may take | 25 |
+| `WALDIEZ_MAX_DEPTH` | how deep sub-conversations may nest | 3 |
+| `WALDIEZ_MAX_RUN_TURNS` | the most turns a run may take | 250 |
+| `WALDIEZ_MAX_CONCURRENCY` | the most runs a flow may have going at once | 4 |
+| `WALDIEZ_MIN_SCHEDULE_S` | the fewest seconds between scheduled runs (`none`: no floor) | 300 |
 
-Each unset one keeps the strict default (no actors, no other models); one that cannot be
-read stops the runner from being built, naming it. `waldiez validate --data` loads a flow
-as the runner would:
+One that cannot be read stops the runner from being built, naming it.
+`waldiez validate --data` loads a flow as the runner would:
 
 ```sh
 waldiez validate examples/reflection/reflection.waldiez --data
@@ -172,6 +173,7 @@ than a few minutes still runs.
 
 A run ends when its last conversation does: at a `terminate`, when no route is left, at
 `max_turns` or `timeout_s` (those are successes), or when something fails: a turn the
-model or a tool could not make, a reply that does not match its `response_schema`, a
-`terminate` with `"outcome": "failure"`. Its outcome says which, and its output is the
-flow's `agent.output`, rendered from the result.
+model or a tool could not make, a reply that still does not match its `response_schema`
+once asked for again, a person who did not answer in time, the run's `max_run_turns`
+reached, a `terminate` with `"outcome": "failure"`. Its outcome says which, and its output
+is the flow's `agent.output`, rendered from the result.
