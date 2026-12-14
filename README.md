@@ -1,5 +1,8 @@
 # Waldiez
 
+[![Tests](https://github.com/waldiez/waldiez/actions/workflows/test.yaml/badge.svg?branch=dev)](https://github.com/waldiez/waldiez/actions/workflows/test.yaml)
+[![Coverage](https://coveralls.io/repos/github/waldiez/waldiez/badge.svg?branch=dev)](https://coveralls.io/github/waldiez/waldiez?branch=dev)
+
 Design multi-agent flows on a canvas, and run them in your terminal, in a notebook, or as a
 [wactorz](https://github.com/waldiez/wactorz) agent that stays up.
 
