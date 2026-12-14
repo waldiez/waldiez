@@ -19,6 +19,7 @@ import os
 import random
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import cast
 
 from wactorz.agents.llm.base import LLMProvider
 from wactorz.config import CONFIG
@@ -106,6 +107,8 @@ class LocalRun:
     models: dict[str, LLMProvider] = field(default_factory=dict[str, LLMProvider])
     #: What the loader had to say.
     warnings: list[Problem] = field(default_factory=list[Problem])
+    #: The models a run may call, each as "provider model", the system's first.
+    calls: list[str] = field(default_factory=list[str])
 
 
 def prepare(
@@ -136,7 +139,9 @@ def prepare(
         folder = source.resolve().parent if isinstance(source, Path) else Path.cwd()
     run = LocalRun(flow, folder, None, warnings=loaded.warnings)
     if uses_system_model(flow):
-        run.system = _system_model(CONFIG.llm_provider if llm is None else llm, model)
+        provider = CONFIG.llm_provider if llm is None else llm
+        run.system = _system_model(provider, model)
+        run.calls.append(_called(provider, run.system))
     problems: list[Problem] = []
     for mid, used in {mid: used for _at, mid, used in other_models_used(flow)}.items():
         try:
@@ -145,6 +150,7 @@ def prepare(
             problems.append(Problem(f"/models/{mid}", str(why)))
             continue
         run.models[mid] = made
+        run.calls.append(_called(used.provider, made))
     if problems != []:
         raise FlowError(problems, "this flow's models cannot be made here")
     return run
@@ -202,6 +208,16 @@ def check_input(run: LocalRun, given: JsonObject) -> None:
         errors = reply_problems(schema, given)  # as the loader checks a scheduled run's input
         if errors != []:
             raise InvalidInputError(errors)
+
+
+def _called(provider: str, made: LLMProvider) -> str:
+    """``made`` as a person knows it: its provider and its model.
+
+    The fake calls none: the model it holds is only what the settings name.
+    """
+    name = provider.strip().lower()
+    model = cast("object", getattr(made, "model", ""))  # each provider's own, not the base's
+    return name if name == "fake" else f"{name} {model}".rstrip()
 
 
 def _system_model(provider: str, model: str | None) -> LLMProvider:

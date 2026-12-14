@@ -105,9 +105,9 @@ def test_input_that_breaks_the_schema_runs_nothing() -> None:
     code, out, err = run(str(REVIEW), "--llm", "fake", "-i", '{"id": "d1"}')
     assert code == 1
     assert out == ""
-    assert (
-        err
-        == f"{REVIEW}: the input breaks the flow's input_schema: 'text' is a required property\n"
+    assert err == (
+        "model: fake\n"
+        f"{REVIEW}: the input breaks the flow's input_schema: 'text' is a required property\n"
     )
 
 
@@ -292,12 +292,34 @@ def test_a_flow_with_only_other_models_needs_no_system_model(tmp_path: Path) -> 
     assert prepare(written(tmp_path, raw), llm="nope").system is None
 
 
+def test_the_models_a_run_may_call_are_said_first(tmp_path: Path) -> None:
+    raw = read(REVIEW)
+    put(raw, "models.other", {"provider": "ollama", "model": "small"})
+    put(raw, "participants.critic.model", "other")
+    path = written(tmp_path, raw)
+    assert prepare(path, llm=" Ollama ", model="big").calls == ["ollama big", "ollama small"]
+    assert prepare(path, llm="fake", model="big").calls == ["fake", "ollama small"]
+    # Said before anything is called: the input here is refused.
+    _code, _out, err = run(str(REVIEW), "--llm", "ollama", "--model", "big", "-i", '{"id": "d1"}')
+    assert err.startswith("model: ollama big\n")
+
+
+def test_a_flow_that_calls_no_model_says_none(tmp_path: Path) -> None:
+    raw = read(REVIEW)
+    for name in ("writer", "critic"):
+        put(raw, f"participants.{name}", {"kind": "human", "name": name})
+    _code, _out, err = run(str(written(tmp_path, raw)), "--llm", "nope", "-i", "hi", given="")
+    assert "model:" not in err
+
+
 def test_warnings_are_said_unless_json(tmp_path: Path) -> None:
     raw = read(REVIEW)
     put(raw, "agent.schedule_input", {"text": "x"})
     path = str(written(tmp_path, raw))
     _code, _out, err = run(path, "--llm", "fake", "-i", "hi")
-    assert err == "warning: /agent/schedule_input: ignored: the agent has no schedule\n"
+    assert err == (
+        "warning: /agent/schedule_input: ignored: the agent has no schedule\nmodel: fake\n"
+    )
     assert run(path, "--llm", "fake", "-i", "hi", "--json")[2] == ""
 
 
@@ -554,7 +576,7 @@ def test_ctrl_c_stops_the_run_in_a_line(monkeypatch: pytest.MonkeyPatch) -> None
 
     monkeypatch.setattr(asyncio, "run", interrupted)
     code, _out, err = run(str(REVIEW), "--llm", "fake", "-i", "hi")
-    assert (code, err) == (130, f"\n{REVIEW}: stopped\n")
+    assert (code, err) == (130, f"model: fake\n\n{REVIEW}: stopped\n")
     _ = there(monkeypatch, SUCCESS)
     code, _out, err = run(str(REVIEW), "--wactorz", "-i", "hi")
     assert (code, err) == (130, f"\n{REVIEW}: stopped\n")

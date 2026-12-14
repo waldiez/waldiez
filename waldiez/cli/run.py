@@ -120,6 +120,8 @@ def run(  # noqa: PLR0913, PLR0917  # each is one of the command's options, as t
     if not as_json:
         for warning in prepared.warnings:
             typer.echo(f"{warning.severity}: {warning}", err=True)
+        if prepared.calls != []:  # before it is asked anything: a call may cost
+            typer.echo(f"model: {', '.join(dict.fromkeys(prepared.calls))}", err=True)
     taken = _input(given, prepared.flow.agent.input_schema)
     try:
         outcome = asyncio.run(_run(prepared, taken, as_json=as_json, step=step))

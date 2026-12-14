@@ -29,6 +29,8 @@ waldiez run examples/onboarding/onboarding.waldiez --llm fake
 - `-i` is the run's input: a JSON object, or text, which is given as `{"text": ...}`. It
   is checked against the flow's `agent.input_schema` before anything runs. Without it,
   what the flow needs is asked for.
+- The model it may call is said first, before anything is asked or called (`model: ollama
+  qwen2.5:7b`), and any other the flow's participants name.
 - Each turn is printed as it is taken; a person in the flow is asked in the terminal,
   with their options listed.
 - `--json` prints each event as a line of JSON instead, as a flow agent publishes them.
