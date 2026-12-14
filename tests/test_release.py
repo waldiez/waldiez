@@ -1,0 +1,97 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The release script (`scripts.release`): one version everywhere, and its notes."""
+
+import runpy
+import sys
+
+import pytest
+
+from scripts.release import main, notes, npm_version, problems, section
+from waldiez import __version__
+
+CHANGELOG = """# Changelog
+
+## 0.8.0 (2027-02-01)
+
+Done.
+
+## 0.8.0rc1 (not released yet)
+
+See [the guide](docs/flows.md), [above](#top) and [npm](https://npmjs.com).
+
+### Fixed
+
+- A thing.
+"""
+
+
+@pytest.mark.parametrize(
+    ("version", "npm"),
+    [
+        ("0.8.0", "0.8.0"),
+        ("0.8.0a0", "0.8.0-alpha.0"),
+        ("1.2.3b4", "1.2.3-beta.4"),
+        ("0.8.0rc12", "0.8.0-rc.12"),
+    ],
+)
+def test_npm_writes_the_version_its_own_way(version: str, npm: str) -> None:
+    assert npm_version(version) == npm
+
+
+def test_a_version_npm_has_no_way_to_write_is_refused() -> None:
+    with pytest.raises(ValueError, match=r"0\.8\.0\.dev1: not a version like"):
+        _ = npm_version("0.8.0.dev1")
+
+
+def test_a_section_goes_up_to_the_next_version() -> None:
+    assert section(CHANGELOG, "0.8.0") == ("2027-02-01", "Done.")
+    about = section(CHANGELOG, "0.8.0rc1")
+    assert about is not None
+    assert about[1].endswith("- A thing.")
+    assert section(CHANGELOG, "0.8") is None
+
+
+def test_a_release_that_fits() -> None:
+    assert problems("v0.8.0", "0.8.0", "0.8.0", CHANGELOG) == []
+
+
+def test_what_does_not_fit_is_said() -> None:
+    assert problems("v0.8.1", "0.8.0rc1", "0.8.0", CHANGELOG) == [
+        "the tag is v0.8.1, and waldiez/_version.py says 0.8.0rc1",
+        "package.json says 0.8.0: it should be 0.8.0-rc.1",
+        "CHANGELOG.md gives 0.8.0rc1 no date, as in '## 0.8.0rc1 (2027-01-31)'",
+    ]
+    assert problems(None, "0.9.0", "0.9.0", CHANGELOG) == [
+        "CHANGELOG.md has no section '## 0.9.0 (date)'"
+    ]
+
+
+def test_a_rehearsal_needs_no_date() -> None:
+    assert problems(None, "0.8.0rc1", "0.8.0-rc.1", CHANGELOG) == []
+
+
+def test_the_notes_link_to_the_files_at_the_tag() -> None:
+    text = notes(CHANGELOG, "0.8.0rc1")
+    assert "(https://github.com/waldiez/waldiez/blob/v0.8.0rc1/docs/flows.md)" in text
+    assert "[above](#top) and [npm](https://npmjs.com)" in text
+    assert notes(CHANGELOG, "0.9.0") == ""
+
+
+def test_this_checkout_could_be_released(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main([]) == 0
+    assert capsys.readouterr().out.strip() != ""
+
+
+def test_another_release_s_tag_is_refused(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["v0.0.1"]) == 1
+    said = capsys.readouterr()
+    assert said.out == ""
+    assert f"the tag is v0.0.1, and waldiez/_version.py says {__version__}" in said.err
+
+
+def test_it_runs_as_a_script(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sys, "argv", ["release", "v0.0.1"])
+    monkeypatch.delitem(sys.modules, "scripts.release")
+    with pytest.raises(SystemExit) as ended:
+        _ = runpy.run_module("scripts.release", run_name="__main__")
+    assert ended.value.code == 1

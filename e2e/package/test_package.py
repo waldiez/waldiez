@@ -19,6 +19,7 @@ from urllib.request import urlopen
 import pytest
 
 from e2e.stack import FLOWS, ROOT, settings
+from scripts.release import npm_version
 from waldiez import __version__
 
 PYTHON = ROOT / "dist" / "python"
@@ -107,4 +108,4 @@ def test_the_npm_package_is_the_same_release() -> None:
         about = json.load(manifest)
     wanted = {"LICENSE", "README.md", "dist/index.d.ts", "dist/waldiez.js"}
     assert {f"package/{name}" for name in wanted} - names == set()
-    assert about["version"] == re.sub(r"a(\d+)$", r"-alpha.\1", __version__)
+    assert about["version"] == npm_version(__version__)
