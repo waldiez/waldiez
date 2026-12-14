@@ -1,7 +1,7 @@
 .PHONY: help install-dev hooks lock fmt lint test build docs docs-check docs-serve check md-lint \
 	lint-ci tool-image \
 	py-fmt py-lint py-lines py-imports py-typecheck py-test py-check \
-	e2e-setup e2e try-examples image image-check image-scan \
+	e2e-setup e2e try-examples package package-check image image-check image-scan \
 	js-install js-fmt js-lint js-test js-build js-check dev py-dev edit-build site-dev
 
 # ── Windows ───────────────────────────────────────────────────────────────────
@@ -74,6 +74,7 @@ help:
 	@echo "e2e-setup     what e2e needs, once: its extra, and a browser"
 	@echo "e2e           what a person does with waldiez, on the real thing (e2e/README.md)"
 	@echo "try-examples  every example on a real model, judged: it costs (EXAMPLES=, LLM=, MODEL=, MOST_USD=)"
+	@echo "package       what a release uploads, into dist/; package-check installs and tries it"
 	@echo "image         the container image (CONTAINERS=docker|podman, IMAGE=); image-check tries it too, image-scan"
 	@echo "              looks it up for known vulnerabilities (trivy)"
 	@echo "lint-ci       the workflows (zizmor), the Containerfile (hadolint) and the committed tree's secrets (gitleaks), with docker"
@@ -173,6 +174,16 @@ e2e-setup:
 
 e2e: js-build
 	$(PY) -m pytest -c e2e/pytest.ini --rootdir . e2e/journeys
+
+# What a release uploads, into dist/; `package-check` installs and tries it.
+package: js-build
+	rm -rf dist
+	uv build --quiet --out-dir dist/python
+	mkdir -p dist/npm
+	cd frontend/react && npm pack --silent --pack-destination ../../dist/npm
+
+package-check: package
+	$(PY) -m pytest -c e2e/pytest.ini --rootdir . e2e/package
 
 # With docker or podman (CONTAINERS=podman); `image-check` goes through what people do with it.
 image:

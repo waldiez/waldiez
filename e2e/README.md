@@ -27,6 +27,12 @@ Each one fails on an error on the page's console too. Where it shows something n
 calls `look`: it takes a picture in light and in dark (`out/`), and fails on what
 [axe](https://github.com/dequelabs/axe-core) finds wrong in it: contrast, names, focus.
 
+## The packages
+
+`make package-check` builds what a release uploads, the wheel, the sdist and the npm package,
+into `dist/`. It installs the wheel in an environment of its own, with the dependencies of the
+day, and runs the command and the editor from it.
+
 ## The container image
 
 `make image-check` builds the [image](../docs/containers.md) and does what its page says: runs a
