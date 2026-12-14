@@ -175,3 +175,49 @@ async def test_a_question_that_times_out_leaves_the_view() -> None:
         _ = await view.ask(Question("Why?", (), "", timeout_s=0.01))
     assert view.widget.questions == []
     said(view.widget, {"type": "stop"})  # nothing to stop yet: nothing happens
+
+
+async def held(running: Running, pauses: int) -> None:
+    """Until the run has been held ``pauses`` times."""
+    async with asyncio.timeout(2):
+        while paused_in(running) < pauses:  # noqa: ASYNC110  # nothing else says it is held
+            await asyncio.sleep(0.005)
+
+
+def paused_in(running: Running) -> int:
+    events: list[JsonObject] = running.widget.events
+    return sum(e["event"] == "paused" for e in events)
+
+
+async def test_a_run_is_stepped_from_the_view() -> None:
+    running = waldiez.start(REVIEW, "hi", llm="fake", step=True)
+    assert running.widget.stepped
+    await held(running, 1)
+    first: JsonObject = running.widget.events[0]
+    assert (first["event"], first["seq"]) == ("paused", 1)
+    assert cast("JsonObject", first["stop"])["kind"] == "start"
+    said(running.widget, {"type": "nothing"})  # no action: still held
+    await asyncio.sleep(0.02)
+    assert paused_in(running) == 1
+    said(running.widget, {"type": "step"})
+    await held(running, 2)
+    said(running.widget, {"type": "go"})
+    said(running.widget, {"type": "pause"})  # before it got anywhere: held at the next stop
+    await held(running, 3)
+    said(running.widget, {"type": "go"})
+    before = paused_in(running)
+    assert (await running).failure is None
+    assert paused_in(running) == before  # told to go: not held again
+
+
+async def test_a_held_run_is_stopped_and_one_not_stepped_is_never_held() -> None:
+    running = waldiez.start(REVIEW, "hi", llm="fake", step=True)
+    await held(running, 1)
+    said(running.widget, {"type": "stop"})
+    with pytest.raises(StoppedError):
+        _ = await running
+    plain = waldiez.start(REVIEW, "hi", llm="fake")
+    said(plain.widget, {"type": "pause"})
+    assert (await plain).failure is None
+    assert not plain.widget.stepped
+    assert paused_in(plain) == 0

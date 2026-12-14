@@ -81,6 +81,35 @@ test("the run is drawn as the kernel tells it; an answer and Stop go back as mes
     ]);
 });
 
+test("a run started to be stepped is stepped from the view; another shows where it is held", async () => {
+    const user = userEvent.setup();
+    const it = model();
+    const place = { conversation: "review", depth: 0, turn: 0, speaker: "writer" };
+    const stop = { kind: "start", ...place, why: "start", transition: null };
+    const paused = { event: "paused", run: "r1", seq: 1, stop, open: [], spent_usd: 0 };
+    it.set("events", [paused]);
+    render(<WidgetApp model={it} />);
+    const panel = screen.getByRole("region", { name: "Stepping" });
+    expect(within(panel).queryByRole("button")).toBeNull();
+    act(() => {
+        it.set("stepped", true);
+    });
+    await user.click(within(panel).getByRole("button", { name: "Step" }));
+    act(() => {
+        it.set("events", [paused, { ...paused, seq: 2, stop: { ...stop, kind: "turn" } }]);
+    });
+    await user.click(within(panel).getByRole("button", { name: "Go on" }));
+    act(() => {
+        it.set("events", [paused, { ...SPEAKING, seq: 3 }]);
+    });
+    await user.click(within(panel).getByRole("button", { name: "Pause" }));
+    expect(it.sent).toEqual([
+        { type: "step", run: "r1" },
+        { type: "go", run: "r1" },
+        { type: "pause", run: "r1" },
+    ]);
+});
+
 test("changes told before the view first listens are not lost", () => {
     const it = model();
     const told = it.get.bind(it);

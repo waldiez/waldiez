@@ -43,7 +43,8 @@ waldiez run examples/reflection/reflection.waldiez --llm fake --step
 
 `--step` holds the run at every stop: a conversation's start, before each turn, a
 transition taken, a conversation's end. At each, step to the next stop, go on to the end,
-view where the run is (each open conversation, its context and history), or quit.
+view where the run is (each open conversation, its context and history), or quit. The
+[editor's page](editor.md) and wactorz's dashboard step a run on the canvas.
 
 ## In a notebook
 
@@ -69,6 +70,12 @@ outcome.output
 each turn in the cell, asks a person in the notebook's input box, and returns the outcome
 when awaited. Both take `llm=` and `model=`, and `ask=`, a function answering a person's
 questions in their place (for a notebook run by no one, as in CI).
+
+Both take `step=True` too, to go through a run [step by step](#step-by-step). With
+`waldiez.start` the view shows where the run is paused, with Step, Go on and Pause beside
+it; await `running` in a later cell, once the run is over, as a notebook hears no button
+while a cell is running. With `waldiez.run` you type what next in the input box, as in the
+terminal.
 
 Each [example](examples.md) comes with a
 notebook that runs it.

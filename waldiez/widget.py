@@ -7,9 +7,9 @@ alike) and runs it in the background, as `waldiez.run` does: in this process,
 the models from the environment wactorz reads. The cell returns at once with a
 `Running`, awaited (``outcome = await running``) for how the run ended. The run
 goes on while the kernel is idle, so the view takes a person's answers and a
-Stop: a kernel handles no widget message while a cell runs, so a run the cell
-awaits could not hear them. Without ``waldiez[notebook]``, `waldiez.run` tells
-the run as text instead.
+Stop, and with ``step`` steps the run: a kernel handles no widget message while a
+cell runs, so a run the cell awaits could not hear them. Without
+``waldiez[notebook]``, `waldiez.run` tells the run as text instead.
 """
 
 import asyncio
@@ -19,7 +19,7 @@ import uuid
 from collections.abc import Generator
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import cast, final
+from typing import cast, final, get_args
 
 import anywidget
 import traitlets
@@ -27,13 +27,16 @@ from IPython.display import display  # pyright: ignore[reportUnknownVariableType
 
 from waldiez.agent import flow_input
 from waldiez.engine import DoneEvent, Event, FlowOutcome
+from waldiez.engine.debug import Action, Snapshot, Stepper
 from waldiez.engine.native import Operator, Question
 from waldiez.flow.model import JsonObject
 from waldiez.local import LocalRun, check_input, prepare, run_local
-from waldiez.notebook import Ask, AskedBy
+from waldiez.notebook import Ask, AskedBy, StoppedError
 
 #: The view's script, built from ``frontend/widget`` (``make build``) into the package.
 SCRIPT = Path(__file__).with_name("widget.js")
+#: What the view of a stepped run says, each a message's type.
+ACTIONS: tuple[Action, ...] = get_args(Action)
 #: What a view says in a checkout whose script is not built: the module still imports.
 UNBUILT = (
     "export default { render({ el }) {"
@@ -54,11 +57,13 @@ class FlowWidget(anywidget.AnyWidget):
     times = traitlets.Dict().tag(sync=True)
     #: The questions waiting on a person: id, run, text, options, context.
     questions = traitlets.List(traitlets.Dict()).tag(sync=True)
+    #: Whether the run is stepped from the view.
+    stepped = traitlets.Bool(default_value=False).tag(sync=True)
 
 
 @dataclass
 class LiveView:
-    """Feeds a `FlowWidget` one run: its events told, a person asked, a Stop heard.
+    """Feeds a `FlowWidget` one run: its events told, a person asked, its steps and Stop heard.
 
     What the view shows is kept here and handed to the widget whole on each
     change, as a synced trait is sent whole.
@@ -69,6 +74,8 @@ class LiveView:
     run: str = field(default_factory=lambda: uuid.uuid4().hex)
     #: Stops the run, when the view's Stop is pressed.
     stop: "asyncio.Task[FlowOutcome] | None" = None
+    #: Holds the run at its stops until the view says, when it is stepped.
+    stepper: Stepper | None = None
     _events: list[JsonObject] = field(default_factory=list[JsonObject])
     _began: float | None = None
     #: The questions open, by id, each with what answers it.
@@ -77,12 +84,18 @@ class LiveView:
     )
 
     def __post_init__(self) -> None:
-        """Hear the view's answers and Stop."""
+        """Hear the view's answers, steps and Stop."""
+        if self.stepper is not None:
+            self.stepper.on_pause = self._paused
+            self.widget.stepped = True
         self.widget.on_msg(self._heard)  # pyright: ignore[reportUnknownMemberType]  # ipywidgets has no types
 
     async def listen(self, event: Event) -> None:
         """Tell the view ``event``."""
         self.tell(event.to_json())
+
+    async def _paused(self, snapshot: Snapshot) -> None:
+        self.tell(snapshot.to_event())
 
     def tell(self, event: JsonObject) -> None:
         """Add ``event`` to the view's events, numbered in the run, and time the run by it."""
@@ -120,7 +133,7 @@ class LiveView:
         self.widget.questions = [asked for asked, _answered in self._asked.values()]
 
     def _heard(self, _widget: object, content: object, _buffers: object) -> None:
-        """A message from the view: an answer to an open question, or Stop."""
+        """A message from the view: an answer to an open question, a step, or Stop."""
         said = cast("JsonObject", content) if isinstance(content, dict) else {}
         kind = said.get("type")
         if kind == "answer":
@@ -130,14 +143,10 @@ class LiveView:
                 open_[1].set_result(answer)
         elif kind == "stop" and self.stop is not None:
             _ = self.stop.cancel()
-
-
-class StoppedError(Exception):
-    """The run awaited was stopped, from its view or by `Running.stop`."""
-
-    def __init__(self) -> None:
-        """The error, said as the run's end."""
-        super().__init__("the run was stopped")
+        elif self.stepper is not None:
+            for action in ACTIONS:
+                if kind == action:
+                    self.stepper.tell(action)
 
 
 @dataclass
@@ -176,7 +185,9 @@ async def _run(
 ) -> FlowOutcome:
     """The run, its end told to the view when the engine cannot tell it: stopped, or broken."""
     try:
-        return await run_local(prepared, given, listener=view.listen, operator=operator)
+        return await run_local(
+            prepared, given, listener=view.listen, operator=operator, debugger=view.stepper
+        )
     except asyncio.CancelledError:
         view.tell(DoneEvent.stopped().to_json())
         raise
@@ -193,12 +204,15 @@ def start(  # noqa: PLR0913  # each is one of the run's settings, given by name 
     model: str | None = None,
     folder: str | Path | None = None,
     ask: Ask | None = None,
+    step: bool = False,
 ) -> Running:
     """Show ``flow`` drawn and start a run of it on ``input``, in the background.
 
     As `waldiez.run` takes them: ``input`` (a JSON object, None as ``{}``, else
     text), ``llm`` and ``model``, ``folder``, and ``ask`` to answer in a person's
-    place (else they answer in the view). What cannot run is refused here, before
+    place (else they answer in the view). ``step`` holds the run at its every stop,
+    until the view's Step or Go on is pressed: leave the cell free, as awaiting the
+    run in it keeps the view from being heard. What cannot run is refused here, before
     anything is shown: a flow that does not load, input that breaks its schema.
     Called from a notebook's cell (its event loop running).
     """
@@ -218,7 +232,7 @@ def start(  # noqa: PLR0913  # each is one of the run's settings, given by name 
     given = flow_input({} if input is None else input)
     check_input(prepared, given)
     loop = asyncio.get_running_loop()
-    view = LiveView(FlowWidget(flow=document))
+    view = LiveView(FlowWidget(flow=document), stepper=Stepper() if step else None)
     operator: Operator = view if ask is None else AskedBy(ask)
     task = loop.create_task(_run(view, prepared, given, operator))
     task.add_done_callback(_seen)

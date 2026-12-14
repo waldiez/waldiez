@@ -10,12 +10,13 @@ from typing import TYPE_CHECKING
 import pytest
 
 import waldiez
+import waldiez.notebook
 from tests.conftest import put, read
 from tests.test_agent import REVIEW
 from tests.test_cli_run import SCRIPT, with_editor, written
 from waldiez.agent import InvalidInputError
 from waldiez.engine.native import Question
-from waldiez.notebook import AskedBy, CellOperator, NoOneToAskError
+from waldiez.notebook import AskedBy, CellOperator, NoOneToAskError, StoppedError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -167,3 +168,50 @@ async def test_a_line_typed_after_its_question_ended_is_not_the_next_answer() ->
 
 async def test_ask_answers_as_given() -> None:
     assert await AskedBy(lambda q: q.options[0]).ask(PICK) == "APPROVED"
+
+
+def typing(monkeypatch: pytest.MonkeyPatch, lines: list[str]) -> list[str]:
+    """The notebook's box, typed ``lines`` in; the prompts it showed."""
+    prompts: list[str] = []
+    monkeypatch.setattr(
+        waldiez.notebook, "CellOperator", lambda: CellOperator(reader(lines, prompts))
+    )
+    return prompts
+
+
+async def test_a_run_is_stepped_by_what_is_typed(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    prompts = typing(monkeypatch, ["", "v", "x", "s", "G"])
+    outcome = await waldiez.run(REVIEW, "hi", llm="fake", step=True)
+    assert outcome.failure is None
+    assert prompts == ["[s]tep, [g]o, [v]iew, [q]uit? "] * 5
+    told = capsys.readouterr().out
+    paused = [line for line in told.splitlines() if line.startswith("paused at")]
+    # The start, then two steps; none once told to go.
+    assert [line.split(" (")[0] for line in paused] == [
+        "paused at the start of review, turn 0",
+        "paused at the turn of review, turn 0",
+        "paused at the turn of review, turn 1",
+    ]
+    assert '"history"' in told  # what it holds, shown
+    assert "  s, g, v or q" in told
+    assert "done: success" in told
+
+
+async def test_quitting_at_a_pause_stops_the_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    _ = typing(monkeypatch, ["q"])
+    with pytest.raises(StoppedError, match="the run was stopped"):
+        _ = await waldiez.run(REVIEW, "hi", llm="fake", step=True, show=False)
+
+
+async def test_a_stepped_run_goes_on_where_nothing_can_be_typed(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def no_stdin(_prompt: str) -> str:
+        raise NotImplementedError
+
+    monkeypatch.setattr(waldiez.notebook, "CellOperator", lambda: CellOperator(no_stdin))
+    outcome = await waldiez.run(REVIEW, "hi", llm="fake", step=True)
+    assert outcome.failure is None
+    assert capsys.readouterr().out.count("nothing can be typed here: going on") == 1

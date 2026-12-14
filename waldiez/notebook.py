@@ -10,14 +10,17 @@ others take a top-level ``await``). The run is told in the cell as it goes,
 and a person is asked there: what they type goes in the notebook's input box,
 read in a thread so the run's loop goes on meanwhile (a person's ``timeout_s``
 ends the wait, as it does on wactorz). ``ask`` answers instead, for a notebook
-run with no one at it.
+run with no one at it. ``step`` holds the run at its every stop, and what to do
+there is typed in the same box, as with ``waldiez run --step``.
 
 `agent` participants are refused, as in ``waldiez run``: such a flow runs on
 wactorz. Nothing is kept: a run here is never resumed or recorded.
 """
 
 import asyncio
+import functools
 import inspect
+import json
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -26,9 +29,20 @@ from pydantic import JsonValue
 
 from waldiez.agent import flow_input
 from waldiez.engine import Event, FlowOutcome
+from waldiez.engine.debug import Snapshot, Stepper
 from waldiez.engine.native import Question
 from waldiez.local import prepare, run_local
-from waldiez.telling import answer_of, answer_prompt, event_lines, not_an_option, question_lines
+from waldiez.telling import (
+    NOT_A_STEP,
+    PAUSE_PROMPT,
+    answer_of,
+    answer_prompt,
+    event_lines,
+    not_an_option,
+    pause_line,
+    question_lines,
+    step_of,
+)
 
 #: Answers a person's question in their place: the option picked, or the words.
 Ask = Callable[[Question], str | Awaitable[str]]
@@ -54,13 +68,22 @@ class NoOneToAskError(RuntimeError):
         )
 
 
+class StoppedError(Exception):
+    """The run was stopped: at a pause, from its view, or by `waldiez.widget.Running.stop`."""
+
+    def __init__(self) -> None:
+        """The error, said as the run's end."""
+        super().__init__("the run was stopped")
+
+
 @dataclass
 class CellOperator:
     """Asks a person in the cell, a line read in a thread so the loop goes on.
 
     A question that times out leaves its box open (a thread reading a line
-    cannot be stopped): the next question, asked while it still is, takes the
-    line typed there, and one typed after its question ended is not used.
+    cannot be stopped): what is asked next while it still is (a question, or what
+    to do at a pause) takes the line typed there, and one typed after its
+    question ended is not used.
     """
 
     read: LineReader = input
@@ -77,10 +100,35 @@ class CellOperator:
                 if not question.words:
                     _say(not_an_option(question))
 
+    async def hold(self, stepper: Stepper, snapshot: Snapshot) -> None:
+        """Ask what to do at a pause, and tell ``stepper`` (`StoppedError` to stop the run).
+
+        Where nothing can be typed the run goes on to its end, as the terminal's
+        does at the end of its input.
+        """
+        _say(pause_line(snapshot.stop.to_json()))
+        while True:
+            try:
+                typed = step_of(await self._line(PAUSE_PROMPT))
+            except NoOneToAskError:
+                _say("  nothing can be typed here: going on")
+                typed = "go"
+            if typed == "quit":
+                raise StoppedError
+            if typed == "view":
+                _say(json.dumps(snapshot.to_json(), indent=2, ensure_ascii=False))
+            elif typed is None:
+                _say(NOT_A_STEP)
+            else:
+                stepper.tell(typed)
+                return
+
     async def _line(self, prompt: str) -> str:
         if self._pending is None or self._pending.done():
             # One left done was typed after its question ended: not this one's answer.
             self._pending = asyncio.ensure_future(asyncio.to_thread(self.read, prompt))
+        else:
+            _say(prompt)  # the box left open still says what was asked before
         try:
             line = await asyncio.shield(self._pending)
         except (EOFError, NotImplementedError):  # IPython's StdinNotImplementedError is the latter
@@ -110,6 +158,7 @@ async def run(  # noqa: PLR0913  # each is one of the run's settings, given by n
     folder: str | Path | None = None,
     show: bool = True,
     ask: Ask | None = None,
+    step: bool = False,
 ) -> FlowOutcome:
     """One run of ``flow`` (a ``.waldiez`` file, or the document) on ``input``; how it ended.
 
@@ -120,11 +169,12 @@ async def run(  # noqa: PLR0913  # each is one of the run's settings, given by n
     itself: a flow tried with no key). ``folder`` is where module tools are
     imported from (the file's folder by default). ``show`` tells the run in the
     cell as it goes, with the loader's warnings. ``ask`` answers a person's
-    questions instead of asking them.
+    questions instead of asking them. ``step`` holds the run at its every stop until
+    the person types what next: a step, go on to the end, see what it holds, or stop.
 
     Raises `FlowError` for a flow that does not load or cannot run here,
-    `LocalRunError` for one that needs what this process does not have, and
-    whatever a model or tool raised.
+    `LocalRunError` for one that needs what this process does not have,
+    `StoppedError` when it is stopped at a pause, and whatever a model or tool raised.
     """
     source = Path(flow) if isinstance(flow, str | Path) else dict(flow)
     prepared = prepare(
@@ -138,9 +188,14 @@ async def run(  # noqa: PLR0913  # each is one of the run's settings, given by n
         if show:
             _say(*event_lines(event.to_json()))
 
-    operator = CellOperator() if ask is None else AskedBy(ask)
+    cell = CellOperator()
+    operator = cell if ask is None else AskedBy(ask)
+    stepper = None
+    if step:
+        stepper = Stepper()
+        stepper.on_pause = functools.partial(cell.hold, stepper)
     given = flow_input({} if input is None else input)
-    return await run_local(prepared, given, listener=listen, operator=operator)
+    return await run_local(prepared, given, listener=listen, operator=operator, debugger=stepper)
 
 
-__all__ = ["Ask", "AskedBy", "CellOperator", "LineReader", "NoOneToAskError", "run"]
+__all__ = ["Ask", "AskedBy", "CellOperator", "LineReader", "NoOneToAskError", "StoppedError", "run"]

@@ -3,9 +3,10 @@
  */
 /**
  * The view in a notebook's cell: the flow drawn, its run live, its questions
- * answered and the run stopped here, each sent to the kernel as a message.
+ * answered and the run stepped (one started so) and stopped here, each sent to
+ * the kernel as a message.
  */
-import { FlowView, parseFlow, type Stopping } from "@waldiez/react";
+import { FlowView, parseFlow, type Stepping, type Stopping } from "@waldiez/react";
 import { useMemo, type ReactElement } from "react";
 
 import { useTrait, type WidgetModel } from "./model";
@@ -17,6 +18,7 @@ export function WidgetApp({ model }: { readonly model: WidgetModel }): ReactElem
     const events = useTrait(model, "events");
     const times = useTrait(model, "times");
     const questions = useTrait(model, "questions");
+    const stepped = useTrait(model, "stepped") === true;
     const scheme = useNotebookScheme();
     const parsed = useMemo(() => parseFlow(doc), [doc]);
     const runs = useMemo(() => runsOf(events), [events]);
@@ -32,6 +34,16 @@ export function WidgetApp({ model }: { readonly model: WidgetModel }): ReactElem
         }),
         [model],
     );
+    const stepping = useMemo<Stepping>(() => {
+        // A message is sent and not answered: the run's next event says it was heard.
+        const tell =
+            (type: string) =>
+            async (run: string): Promise<boolean> => {
+                model.send({ type, run });
+                return Promise.resolve(true);
+            };
+        return { can: () => stepped, onStep: tell("step"), onGo: tell("go"), onPause: tell("pause") };
+    }, [model, stepped]);
     if (!parsed.ok) {
         return (
             <section className="wz-widget-note" aria-label="Not a flow">
@@ -57,6 +69,7 @@ export function WidgetApp({ model }: { readonly model: WidgetModel }): ReactElem
             }}
             times={timed}
             stop={stop}
+            stepping={stepping}
         />
     );
 }
