@@ -2,14 +2,14 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 /**
- * A flow run from the page: its input, where it runs (here, or on a wactorz
+ * A flow run from the page: its input (the flow's own example to start with), where it runs (here, or on a wactorz
  * started for it, which a flow asking actors needs), Start (and Run again), Step
  * through (the run held at its every stop until the reader says), Stop, the
  * questions waiting on the person, and the run drawn live (`FlowView`). The
  * flow is the one the editor had when Run was pressed; editing waits until
  * the reader goes back to it.
  */
-import { actorsAsked, FlowView, inputHint, type Flow, type Stepping } from "@waldiez/react";
+import { actorsAsked, exampleInput, FlowView, inputHint, type Flow, type Stepping } from "@waldiez/react";
 import { useId, useState, type ReactElement } from "react";
 
 import type { RunState, Where } from "./runState";
@@ -34,7 +34,7 @@ export function RunView({
     onBack,
 }: RunViewProps): ReactElement {
     // What the reader chose is kept here, across the runs: the form goes while one runs.
-    const [input, setInput] = useState("");
+    const [input, setInput] = useState(() => exampleInput(flow));
     // Only wactorz runs the actors a flow asks: its runs go there.
     const [where, setWhere] = useState<Where>(() => (actorsAsked(flow).length > 0 ? "wactorz" : "here"));
     return (

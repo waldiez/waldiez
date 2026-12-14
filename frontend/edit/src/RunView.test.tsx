@@ -73,6 +73,16 @@ async function opened(server: Server): Promise<ReturnType<typeof userEvent.setup
     return user;
 }
 
+test("the input starts as the example the flow gives", async () => {
+    const doc = JSON.parse(review) as { agent: { input_schema: Record<string, unknown> } };
+    doc.agent.input_schema["examples"] = [{ text: "A post about bees." }];
+    const server = new Server(JSON.stringify(doc));
+    const user = await opened(server);
+    expect(screen.getByRole("textbox", { name: "Input" })).toHaveProperty("value", "A post about bees.");
+    await user.click(screen.getByRole("button", { name: "Start" }));
+    expect(server.sent[0]).toMatchObject({ input: "A post about bees." });
+});
+
 test("Run shows the run in the editor's place; Start sends the document and its input", async () => {
     const server = new Server(review);
     const user = await opened(server);

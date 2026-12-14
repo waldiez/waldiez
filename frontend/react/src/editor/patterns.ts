@@ -105,7 +105,7 @@ function conversationOf(
 // ── routing: what a pattern makes of a conversation's turns ──────────────────
 
 /** Taking turns, until ``you`` says bye, quit or exit. */
-function byeRouting(you: Id): JsonObject {
+export function byeRouting(you: Id): JsonObject {
     const words = ["bye", "quit", "exit"].map(text => ({ kind: "text_equals", text }));
     const bye = {
         id: "bye",

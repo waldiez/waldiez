@@ -31,3 +31,21 @@ export function inputHint(flow: Flow): string {
     const takes = Array.isArray(names) ? names.filter((n): n is string => typeof n === "string") : [];
     return takes.length === 0 ? "text, a JSON object, or nothing" : `takes ${takes.join(", ")}`;
 }
+
+/**
+ * The input the flow gives as an example, as a person would type it: the first
+ * of its input schema's ``examples``, or nothing when it has none.
+ */
+export function exampleInput(flow: Flow): string {
+    const examples = flow.agent.input_schema?.["examples"];
+    const first: JsonValue | undefined = Array.isArray(examples)
+        ? (examples as readonly JsonValue[])[0]
+        : undefined;
+    if (first === undefined || !isObject(first)) {
+        return "";
+    }
+    const { text, ...rest } = first;
+    const plain = typeof text === "string" && Object.keys(rest).length === 0;
+    // Text that reads as JSON would be taken for the whole input.
+    return plain && givenInput(text)["text"] === text ? text : JSON.stringify(first);
+}

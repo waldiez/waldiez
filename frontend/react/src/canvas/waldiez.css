@@ -1940,7 +1940,8 @@
   }
 }
 
-@container wz-editor (max-width: 760px) {
+/* Beside both panels the canvas would be too narrow to show a flow whole: it goes above them. */
+@container wz-editor (max-width: 920px) {
   .waldiez .wz-body {
     flex-direction: column;
     overflow-y: auto;

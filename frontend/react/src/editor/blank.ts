@@ -1,9 +1,10 @@
 /**
  * SPDX-License-Identifier: Apache-2.0
  */
-/** A new flow to start from: a person chatting with an assistant, taking turns. */
+/** A new flow to start from: a person chatting with an assistant, until they say bye. */
 import type { JsonObject } from "../flow";
 import { idOfName } from "./following";
+import { byeRouting } from "./patterns";
 
 /** A new flow named ``name``: its id and agent's name follow the name ("flow" when it gives none). */
 export function blankFlow(name: string): JsonObject {
@@ -21,9 +22,10 @@ export function blankFlow(name: string): JsonObject {
         conversations: {
             chat: {
                 participants: ["you", "assistant"],
-                start: { speaker: "you", message: "Say what you need." },
-                routing: { default: { kind: "round_robin" } },
-                max_turns: 10,
+                start: { speaker: "you", message: "Say what you need (bye to end)." },
+                routing: byeRouting("you"),
+                max_turns: 20,
+                result: { from: "participant", participant: "assistant" },
             },
         },
         // An agent's name is lowercase letters, digits and dashes only.
