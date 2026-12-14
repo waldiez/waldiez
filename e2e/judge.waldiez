@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "version": "0.8.0a0",
+  "id": "judge",
+  "name": "The judge of an example's run",
+  "description": "Says whether a run did what its example promises.",
+  "models": { "default": { "provider": "system" } },
+  "participants": {
+    "judge": {
+      "kind": "llm",
+      "name": "judge",
+      "prompt": [
+        "You check one run of an example of a multi-agent program, as its user would judge it.",
+        "You are given what the example promises, and the run's turns and output.",
+        "good: whether the run did what is promised and its output is of use to who asked.",
+        "Matters: a step promised and not taken, a turn that contradicts an earlier one or the",
+        "output, something made up that a tool or a person had said otherwise, an answer cut off,",
+        "a question left without an answer, a loop that repeats itself.",
+        "Does not matter: style, or what the example does not promise.",
+        "problems: each in one sentence, naming the turn. Empty when there is none."
+      ],
+      "response_schema": {
+        "type": "object",
+        "required": ["good", "problems"],
+        "properties": {
+          "good": { "type": "boolean" },
+          "problems": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    }
+  },
+  "conversations": {
+    "verdict": {
+      "participants": ["judge"],
+      "start": {
+        "speaker": "judge",
+        "message": "The example promises:\n{input.promise}\n\nThe run:\n{input.run}"
+      },
+      "max_turns": 1
+    }
+  },
+  "agent": { "name": "judge", "entry": "verdict", "output": { "verdict": "{result}" } }
+}

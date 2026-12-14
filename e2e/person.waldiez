@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "version": "0.8.0a0",
+  "id": "person",
+  "name": "The person in an example",
+  "description": "Answers one question as the person an example asks, from a brief.",
+  "models": { "default": { "provider": "system" } },
+  "participants": {
+    "person": {
+      "kind": "llm",
+      "name": "person",
+      "prompt": [
+        "You play a person using a program, and type one answer to what it asks you.",
+        "Who you are and what you want: {input.brief}",
+        "What you were asked and answered before, oldest first: {input.before}",
+        "Answer in one or two short sentences, as a person types. If there are options, answer",
+        "with one of them and nothing else. Do not ask for anything your brief does not want.",
+        "Reply with the answer only."
+      ]
+    }
+  },
+  "conversations": {
+    "answer": {
+      "participants": ["person"],
+      "start": { "speaker": "person", "message": "{input.asked}" },
+      "max_turns": 1
+    }
+  },
+  "agent": { "name": "person", "entry": "answer", "output": { "answer": "{result}" } }
+}

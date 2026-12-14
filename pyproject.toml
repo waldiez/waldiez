@@ -31,6 +31,8 @@ dependencies = [
     "pydantic>=2.11",
     # The flow format's shape is its JSON Schema; the loader checks against it first.
     "jsonschema>=4.23",
+    # Where that looks a $ref up: nowhere, for a flow's own schemas.
+    "referencing>=0.35",
     # Reads `agent.requires.packages` as requirements on the data path.
     "packaging>=24.0",
     # `override` before Python 3.12.
@@ -80,6 +82,9 @@ dev = [
     # The layers below (`[tool.importlinter]`), checked as `lint-imports`.
     "import-linter>=2.17",
 ]
+# What drives the end-to-end journeys (e2e/): a browser, and a notebook to open in it. Its own
+# extra rather than part of `dev`: the browser is a separate download (`make e2e-setup`).
+e2e = ["playwright>=1.60", "jupyterlab>=4.4"]
 all = [
     "waldiez[mcp]",
     "waldiez[cron]",
@@ -110,6 +115,8 @@ path = "waldiez/_version.py"
 
 [tool.hatch.build.targets.sdist]
 include = ["waldiez", "tests", "scripts", "docs", "LICENSE", "NOTICE.md", "README.md"]
+# The built files below: `uv build` makes the wheel from the sdist, so they must be in both.
+artifacts = ["waldiez/ext/panel.js", "waldiez/widget.js", "waldiez/edit/static/**"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["waldiez"]
@@ -151,6 +158,8 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 # pytest's assert is the mechanism, and a test's name is its docstring.
 "tests/**" = ["S101", "D100", "D101", "D102", "D103", "D104"]
+# Journeys are tests; they start the real commands, by a path made here.
+"e2e/**" = ["S101", "S603", "D103", "D104"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"

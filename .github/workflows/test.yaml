@@ -23,13 +23,9 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: uv sync --locked --extra dev
-      - run: make py-lines
-      - run: uv run --no-sync lint-imports
-      - run: uv run --no-sync ruff format --check waldiez tests scripts
-      - run: uv run --no-sync ruff check waldiez tests scripts
-      - run: uv run --no-sync basedpyright
-      - run: uv run --no-sync pyrefly check
-      - run: uv run --no-sync pytest -q
+      - run: make py-lint
+      - run: make py-typecheck
+      - run: make py-test
       - run: uv lock --check
 
   frontend:

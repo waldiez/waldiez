@@ -1,6 +1,7 @@
 .PHONY: help install-dev hooks lock fmt lint test build docs docs-check docs-serve check md-lint \
 	lint-ci tool-image \
 	py-fmt py-lint py-lines py-imports py-typecheck py-test py-check \
+	e2e-setup e2e try-examples \
 	js-install js-fmt js-lint js-test js-build js-check dev py-dev edit-build site-dev
 
 # ── Windows ───────────────────────────────────────────────────────────────────
@@ -36,6 +37,8 @@ BUN ?= bun --cwd=frontend
 MAX_LINES ?= 600
 # The examples' own tools: code beside a flow, checked as the rest is.
 EXAMPLE_TOOLS := $(wildcard examples/*/*.py)
+# What ruff reads, as the commit hook does.
+PY_LINTED := waldiez tests scripts e2e docs/screenshots.py $(EXAMPLE_TOOLS)
 # `make dev`: the folder `waldiez edit` opens (gitignored, seeded with the example flows,
 # so a Save never touches the tests'), its port, and the system model's provider if not
 # wactorz's LLM_PROVIDER (e.g. LLM=fake, LLM=ollama MODEL=qwen2.5:7b).
@@ -43,6 +46,9 @@ DEV_FLOWS ?= .local/flows
 DEV_PORT ?= 8765
 LLM ?=
 MODEL ?=
+# `make try-examples`: which (all when empty), and the most it may spend.
+EXAMPLES ?=
+MOST_USD ?= 5
 EDIT_PAGE := waldiez/edit/static/index.html
 
 help:
@@ -62,6 +68,9 @@ help:
 	@echo "docs-serve    build the docs site and serve it on :8001"
 	@echo "md-lint       lint the Markdown (markdownlint-cli2, from the frontend's packages)"
 	@echo "check         what CI runs: py-check, js-check, md-lint and docs-check"
+	@echo "e2e-setup     what e2e needs, once: its extra, and a browser"
+	@echo "e2e           what a person does with waldiez, on the real thing (e2e/README.md)"
+	@echo "try-examples  every example on a real model, judged: it costs (EXAMPLES=, LLM=, MODEL=, MOST_USD=)"
 	@echo "lint-ci       the workflows (zizmor) and the committed tree's secrets (gitleaks), with docker"
 	@echo "tool-image    print a CI tool's pinned image, NAME=zizmor|gitleaks (ci/tools/Dockerfile)"
 	@echo ""
@@ -122,16 +131,16 @@ docs-serve:
 # ── Python ────────────────────────────────────────────────────────────────────
 
 py-fmt:
-	$(PY) -m ruff format waldiez tests scripts $(EXAMPLE_TOOLS)
-	$(PY) -m ruff check --fix waldiez tests scripts $(EXAMPLE_TOOLS)
+	$(PY) -m ruff format $(PY_LINTED)
+	$(PY) -m ruff check --fix $(PY_LINTED)
 
 py-lint: py-lines py-imports
-	$(PY) -m ruff format --check waldiez tests scripts $(EXAMPLE_TOOLS)
-	$(PY) -m ruff check waldiez tests scripts $(EXAMPLE_TOOLS)
+	$(PY) -m ruff format --check $(PY_LINTED)
+	$(PY) -m ruff check $(PY_LINTED)
 
 # A module past MAX_LINES is doing more than one job; split it.
 py-lines:
-	@find waldiez tests scripts -name '*.py' -exec awk -v max=$(MAX_LINES) \
+	@find waldiez tests scripts e2e -name '*.py' -exec awk -v max=$(MAX_LINES) \
 		'FNR > max { print FILENAME ": more than " max " lines; split it"; bad = 1; nextfile } \
 		END { exit bad }' {} +
 
@@ -148,6 +157,21 @@ py-test:
 
 py-check: py-lint py-typecheck py-test
 	uv lock --check
+
+# ── end to end ────────────────────────────────────────────────────────────────
+# Not part of `check`: they take a browser, a broker and a minute.
+
+e2e-setup:
+	uv sync --locked --extra dev --extra all --extra e2e
+	$(PY) -m playwright install chromium
+
+e2e: js-build
+	$(PY) -m pytest -c e2e/pytest.ini --rootdir . e2e/journeys
+
+# On the settings file's model, or LLM= and MODEL=; EXAMPLES= names some instead of all.
+try-examples:
+	$(PY) -m e2e.try_examples $(EXAMPLES) --most-usd $(MOST_USD) \
+		$(if $(LLM),--llm $(LLM)) $(if $(MODEL),--model $(MODEL))
 
 # ── frontend ──────────────────────────────────────────────────────────────────
 
