@@ -312,6 +312,8 @@ class There:
     stepped: "Remote | None" = None
     #: The launch never gets as far as following.
     hangs: bool = False
+    #: Set once its wactorz may stop, when it takes a while to.
+    stops: asyncio.Event | None = None
     #: Set once a launch has begun.
     launching: asyncio.Event = field(default_factory=asyncio.Event)
 
@@ -324,6 +326,8 @@ class There:
         if self.hangs:
             await asyncio.sleep(10)
         yield Launched("http://127.0.0.1:1", "draft-review", Path("wactorz.log"))
+        if self.stops is not None:
+            _ = await self.stops.wait()
 
     async def follow(self, _running: Launched, given: "JsonObject", how: Following) -> "JsonObject":
         await how.listener(speaking(1))
@@ -429,6 +433,26 @@ async def test_a_run_on_wactorz_stopped_ends_after_its_last_event(
     done = events(await until(ws, "event", "done"))[-1]
     assert (done["seq"], done["outcome"]) == (1, "stopped")
     assert done["run"] != "w1"
+    _ = await ws.close()
+
+
+async def test_a_run_asked_for_while_the_last_ones_wactorz_stops_waits_for_it(
+    client: Client, there: There
+) -> None:
+    there.stops = asyncio.Event()
+    ws = await socket(client)
+    asked: JsonObject = {"type": "run", "doc": read(REVIEW), "input": "hi", "where": ON_WACTORZ}
+    await ws.send_json(asked)
+    question = (await until(ws, "question"))[-1]
+    await ws.send_json({"type": "answer", "id": question["id"], "answer": "yes"})
+    _ = await until(ws, "event", "done")
+    await ws.send_json(asked)  # over, to the page
+    await asyncio.sleep(0.05)
+    assert len(there.started) == 1
+    there.stops.set()
+    heard = await until(ws, "question")
+    assert [m["type"] for m in heard] == ["event", "question"]
+    assert there.started == [there.started[0]] * 2
     _ = await ws.close()
 
 

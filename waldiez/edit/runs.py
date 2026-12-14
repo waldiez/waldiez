@@ -134,6 +134,8 @@ class Session:
     #: How runs start: the system model, and wactorz's settings for a run there.
     launch: Launch = field(default_factory=Launch)
     running: asyncio.Task[None] | None = None
+    #: The page was told the run is over: what is left of it is its stopping.
+    ended: bool = False
     #: The run going, when it is stepped (on wactorz, from its first pause).
     steered: Steered | None = None
     waiting: dict[str, asyncio.Future[str]] = field(
@@ -187,8 +189,11 @@ class Session:
 
     async def _start(self, message: JsonObject) -> None:
         if self.running is not None and not self.running.done():
-            await self._refuse("a run is going on this page: stop it first")
-            return
+            if not self.ended:
+                await self._refuse("a run is going on this page: stop it first")
+                return
+            # Its wactorz takes a moment to stop; to the page it is over, so the next one waits.
+            _ = await asyncio.wait({self.running})
         asked = _asked(message)
         if asked is None:
             await self._refuse(
@@ -196,6 +201,7 @@ class Session:
                 " step it"
             )
             return
+        self.ended = False
         if asked.where == "wactorz":
             self.running = asyncio.create_task(self._run_there(asked))
             return
@@ -211,6 +217,11 @@ class Session:
             return
         self.running = asyncio.create_task(self._run(prepared, asked))
 
+    async def _tell(self, event: JsonObject) -> None:
+        """Tell the page one of the run's events."""
+        self.ended = event.get("event") == "done"
+        await self.send({"type": "event", "event": event})
+
     async def _run(self, prepared: LocalRun, asked: Asked) -> None:
         run_id = uuid.uuid4().hex
         seq = 0
@@ -218,7 +229,7 @@ class Session:
         async def say(event: JsonObject) -> None:
             nonlocal seq
             seq += 1
-            await self.send({"type": "event", "event": {**event, "run": run_id, "seq": seq}})
+            await self._tell({**event, "run": run_id, "seq": seq})
 
         async def listen(event: Event) -> None:
             await say(event.to_json())
@@ -249,7 +260,7 @@ class Session:
         async def listen(event: JsonObject) -> None:
             last.clear()
             last.update(event)
-            await self.send({"type": "event", "event": event})
+            await self._tell(event)
 
         async def paused(event: JsonObject, steering: Steering) -> None:
             self.steered = steering
