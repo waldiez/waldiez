@@ -125,7 +125,9 @@ Save (or Ctrl+S) writes `support-desk.waldiez` into the folder.
 
 With `waldiez` in `WACTORZ_EXTENSIONS`, wactorz's dashboard has a Waldiez tab: the flow
 agents running there, each drawn with its runs live, a person's questions answered in the
-tab, and Stop for a run started there. Its editor opens a new flow, a file from your
+tab, and Stop for a run started there. Step through runs one paused, as in `waldiez edit`,
+from the tab that started it: a tab reloaded while a run is paused loses it, and the agent
+stops a run left at one pause for half an hour. Its editor opens a new flow, a file from your
 computer (chosen, or dropped on the page), or a copy of a flow running there, and judges it
 by that wactorz's flow runner settings and tool catalog. The tab keeps no files: Download
 keeps the flow, and Run says how to deploy it.

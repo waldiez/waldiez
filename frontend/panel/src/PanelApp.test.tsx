@@ -290,3 +290,25 @@ test("nothing an accessibility check finds", async () => {
     const results = await axeRun(container);
     expect(results.violations.map(v => v.id)).toEqual([]);
 });
+
+test("a run held while the reader is in the editor is still theirs to let go on", async () => {
+    const host = new FakeHost(listing(["draft-review", REVIEW]), { ok: true, value: { run: "r1" } });
+    const user = userEvent.setup();
+    render(<PanelApp host={host} />);
+    await user.click(await screen.findByRole("button", { name: "Step through" }));
+    const place = { conversation: "review", depth: 0, turn: 0, speaker: "writer" };
+    await host.send("extensions/waldiez/draft-review/turns", {
+        event: "paused",
+        run: "r1",
+        seq: 1,
+        stop: { kind: "start", ...place, why: "start", transition: null },
+        open: [],
+        spent_usd: 0,
+    });
+    expect(await screen.findByRole("button", { name: "Step" })).toBeDefined();
+    await user.click(screen.getByRole("button", { name: "Editor" }));
+    expect(screen.queryByRole("button", { name: "Step" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "draft-review" }));
+    expect(screen.getByRole("button", { name: "Step" }).getAttribute("aria-disabled")).toBe("false");
+    expect(screen.getByRole("button", { name: "Stop run" })).toBeDefined();
+});

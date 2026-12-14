@@ -9,8 +9,9 @@
  * was opened, or reloaded, since) may be waiting on a person all the same. A run
  * not heard from for `QUIET_AFTER_MS` counts as going no more: its end may have
  * been missed (the tab was asleep), or it waits on a person, whose question is shown.
- * A run started here can be stopped here, while this tab is open: one a message
- * started is wactorz's, and the route says so for any other. A question of a run
+ * A run started here can be stopped here, and stepped when "Step through" started
+ * it, while this tab is open: one a message started is wactorz's, never held, and
+ * the route says so for any other. A question of a run
  * seen to end is not shown: wactorz keeps it open, but no answer to it is used.
  */
 import {
@@ -21,21 +22,21 @@ import {
     type Flow,
     type Runs,
     type RunTimes,
-    type Stopping,
 } from "@waldiez/react";
-import { useEffect, useId, useMemo, useState, type ReactElement } from "react";
+import { useEffect, useId, useState, type ReactElement } from "react";
 
 import {
     answerOf,
+    debugRoute,
     posted,
     QUESTIONS_ROUTE,
     readOpen,
     runsRoute,
     startedRun,
-    stopRoute,
     type Open,
 } from "./asking";
 import type { PanelHost } from "./host";
+import { useStarted, type Started } from "./started";
 
 /** How often the questions are read while a run is going. */
 export const ASK_EVERY_MS = 1500;
@@ -55,6 +56,10 @@ export interface RunningProps {
     readonly agent: string;
     readonly flow: Flow;
     readonly runs: Followed | undefined;
+    /** The runs this tab started, kept by whoever shows this. */
+    readonly started: Started;
+    /** Told each run started here, and whether it is to be stepped. */
+    readonly onStarted: (run: string, stepped: boolean) => void;
     readonly colorMode: ColorScheme;
     /** How often the questions are read while a run is going. */
     readonly askEveryMs?: number;
@@ -71,6 +76,8 @@ export function Running({
     agent,
     flow,
     runs: followed,
+    started,
+    onStarted,
     colorMode,
     askEveryMs = ASK_EVERY_MS,
     idleAskEveryMs = IDLE_ASK_EVERY_MS,
@@ -81,8 +88,6 @@ export function Running({
     const [input, setInput] = useState("");
     const [trouble, setTrouble] = useState<string>();
     const [open, setOpen] = useState<readonly Open[]>([]);
-    // The runs this tab started, which it can stop.
-    const [mine, setMine] = useState<ReadonlySet<string>>(() => new Set());
     const runs = followed?.runs;
     // The runs as they were when they fell quiet: each event makes new ones.
     const [quiet, setQuiet] = useState<Runs>();
@@ -113,34 +118,21 @@ export function Running({
         };
     }, [every, host, agent]);
 
-    const start = async (): Promise<void> => {
+    const start = async (step: boolean): Promise<void> => {
         setTrouble(undefined);
         const body = JSON.stringify({ input: givenInput(input) });
-        const answer = await host.request(runsRoute(agent), posted(body));
+        const answer = await host.request((step ? debugRoute : runsRoute)(agent), posted(body));
         if (!answer.ok) {
             setTrouble(`Not run: ${answer.error}`);
             return;
         }
         const run = startedRun(answer.value);
         if (run !== undefined) {
-            setMine(before => new Set(before).add(run));
+            onStarted(run, step);
         }
     };
 
-    const stop = useMemo<Stopping>(
-        () => ({
-            can: run => mine.has(run),
-            onStop: run => {
-                setTrouble(undefined);
-                void host.request(stopRoute(agent, run), posted("{}")).then(answer => {
-                    if (!answer.ok) {
-                        setTrouble(`Not stopped: ${answer.error}`);
-                    }
-                });
-            },
-        }),
-        [mine, host, agent],
-    );
+    const { stop, stepping } = useStarted(host, agent, started, setTrouble);
 
     const reply = async (id: string, given: string): Promise<void> => {
         // The question answered is one shown, so one open.
@@ -161,7 +153,7 @@ export function Running({
                 className="wz-panel-start"
                 onSubmit={event => {
                     event.preventDefault();
-                    void start();
+                    void start(false);
                 }}
             >
                 <label htmlFor={inputId}>Input</label>
@@ -176,6 +168,15 @@ export function Running({
                 />
                 <button type="submit" className="wz-panel-primary">
                     Run
+                </button>
+                <button
+                    type="button"
+                    title="Start it paused, and go on a step at a time"
+                    onClick={() => {
+                        void start(true);
+                    }}
+                >
+                    Step through
                 </button>
                 <button
                     type="button"
@@ -196,6 +197,7 @@ export function Running({
                     colorMode={colorMode}
                     {...(followed === undefined ? {} : { runs: followed.runs, times: followed.times })}
                     stop={stop}
+                    stepping={stepping}
                     questions={open.filter(
                         q => q.run === undefined || runs?.byId.get(q.run)?.ended === undefined,
                     )}

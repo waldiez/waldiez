@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { defined } from "../../testing/flows";
-import { answerOf, posted, readOpen, runOf, runsRoute, startedRun, stopRoute } from "./asking";
+import { actionRoute, answerOf, posted, readOpen, runOf, runsRoute, startedRun } from "./asking";
 
 const asked = {
     id: "waldiez-r1-3",
@@ -77,5 +77,10 @@ test("a started run's id is read from the runs route's answer, when it is one", 
     expect(startedRun({ run: "r2", events: "extensions/waldiez/x/turns" })).toBe("r2");
     expect(startedRun({ run: 2 })).toBeUndefined();
     expect(startedRun("r2")).toBeUndefined();
-    expect(stopRoute("draft review", "r/2")).toBe("/api/waldiez/flows/draft%20review/runs/r%2F2/stop");
+});
+
+test("a run is told on its own kind's route", () => {
+    const route = "/api/waldiez/flows/draft%20review";
+    expect(actionRoute("draft review", "r/2", false, "stop")).toBe(`${route}/runs/r%2F2/stop`);
+    expect(actionRoute("draft review", "r/2", true, "step")).toBe(`${route}/debug/r%2F2/step`);
 });

@@ -3,11 +3,13 @@
  */
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState, type ReactElement } from "react";
 import { follow, NO_RUNS, parseFlow, readEvent, type Flow, type Runs, type RunTimes } from "@waldiez/react";
 
 import { example } from "../../testing/flows";
 import type { Answer, PanelHost } from "./host";
-import { Running, type Followed } from "./Running";
+import { Running, type Followed, type RunningProps } from "./Running";
+import { NONE_STARTED } from "./started";
 
 /** A dashboard answering by route, which records what was asked. */
 class Routed implements PanelHost {
@@ -89,9 +91,23 @@ const OPEN = {
     },
 };
 
+/** The view of one agent, with the runs started in it kept as the tab keeps them. */
+function Shown(props: Omit<RunningProps, "started" | "onStarted">): ReactElement {
+    const [started, setStarted] = useState(NONE_STARTED);
+    return (
+        <Running
+            {...props}
+            started={started}
+            onStarted={(run, stepped) => {
+                setStarted(before => new Map(before).set(run, stepped));
+            }}
+        />
+    );
+}
+
 function show(host: Routed, runs: Followed | undefined): ReturnType<typeof render> {
     return render(
-        <Running
+        <Shown
             host={host}
             agent="draft-review"
             flow={FLOW}
@@ -148,7 +164,7 @@ test("while a run goes, its questions are read again and answered here", async (
         expect(host.paths().filter(p => p === "/api/questions").length).toBeGreaterThan(2);
     });
     rerender(
-        <Running
+        <Shown
             host={host}
             agent="draft-review"
             flow={FLOW}
@@ -190,7 +206,7 @@ test("a run heard nothing from for a while counts as going no more: its question
     try {
         const host = new Routed(() => ({ ok: true, value: { open: [] } }));
         render(
-            <Running
+            <Shown
                 host={host}
                 agent="draft-review"
                 flow={FLOW}
@@ -239,7 +255,7 @@ test("a run started here is stopped here while it goes, and a stop refused says 
     });
     const done = { event: "done", seq: 2, outcome: "stopped", reason: "stopped", output: null };
     rerender(
-        <Running
+        <Shown
             host={host}
             agent="draft-review"
             flow={FLOW}
@@ -270,4 +286,60 @@ test("a question of a run seen to end is not shown, though wactorz still has it 
         expect(host.paths()).toContain("/api/questions");
     });
     expect(screen.queryByRole("form", { name: "Approve?" })).toBeNull();
+});
+
+test("Step through starts a debug run, stepped and stopped on its own routes", async () => {
+    let telling: Answer<unknown> = { ok: true, value: {} };
+    const debug = "/api/waldiez/flows/draft-review/debug";
+    const host = new Routed(path =>
+        path === debug
+            ? { ok: true, value: { run: "r2", paused: null } }
+            : path === "/api/questions"
+              ? NOT_OPEN
+              : telling,
+    );
+    const user = userEvent.setup();
+    const at = { conversation: "review", depth: 0, turn: 0, speaker: "writer", why: "start" };
+    const paused = (kind: string, seq: number): Record<string, unknown> => ({
+        event: "paused",
+        seq,
+        stop: { kind, ...at, transition: null },
+        open: [],
+        spent_usd: 0,
+    });
+    const events = [paused("start", 1)];
+    const view = (): ReactElement => (
+        <Shown
+            host={host}
+            agent="draft-review"
+            flow={FLOW}
+            runs={runOf("r2", new Map(), ...events)}
+            colorMode="light"
+            onEdit={() => undefined}
+        />
+    );
+    const { rerender } = render(view());
+    const panel = screen.getByRole("region", { name: "Stepping" });
+    expect(within(panel).queryByRole("button")).toBeNull(); // not started here
+    await user.type(screen.getByRole("textbox", { name: "Input" }), "hi");
+    await user.click(screen.getByRole("button", { name: "Step through" }));
+    expect(host.asked).toContainEqual([debug, '{"input":{"text":"hi"}}']);
+    const press = async (name: string): Promise<void> =>
+        user.click(await within(panel).findByRole("button", { name }));
+    telling = { ok: false, error: "busy" };
+    await press("Step");
+    expect((await screen.findByRole("alert")).textContent).toBe("Not stepped: busy");
+    telling = { ok: true, value: {} };
+    await press("Step"); // not told before: it can be again
+    expect(screen.queryByRole("alert")).toBeNull();
+    events.push(paused("turn", 2));
+    rerender(view());
+    await press("Go on");
+    events.push({ event: "speaking", seq: 3, turn: 1, speaker: "writer" });
+    rerender(view());
+    await press("Pause");
+    await user.click(screen.getByRole("button", { name: "Stop run" }));
+    expect(host.paths().filter(path => path.startsWith(`${debug}/`))).toEqual(
+        ["step", "step", "go", "pause", "stop"].map(action => `${debug}/r2/${action}`),
+    );
 });

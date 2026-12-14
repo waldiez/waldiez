@@ -16,6 +16,7 @@ import type { PanelHost } from "./host";
 import { Relister } from "./relist";
 import { Running, type Followed } from "./Running";
 import { useHostScheme } from "./scheme";
+import { NONE_STARTED, type Started } from "./started";
 import { useEdited } from "./useEdited";
 
 /** The editor's place in the tab's address. */
@@ -57,6 +58,7 @@ export function PanelApp({ host }: { readonly host: PanelHost }): ReactElement {
     const [loading, setLoading] = useState<Loading>({ state: "loading" });
     const [route, setRoute] = useState<readonly string[]>(() => host.route());
     const [runs, dispatch] = useReducer(changed, new Map<string, Followed>());
+    const [started, setStarted] = useState<Started>(NONE_STARTED);
     const editing = useEdited();
     const scheme = useHostScheme();
 
@@ -196,6 +198,10 @@ export function PanelApp({ host }: { readonly host: PanelHost }): ReactElement {
                     entry={shown}
                     asked={asked}
                     runs={shown === undefined ? undefined : runs.get(shown.agent)}
+                    started={started}
+                    onStarted={(run, stepped) => {
+                        setStarted(before => new Map(before).set(run, stepped));
+                    }}
                     onEdit={doc => {
                         editing.open(doc, () => {
                             host.navigate([EDIT]);
@@ -217,12 +223,17 @@ function Shown({
     entry,
     asked,
     runs,
+    started,
+    onStarted,
     onEdit,
 }: {
     readonly host: PanelHost;
     readonly entry: Listed | undefined;
     readonly asked: string | undefined;
     readonly runs: Followed | undefined;
+    /** The runs this tab started, whichever agent's. */
+    readonly started: Started;
+    readonly onStarted: (run: string, stepped: boolean) => void;
     /** Opens a copy of a flow in the editor. */
     readonly onEdit: (doc: JsonObject) => void;
 }): ReactElement {
@@ -260,6 +271,8 @@ function Shown({
             agent={entry.agent}
             flow={entry.flow}
             runs={runs}
+            started={started}
+            onStarted={onStarted}
             colorMode={scheme}
             onEdit={() => {
                 onEdit(entry.doc);

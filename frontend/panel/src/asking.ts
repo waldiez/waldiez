@@ -3,7 +3,8 @@
  */
 /**
  * A flow agent's runs, started and answered from the tab: a run started on
- * the agent's runs route (`waldiez/ext/agents.py`), and the questions its runs
+ * the agent's runs route (`waldiez/ext/agents.py`), or its debug route to step it
+ * (`waldiez/ext/debug.py`), and the questions its runs
  * put to a person read from wactorz's questions (`GET /api/questions`) and
  * answered there, as the dashboard's Inbox answers them.
  */
@@ -19,12 +20,17 @@ export function runsRoute(agent: string): string {
     return `/api/waldiez/flows/${encodeURIComponent(agent)}/runs`;
 }
 
-/** Where the run ``run`` of ``agent`` is stopped. */
-export function stopRoute(agent: string, run: string): string {
-    return `${runsRoute(agent)}/${encodeURIComponent(run)}/stop`;
+/** Where a run of ``agent`` to be stepped is started: it is held at its first stop. */
+export function debugRoute(agent: string): string {
+    return `/api/waldiez/flows/${encodeURIComponent(agent)}/debug`;
 }
 
-/** The run id in the runs route's answer to a start, if it is one. */
+/** Where the run ``run`` of ``agent`` is told ``action``: each kind of run has its own route. */
+export function actionRoute(agent: string, run: string, stepped: boolean, action: string): string {
+    return `${(stepped ? debugRoute : runsRoute)(agent)}/${encodeURIComponent(run)}/${action}`;
+}
+
+/** The run id in either route's answer to a start, if it is one. */
 export function startedRun(value: unknown): string | undefined {
     const run = isObject(value) ? value["run"] : undefined;
     return typeof run === "string" ? run : undefined;
