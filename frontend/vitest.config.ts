@@ -22,6 +22,8 @@ export default defineConfig({
     },
     test: {
         environment: "happy-dom",
+        // Each file in a context of its own, in a thread kept from file to file: half the time of new threads.
+        pool: "vmThreads",
         globals: true,
         include: ["{react,site,panel,edit,widget}/src/**/*.test.{ts,tsx}"],
         setupFiles: ["./scripts/test-setup.ts"],
