@@ -15,6 +15,7 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
+import pdoc.doc
 import pytest
 
 from scripts.docs.api import (
@@ -65,6 +66,7 @@ def package(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> str:
     monkeypatch.setattr(sys, "path", [str(tmp_path / "pkg"), *sys.path])
     for name in [n for n in sys.modules if n == "tiny" or n.startswith("tiny.")]:
         monkeypatch.delitem(sys.modules, name)  # another test's package of the same name
+    pdoc.doc.Module.from_name.cache_clear()  # pdoc remembers that one by its name too
     return "tiny"
 
 

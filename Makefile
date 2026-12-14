@@ -160,7 +160,7 @@ py-typecheck:
 	$(VENV_BIN)/pyrefly check
 
 py-test:
-	$(PY) -m pytest -q
+	$(PY) -m pytest
 
 py-check: py-lint py-typecheck py-test
 	uv lock --check

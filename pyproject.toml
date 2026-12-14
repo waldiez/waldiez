@@ -71,6 +71,8 @@ dev = [
     "pytest>=8.0.0",
     "pytest-asyncio>=0.24.0",
     "pytest-cov>=7.0.0",
+    "pytest-randomly>=4.1.0",
+    "pytest-timeout>=2.4.0",
     "ruff>=0.15.0",
     "basedpyright>=1.20.0",
     "types-jsonschema>=4.23",
@@ -142,6 +144,10 @@ artifacts = ["waldiez/ext/panel.js", "waldiez/widget.js", "waldiez/edit/static/*
 testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
+# Far above the slowest test: one that never ends is reported as itself, and before that
+# (faulthandler_timeout) where each of its threads is.
+timeout = 60
+faulthandler_timeout = 45
 addopts = "-ra --strict-markers --strict-config --cov --cov-report=term-missing:skip-covered"
 xfail_strict = true
 filterwarnings = ["error"]

@@ -38,6 +38,9 @@ make fmt
 make check         # what CI runs: lint, types, tests and docs, both sides
 ```
 
+The Python tests run in a new order each time, so that none leans on another. The seed is in
+the first lines of the output: `pytest --randomly-seed=<seed>` runs that order again.
+
 - The checks are strict: every ruff rule, both type checkers' strictest settings, tests over
   every line and branch, at most 600 lines a module. Fix the code rather than relax a rule.
   Where a rule cannot fit, turn off that one on that line, and say why beside it.

@@ -64,7 +64,7 @@ repos:
         types: [python]
       - id: pytest
         name: pytest (100% branch coverage)
-        entry: .venv/bin/python -m pytest -q
+        entry: .venv/bin/python -m pytest
         language: system
         pass_filenames: false
         types_or: [python, json]
