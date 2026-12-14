@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Literal, cast
 
 from PIL import Image
-from playwright.async_api import Locator, Page, async_playwright
+from playwright.async_api import Page, async_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "docs" / "assets" / "editor"
@@ -115,7 +115,7 @@ async def tour(page: Page, scheme: Scheme) -> None:
     await shoot(page, "problem", scheme)
 
     await prompt.fill("You help customers with their orders.")
-    await runs(page, library, scheme)
+    await runs(page, scheme)
 
     await page.get_by_role("button", name="Back to editing").click()
     await library.get_by_text("Patterns", exact=True).click()
@@ -124,11 +124,8 @@ async def tour(page: Page, scheme: Scheme) -> None:
     await shoot(page, "pattern", scheme)
 
 
-async def runs(page: Page, library: Locator, scheme: Scheme) -> None:
+async def runs(page: Page, scheme: Scheme) -> None:
     """The flow run to its end, then stepped, and stopped while it is paused."""
-    # Two answers and two replies, then the run ends at its most turns.
-    await library.get_by_role("button", name="chat", exact=True).click()
-    await page.get_by_label("Most turns").fill("4")
     await page.get_by_role("button", name="Run", exact=True).click()
     await page.get_by_placeholder("text, a JSON object, or nothing").fill("")
     await page.get_by_role("button", name="Start").click()
@@ -140,6 +137,9 @@ async def runs(page: Page, library: Locator, scheme: Scheme) -> None:
     await shoot(page, "run", scheme)
 
     await answer.fill("A-1042")
+    await page.get_by_role("button", name="Answer").click()
+    await page.get_by_text(REPLIES["A-1042"]).first.wait_for(timeout=STEP)
+    await answer.fill("bye")
     await page.get_by_role("button", name="Answer").click()
     through = page.get_by_role("button", name="Step through")
     await through.wait_for(timeout=STEP)  # shown again once the run is over

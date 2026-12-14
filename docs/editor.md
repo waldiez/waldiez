@@ -54,7 +54,8 @@ the flow can run.
 ### Start a flow
 
 Type a name in "New flow's name" and press New. The new flow is not a file yet (Save
-writes it): it starts as a chat, a person (`you`) and an assistant taking turns.
+writes it): it starts as a chat, a person (`you`) and an assistant taking turns until the
+person says bye.
 
 ![A new flow, support desk: one conversation, you and an assistant](assets/editor/new-light.webp)
 
@@ -76,17 +77,17 @@ a run.
 
 ### Run it
 
-Run shows the flow as it runs, read only. Give it an input, or nothing, pick where it runs
-(here, or on a wactorz started for the run) and press Start. When a person's turn comes,
+Run shows the flow as it runs, read only. Give it an input, or nothing (a flow with an example
+input starts with that one), pick where it runs (here, or on a wactorz started for the run)
+and press Start. When a person's turn comes,
 the side panel asks; each turn is listed as it is taken, with its cost.
 
 ![A run: the assistant asked for the order number; your turn again](assets/editor/run-light.webp)
 
-The chat here had its "Most turns" set to 4 (select the conversation): the run ends after
-two answers. Its output is the last turn; Run again starts another, and Back to editing
-goes back.
+Saying bye ends this one. Its output is what the assistant said last; Run again starts
+another, and Back to editing goes back.
 
-![The run ended at its most turns, its output under the turns](assets/editor/done-light.webp)
+![The run ended by bye, its output under the turns](assets/editor/done-light.webp)
 
 Step through, beside Start, runs it paused: before each conversation starts, each turn,
 each transition and each end, the canvas marks what comes next and the side panel says
