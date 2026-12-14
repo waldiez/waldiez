@@ -254,17 +254,20 @@ test("a run started here is stopped here while it goes, and a stop refused says 
         expect(screen.queryByRole("alert")).toBeNull();
     });
     const done = { event: "done", seq: 2, outcome: "stopped", reason: "stopped", output: null };
-    rerender(
-        <Shown
-            host={host}
-            agent="draft-review"
-            flow={FLOW}
-            runs={runOf("r2", new Map(), speaking, done)}
-            colorMode="light"
-            askEveryMs={20}
-            onEdit={() => undefined}
-        />,
-    );
+    await act(async () => {
+        rerender(
+            <Shown
+                host={host}
+                agent="draft-review"
+                flow={FLOW}
+                runs={runOf("r2", new Map(), speaking, done)}
+                colorMode="light"
+                askEveryMs={20}
+                onEdit={() => undefined}
+            />,
+        );
+        await Promise.resolve(); // the questions, read again now that it is over
+    });
     expect(screen.queryByRole("button", { name: "Stop run" })).toBeNull(); // ended
 });
 

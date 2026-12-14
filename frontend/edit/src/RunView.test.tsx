@@ -257,8 +257,11 @@ test("Step through starts a run held at its stops, stepped from the panel over i
     await press("Step");
     expect(off("Step")).toBe("true");
     // The run was not told: it says so, and can be told again.
-    server.say({ type: "error", message: "the run was not told: busy" });
-    await screen.findByText("the run was not told: busy");
+    await act(async () => {
+        server.say({ type: "error", message: "the run was not told: busy" });
+        await Promise.resolve(); // what Step was told is taken in
+    });
+    expect(screen.getByText("the run was not told: busy")).toBeDefined();
     expect(off("Step")).toBe("false");
     await press("Step");
     paused("turn", 2);
@@ -273,6 +276,9 @@ test("Step through starts a run held at its stops, stepped from the panel over i
         { type: "go" },
         { type: "pause" },
     ]);
-    server.lose();
+    await act(async () => {
+        server.lose();
+        await Promise.resolve();
+    });
     expect(screen.queryByRole("region", { name: "Stepping" })).toBeNull();
 });

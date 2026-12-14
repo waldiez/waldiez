@@ -112,17 +112,14 @@ test("a run started to be stepped is stepped from the view; another shows where 
 
 test("changes told before the view first listens are not lost", () => {
     const it = model();
-    const told = it.get.bind(it);
-    let quiet = true;
-    // The view reads its traits; the run then tells more before anything listens.
-    it.get = (name: string): unknown => {
-        const value = told(name);
-        if (name === "questions" && quiet) {
-            quiet = false;
+    const listen = it.on.bind(it);
+    // The view has read its traits; the run tells more just before anything listens.
+    it.on = (event, callback): void => {
+        if (it.listening() === 0) {
             it.set("events", [SPEAKING]);
             it.set("questions", [ASKED]);
         }
-        return value;
+        listen(event, callback);
     };
     render(<WidgetApp model={it} />);
     expect(screen.getByRole("form", { name: "Approve?" })).toBeDefined();

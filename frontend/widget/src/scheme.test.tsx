@@ -43,11 +43,12 @@ test("a document in no window says nothing either way", () => {
 });
 
 test("a theme switched while open is followed", async () => {
-    const { result } = renderHook(() => useNotebookScheme());
+    const { result, unmount } = renderHook(() => useNotebookScheme());
     expect(result.current).toBe("system");
     await act(async () => {
         document.body.dataset["jpThemeLight"] = "false";
         await Promise.resolve();
     });
     expect(result.current).toBe("dark");
+    unmount(); // before the page is put back as it was, which it would follow
 });
