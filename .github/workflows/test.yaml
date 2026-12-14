@@ -2,11 +2,16 @@ name: test
 
 on:
   push:
-    branches: [main, revive]
+    branches: [main, dev]
   pull_request:
 
 permissions:
   contents: read
+
+# A newer push to a branch replaces the run of the one before.
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   python:
@@ -27,6 +32,80 @@ jobs:
       - run: make py-typecheck
       - run: make py-test
       - run: uv lock --check
+
+  # Where people also use it: the tests, and the package as they install it. Lint, types and
+  # the coverage floor are the same everywhere, so the job above has them.
+  systems:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: "3.13"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: frontend/package.json
+      - run: uv sync --locked --extra dev --extra e2e
+      - run: bun install --frozen-lockfile
+        working-directory: frontend
+      - run: uv run --no-sync pytest --no-cov
+      - run: make package-check
+
+  package:
+    # What a release would upload: installed with the dependencies of the day, and tried.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: "3.13"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: frontend/package.json
+      - run: uv sync --locked --extra dev --extra e2e
+      - run: bun install --frozen-lockfile
+        working-directory: frontend
+      - run: make package-check
+
+  e2e:
+    # What a person does with waldiez, in a browser and on a broker (e2e/README.md), then the
+    # same with the container image, and its known vulnerabilities.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: "3.13"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: frontend/package.json
+      - run: bun install --frozen-lockfile
+        working-directory: frontend
+      - run: make e2e-setup
+      - run: .venv/bin/python -m playwright install-deps chromium
+      - run: make e2e
+      - run: make image-check
+      - run: make image-scan
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-pictures
+          path: e2e/out
+          if-no-files-found: ignore
+          retention-days: 7
 
   frontend:
     runs-on: ubuntu-latest

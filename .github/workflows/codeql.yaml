@@ -1,0 +1,41 @@
+# CodeQL's scan of the Python, the TypeScript and the workflows. This file is its
+# configuration: the repository's code-scanning "default setup" must stay off, as
+# GitHub refuses the results of one while the other is on.
+name: codeql
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+  # Weekly, for queries newer than the code. A schedule runs on the default branch only.
+  schedule:
+    - cron: "23 5 * * 2"
+
+permissions: {}
+
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write # upload the results
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [python, javascript-typescript, actions]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: /language:${{ matrix.language }}
