@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A run told as text, and a person asked in it: what ``waldiez run`` prints, and a notebook.
+"""A run told as text, a person asked in it, its pauses stepped: in a terminal, or a notebook.
 
 Pure: each function gives lines, or reads what was typed; who prints them
 (the terminal, a notebook's cell) and how a line is read is the caller's.
 """
 
 import json
+from typing import Literal
 
 from pydantic import JsonValue
 
@@ -68,8 +69,41 @@ def not_an_option(question: Question) -> str:
     return f"  one of 1 to {len(question.options)}, or an option's name"
 
 
+#: What a person types at a pause: go on (a step, or to the end), look at the run, or stop it.
+Typed = Literal["step", "go", "view", "quit"]
+#: What the line it is typed on begins with.
+PAUSE_PROMPT = "[s]tep, [g]o, [v]iew, [q]uit? "
+#: What is said when it is none of them.
+NOT_A_STEP = "  s, g, v or q"
+_TYPED: dict[str, Typed] = {"": "step", "s": "step", "g": "go", "v": "view", "q": "quit"}
+
+
+def pause_line(stop: JsonObject) -> str:
+    """Where a stepped run is held (``stop``, as its pause says it)."""
+    speaker = stop.get("speaker")
+    speaker = "no one" if speaker in {None, ""} else speaker
+    at = f"{stop.get('kind')} of {stop.get('conversation')}, turn {stop.get('turn')}"
+    return f"paused at the {at} ({speaker}: {stop.get('why')})"
+
+
+def step_of(typed: str) -> Typed | None:
+    """What was typed at a pause (nothing typed: a step); None when it is none of them."""
+    return _TYPED.get(typed.strip().lower())
+
+
 def _number(value: JsonValue) -> int:
     return value if isinstance(value, int) else 0
 
 
-__all__ = ["answer_of", "answer_prompt", "event_lines", "not_an_option", "question_lines"]
+__all__ = [
+    "NOT_A_STEP",
+    "PAUSE_PROMPT",
+    "Typed",
+    "answer_of",
+    "answer_prompt",
+    "event_lines",
+    "not_an_option",
+    "pause_line",
+    "question_lines",
+    "step_of",
+]

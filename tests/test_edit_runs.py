@@ -20,8 +20,9 @@ from tests.test_agent import REVIEW
 from waldiez.edit import Editing, Folder
 from waldiez.edit.runs import Session, given_input
 from waldiez.edit.server import make_app
+from waldiez.engine.debug import Action
 from waldiez.engine.native import Question
-from waldiez.follow import Action, FollowError, Following
+from waldiez.follow import FollowError, Following
 from waldiez.launch import Launch, Launched
 
 if TYPE_CHECKING:

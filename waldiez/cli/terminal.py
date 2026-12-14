@@ -18,7 +18,17 @@ from pydantic import JsonValue
 from waldiez.engine.debug import Snapshot, Stepper
 from waldiez.engine.native import Question
 from waldiez.flow.model import JsonObject
-from waldiez.telling import answer_of, answer_prompt, event_lines, not_an_option, question_lines
+from waldiez.telling import (
+    NOT_A_STEP,
+    PAUSE_PROMPT,
+    answer_of,
+    answer_prompt,
+    event_lines,
+    not_an_option,
+    pause_line,
+    question_lines,
+    step_of,
+)
 
 #: Reads one line the person types, after showing the prompt; "" at the end of input.
 LineReader = Callable[[str], Awaitable[str]]
@@ -107,23 +117,18 @@ async def at_pause(
     breakpoint), ``v`` shows what the run holds (``view``), ``q`` stops it. At the
     end of the input the run goes on.
     """
-    speaker = stop.get("speaker")
-    speaker = "no one" if speaker in {None, ""} else speaker
-    at = f"{stop.get('kind')} of {stop.get('conversation')}, turn {stop.get('turn')}"
-    typer.echo(f"paused at the {at} ({speaker}: {stop.get('why')})")
+    typer.echo(pause_line(stop))
     while True:
-        line = await read("[s]tep, [g]o, [v]iew, [q]uit? ")
-        typed = line.strip().lower()
-        if typed in {"", "s"} and line != "":
-            return "step"
-        if typed == "g" or line == "":
-            return "go"
-        if typed == "v":
-            typer.echo(json.dumps(await view(), indent=2, ensure_ascii=False))
-        elif typed == "q":
+        line = await read(PAUSE_PROMPT)
+        typed = "go" if line == "" else step_of(line)
+        if typed == "quit":
             raise StoppedError
+        if typed == "view":
+            typer.echo(json.dumps(await view(), indent=2, ensure_ascii=False))
+        elif typed is None:
+            typer.echo(NOT_A_STEP)
         else:
-            typer.echo("  s, g, v or q")
+            return typed
 
 
 @dataclass
@@ -139,10 +144,7 @@ class StepPrompt:
         async def view() -> JsonValue:
             return snapshot.to_json()
 
-        if await at_pause(snapshot.stop.to_json(), view, self.read) == "step":
-            self.stepper.step()
-        else:
-            self.stepper.go()
+        self.stepper.tell(await at_pause(snapshot.stop.to_json(), view, self.read))
 
 
 __all__ = [

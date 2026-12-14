@@ -13,7 +13,7 @@ import asyncio
 import contextlib
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
-from typing import Literal, NoReturn, Protocol, cast
+from typing import NoReturn, Protocol, cast
 from urllib.parse import quote
 
 from pydantic import JsonValue
@@ -29,6 +29,7 @@ from wactorz.client import (
 from wactorz.client import Question as AskedQuestion
 
 from waldiez.agent import events_topic, run_of
+from waldiez.engine.debug import Action
 from waldiez.engine.native import Operator, Question
 from waldiez.flow.model import JsonObject
 from waldiez.launch import Launched
@@ -48,8 +49,6 @@ class FollowError(RuntimeError):
 
 #: Told each of the run's events, as the agent publishes it.
 EventListener = Callable[[JsonObject], Awaitable[None]]
-#: What a stepped run is told: go to its next stop, to its end, or stop at the next stop again.
-Action = Literal["step", "go", "pause"]
 
 
 class Steering(Protocol):
@@ -219,4 +218,4 @@ async def _send(client: Client, question: AskedQuestion, answer: str) -> None:
     _ = cast("object", await client.request("POST", path, json={"text": answer}))
 
 
-__all__ = ["Action", "FollowError", "Following", "PauseHandler", "Steering", "follow"]
+__all__ = ["FollowError", "Following", "PauseHandler", "Steering", "follow"]

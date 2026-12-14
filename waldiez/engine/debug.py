@@ -30,6 +30,8 @@ from waldiez.flow.model import Condition, Flow, JsonObject
 from .runtime import Entry
 
 StopKind = Literal["start", "turn", "transition", "end"]
+#: What a stepped run is told: go to its next stop, to its end, or stop at the next stop again.
+Action = Literal["step", "go", "pause"]
 
 
 @dataclass(frozen=True)
@@ -104,6 +106,13 @@ class Snapshot:
             "open": [c.to_json(history=histories) for c in self.open],
             "spent_usd": self.spent_usd,
         }
+
+    def to_event(self) -> JsonObject:
+        """The pause as one of the run's events: ``paused``, without the histories.
+
+        Each turn of them was told as it was taken.
+        """
+        return {"event": "paused", **self.to_json(histories=False)}
 
 
 class RunView(Protocol):
@@ -286,8 +295,18 @@ class Stepper:
         """Stop at the next stop."""
         self.stepping = True
 
+    def tell(self, action: Action) -> None:
+        """Do ``action``, as a view's message or a typed answer says it."""
+        if action == "step":
+            self.step()
+        elif action == "go":
+            self.go()
+        else:
+            self.pause()
+
 
 __all__ = [
+    "Action",
     "Breakpoint",
     "BreakpointError",
     "Debugger",

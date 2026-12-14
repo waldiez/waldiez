@@ -176,9 +176,7 @@ class AgentRun:
 
     async def _paused(self, debug: DebugRun, snapshot: Snapshot) -> None:
         debug.held(snapshot, self.hold_s)
-        # Without the histories: each turn went out as it was taken, and the
-        # whole snapshot is the debug routes' to give.
-        await self._publish({"event": "paused", **snapshot.to_json(histories=False)})
+        await self._publish(snapshot.to_event())  # the whole snapshot is the debug routes' to give
 
     async def _tell_done(self, done: DoneEvent) -> None:
         """Say that it broke or stopped, which the engine cannot (logged, if that fails)."""

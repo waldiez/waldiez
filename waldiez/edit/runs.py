@@ -49,12 +49,12 @@ from wactorz.client import ClientError
 
 from waldiez.agent import InvalidInputError, flow_input
 from waldiez.engine import DoneEvent, Event
-from waldiez.engine.debug import Snapshot, Stepper
+from waldiez.engine.debug import Action, Snapshot, Stepper
 from waldiez.engine.native import Question
 from waldiez.export import ExportError
 from waldiez.flow import FlowError
 from waldiez.flow.model import JsonObject
-from waldiez.follow import Action, Following, Steering, follow
+from waldiez.follow import Following, Steering, follow
 from waldiez.launch import Launch, LaunchError, launched
 from waldiez.local import LocalRun, LocalRunError, prepare, run_local
 
@@ -80,12 +80,7 @@ class Here:
 
     async def tell(self, action: Action, /) -> None:
         """Tell the run to go on, or to be held again."""
-        if action == "step":
-            self.stepper.step()
-        elif action == "go":
-            self.stepper.go()
-        else:
-            self.stepper.pause()
+        self.stepper.tell(action)
 
 
 def given_input(text: str) -> JsonObject:
@@ -235,8 +230,7 @@ class Session:
             await say(event.to_json())
 
         async def paused(snapshot: Snapshot) -> None:
-            # As a flow agent says it: each turn of the histories was told as it was taken.
-            await say({"event": "paused", **snapshot.to_json(histories=False)})
+            await say(snapshot.to_event())
 
         stepper = Stepper(on_pause=paused) if asked.step else None
         self.steered = None if stepper is None else Here(stepper)
