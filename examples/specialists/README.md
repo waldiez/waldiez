@@ -34,5 +34,5 @@ asks for its input. It takes a real model: `--llm fake` cannot reply with fields
 ends at the first turn. The answers are a model's, from memory: for money or health, check
 them.
 [specialists.ipynb](specialists.ipynb) runs it in a notebook
-(`pip install "waldiez[notebook]"`), drawn live in the cell;
+(`pip install "waldiez[notebook]>=0.8.0a0"`), drawn live in the cell;
 [specialists.waldiez](specialists.waldiez) is the flow.

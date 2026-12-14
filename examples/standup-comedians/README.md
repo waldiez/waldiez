@@ -20,5 +20,5 @@ waldiez edit examples/standup-comedians/standup-comedians.waldiez
 
 Without `-i`, the run asks for its input. `--llm fake` tries it with no model or key.
 [standup-comedians.ipynb](standup-comedians.ipynb) runs it in a notebook
-(`pip install "waldiez[notebook]"`), drawn live in the cell;
+(`pip install "waldiez[notebook]>=0.8.0a0"`), drawn live in the cell;
 [standup-comedians.waldiez](standup-comedians.waldiez) is the flow.

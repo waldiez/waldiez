@@ -21,5 +21,5 @@ waldiez edit examples/autodefense/autodefense.waldiez
 
 Without `-i`, the run asks for its input. `--llm fake` tries it with no model or key.
 [autodefense.ipynb](autodefense.ipynb) runs it in a notebook
-(`pip install "waldiez[notebook]"`), drawn live in the cell;
+(`pip install "waldiez[notebook]>=0.8.0a0"`), drawn live in the cell;
 [autodefense.waldiez](autodefense.waldiez) is the flow.

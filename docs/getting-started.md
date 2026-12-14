@@ -1,10 +1,17 @@
 # Getting started
 
-Waldiez 0.8 is not released yet: it runs from a checkout of the
-[repository](https://github.com/waldiez/waldiez), with [uv](https://docs.astral.sh/uv/).
+Waldiez 0.8 is a pre-release, which pip installs when the version asks for one:
 
 ```sh
-git clone https://github.com/waldiez/waldiez
+pip install "waldiez[llm]>=0.8.0a0"
+```
+
+This page goes through one of the examples, so it uses a checkout of the
+[repository](https://github.com/waldiez/waldiez), with [uv](https://docs.astral.sh/uv/). With
+the package installed, the commands are the same without `uv run`.
+
+```sh
+git clone --depth 1 --branch dev https://github.com/waldiez/waldiez
 cd waldiez
 make install-dev    # the Python side with uv, the editor's with bun (https://bun.sh)
 make build          # the editor's pages and the notebook view, once

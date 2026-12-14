@@ -27,6 +27,12 @@ ROOT = Path(__file__).resolve().parents[1]
 PAGES = sorted((ROOT / "docs").glob("*.md"))
 #: Each example's page, its README.
 READMES = sorted((ROOT / "examples").glob("*/README.md"))
+#: What someone reads before anything else, on GitHub, PyPI and npm.
+FRONT = [ROOT / "README.md", ROOT / "CHANGELOG.md", ROOT / "CONTRIBUTING.md"]
+#: The flows a page has its reader make, rather than find in the repository.
+MADE = {"support-desk.waldiez", "flow.waldiez"}
+#: A Markdown link's path, or a picture's, to a file of the repository.
+LINK = re.compile(r"""(?:\]\(|src="|srcset=")(?!https?://|#)([^)"#\s]+)""")
 #: A Markdown image's path: ``![what it shows](path)``.
 IMAGE = re.compile(r"!\[[^\]]+\]\(([^)\s]+)\)")
 FENCE = re.compile(r"^```(\w+)\n(.*?)^```", re.MULTILINE | re.DOTALL)
@@ -93,16 +99,25 @@ def command_problems(page: Path) -> list[str]:
         for word in rest:
             if word.startswith("-") and word.split("=")[0] not in options:
                 problems.append(f"waldiez {name}: no option {word}")
-            elif word.endswith(".waldiez") and not (ROOT / word).is_file():
+            elif word.endswith(".waldiez") and not (word in MADE or (ROOT / word).is_file()):
                 problems.append(f"waldiez {name}: no file {word}")
     return problems
 
 
 @pytest.mark.parametrize(
-    "page", PAGES + READMES, ids=[p.stem for p in PAGES] + [p.parent.name for p in READMES]
+    "page",
+    [FRONT[0], *PAGES, *READMES],
+    ids=["README", *(p.stem for p in PAGES), *(p.parent.name for p in READMES)],
 )
 def test_a_page_s_commands_are_the_cli_s(page: Path) -> None:
     assert command_problems(page) == []
+
+
+@pytest.mark.parametrize("page", FRONT, ids=[p.stem for p in FRONT])
+def test_the_front_pages_links_lead_somewhere(page: Path) -> None:
+    links = [cast("str", match.group(1)) for match in LINK.finditer(page.read_text("utf-8"))]
+    assert links != []
+    assert [link for link in links if not (ROOT / link).exists()] == []
 
 
 def test_a_command_that_drifted_is_said(tmp_path: Path) -> None:

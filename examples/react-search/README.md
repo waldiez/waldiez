@@ -26,5 +26,5 @@ waldiez edit examples/react-search/react-search.waldiez
 Without `-i`, the run asks for its input. It takes a real model: `--llm fake` cannot reply
 with fields, so the run ends at the first turn.
 [react-search.ipynb](react-search.ipynb) runs it in a notebook
-(`pip install "waldiez[notebook]"`), drawn live in the cell;
+(`pip install "waldiez[notebook]>=0.8.0a0"`), drawn live in the cell;
 [react-search.waldiez](react-search.waldiez) is the flow.

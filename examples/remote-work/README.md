@@ -33,5 +33,5 @@ You are the employee: `jane` (HR, 4 days at most) or `john` (R&D, 10). Say "appr
 the email, or "stop" at any question to end there. Without `-i`, the run asks for its input.
 It takes a real model: `--llm fake` cannot reply with fields, so the run ends at the first
 turn. [remote-work.ipynb](remote-work.ipynb) runs it in a notebook
-(`pip install "waldiez[notebook]"`), drawn live in the cell;
+(`pip install "waldiez[notebook]>=0.8.0a0"`), drawn live in the cell;
 [remote-work.waldiez](remote-work.waldiez) is the flow.

@@ -28,7 +28,7 @@ waldiez edit examples/morning-paper/morning-paper.waldiez
 
 `--llm fake` fetches the news, but its checker never passes the paper.
 [morning-paper.ipynb](morning-paper.ipynb) runs it in a notebook
-(`pip install "waldiez[notebook]"`), drawn live in the cell;
+(`pip install "waldiez[notebook]>=0.8.0a0"`), drawn live in the cell;
 [morning-paper.waldiez](morning-paper.waldiez) is the flow.
 
 ## Every morning

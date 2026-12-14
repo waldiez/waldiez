@@ -21,7 +21,7 @@ from waldiez.flow.model import AgentParticipant, Flow, JsonObject
 NBFORMAT: Final = (4, 5)
 
 #: What a notebook needs installed, said in its first cell.
-INSTALL: Final = 'pip install "waldiez[notebook]"'
+INSTALL: Final = 'pip install "waldiez[notebook]>=0.8.0a0"'
 
 
 def notebook_of(flow: Flow, file_name: str) -> JsonObject:

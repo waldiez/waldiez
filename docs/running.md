@@ -50,7 +50,7 @@ view where the run is (each open conversation, its context and history), or quit
 ## In a notebook
 
 ```sh
-pip install "waldiez[notebook]"
+pip install "waldiez[notebook]>=0.8.0a0"
 ```
 
 ```python

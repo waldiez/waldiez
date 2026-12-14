@@ -1,7 +1,7 @@
 {
   "name": "@waldiez/react",
   "version": "0.8.0-alpha.0",
-  "description": "The waldiez canvas: draw a flow, and follow its runs live.",
+  "description": "The waldiez canvas: draw a flow, edit it, and follow its runs live.",
   "license": "Apache-2.0",
   "type": "module",
   "sideEffects": false,

@@ -7,15 +7,29 @@ issue.
 
 ## Set up
 
-You need [uv](https://docs.astral.sh/uv/), [bun](https://bun.sh) and GNU make. On Windows, see
-the [README](README.md).
+You need [uv](https://docs.astral.sh/uv/), [bun](https://bun.sh) and GNU make. On Windows,
+install Git for Windows too: the recipes run in Git's bash wherever `make` is started
+(PowerShell, cmd or Git Bash). WSL2 works as well.
 
 ```sh
 make install-dev   # the Python environment and the frontend's packages
 make hooks         # the checks, on each commit
 make build         # the editor's pages, the dashboard tab and the notebook view
 make dev           # waldiez edit on .local/flows, rebuilt as you change it
+make site-dev      # the static page with Vite's dev server: open a flow and edit it
+make docs-serve    # the docs site, on :8001
+make help          # every target
 ```
+
+## Where things are
+
+| Where | What |
+| --- | --- |
+| `waldiez/` | The Python package: the flow format (`flow`), the engine (`engine`), the flow as a wactorz agent (`agent`) and its `export`, the `waldiez` command (`cli`), the editor's server (`edit`), the notebook view (`widget.py`), and the dashboard tab's routes (`ext`). |
+| `frontend/` | `@waldiez/react`, and the pages made with it: the editor's, the static one, the dashboard tab and the notebook view. |
+| `examples/` | Flows to start from, each with a README and a notebook. |
+| `docs/` | The docs site's pages. |
+| `tests/`, `e2e/` | The Python tests with the flows and fixtures both sides read, and the journeys through the real thing. |
 
 ## Before a pull request
 

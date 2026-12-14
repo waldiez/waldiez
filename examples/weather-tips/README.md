@@ -31,5 +31,5 @@ waldiez edit examples/weather-tips/weather-tips.waldiez
 Without `-i`, the run asks for each field. `--llm fake` tries it with no model or key, on
 the real forecast.
 [weather-tips.ipynb](weather-tips.ipynb) runs it in a notebook
-(`pip install "waldiez[notebook]"`), drawn live in the cell;
+(`pip install "waldiez[notebook]>=0.8.0a0"`), drawn live in the cell;
 [weather-tips.waldiez](weather-tips.waldiez) is the flow.

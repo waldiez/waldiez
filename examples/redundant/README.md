@@ -21,5 +21,5 @@ waldiez edit examples/redundant/redundant.waldiez
 
 Without `-i`, the run asks for its input. `--llm fake` tries it with no model or key.
 [redundant.ipynb](redundant.ipynb) runs it in a notebook
-(`pip install "waldiez[notebook]"`), drawn live in the cell;
+(`pip install "waldiez[notebook]>=0.8.0a0"`), drawn live in the cell;
 [redundant.waldiez](redundant.waldiez) is the flow.

@@ -1,16 +1,18 @@
 # @waldiez/react
 
-The waldiez canvas as a React library: a `.waldiez` flow drawn, and its runs
+The waldiez canvas as a React library: a `.waldiez` flow drawn, edited, and its runs
 followed live as the flow agent publishes them.
 
-It is what the waldiez tab of the wactorz dashboard, the static canvas page
-(docs.waldiez.io/canvas) and the Jupyter and VS Code extensions embed. Read-only for
-now; the editor grows on top of it.
+`waldiez edit`, the waldiez tab of the wactorz dashboard, the static canvas page and the
+notebook view are all made with it.
+
+> 0.8 is a pre-release and shares nothing with 0.7's `Waldiez` component. See the
+> [changelog](https://github.com/waldiez/waldiez/blob/main/CHANGELOG.md).
 
 ## Install
 
 ```sh
-npm install @waldiez/react react react-dom
+npm install @waldiez/react@next react react-dom
 ```
 
 React 19 is a peer dependency. The library styles itself (its stylesheet goes into the
@@ -34,6 +36,17 @@ if (parsed.ok) {
 `parseFlow` checks a file against the flow format's JSON Schema (schema 1), the one the
 Python loader checks first, so both accept the same files. A 0.7 file (no `schema`) is
 told apart and refused with a word about it.
+
+## Edit a flow
+
+```tsx
+import { Editor } from "@waldiez/react";
+
+root.render(<Editor doc={JSON.parse(text)} onChange={doc => save(JSON.stringify(doc, null, 2))} />);
+```
+
+`onChange` is given the whole document at each change, undo included. The editor lists the
+problems it finds in it; a file that is no flow yet is opened all the same, and says why.
 
 ## Follow its runs
 
@@ -66,9 +79,10 @@ what was said, each conversation's turns against its cap, and how the run ended.
 | `run`     | `readEvent`, `follow` and the run state: pure, no React                                                                  |
 | `avatars` | The characters participants are drawn as: `lookFor` a participant in a mood, `avatarUrl` for its image                   |
 | `canvas`  | `FlowView`, and its parts (`FlowCanvas`, `RunTimeline`, `RunPicker`, `flowGraph`) for a layout of your own               |
+| `editor`  | `Editor`: a flow to change, with undo, an inspector and its problems                                                     |
 
 Each layer imports only from the ones before it, as the lint enforces: `flow`, `run`,
-`avatars`, `canvas`.
+`avatars`, `canvas`, `editor`.
 
 ## Develop
 

@@ -33,5 +33,5 @@ waldiez edit examples/team-report/team-report.waldiez
 Without `-i`, the run asks for its input. A run is nine model calls, and up to eight more
 when sections go back. `--llm fake` tries it with no model or key.
 [team-report.ipynb](team-report.ipynb) runs it in a notebook
-(`pip install "waldiez[notebook]"`), drawn live in the cell;
+(`pip install "waldiez[notebook]>=0.8.0a0"`), drawn live in the cell;
 [team-report.waldiez](team-report.waldiez) is the flow.

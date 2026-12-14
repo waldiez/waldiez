@@ -25,5 +25,6 @@ waldiez edit examples/chess-game/chess-game.waldiez
 Without `-i`, the run asks for its input. `--llm fake` tries it with no model or key (its
 replies are no moves, so the board refuses each). For a longer game, raise the
 conversation's `max_turns`: a move takes two turns.
-[chess-game.ipynb](chess-game.ipynb) runs it in a notebook (`pip install "waldiez[notebook]"`), drawn
-live in the cell; [chess-game.waldiez](chess-game.waldiez) is the flow.
+[chess-game.ipynb](chess-game.ipynb) runs it in a notebook
+(`pip install "waldiez[notebook]>=0.8.0a0"`), drawn live in the cell;
+[chess-game.waldiez](chess-game.waldiez) is the flow.

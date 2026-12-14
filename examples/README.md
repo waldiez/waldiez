@@ -12,7 +12,7 @@ waldiez edit examples/reflection/reflection.waldiez
 ```
 
 `--llm fake` tries a flow with no model or key. A flow's notebook needs
-`pip install "waldiez[notebook]"`, and draws the run live in the cell.
+`pip install "waldiez[notebook]>=0.8.0a0"`, and draws the run live in the cell.
 
 | Example | Shows |
 | --- | --- |

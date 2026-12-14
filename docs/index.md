@@ -6,7 +6,8 @@ input from a topic or a task, has its participants talk until the flow says it i
 done, and publishes the result.
 
 > This is the documentation of Waldiez 0.8, a rewrite in progress. Waldiez 0.7, which
-> runs flows on AG2, is documented at [docs.waldiez.io/canvas/0.7](https://docs.waldiez.io/canvas/0.7/).
+> runs flows on AG2, is on the
+> [0.7.x branch](https://github.com/waldiez/waldiez/tree/0.7.x).
 
 ## What is here
 
@@ -19,6 +20,7 @@ done, and publishes the result.
 - **[Tools](tools.md)**: registered, module and MCP tools, and where each may run.
 - **[Running](running.md)**: in the terminal, step by step, in a notebook, and on wactorz;
   the settings each reads.
+- **[In a container](containers.md)**: one image with waldiez and wactorz, for docker and podman.
 - **[The editor](editor.md)**: `waldiez edit`, the dashboard tab, and the static page.
 - **[Examples](examples.md)**: flows to start from, each with a notebook.
 - **[Python API](api/python/waldiez.html)**: the `waldiez` package, from the flow

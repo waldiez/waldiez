@@ -22,5 +22,5 @@ waldiez edit examples/reflection/reflection.waldiez
 
 Without `-i`, the run asks for its input. `--llm fake` tries it with no model or key.
 [reflection.ipynb](reflection.ipynb) runs it in a notebook
-(`pip install "waldiez[notebook]"`), drawn live in the cell;
+(`pip install "waldiez[notebook]>=0.8.0a0"`), drawn live in the cell;
 [reflection.waldiez](reflection.waldiez) is the flow.

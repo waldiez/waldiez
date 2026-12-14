@@ -1,12 +1,11 @@
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling", "hatch-fancy-pypi-readme>=25.1"]
 build-backend = "hatchling.build"
 
 [project]
 name = "waldiez"
-dynamic = ["version"]
+dynamic = ["version", "readme"]
 description = "Design multi-agent flows and run them on wactorz"
-readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE.md"]
 requires-python = ">=3.11"
@@ -108,13 +107,28 @@ waldiez-flow-runner = "waldiez.agent:FlowRunner"
 Homepage = "https://waldiez.io"
 Repository = "https://github.com/waldiez/waldiez"
 Documentation = "https://docs.waldiez.io"
+Changelog = "https://github.com/waldiez/waldiez/blob/main/CHANGELOG.md"
 "Bug Tracker" = "https://github.com/waldiez/waldiez/issues"
 
 [tool.hatch.version]
 path = "waldiez/_version.py"
 
+# PyPI's page is the README, where a link to a file here would lead nowhere: each becomes the
+# address of that file at the version's tag.
+[tool.hatch.metadata.hooks.fancy-pypi-readme]
+content-type = "text/markdown"
+fragments = [{ path = "README.md" }]
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '\]\((?!https?://|#)([^)\s]+)\)'
+replacement = '](https://github.com/waldiez/waldiez/blob/v$HFPR_VERSION/\1)'
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '(src|srcset)="(?!https?://)([^"]+)"'
+replacement = '\1="https://raw.githubusercontent.com/waldiez/waldiez/v$HFPR_VERSION/\2"'
+
 [tool.hatch.build.targets.sdist]
-include = ["waldiez", "tests", "scripts", "docs", "LICENSE", "NOTICE.md", "README.md"]
+include = ["waldiez", "tests", "scripts", "docs", "LICENSE", "NOTICE.md", "README.md", "CHANGELOG.md"]
 # The built files below: `uv build` makes the wheel from the sdist, so they must be in both.
 artifacts = ["waldiez/ext/panel.js", "waldiez/widget.js", "waldiez/edit/static/**"]
 
