@@ -17,6 +17,9 @@ from .server import Editing, editing_of, make_app
 
 #: Where the server listens: this machine only.
 HOST = "127.0.0.1"
+#: Where it listens in a container, whose published ports do not reach its loopback. What it
+#: answers stays the same: a page opened at a loopback address, with the token.
+EVERY_INTERFACE = "0.0.0.0"  # noqa: S104  # asked for with --in-container
 
 
 @dataclass(frozen=True)
@@ -32,17 +35,18 @@ def new_token() -> str:
     return secrets.token_urlsafe(24)
 
 
-async def start(editing: Editing, port: int = 0) -> Started:
+async def start(editing: Editing, port: int = 0, host: str = HOST) -> Started:
     """Serve ``editing`` on ``port`` (0: any free one); the address carries its token."""
     runner = web.AppRunner(make_app(editing), access_log=None)
     await runner.setup()
-    site = web.TCPSite(runner, HOST, port)
+    site = web.TCPSite(runner, host, port)
     await site.start()
     bound = cast("int", runner.addresses[0][1])  # an IP socket's name is (host, port, ...)
     return Started(runner, f"http://{HOST}:{bound}/?token={editing.token}")
 
 
 __all__ = [
+    "EVERY_INTERFACE",
     "HOST",
     "Editing",
     "Folder",

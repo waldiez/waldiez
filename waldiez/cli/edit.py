@@ -14,7 +14,15 @@ from typing import Annotated
 
 import typer
 
-from waldiez.edit import Editing, FolderError, editing_of, new_token, start
+from waldiez.edit import (
+    EVERY_INTERFACE,
+    HOST,
+    Editing,
+    FolderError,
+    editing_of,
+    new_token,
+    start,
+)
 from waldiez.launch import Launch
 
 from .app import EnvFile, ModelName, Provider, app, examples, settings_environ, settings_folder
@@ -29,6 +37,14 @@ Where = Annotated[
 Port = Annotated[
     int, typer.Option(help="The port to listen on (default: any free one).", min=0, max=65535)
 ]
+InContainer = Annotated[
+    bool,
+    typer.Option(
+        "--in-container",
+        help="Listen on every interface, as a container's published port needs, and open no"
+        " browser. Publish the port on 127.0.0.1: only there does it answer.",
+    ),
+]
 NoBrowser = Annotated[
     bool, typer.Option("--no-browser", help="Say the address, without opening it.")
 ]
@@ -41,6 +57,7 @@ def edit(  # noqa: PLR0913, PLR0917  # each is one of the command's options, as 
     where: Where = None,
     port: Port = 0,
     no_browser: NoBrowser = False,  # noqa: FBT002  # typer reads an option's default here
+    in_container: InContainer = False,  # noqa: FBT002  # and here
     llm: Provider = None,
     model: ModelName = None,
     env_file: EnvFile = None,
@@ -60,9 +77,10 @@ def edit(  # noqa: PLR0913, PLR0917  # each is one of the command's options, as 
     except FolderError as refused:
         typer.echo(f"waldiez edit: {refused}", err=True)
         raise typer.Exit(1) from None
-    opener: Callable[[str], object] = _say if no_browser else webbrowser.open
+    opener: Callable[[str], object] = _say if no_browser or in_container else webbrowser.open
+    host = EVERY_INTERFACE if in_container else HOST
     try:
-        asyncio.run(serve(editing, port, opener))
+        asyncio.run(serve(editing, port, opener, host))
     except OSError as refused:  # the port is taken, or not ours to listen on
         typer.echo(f"waldiez edit: {_listen_refused(refused, port)}", err=True)
         raise typer.Exit(1) from None
@@ -70,9 +88,11 @@ def edit(  # noqa: PLR0913, PLR0917  # each is one of the command's options, as 
         typer.echo("\nwaldiez edit: stopped", err=True)
 
 
-async def serve(editing: Editing, port: int, opener: Callable[[str], object]) -> None:
+async def serve(
+    editing: Editing, port: int, opener: Callable[[str], object], host: str = HOST
+) -> None:
     """Serve ``editing`` until cancelled, handing its address to ``opener`` once it is up."""
-    started = await start(editing, port)
+    started = await start(editing, port, host)
     typer.echo(f"Editing {editing.folder.root} at {started.url}")
     typer.echo("Ctrl-C stops it.")
     _ = opener(started.url)

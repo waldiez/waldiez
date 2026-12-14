@@ -1,7 +1,7 @@
 .PHONY: help install-dev hooks lock fmt lint test build docs docs-check docs-serve check md-lint \
 	lint-ci tool-image \
 	py-fmt py-lint py-lines py-imports py-typecheck py-test py-check \
-	e2e-setup e2e try-examples \
+	e2e-setup e2e try-examples image image-check image-scan \
 	js-install js-fmt js-lint js-test js-build js-check dev py-dev edit-build site-dev
 
 # ── Windows ───────────────────────────────────────────────────────────────────
@@ -49,6 +49,9 @@ MODEL ?=
 # `make try-examples`: which (all when empty), and the most it may spend.
 EXAMPLES ?=
 MOST_USD ?= 5
+# `make image`: what builds and runs it, and its name.
+CONTAINERS ?= docker
+IMAGE ?= waldiez:local
 EDIT_PAGE := waldiez/edit/static/index.html
 
 help:
@@ -71,8 +74,10 @@ help:
 	@echo "e2e-setup     what e2e needs, once: its extra, and a browser"
 	@echo "e2e           what a person does with waldiez, on the real thing (e2e/README.md)"
 	@echo "try-examples  every example on a real model, judged: it costs (EXAMPLES=, LLM=, MODEL=, MOST_USD=)"
-	@echo "lint-ci       the workflows (zizmor) and the committed tree's secrets (gitleaks), with docker"
-	@echo "tool-image    print a CI tool's pinned image, NAME=zizmor|gitleaks (ci/tools/Dockerfile)"
+	@echo "image         the container image (CONTAINERS=docker|podman, IMAGE=); image-check tries it too, image-scan"
+	@echo "              looks it up for known vulnerabilities (trivy)"
+	@echo "lint-ci       the workflows (zizmor), the Containerfile (hadolint) and the committed tree's secrets (gitleaks), with docker"
+	@echo "tool-image    print a CI tool's pinned image, NAME=zizmor|trivy|hadolint|gitleaks (ci/tools/Dockerfile)"
 	@echo ""
 	@echo "py-*          the Python side alone: fmt, lint, typecheck, test, check"
 	@echo "js-*          the frontend alone: install, fmt, lint, test, build, check"
@@ -112,6 +117,7 @@ lint-ci: export MSYS2_ARG_CONV_EXCL := *
 lint-ci:
 	docker run --rm -v "$(CURDIR):/src:ro" -w /src $(if $(GH_TOKEN),-e GH_TOKEN,) \
 		$(call tool-image,zizmor) $(if $(GH_TOKEN),,--offline) .
+	docker run --rm -i $(call tool-image,hadolint) < Containerfile
 	git archive HEAD | docker run --rm -i --entrypoint sh $(call tool-image,gitleaks) -c \
 		'mkdir /tmp/src && tar -x -C /tmp/src && cd /tmp/src && gitleaks dir . --no-banner --redact'
 
@@ -167,6 +173,21 @@ e2e-setup:
 
 e2e: js-build
 	$(PY) -m pytest -c e2e/pytest.ini --rootdir . e2e/journeys
+
+# With docker or podman (CONTAINERS=podman); `image-check` goes through what people do with it.
+image:
+	$(CONTAINERS) build -f Containerfile -t $(IMAGE) .
+
+image-check: image
+	CONTAINERS=$(CONTAINERS) IMAGE=$(IMAGE) \
+		$(PY) -m pytest -c e2e/pytest.ini --rootdir . e2e/image
+
+# Known vulnerabilities in IMAGE, as docker holds it, that an update would fix.
+image-scan:
+	docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v waldiez-trivy:/root/.cache \
+		-v "$(CURDIR)/.trivyignore.yaml:/trivyignore.yaml:ro" \
+		$(call tool-image,trivy) image --quiet --scanners vuln --severity CRITICAL,HIGH \
+		--ignore-unfixed --ignorefile /trivyignore.yaml --exit-code 1 $(IMAGE)
 
 # On the settings file's model, or LLM= and MODEL=; EXAMPLES= names some instead of all.
 try-examples:

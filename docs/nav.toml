@@ -19,6 +19,7 @@ pages = [
     { label = "Tools", source = "tools.md" },
     { label = "Running", source = "running.md" },
     { label = "The editor", source = "editor.md" },
+    { label = "In a container", source = "containers.md" },
 ]
 
 # An example's page is its folder's README, built as examples/<folder>/index.html, the

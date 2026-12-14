@@ -46,6 +46,9 @@ def commands(page: Path) -> list[list[str]]:
             words = shlex.split(line, comments=True)
             if words[:2] == ["uv", "run"]:
                 words = words[2:]
+            # After the image's name, what it runs.
+            if words[:2] == ["docker", "run"] and "waldiez" in words:
+                words = words[words.index("waldiez") + 1 :]
             if words[:1] == ["waldiez"]:
                 found.append(words[1:])
     return found
@@ -108,6 +111,8 @@ def test_a_command_that_drifted_is_said(tmp_path: Path) -> None:
 uv run waldiez run examples/none.waldiez --fast \\
     --llm fake  # a comment
 waldiez launch
+docker run --rm -v "$PWD:/flows" waldiez waldiez edit --slow
+docker run --rm waldiez wactorz
 make build
 ```
 """
@@ -116,4 +121,5 @@ make build
         "waldiez run: no file examples/none.waldiez",
         "waldiez run: no option --fast",
         "waldiez launch: no such command",
+        "waldiez edit: no option --slow",
     ]

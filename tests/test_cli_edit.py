@@ -23,8 +23,10 @@ def faked(monkeypatch: pytest.MonkeyPatch, ending: BaseException | None = None) 
     """``serve`` replaced: it opens a made-up address, then ends with ``ending`` if any."""
     served: list[Editing] = []
 
-    async def serve(editing: Editing, port: int, opener: Callable[[str], object]) -> None:
-        del port
+    async def serve(
+        editing: Editing, port: int, opener: Callable[[str], object], host: str
+    ) -> None:
+        del port, host
         served.append(editing)
         _ = opener("http://127.0.0.1:1/?token=t")
         if ending is not None:
@@ -53,6 +55,23 @@ def test_with_no_browser_nothing_opens(tmp_path: Path, monkeypatch: pytest.Monke
     result = CliRunner().invoke(app, ["edit", "--no-browser"])
     assert result.exit_code == 0, result.output
     assert served[0].folder.root == tmp_path.resolve()
+
+
+def test_in_a_container_it_listens_on_every_interface_and_opens_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    heard: list[str] = []
+
+    async def start(editing: Editing, port: int, host: str) -> None:
+        del editing, port
+        heard.append(host)
+        raise OSError(errno.EADDRINUSE, "taken")
+
+    monkeypatch.setattr(waldiez.cli.edit, "start", start)
+    monkeypatch.setattr(webbrowser, "open", pytest.fail)
+    for options in (["--no-browser"], ["--in-container"]):
+        _ = CliRunner().invoke(app, ["edit", str(tmp_path), *options])
+    assert heard == ["127.0.0.1", "0.0.0.0"]  # noqa: S104  # what is asserted, not opened
 
 
 def test_runs_take_the_model_and_wactorzs_settings_given(

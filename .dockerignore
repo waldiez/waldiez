@@ -1,0 +1,16 @@
+# The image's build (Containerfile) gets what it copies, and nothing else of this folder:
+# no .env, no state, no packages installed here.
+*
+!frontend
+!tests/flows
+!waldiez
+!pyproject.toml
+!uv.lock
+!README.md
+!LICENSE
+!NOTICE.md
+**/node_modules
+**/__pycache__
+**/dist
+**/coverage
+**/.env*

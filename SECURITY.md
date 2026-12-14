@@ -52,7 +52,9 @@ change those settings. A way around any of this is a vulnerability.
 
 **`waldiez edit` answers its own page only.** It listens on this machine, refuses requests
 made under another host's name or from another page, and asks for the token in the address it
-prints: whoever has that address can read and write the folder's flows, and run them. It reads
+prints: whoever has that address can read and write the folder's flows, and run them. With
+`--in-container` it listens on every interface, and refuses the same: publish its port on
+`127.0.0.1` only. It reads
 and writes only `.waldiez` files directly in that folder.
 
 **Keys stay out of flows.** A flow file names neither keys nor model endpoints: they come from

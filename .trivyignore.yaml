@@ -1,0 +1,10 @@
+# Findings `make image-scan` accepts, each with the reason and the date it fails the scan again.
+vulnerabilities:
+  # A copy inside pip, which stays in the image: wactorz's agents install packages with it.
+  - id: CVE-2025-47273
+    purls:
+      - pkg:pypi/setuptools@70.3.0
+    statement: >-
+      pip's own copy of setuptools. The flaw is in PackageIndex, the easy_install
+      downloader, which pip does not use.
+    expired_at: 2027-03-31

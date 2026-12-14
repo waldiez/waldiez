@@ -1,0 +1,53 @@
+# waldiez in a container: the editor for a folder of flows (the default), any other
+# `waldiez` command, and `wactorz` with waldiez in it (the dashboard tab, the flow runner).
+#
+#     podman build -t waldiez .                  (docker build -f Containerfile -t waldiez .)
+#
+# Each base is pinned by digest, so every build starts from the same bytes, and named with its
+# registry: podman assumes none.
+
+# At build time only: it turns uv.lock into the list the install checks every package against.
+FROM ghcr.io/astral-sh/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af AS uv
+
+# The editor's page, the dashboard tab and the notebook view, written into waldiez/.
+FROM docker.io/oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643 AS pages
+WORKDIR /src
+COPY frontend/ frontend/
+COPY tests/flows/ tests/flows/
+COPY waldiez/ waldiez/
+WORKDIR /src/frontend
+RUN bun install --frozen-lockfile && bun run build
+
+FROM docker.io/library/python:3.14-slim@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e
+
+# The dependencies from the lockfile alone: their layer is most of the image, and is reused
+# until the lockfile changes. Installed as root, so what runs cannot rewrite its own code.
+WORKDIR /build
+COPY pyproject.toml uv.lock ./
+RUN --mount=from=uv,source=/uv,target=/bin/uv \
+    uv export --quiet --frozen --no-emit-project --extra llm --extra mcp --extra cron \
+        --format requirements.txt --output-file requirements.txt \
+    && pip install --no-cache-dir --require-hashes -r requirements.txt
+
+COPY README.md LICENSE NOTICE.md ./
+COPY --from=pages /src/waldiez/ waldiez/
+WORKDIR /flows
+# Nothing is left to resolve; the sources go, so that the package installed is the one used.
+RUN pip install --no-cache-dir --no-deps /build && rm -rf /build \
+    && useradd --uid 1000 --no-create-home waldiez \
+    && install -d -m 1777 /state
+
+# HOME and the state are writable by any user: `--user` names the one who owns the flows.
+# The dashboard listens on every interface of the container, as a published port needs;
+# wactorz then asks for an API_KEY, or WACTORZ_EXPOSED_OK=1 when the port is on loopback only.
+ENV HOME=/tmp \
+    PYTHONUNBUFFERED=1 \
+    WACTORZ_BIND_HOST=0.0.0.0 \
+    WACTORZ_EXTENSIONS=waldiez \
+    WACTORZ_STATE_DIR=/state
+
+USER 1000
+EXPOSE 8765 8888
+# As Ctrl-C does, which both programs stop on.
+STOPSIGNAL SIGINT
+CMD ["waldiez", "edit", "--in-container", "--port", "8765"]

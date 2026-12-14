@@ -27,6 +27,11 @@ Each one fails on an error on the page's console too. Where it shows something n
 calls `look`: it takes a picture in light and in dark (`out/`), and fails on what
 [axe](https://github.com/dequelabs/axe-core) finds wrong in it: contrast, names, focus.
 
+## The container image
+
+`make image-check` builds the [image](../docs/containers.md) and does what its page says: runs a
+flow of a folder, edits one, and starts wactorz with the tab. `CONTAINERS=podman` uses podman.
+
 ## The examples, on a real model
 
 ```sh
