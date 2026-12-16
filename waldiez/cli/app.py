@@ -9,6 +9,7 @@ import typer
 from dotenv import dotenv_values
 
 from waldiez._version import __version__
+from waldiez.engine.engines import EngineName
 
 
 def examples(*commands: str) -> str:
@@ -74,6 +75,17 @@ Provider = Annotated[
 ModelName = Annotated[
     str | None, typer.Option("--model", help="The system model (default: LLM_MODEL).")
 ]
+
+#: The engine, for the commands that run or export a flow (`waldiez.engine.engines`).
+EngineOption = Annotated[
+    EngineName | None,
+    typer.Option(
+        "--engine",
+        help="The engine to run it on, in place of the flow's own (default: the flow's, or"
+        " wactorz: the native one).",
+    ),
+]
+
 
 #: wactorz's settings, for the commands that start one.
 EnvFile = Annotated[

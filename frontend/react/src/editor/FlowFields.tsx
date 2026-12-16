@@ -30,6 +30,12 @@ export interface FlowFieldsProps {
     readonly change: (change: (doc: JsonObject) => Changed) => void;
 }
 
+/** The engines a flow may name besides the native one, each as it is shown (`waldiez.engine.engines`). */
+const ENGINES = [
+    ["ag2", "AG2 (one conversation, so far; not on wactorz)"],
+    ["langgraph", "LangGraph (not built yet)"],
+] as const;
+
 function text(doc: JsonObject, path: Path): string | undefined {
     const value = getIn(doc, path);
     return typeof value === "string" ? value : undefined;
@@ -59,6 +65,17 @@ export function FlowFields({ doc, put, settle, select, change }: FlowFieldsProps
                 path={["description"]}
                 value={text(doc, ["description"])}
                 lines={2}
+            />
+            <Select
+                label="Engine"
+                path={["engine"]}
+                value={text(doc, ["engine"])}
+                options={ENGINES}
+                unset="wactorz (native)"
+                onChange={chosen => {
+                    put(["engine"], chosen === "" ? undefined : chosen);
+                    settle();
+                }}
             />
             <h4 className="wz-inspector-sub wz-inspector-head">
                 <AgentPortrait doc={doc} />

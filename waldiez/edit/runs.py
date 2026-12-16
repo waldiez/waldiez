@@ -202,7 +202,11 @@ class Session:
             return
         try:
             prepared = prepare(
-                asked.doc, folder=self.folder, llm=self.launch.llm, model=self.launch.model
+                asked.doc,
+                folder=self.folder,
+                llm=self.launch.llm,
+                model=self.launch.model,
+                stepped=asked.step,
             )
         except FlowError as refused:
             await self._refuse(str(refused), [str(p) for p in refused.problems])

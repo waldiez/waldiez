@@ -27,7 +27,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from waldiez._version import __version__
-from waldiez.engine.native import unsupported, uses_system_model
+from waldiez.engine.engines import (
+    DEFAULT_ENGINE,
+    LABELS,
+    EngineName,
+    engine_of,
+    refusal,
+    unsupported_on,
+)
+from waldiez.engine.native import uses_system_model
 from waldiez.flow import Flow, FlowError, load
 from waldiez.flow.model import JsonObject, McpTool, ModuleTool
 from waldiez.needs import env_needs
@@ -65,6 +73,15 @@ class ExportError(ValueError):
             f"a module named {name!r} would hide the one Python already imports by that name;"
             " name the agent otherwise, or its module with --module"
         )
+
+    @classmethod
+    def no_export_for(cls, engine: EngineName, *, chosen: bool) -> "ExportError":
+        """A flow to export for an engine that has no export yet."""
+        said = f"an export for the {LABELS[engine]} engine is not built yet"
+        if chosen:
+            return cls(said)
+        named = f"the flow names the {LABELS[engine]} engine"
+        return cls(f"{named}: {said}; --engine wactorz exports it for the native one")
 
     @classmethod
     def taken(cls, name: str, where: str) -> "ExportError":
@@ -114,13 +131,14 @@ class Exported:
     here_command: str | None = None
 
 
-def export(
+def export(  # noqa: PLR0913  # each is one of the export's settings, given by name but the first two
     source: Path | JsonObject,
     folder: Path | None = None,
     *,
     module: str | None = None,
     force: bool = False,
     origin: Path | None = None,
+    engine: EngineName | None = None,
 ) -> Exported:
     """Export the flow in the file ``source``, or the document, to ``folder``; what was written.
 
@@ -128,15 +146,14 @@ def export(
     folder), a file's from its own folder; the texts name a document's file
     for its agent. ``folder`` is by default one named for the agent, in the working folder.
     ``module`` names the agent's module (by default, the agent's name in
-    snake case). Raises `FlowError` for a flow that does not load or that the
-    native engine cannot run yet, and `ExportError` for one that cannot be
-    exported as asked; nothing is written then.
+    snake case). ``engine`` exports it for that engine in place of the flow's own
+    (`waldiez.engine.engines.engine_of`): only the native one has an export yet,
+    and a flow that names another is written naming the native one. Raises `FlowError` for a
+    flow that does not load or that the native engine cannot run yet, and
+    `ExportError` for one that cannot be exported as asked; nothing is written then.
     """
     loaded = load(source)
-    flow = loaded.flow
-    cannot = unsupported(flow, other_models=True)
-    if cannot != []:
-        raise FlowError(cannot, "this flow needs what the native engine does not run yet")
+    flow = _for_engine(loaded.flow, engine)
     name = module if module is not None else flow.agent.name.replace("-", "_")
     _check_module(name)
     if isinstance(source, Path):
@@ -182,6 +199,19 @@ def export(
     written = [*names, *(c.name for c in copies)]
     here = None if actors(flow) != [] else f"python {RUN_SCRIPT}"
     return Exported(folder, name, written, warnings, made.run_command, here)
+
+
+def _for_engine(flow: Flow, engine: EngineName | None) -> Flow:
+    """``flow`` as the folder runs it, on the engine it is exported for (`export`)."""
+    chosen = engine_of(flow, engine)
+    if chosen != DEFAULT_ENGINE:
+        raise ExportError.no_export_for(chosen, chosen=engine is not None)
+    if flow.engine not in {None, DEFAULT_ENGINE}:
+        flow = flow.model_copy(update={"engine": DEFAULT_ENGINE})  # the folder runs it natively
+    cannot = unsupported_on(flow, chosen, other_models=True)
+    if cannot != []:
+        raise FlowError(cannot, refusal(chosen))
+    return flow
 
 
 def _check_module(name: str) -> None:

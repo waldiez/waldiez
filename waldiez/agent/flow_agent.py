@@ -62,6 +62,7 @@ from wactorz.agents.function_agent import AgentSpec, FunctionAgent
 from wactorz.llm_factory import ProviderUnavailableError
 
 from waldiez.engine.debug import Stepper, breakpoint_of
+from waldiez.engine.engines import DEFAULT_ENGINE, LABELS, engine_of
 from waldiez.engine.native import (
     Completer,
     asks_for_words,
@@ -151,6 +152,10 @@ class FlowAgent(FunctionAgent):
         """Bind the flow: the class's own, or the ``flow`` a spawn passed."""
         loaded = self._flow(flow)
         problems = unsupported(loaded, other_models=True)
+        engine = engine_of(loaded)
+        if engine != DEFAULT_ENGINE:
+            said = f"the {LABELS[engine]} engine: a flow agent runs the native engine only, so far"
+            problems.append(Problem("/engine", said))
         if problems != []:
             raise FlowError(problems, "this flow needs what the native engine does not run yet")
         refused = schedule_refusals(loaded.agent.schedule)

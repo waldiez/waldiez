@@ -8,7 +8,7 @@ from typing import Annotated
 
 import typer
 
-from waldiez.engine.native import unsupported
+from waldiez.engine.engines import DEFAULT_ENGINE, LABELS, EngineName, engine_of, unsupported_on
 from waldiez.export import ExportError, export
 from waldiez.flow import FlowError, load
 from waldiez.flow.errors import Problem
@@ -16,7 +16,7 @@ from waldiez.flow.loader import DeployPath
 from waldiez.flow.policy import DataPathPolicy, PolicyError
 from waldiez.tools.beside import missing_modules
 
-from .app import FlowFile, app, examples
+from .app import EngineOption, FlowFile, app, examples
 
 DataPath = Annotated[
     bool,
@@ -35,15 +35,20 @@ ProblemsAsJson = Annotated[bool, typer.Option("--json", help="Print the result a
         "waldiez validate review.waldiez", "waldiez validate review.waldiez --data --json"
     )
 )
-def validate(flow: FlowFile, data: DataPath = False, as_json: ProblemsAsJson = False) -> None:  # noqa: FBT002  # typer reads an option's default here
-    """Whether a flow loads, and what in it the native engine cannot run yet.
+def validate(
+    flow: FlowFile,
+    data: DataPath = False,  # noqa: FBT002  # typer reads an option's default here
+    as_json: ProblemsAsJson = False,  # noqa: FBT002  # typer reads an option's default here
+    engine: EngineOption = None,
+) -> None:
+    """Whether a flow loads, and what in it its engine cannot run yet.
 
     Every problem is said with where it is. Warnings do not fail it; exits 1
     on any error.
     """
     path: DeployPath = "data" if data else "export"
     try:
-        problems = validation(flow, path)
+        problems = validation(flow, path, engine)
     except PolicyError as unreadable:
         typer.echo(f"{flow}: not validated: {unreadable}", err=True)
         raise typer.Exit(1) from None
@@ -63,6 +68,11 @@ def validate(flow: FlowFile, data: DataPath = False, as_json: ProblemsAsJson = F
         raise typer.Exit(1)
 
 
+#: What is said of a flow validated for another engine than the native one.
+ON_WACTORZ = (
+    "on wactorz (exported, or on the flow runner) a flow runs on the native engine only, so"
+    " far; --engine wactorz says what that one cannot run"
+)
 #: How each way of loading a flow is said after the result.
 AS_WORDS: dict[DeployPath, str] = {"data": "on the flow runner", "export": "as an export"}
 
@@ -90,6 +100,7 @@ def export_command(
     output: ExportTo = None,
     module: ModuleName = None,
     force: Force = False,  # noqa: FBT002  # typer reads an option's default here
+    engine: EngineOption = None,
 ) -> None:
     """Write a flow out as a folder that runs it here, and as an agent for wactorz.
 
@@ -99,7 +110,7 @@ def export_command(
     writing nothing, when the flow cannot be exported.
     """
     try:
-        done = export(flow, output, module=module, force=force)
+        done = export(flow, output, module=module, force=force, engine=engine)
     except (FlowError, ExportError) as refused:
         typer.echo(f"{flow}: not exported: {refused}", err=True)
         raise typer.Exit(1) from None
@@ -113,21 +124,26 @@ def export_command(
     typer.echo(f"Run it on wactorz, from the folder: {done.run_command}")
 
 
-def validation(flow: Path, path: DeployPath) -> list[Problem]:
+def validation(flow: Path, path: DeployPath, engine: EngineName | None = None) -> list[Problem]:
     """Everything wrong with (or worth saying about) the flow in ``flow``, loaded for ``path``.
 
-    The data path judges by the environment's policy (`DataPathPolicy.from_env`),
-    as the flow runner here would; `PolicyError` when it cannot be read.
+    What its engine cannot run yet is said of the engine ``engine`` names, else
+    the flow's own (`waldiez.engine.engines.engine_of`). The data path judges by
+    the environment's policy (`DataPathPolicy.from_env`), as the flow runner here
+    would; `PolicyError` when it cannot be read.
     """
     policy = DataPathPolicy.from_env(os.environ) if path == "data" else None
     try:
         loaded = load(flow, path=path, policy=policy)
     except FlowError as refused:  # never without an error: it is raised for one
         return refused.problems
+    chosen = engine_of(loaded.flow, engine)
     cannot = [
-        Problem(p.pointer, f"the native engine cannot run this yet: {p.message}")
-        for p in unsupported(loaded.flow, other_models=True)
+        Problem(p.pointer, f"the {LABELS[chosen]} engine cannot run this yet: {p.message}")
+        for p in unsupported_on(loaded.flow, chosen, other_models=True)
     ]
+    if chosen != DEFAULT_ENGINE:
+        cannot.append(Problem("/engine", ON_WACTORZ, "warning"))
     missing = missing_modules(loaded.flow, flow.resolve().parent) if path == "export" else []
     return [*cannot, *loaded.warnings, *missing]
 

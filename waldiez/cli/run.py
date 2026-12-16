@@ -32,6 +32,7 @@ from waldiez.launch import Launch, LaunchError, launched
 from waldiez.local import LocalRun, LocalRunError, prepare, run_local
 
 from .app import (
+    EngineOption,
     EnvFile,
     FlowFile,
     ModelName,
@@ -86,6 +87,7 @@ OnWactorz = Annotated[
         "waldiez run review.waldiez -i 'a draft'",
         "waldiez run review.waldiez --llm fake -i 'a draft'   # no model or key",
         "waldiez run review.waldiez --wactorz -i 'a draft'",
+        "waldiez run review.waldiez --engine ag2 -i 'a draft'",
     )
 )
 def run(  # noqa: PLR0913, PLR0917  # each is one of the command's options, as typer reads them
@@ -97,6 +99,7 @@ def run(  # noqa: PLR0913, PLR0917  # each is one of the command's options, as t
     step: Step = False,  # noqa: FBT002  # typer reads an option's default here
     on_wactorz: OnWactorz = False,  # noqa: FBT002  # typer reads an option's default here
     env_file: EnvFile = None,
+    engine: EngineOption = None,
 ) -> None:
     """Run a flow once, here, and show its turns as they are taken.
 
@@ -109,11 +112,13 @@ def run(  # noqa: PLR0913, PLR0917  # each is one of the command's options, as t
         except FlowError as refused:
             typer.echo(f"{flow}: cannot run on wactorz: {refused}", err=True)
             raise typer.Exit(1) from None
-        how = Launch(settings_environ(env_file), llm, model, cwd=settings_folder(env_file))
+        how = Launch(
+            settings_environ(env_file), llm, model, cwd=settings_folder(env_file), engine=engine
+        )
         _there(flow, _input(given, schema), how, as_json=as_json, step=step)
         return
     try:
-        prepared = prepare(flow, llm=llm, model=model)
+        prepared = prepare(flow, llm=llm, model=model, engine=engine, stepped=step)
     except (FlowError, LocalRunError) as refused:
         typer.echo(f"{flow}: cannot run: {refused}", err=True)
         raise typer.Exit(1) from None

@@ -46,9 +46,9 @@ one's actor is sent the last message and the candidate ids and answers with
 one. None of it is a turn: the pick is not in the history. The core checks the
 pick is a candidate, whoever made it.
 
-What the native runtime does not make yet (a person answering in their own
-words, a model other than the system's without a resolver, a
-flow written for another engine) is listed by `unsupported`, so a flow that
+What the native runtime does not make yet (options wactorz cannot show a
+person, a model other than the system's without a resolver) is listed by
+`unsupported`, which every engine applies (`waldiez.engine.engines`), so a flow that
 needs it is refused before it runs rather than halfway through. A runtime may
 be given no system model: `uses_system_model` says whether a flow can call it,
 and `other_models_used` lists the other models it can call, for a resolver.

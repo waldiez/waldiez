@@ -28,6 +28,7 @@ from IPython.display import display  # pyright: ignore[reportUnknownVariableType
 from waldiez.agent import flow_input
 from waldiez.engine import DoneEvent, Event, FlowOutcome
 from waldiez.engine.debug import Action, Snapshot, Stepper
+from waldiez.engine.engines import EngineName
 from waldiez.engine.native import Operator, Question
 from waldiez.flow.model import JsonObject
 from waldiez.local import LocalRun, check_input, prepare, run_local
@@ -205,6 +206,7 @@ def start(  # noqa: PLR0913  # each is one of the run's settings, given by name 
     folder: str | Path | None = None,
     ask: Ask | None = None,
     step: bool = False,
+    engine: EngineName | None = None,
 ) -> Running:
     """Show ``flow`` drawn and start a run of it on ``input``, in the background.
 
@@ -212,8 +214,10 @@ def start(  # noqa: PLR0913  # each is one of the run's settings, given by name 
     text), ``llm`` and ``model``, ``folder``, and ``ask`` to answer in a person's
     place (else they answer in the view). ``step`` holds the run at its every stop,
     until the view's Step or Go on is pressed: leave the cell free, as awaiting the
-    run in it keeps the view from being heard. What cannot run is refused here, before
-    anything is shown: a flow that does not load, input that breaks its schema.
+    run in it keeps the view from being heard. ``engine`` runs it on that engine in
+    place of the flow's own (``"ag2"``: on AG2, which is not stepped). What cannot
+    run is refused here, before anything is shown: a flow that does not load, input
+    that breaks its schema.
     Called from a notebook's cell (its event loop running).
     """
     if not SCRIPT.exists():
@@ -221,7 +225,12 @@ def start(  # noqa: PLR0913  # each is one of the run's settings, given by name 
         raise RuntimeError(msg)
     source = Path(flow) if isinstance(flow, str | Path) else flow
     prepared = prepare(
-        source, folder=None if folder is None else Path(folder), llm=llm, model=model
+        source,
+        folder=None if folder is None else Path(folder),
+        llm=llm,
+        model=model,
+        engine=engine,
+        stepped=step,
     )
     # It loaded, so it is a JSON object: the view draws it as its file has it.
     document = (

@@ -16,6 +16,7 @@ from tests.test_agent import REVIEW
 from tests.test_cli_run import SCRIPT, with_editor, written
 from waldiez.agent import InvalidInputError
 from waldiez.engine.native import Question
+from waldiez.local import LocalRunError
 from waldiez.notebook import AskedBy, CellOperator, NoOneToAskError, StoppedError
 
 if TYPE_CHECKING:
@@ -215,3 +216,11 @@ async def test_a_stepped_run_goes_on_where_nothing_can_be_typed(
     outcome = await waldiez.run(REVIEW, "hi", llm="fake", step=True)
     assert outcome.failure is None
     assert capsys.readouterr().out.count("nothing can be typed here: going on") == 1
+
+
+async def test_a_flow_runs_on_the_engine_asked_for_and_only_the_native_one_is_stepped() -> None:
+    native = await waldiez.run(REVIEW, "hi", llm="fake", show=False)
+    on_ag2 = await waldiez.run(REVIEW, "hi", llm="fake", show=False, engine="ag2")
+    assert (on_ag2.output, on_ag2.failure) == (native.output, None)
+    with pytest.raises(LocalRunError, match="the AG2 engine cannot be stepped yet"):
+        _ = await waldiez.run(REVIEW, "hi", llm="fake", engine="ag2", step=True)

@@ -241,12 +241,9 @@ def test_a_runtime_without_the_system_model_refuses_calls_to_it() -> None:
         _ = NativeRuntime(waldiez.load(raw).flow, None).model("default")
 
 
-def test_unsupported_lists_settings_it_would_otherwise_ignore() -> None:
+def test_unsupported_leaves_the_engine_and_the_agents_settings_to_others() -> None:
     raw = review_flow().to_json()
-    raw["engine"] = "ag2"
-    found = [str(p) for p in unsupported(waldiez.load(raw).flow)]
-    assert found == ["/engine: flows written for the ag2 engine"]
-    raw["engine"] = "wactorz"
+    raw["engine"] = "ag2"  # `waldiez.engine.engines` judges it
     put(raw, "agent.schedule", {"type": "interval", "seconds": 900})  # the agent's to run
     put(raw, "agent.schedule_input", {"text": "the nightly draft"})
     assert unsupported(waldiez.load(raw).flow) == []

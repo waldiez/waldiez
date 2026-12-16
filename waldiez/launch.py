@@ -41,6 +41,7 @@ from typing import cast
 from wactorz.client import Client, ClientError, Frame
 from wactorz.core.mqtt_tls import tls_enabled
 
+from waldiez.engine.engines import EngineName
 from waldiez.export import export
 from waldiez.flow import Flow, load
 from waldiez.flow.model import JsonObject
@@ -235,6 +236,8 @@ class Launch:
     #: Replaces `wactorz_command` (tests start a stand-in).
     command: Callable[[int], list[str]] | None = None
     ready_s: float = READY_S
+    #: The engine it is exported for, in place of the flow's own (`waldiez.export.export`).
+    engine: EngineName | None = None
 
 
 @contextlib.asynccontextmanager
@@ -254,7 +257,7 @@ async def launched(
         source = _unscheduled(flow)
     with tempfile.TemporaryDirectory(prefix="waldiez-run-") as tmp:
         state = Path(tmp)
-        exported = export(source, state / "agent", origin=origin)
+        exported = export(source, state / "agent", origin=origin, engine=how.engine)
         port = free_port()
         command = wactorz_command(port, how) if how.command is None else how.command(port)
         env = wactorz_env(how, exported.folder, exported.module, state)

@@ -30,6 +30,7 @@ from pydantic import JsonValue
 from waldiez.agent import flow_input
 from waldiez.engine import Event, FlowOutcome
 from waldiez.engine.debug import Snapshot, Stepper
+from waldiez.engine.engines import EngineName
 from waldiez.engine.native import Question
 from waldiez.local import prepare, run_local
 from waldiez.telling import (
@@ -159,6 +160,7 @@ async def run(  # noqa: PLR0913  # each is one of the run's settings, given by n
     show: bool = True,
     ask: Ask | None = None,
     step: bool = False,
+    engine: EngineName | None = None,
 ) -> FlowOutcome:
     """One run of ``flow`` (a ``.waldiez`` file, or the document) on ``input``; how it ended.
 
@@ -171,6 +173,8 @@ async def run(  # noqa: PLR0913  # each is one of the run's settings, given by n
     cell as it goes, with the loader's warnings. ``ask`` answers a person's
     questions instead of asking them. ``step`` holds the run at its every stop until
     the person types what next: a step, go on to the end, see what it holds, or stop.
+    ``engine`` runs it on that engine in place of the flow's own (``"ag2"``: on AG2,
+    which is not stepped).
 
     Raises `FlowError` for a flow that does not load or cannot run here,
     `LocalRunError` for one that needs what this process does not have,
@@ -178,7 +182,12 @@ async def run(  # noqa: PLR0913  # each is one of the run's settings, given by n
     """
     source = Path(flow) if isinstance(flow, str | Path) else dict(flow)
     prepared = prepare(
-        source, folder=None if folder is None else Path(folder), llm=llm, model=model
+        source,
+        folder=None if folder is None else Path(folder),
+        llm=llm,
+        model=model,
+        engine=engine,
+        stepped=step,
     )
     if show:
         for problem in prepared.warnings:

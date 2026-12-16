@@ -275,9 +275,10 @@ def test_a_module_name_that_cannot_be_used_is_refused(
 
 def test_a_flow_that_cannot_run_here_is_not_exported(tmp_path: Path) -> None:
     raw = read(REVIEW)
-    raw["engine"] = "ag2"
-    with pytest.raises(FlowError, match="flows written for the ag2 engine"):
+    put(raw, "participants.critic", {"kind": "human", "name": "Critic", "options": ["x" * 61]})
+    with pytest.raises(FlowError, match="native engine does not run yet"):
         _ = export(flow_file(tmp_path, raw), tmp_path / "out")
+    raw = read(REVIEW)
     put(raw, "conversations.review.max_turns", 0)
     with pytest.raises(FlowError):
         _ = export(flow_file(tmp_path, raw), tmp_path / "out")
@@ -329,3 +330,21 @@ def test_waldiez_export_refuses_with_why_and_writes_nothing(tmp_path: Path) -> N
     assert result.exit_code == 1
     assert "not exported: a module named 'json' would hide" in result.output
     assert not (tmp_path / "out").exists()
+
+
+def test_only_the_native_export_is_built_and_another_engines_flow_is_made_native(
+    tmp_path: Path,
+) -> None:
+    raw = read(REVIEW)
+    raw["engine"] = "ag2"
+    source = flow_file(tmp_path, raw)
+    with pytest.raises(ExportError, match="names the AG2 engine: an export for the AG2"):
+        _ = export(source, tmp_path / "out")
+    with pytest.raises(ExportError, match=r"^an export for the LangGraph engine is not built yet$"):
+        _ = export(source, tmp_path / "out", engine="langgraph")
+    done = export(source, tmp_path / "out", engine="wactorz")
+    written = load(done.folder / "flow.waldiez").flow
+    assert written.engine == "wactorz"  # it runs natively now
+    put(raw, "participants.writer.handoffs", {"to": ["critic"]})
+    raw["engine"] = "wactorz"
+    _ = export(flow_file(tmp_path, raw), tmp_path / "again", engine="wactorz")  # natively, as named

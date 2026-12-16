@@ -64,7 +64,7 @@ def unsupported(flow: Flow, *, other_models: bool = False) -> list[Problem]:
     ``other_models`` says whether the runtime will be given a `ModelResolver`;
     without one, every model a flow uses other than the system's is listed.
     """
-    problems = _settings_problems(flow)
+    problems: list[Problem] = []
     speaking = {pid for conv in flow.conversations.values() for pid in conv.participants}
     for pid, part in flow.participants.items():
         if isinstance(part, HumanParticipant) and pid in speaking:
@@ -81,14 +81,6 @@ def unsupported(flow: Flow, *, other_models: bool = False) -> list[Problem]:
             Problem(at, f"models other than the system's ({mid}: {model.provider})")
             for at, mid, model in other_models_used(flow)
         ]
-    return problems
-
-
-def _settings_problems(flow: Flow) -> list[Problem]:
-    """The flow's own settings this runtime would otherwise load and ignore."""
-    problems: list[Problem] = []
-    if flow.engine not in {None, "wactorz"}:
-        problems.append(Problem("/engine", f"flows written for the {flow.engine} engine"))
     return problems
 
 

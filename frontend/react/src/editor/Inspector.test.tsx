@@ -63,9 +63,20 @@ test("the flow's fields, and its agent's", async () => {
     expect(field("Most turns in a run").value).toBe("20");
     await userEvent.clear(field("Most turns in a run"));
     await userEvent.type(field("Description"), "x");
+    const engine = field("Engine") as unknown as HTMLSelectElement;
+    expect(engine.value).toBe("");
+    expect([...engine.options].map(o => o.text)).toEqual([
+        "wactorz (native)",
+        "AG2 (one conversation, so far; not on wactorz)",
+        "LangGraph (not built yet)",
+    ]);
+    await userEvent.selectOptions(engine, "ag2");
+    await userEvent.selectOptions(engine, "");
     expect(shown.puts).toEqual([
         [["agent", "max_run_turns"], undefined],
         [["description"], "A writer improves a draft and a critic reviews it, until the critic approves.x"],
+        [["engine"], "ag2"],
+        [["engine"], undefined],
     ]);
 });
 

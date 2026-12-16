@@ -1,0 +1,98 @@
+# SPDX-License-Identifier: Apache-2.0
+"""``--engine``: a flow run, validated and exported on the engine it names, or the one asked for."""
+
+import json
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+from tests.conftest import put, read
+from tests.test_agent import REVIEW
+from tests.test_cli_run import SCRIPT
+from waldiez.cli import app
+from waldiez.engine import Event
+from waldiez.engine.debug import Stepper
+from waldiez.local import LocalRunError, prepare, run_local
+
+
+@pytest.fixture(autouse=True)
+def fake_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LLM_FAKE_SCRIPT", json.dumps(SCRIPT))
+
+
+def cli(*args: str) -> tuple[int, str, str]:
+    result = CliRunner().invoke(app, list(args))
+    return result.exit_code, result.stdout, result.stderr
+
+
+def on_ag2(tmp_path: Path, *, handoffs: bool = False) -> Path:
+    """The review flow, naming the AG2 engine; with a handoff, which AG2 does not run yet."""
+    raw = read(REVIEW)
+    raw["engine"] = "ag2"
+    if handoffs:
+        put(raw, "participants.writer.handoffs", {"to": ["critic"]})
+    path = tmp_path / "flow.waldiez"
+    _ = path.write_text(json.dumps(raw), "utf-8")
+    return path
+
+
+def test_a_flow_runs_on_ag2_as_on_the_native_engine() -> None:
+    given = '{"id": "d1", "text": "hi"}'
+    native = cli("run", str(REVIEW), "--llm", "fake", "-i", given)
+    code, out, _err = cli("run", str(REVIEW), "--engine", "ag2", "--llm", "fake", "-i", given)
+    assert code == native[0] == 0
+    assert out.splitlines()[:5] == native[1].splitlines()[:5]
+    assert out.splitlines()[4] == "── review ended: approved (success)"
+
+
+def test_the_flows_engine_runs_it_unless_another_is_asked_for(tmp_path: Path) -> None:
+    flow = str(on_ag2(tmp_path, handoffs=True))
+    code, _out, err = cli("run", flow, "--llm", "fake", "-i", "hi")
+    assert code == 1
+    assert "the AG2 engine does not run handoffs and finish yet" in err
+    code, _out, _err = cli("run", flow, "--engine", "wactorz", "--llm", "fake", "-i", "hi")
+    assert code == 0
+
+
+def test_only_a_run_on_the_native_engine_is_stepped() -> None:
+    code, _out, err = cli("run", str(REVIEW), "--engine", "ag2", "--step", "--llm", "fake")
+    assert code == 1
+    assert "a run on the AG2 engine cannot be stepped yet" in err
+
+
+async def heard(_event: Event) -> None:
+    """Nothing is told: the run is refused first."""
+
+
+async def test_a_run_on_ag2_given_a_debugger_is_refused() -> None:
+    prepared = prepare(REVIEW, llm="fake", engine="ag2")
+    with pytest.raises(LocalRunError, match="cannot be stepped yet"):
+        _ = await run_local(prepared, {"text": "hi"}, listener=heard, debugger=Stepper())
+
+
+def test_a_run_on_wactorz_is_exported_for_the_engine_asked_for() -> None:
+    code, _out, err = cli("run", str(REVIEW), "--wactorz", "--engine", "ag2", "-i", "hi")
+    assert code == 1
+    assert "cannot run on wactorz: an export for the AG2 engine is not built yet" in err
+
+
+def test_validate_says_what_its_engine_cannot_run(tmp_path: Path) -> None:
+    flow = str(on_ag2(tmp_path, handoffs=True))
+    code, out, _err = cli("validate", flow)
+    assert code == 1
+    assert "the AG2 engine cannot run this yet: the AG2 engine does not run handoffs" in out
+    assert cli("validate", flow, "--engine", "wactorz")[0] == 0
+    code, out, _err = cli("validate", str(REVIEW), "--engine", "langgraph")
+    assert code == 1
+    assert "the LangGraph engine cannot run this yet: the LangGraph engine is not built" in out
+
+
+def test_export_is_for_the_native_engine_only_so_far(tmp_path: Path) -> None:
+    flow = str(on_ag2(tmp_path))
+    code, _out, err = cli("export", flow, "-o", str(tmp_path / "out"))
+    assert code == 1
+    assert "--engine wactorz exports it for the native one" in err
+    code, out, _err = cli("export", flow, "-o", str(tmp_path / "out"), "--engine", "wactorz")
+    assert code == 0
+    assert "Run it here, from the folder: python run.py" in out

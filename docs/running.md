@@ -2,7 +2,8 @@
 
 A flow runs in your terminal, in a notebook, or on wactorz as an agent of its own. It is
 the same flow and the same engine each time: what differs is who answers a person's
-questions, and how long the flow stays.
+questions, and how long the flow stays. In the terminal it may also run on
+[AG2](#on-ag2).
 
 ## The model
 
@@ -48,6 +49,26 @@ waldiez run examples/reflection/reflection.waldiez --llm fake --step
 transition taken, a conversation's end. At each, step to the next stop, go on to the end,
 view where the run is (each open conversation, its context and history), or quit. The
 [editor's page](editor.md) and wactorz's dashboard step a run on the canvas.
+
+### On AG2
+
+```sh
+pip install "waldiez[ag2]>=0.8.0a0"
+waldiez run examples/standup-comedians/standup-comedians.waldiez --engine ag2 --llm fake
+```
+
+`--engine ag2` runs the flow on [AG2](https://docs.ag2.ai)'s own workflow, its turns
+routed by AG2's transition graph; a flow whose `engine` is `"ag2"` runs there without
+it, and `--engine wactorz` runs such a flow on the native engine. It takes the same
+route, ends the same way, and gives the same output as on the native engine; its
+models are the same, and so is what they cost. What a model is shown of the
+conversation is AG2's own view of it.
+
+So far it runs one conversation of models and people: transitions, round robin,
+`max_turns`, terminate. A flow with more (handoffs, tools, `response_schema`,
+`choose`, sub-conversations, sequences) is refused before anything runs, with what
+and where; `waldiez validate --engine ag2` says the same without running it. It is
+not stepped (`--step`), and on wactorz a flow runs on the native engine only.
 
 ## In a notebook
 

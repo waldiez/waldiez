@@ -16,6 +16,7 @@ from tests.test_agent import REVIEW
 from tests.test_cli_run import SCRIPT, with_editor
 from waldiez.agent import InvalidInputError
 from waldiez.engine.native import Question
+from waldiez.local import LocalRunError
 from waldiez.widget import FlowWidget, LiveView, Running, StoppedError
 
 if TYPE_CHECKING:
@@ -158,7 +159,14 @@ async def test_what_cannot_run_is_refused_before_anything_is_shown(
 ) -> None:
     with pytest.raises(InvalidInputError, match="'text' is a required property"):
         _ = waldiez.start(REVIEW, llm="fake")
+    with pytest.raises(LocalRunError, match="the AG2 engine cannot be stepped yet"):
+        _ = waldiez.start(REVIEW, "hi", llm="fake", engine="ag2", step=True)
     assert capsys.readouterr().out == ""
+
+
+async def test_a_run_is_drawn_on_the_engine_asked_for() -> None:
+    outcome = await waldiez.start(REVIEW, "hi", llm="fake", engine="ag2")
+    assert outcome.output == {"id": None, "text": "Clean draft, done."}
 
 
 async def test_an_unbuilt_view_says_to_build_it(
