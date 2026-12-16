@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, cast
 import pytest
 
 import waldiez
-from tests.ag2_scripted import CALL_COST, Scripted, fixture_lines, scripted
+from tests.ag2_scripted import CALL_COST, Scripted, fixture_lines, fixture_picks, scripted
 from tests.conftest import CONFORMANCE, node, obj, read
 from waldiez.engine.ag2 import unsupported
 from waldiez.engine.native.runtime import REPLY_AGAIN, REPLY_AS_JSON
@@ -51,17 +51,17 @@ def _stem(path: Path) -> str:
 
 
 def test_this_stage_runs_some_of_them() -> None:
-    assert [p.stem for p in CONFORMANCE if p not in RUNS] == ["model-picks-the-speaker-choose"]
+    assert [p.stem for p in CONFORMANCE if p not in RUNS] == []
 
 
 @pytest.mark.parametrize("path", RUNS, ids=_stem)
 async def test_fixture_takes_the_same_route_on_ag2(path: Path) -> None:
     fixture = read(path)
-    run = scripted(obj(fixture["flow"]), fixture_lines(fixture))
+    run = scripted(obj(fixture["flow"]), fixture_lines(fixture), fixture_picks(fixture))
     outcome = await run.engine().run(obj(fixture["input"]))
     assert run.said() == expected_events(fixture, set(run.people.lines))
     assert outcome.output == node(fixture, "expect.output")
-    calls = sum(len(s.prompts) for s in run.llms.values())
+    calls = sum(len(s.prompts) for s in [*run.llms.values(), *run.pickers.values()])
     spent = [e.to_json().get("cost_usd", 0.0) for e in run.events]
     assert sum(float(str(c)) for c in spent) == CALL_COST * calls  # every call, on its turn
     asked = _list(node(fixture, "expect.asked"))

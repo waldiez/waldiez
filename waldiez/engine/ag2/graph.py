@@ -18,9 +18,10 @@ back from JSON at every turn:
 - `Ends`: ``terminate``, and every end the routing implies, with its outcome;
 - `Setting`: a transition's target that also sets the context (``set``), which the
   engine's adapter applies when it is taken (`waldiez.engine.ag2.adapter`);
-- `Detour`: a sub-conversation, whose turn is an agent of its own, standing for
-  the sub-conversation in this channel: AG2's targets do no I/O, so the engine
-  runs it when that agent is the next speaker, and the agent says its result.
+- `Detour`: a sub-conversation, or a pick of the next speaker (``choose``), whose
+  turn is an agent of its own, standing for it in this channel: AG2's targets do
+  no I/O, so the engine runs it when that agent is the next speaker, and the
+  agent says its result (a sub-conversation's) or routes to the pick.
 
 The run's start is the channel's creator: its opening message is the first
 envelope, and a rule checked before all others gives the first turn to
@@ -54,6 +55,7 @@ from typing_extensions import override
 from waldiez.engine.ends import EndedError
 from waldiez.flow.model import (
     AllAny,
+    Choose,
     Condition,
     Conversation,
     From,
@@ -61,7 +63,6 @@ from waldiez.flow.model import (
     Outcome,
     Relative,
     Target,
-    Terminate,
     TextContains,
     TextEquals,
     ToConversation,
@@ -86,6 +87,9 @@ VALUE = "waldiez_value"
 WRITES = "waldiez_writes"
 #: Where a sub-conversation's result says who speaks next, or how its caller ends.
 NEXT = "waldiez_next"
+#: The key of the agent that stands for every pick of a channel, among the
+#: sub-conversations' (by their ids, which are never empty).
+CHOOSER = ""
 
 
 def turn_text(envelope: Envelope) -> str:
@@ -220,7 +224,7 @@ class Setting(TransitionTarget):
 
 @dataclass(slots=True)
 class Detour(TransitionTarget):
-    """A sub-conversation (given as JSON, the format's own target): its agent speaks next."""
+    """A sub-conversation or a pick (the format's own target, as JSON): its agent speaks next."""
 
     agent: str
     target: Spec
@@ -228,11 +232,13 @@ class Detour(TransitionTarget):
 
     @override
     def resolve(self, state: WorkflowState, envelope: Envelope) -> TransitionDecision:
-        """The agent of the sub-conversation, whose turn the engine runs it in."""
+        """The agent standing for it, whose turn the engine runs it in."""
         return TransitionDecision(self.agent)
 
-    def call(self) -> ToConversation:
-        """The sub-conversation, as the format says it."""
+    def call(self) -> ToConversation | Choose:
+        """The sub-conversation or the pick, as the format says it."""
+        if self.target["kind"] == "choose":
+            return Choose.model_validate(self.target)
         return ToConversation.model_validate(self.target)
 
 
@@ -266,10 +272,11 @@ def graph(
     """``conv``'s routing as AG2's graph, ``start`` the creator's id.
 
     ``ids`` are the participants' agent ids; ``detours`` the agents' that stand for
-    the sub-conversations the routing calls, by the conversation's id.
+    the sub-conversations the routing calls, by the conversation's id, and for its
+    picks (`CHOOSER`).
     """
     routing = conv.routing
-    ids = {**ids, **{f"/{cid}": aid for cid, aid in detours.items()}}
+    ids = {**ids, **{f"/{key}": aid for key, aid in detours.items()}}
     rules: list[Transition] = []
     for tr in routing.transitions:
         then = _then(tr.then, conv, ids)
@@ -315,10 +322,11 @@ def _then(tgt: Target, conv: Conversation, ids: dict[str, str]) -> TransitionTar
         if tgt.kind == "stay":
             return StayTarget()
         return AgentTarget(ids[conv.start.speaker])
-    if isinstance(tgt, ToConversation):
+    if isinstance(tgt, ToConversation | Choose):
+        key = tgt.conversation if isinstance(tgt, ToConversation) else CHOOSER
         call = tgt.model_dump(mode="json", exclude_unset=True)
-        return Detour(ids[f"/{tgt.conversation}"], call)  # "/": a conversation, not a participant
-    end = EndedError.terminated(cast("Terminate", tgt))  # the others are refused
+        return Detour(ids[f"/{key}"], call)  # "/": an agent of ours, not a participant
+    end = EndedError.terminated(tgt)
     return Ends(end.reason, end.outcome)
 
 
@@ -343,6 +351,7 @@ def _condition(spec: Spec) -> TransitionCondition:
 
 __all__ = [
     "CALLED",
+    "CHOOSER",
     "CONDITIONS",
     "EMPTY",
     "NEXT",

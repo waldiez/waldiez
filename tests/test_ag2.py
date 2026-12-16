@@ -286,7 +286,6 @@ def test_what_this_stage_does_not_run_is_said_where_it_is() -> None:
     found = {p.pointer: p.message for p in unsupported(waldiez.load(raw).flow)}
     assert found == {
         "/participants/fn": NOT_YET.format("agent participants"),
-        "/conversations/c/routing/transitions/0/then": NOT_YET.format("choosing the next speaker"),
     }
 
 

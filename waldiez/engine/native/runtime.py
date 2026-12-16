@@ -35,6 +35,7 @@ from waldiez.flow.replies import NAMED_PROBLEMS, mismatch, reply_problems
 from waldiez.flow.templates import Names, as_text, render, render_object
 from waldiez.flow.values import strict_json
 
+from .picks import person_question, pick_system, picked, said_last
 from .ports import Asker, Completer, ModelResolver, Operator, Question, ToolCall, ToolMessage
 from .support import (
     FINISH_OPTION,
@@ -72,7 +73,6 @@ DEFAULT_SUMMARY_PROMPT = (
 
 #: What a person choosing the speaker is asked when the `choose` has no prompt,
 #: followed by the candidates and their descriptions.
-WHO_NEXT = "Who speaks next?"
 
 
 @dataclass
@@ -196,7 +196,7 @@ class NativeRuntime:
             if part.prompt is None
             else as_text(render(part.prompt, request.names))
         )
-        question = Question(text, options, self._said_last(request.history), part.timeout_s)
+        question = Question(text, options, said_last(request.history, self.labels), part.timeout_s)
         try:
             answer = (await self.operator.ask(question)).strip()
         except TimeoutError:
@@ -223,15 +223,6 @@ class NativeRuntime:
         except (LookupError, RuntimeError) as problem:  # missing, not taking tasks, or failed
             raise TurnFailedError.actor_failed(part.name, part.actor, problem) from None
         return _json(got)
-
-    def _said_last(self, history: tuple[Entry, ...]) -> str:
-        """The last message, as a person reads it: who said it, then what."""
-        if history == ():
-            return ""
-        entry = history[-1]
-        return (
-            entry.text if entry.kind == "start" else f"{self.labels.speaker(entry)}: {entry.text}"
-        )
 
     def _own_tools(self, part: LlmParticipant) -> dict[str, Toolset]:
         return {tid: self._toolset(tid) for tid in part.tools}
@@ -300,43 +291,24 @@ class NativeRuntime:
         self, model_id: str | None, prompts: list[str], request: ChooseRequest
     ) -> Picked:
         """A model's pick: ``prompts`` (rendered), the choice's own, then the candidates."""
-        own: list[str] = [] if request.prompt is None else [request.prompt]
-        instructions = [as_text(render(p, request.names)) for p in [*prompts, *own]]
-        system = "".join(f"{text}\n\n" for text in instructions) + (
-            "You pick who speaks next in this conversation. The candidates:\n"
-            f"{self._candidates(request)}\n\nReply with the id of one candidate and nothing else."
-        )
+        system = pick_system(prompts, request, self.labels)
         content = transcript(request.history, self.labels)
         completer, params = self.model(model_id)
         text, usage = await completer.complete(
             [{"role": "user", "content": content}], system, **params
         )
-        return Picked(_pick(text, request.among), usage_cost(usage))
+        return Picked(picked(text, request.among), usage_cost(usage))
 
     async def _person_pick(self, part: HumanParticipant, request: ChooseRequest) -> str:
         """A person's pick, among the candidates' names (an unknown answer is passed on)."""
         if self.operator is None:
             raise UnsupportedTurnError.no_operator()
-        ids = {self.labels.participants[pid]: pid for pid in request.among}
-        asked = (
-            WHO_NEXT if request.prompt is None else as_text(render(request.prompt, request.names))
-        )
-        text = f"{asked}\n\n{self._candidates(request, by_name=True)}"
-        context = self._said_last(request.history)
-        question = Question(text, tuple(ids), context, part.timeout_s)
+        question, ids = person_question(part, request, self.labels)
         try:
             answer = (await self.operator.ask(question)).strip()
         except TimeoutError:
             raise TurnFailedError.no_answer(part.name, part.timeout_s) from None
         return ids.get(answer, answer)
-
-    def _candidates(self, request: ChooseRequest, *, by_name: bool = False) -> str:
-        """One line per candidate, by its id (or its name, for a person): its description."""
-        lines = [
-            f"- {self.labels.participants[pid] if by_name else pid}: {request.descriptions[pid]}"
-            for pid in request.among
-        ]
-        return "\n".join(lines)
 
     async def summarize(self, request: SummaryRequest) -> Written:
         """A conversation's result, written by a model from its transcript."""
@@ -527,18 +499,6 @@ def _ending(call: ToolCall, request: SpeakRequest) -> Reply | str:
     return f"there is no tool {call.name!r} here"
 
 
-def _pick(text: str, among: tuple[str, ...]) -> str:
-    """The candidate a model named: its whole reply, else the first id it mentions."""
-    reply = text.strip().strip("`'\".").strip()
-    if reply in among:
-        return reply
-    words = {w.strip("`'\".,:;()") for w in reply.split()}
-    for pid in among:
-        if pid in words:
-            return pid
-    return reply
-
-
 __all__ = [
     "DEFAULT_SUMMARY_PROMPT",
     "FINISH_TOOL",
@@ -547,7 +507,6 @@ __all__ = [
     "REPLY_AGAIN",
     "REPLY_AS_JSON",
     "REPLY_RETRIES",
-    "WHO_NEXT",
     "NativeRuntime",
     "completer_for",
     "describe",

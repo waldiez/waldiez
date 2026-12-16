@@ -44,7 +44,7 @@ either.
   needs no model or key.
 - **AG2, again, as an engine**: `waldiez run --engine ag2` (or `"engine": "ag2"` in the flow) runs
   a conversation on AG2's own workflow, with `pip install "waldiez[ag2]"`. So far, all
-  but `agent` participants and `choose`:
+  but `agent` participants:
   [On AG2](docs/running.md#on-ag2).
 - **Notebooks**: `waldiez.start` draws a run in the cell as it goes.
 - **wactorz**: an exported flow is an agent that takes its input from a topic, a schedule or

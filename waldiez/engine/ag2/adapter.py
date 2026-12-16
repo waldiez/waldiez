@@ -67,8 +67,10 @@ class Plan:
     structured: set[str] = field(default_factory=set[str])
     #: Each speaker's own tools: the name each function is offered under, to its tool id.
     tools: dict[str, dict[str, str]] = field(default_factory=dict[str, dict[str, str]])
-    #: The agents that stand for sub-conversations, whose packets are not turns.
+    #: The agents that stand for sub-conversations and picks, whose packets are not turns.
     detours: set[str] = field(default_factory=set[str])
+    #: The agent that stands for picks, whose packets no participant is shown.
+    chooser: str = ""
     #: The target the rules took for each packet they routed, by its envelope id: read
     #: again after the fold, a rule may no longer hold once its ``set`` is applied.
     taken: dict[str, TransitionTarget] = field(default_factory=dict[str, TransitionTarget])
@@ -117,7 +119,7 @@ class Adapter(WorkflowAdapter):
         return Envelope(
             channel_id=metadata.channel_id,
             sender_id=sender_id,
-            audience=None,
+            audience=[] if sender_id == self.plan.chooser else None,
             event_type=EV_PACKET,
             event_data=data,
         )

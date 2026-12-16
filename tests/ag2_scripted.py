@@ -124,11 +124,13 @@ class Scripts:
     flow: Flow
     llms: dict[str, Scripted]
     people: People
+    #: The models that pick a speaker (``choose``), by their ids.
+    pickers: dict[str, Scripted] = field(default_factory=dict[str, Scripted])
     events: list[Event] = field(default_factory=list[Event])
 
     def resolve(self, mid: str, _model: Model) -> Completer:
-        """The model of participant ``mid``: its own script."""
-        return self.llms[mid]
+        """The model of participant ``mid``, or the picking model ``mid``: its own script."""
+        return self.llms[mid] if mid in self.llms else self.pickers[mid]
 
     async def listen(self, event: Event) -> None:
         """Keep the event."""
@@ -154,8 +156,15 @@ class Scripts:
         return found
 
 
-def scripted(doc: JsonObject, lines: Mapping[str, list[Line]]) -> Scripts:
-    """``doc``'s flow with a model of its own per `llm` participant, saying ``lines``."""
+def scripted(
+    doc: JsonObject,
+    lines: Mapping[str, list[Line]],
+    picks: Mapping[str, list[str]] | None = None,
+) -> Scripts:
+    """``doc``'s flow with a model of its own per `llm` participant, saying ``lines``.
+
+    ``picks``: each model that picks a speaker, by its id, saying its picks.
+    """
     raw = obj(cast("JsonValue", json.loads(json.dumps(doc))))
     models = obj(raw.setdefault("models", {}))
     llms: dict[str, Scripted] = {}
@@ -170,7 +179,23 @@ def scripted(doc: JsonObject, lines: Mapping[str, list[Line]]) -> Scripts:
         else:
             people[pid] = [str(line) for line in lines.get(pid, [""])]
             names[str(part["name"])] = pid
-    return Scripts(waldiez.load(raw).flow, llms, People(people, names))
+    pickers: dict[str, Scripted] = {}
+    given: Mapping[str, list[str]] = {} if picks is None else picks
+    for mid, picked in given.items():
+        models[mid] = {"provider": "openai", "model": mid}
+        pickers[mid] = Scripted(list[Line](picked))
+    return Scripts(waldiez.load(raw).flow, llms, People(people, names), pickers)
+
+
+def fixture_picks(fixture: JsonObject) -> dict[str, list[str]]:
+    """A conformance fixture's picks by a model, by the model's id."""
+    picks = obj(fixture.get("picks", {}))
+    found: dict[str, list[str]] = {}
+    for key, seq in picks.items():
+        assert key.startswith("model:"), "only models pick in the fixtures"
+        assert isinstance(seq, list)
+        found[key.removeprefix("model:")] = [str(p) for p in seq]
+    return found
 
 
 def fixture_lines(fixture: JsonObject) -> dict[str, list[Line]]:
@@ -188,4 +213,13 @@ def fixture_lines(fixture: JsonObject) -> dict[str, list[Line]]:
     return found
 
 
-__all__ = ["CALL_COST", "Line", "People", "Scripted", "Scripts", "fixture_lines", "scripted"]
+__all__ = [
+    "CALL_COST",
+    "Line",
+    "People",
+    "Scripted",
+    "Scripts",
+    "fixture_lines",
+    "fixture_picks",
+    "scripted",
+]

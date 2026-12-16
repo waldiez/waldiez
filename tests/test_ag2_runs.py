@@ -6,14 +6,23 @@ output must be the same.
 """
 
 from collections.abc import Mapping
+from typing import TYPE_CHECKING
 
 import pytest
 
 from tests.ag2_scripted import Line, Scripts, scripted
 from tests.conftest import put
-from tests.test_ag2 import doc
+from tests.test_ag2 import PERSON, doc
+from tests.test_ag2_turns import TOOL, Lookup
+from waldiez.engine.ag2 import Ag2Engine
 from waldiez.engine.core import FlowOutcome
+from waldiez.engine.native.support import UnsupportedTurnError
+from waldiez.engine.runtime import TurnFailedError
+from waldiez.engine.tools import Toolset
 from waldiez.flow.model import JsonObject
+
+if TYPE_CHECKING:
+    from pydantic import JsonValue
 
 #: The writer's turns call the sub-conversation; the critic's go round.
 CALLS = "call"
@@ -43,12 +52,17 @@ def calling(then: JsonObject, **sub: "JsonObject | float | str") -> JsonObject:
     return raw
 
 
-async def on_both(raw: JsonObject, lines: Mapping[str, list[Line]]) -> tuple[Scripts, FlowOutcome]:
+async def on_both(
+    raw: JsonObject,
+    lines: Mapping[str, list[Line]],
+    picks: Mapping[str, list[str]] | None = None,
+    tools: Mapping[str, Toolset] | None = None,
+) -> tuple[Scripts, FlowOutcome]:
     """``raw`` run on AG2 and natively on the same scripts: the AG2 run, the same as native's."""
-    native = scripted(raw, lines)
-    expected = await native.native().run({"text": "bees"})
-    run = scripted(raw, lines)
-    outcome = await run.engine().run({"text": "bees"})
+    native = scripted(raw, lines, picks)
+    expected = await native.native(tools).run({"text": "bees"})
+    run = scripted(raw, lines, picks)
+    outcome = await run.engine(tools).run({"text": "bees"})
     assert run.said() == native.said()
     assert (outcome.result, outcome.output, outcome.failure) == (
         expected.result,
@@ -157,3 +171,80 @@ async def test_a_sub_conversation_whose_rule_no_longer_holds_once_its_set_is_app
     put(raw, "conversations.c.routing.transitions.0.set", {"called": True})
     run, _ = await on_both(raw, {"writer": ["v1", "v2"], "critic": ["ok", "fine"]})
     assert [e["conversation"] for e in run.said() if e["event"] == "end"] == ["d", "c"]
+
+
+def picking(by: JsonObject, among: list[str] | None = None) -> JsonObject:
+    """The writer's turns are followed by a pick ``by``; the critic's end the conversation."""
+    candidates: list[JsonValue] = ["writer", "critic"] if among is None else list(among)
+    routing: JsonObject = {
+        "transitions": [
+            {
+                "id": "done",
+                "when": {"kind": "from", "participant": "critic"},
+                "then": {"kind": "terminate", "reason": "done"},
+            }
+        ],
+        "default": {"kind": "choose", "among": candidates, "by": by},
+    }
+    raw = doc(routing)
+    put(raw, "participants.critic.description", "Says what is wrong.")
+    put(raw, "participants.pat", PERSON)
+    put(raw, "tools", {"t": TOOL})
+    put(
+        raw,
+        "participants.fn",
+        {"kind": "function", "name": "Fn", "tool": "t", "args": {"q": "say critic"}},
+    )
+    return raw
+
+
+@pytest.mark.parametrize(
+    ("by", "among"),
+    [
+        ({"model": "judge"}, None),
+        ({"participant": "critic"}, None),
+        ({"participant": "pat"}, None),
+        ({"participant": "fn"}, None),
+        ({"random": True}, ["critic"]),
+    ],
+    ids=["model", "a-model-participant", "a-person", "a-function", "random"],
+)
+async def test_a_pick_is_asked_as_natively(by: JsonObject, among: list[str] | None) -> None:
+    lines: dict[str, list[Line]] = {"writer": ["v1"], "critic": ["critic", "ok"], "pat": ["Critic"]}
+    run, outcome = await on_both(picking(by, among), lines, {"judge": ["critic"]}, {"t": Lookup()})
+    assert outcome.output != {}
+    assert [e["speaker"] for e in run.said() if e["event"] == "turn"] == ["writer", "critic"]
+
+
+async def test_a_pick_not_among_the_candidates_ends_the_conversation() -> None:
+    _, outcome = await on_both(picking({"model": "judge"}), {"writer": ["v1"]}, {"judge": ["pat"]})
+    assert outcome.failure is not None
+
+
+async def test_a_sub_conversation_returns_to_a_pick() -> None:
+    choose: JsonObject = {"kind": "choose", "among": ["critic"], "by": {"model": "judge"}}
+    raw = calling({"kind": "conversation", "conversation": "d", "return_to": choose})
+    run, _ = await on_both(
+        raw, {"writer": ["v1", "v2"], "critic": ["ok", "fine"]}, {"judge": ["critic"]}
+    )
+    assert run.pickers["judge"].prompts != []  # after each call, the judge picked
+
+
+async def test_a_pick_that_cannot_be_made() -> None:
+    silent = scripted(picking({"participant": "pat"}), {"writer": ["v1"]})
+
+    async def no_answer(_question: object, /) -> str:
+        raise TimeoutError
+
+    silent.people.ask = no_answer  # type: ignore[method-assign]
+    with pytest.raises(TurnFailedError):  # as natively, a pick is not a turn: the run stops
+        _ = await silent.engine().run({"text": "x"})
+    with pytest.raises(UnsupportedTurnError, match="t"):
+        _ = (
+            await scripted(picking({"participant": "fn"}), {"writer": ["v1"]})
+            .engine()
+            .run({"text": "x"})
+        )
+    nobody = scripted(picking({"participant": "pat"}), {"writer": ["v1"]})
+    with pytest.raises(UnsupportedTurnError):
+        _ = await Ag2Engine(nobody.flow, None, nobody.resolve).run({"text": "x"})

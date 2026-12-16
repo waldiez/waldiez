@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A sub-conversation in an AG2 channel: an agent of its own says its result.
+"""A sub-conversation or a pick in an AG2 channel: an agent of its own speaks for it.
 
 AG2's targets resolve as a packet is folded, and do no I/O; a sub-conversation
 is a whole run. So the graph's target for one is its agent (`graph.Detour`),
@@ -8,12 +8,14 @@ then gives the agent its turn: a model config (`DetourConfig`) whose reply is
 what the engine found (`Detoured`): the result, as the native engine posts it
 back, the context key it is written to, and the routing after it
 (`returning`): its ``return_to``, resolved as if the speaker who called it had
-just spoken, else back to that speaker.
+just spoken, else back to that speaker. A pick (``choose``) is the same: one
+agent stands for a channel's picks, and its turn, which no participant is shown,
+says nothing and routes to the one picked.
 """
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from typing import NoReturn, Self, cast
+from typing import NoReturn, Self
 
 from ag2.config.client import LLMClient
 from ag2.config.config import ModelConfig, ModelProvider
@@ -29,16 +31,16 @@ from typing_extensions import override
 
 from waldiez.engine.ends import EndedError
 from waldiez.flow.model import (
+    Choose,
     Conversation,
     Relative,
     Target,
-    Terminate,
     ToConversation,
     ToParticipant,
 )
 from waldiez.flow.templates import as_text
 
-from .graph import EMPTY, VALUE, WRITES
+from .graph import CHOOSER, EMPTY, VALUE, WRITES
 from .tools import ROUTED
 
 
@@ -119,26 +121,33 @@ class DetourClient(LLMClient):
 
 def returning(
     tgt: Target | None, conv: Conversation, caller: str, detours: dict[str, str]
-) -> tuple[dict[str, JsonValue], ToConversation | None]:
+) -> tuple[dict[str, JsonValue], ToConversation | Choose | None]:
     """The routing after a sub-conversation: to ``tgt``, its ``return_to``, else its caller.
 
     ``tgt`` is resolved as if ``caller`` had just spoken, as natively. Another
-    sub-conversation is its agent's turn (``detours``: their ids, by conversation),
-    given with the call it runs.
+    sub-conversation, or a pick, is its agent's turn (``detours``: their ids, by
+    conversation, the picks' by `CHOOSER`), given with the call it runs.
     """
     if tgt is None:
         return {"handoff": caller}, None
     if isinstance(tgt, ToParticipant):
         return {"handoff": tgt.participant}, None
     if isinstance(tgt, Relative):
-        order = conv.participants
-        if tgt.kind == "round_robin":
-            return {"handoff": order[(order.index(caller) + 1) % len(order)]}, None
-        return {"handoff": caller if tgt.kind == "stay" else conv.start.speaker}, None
+        return {"handoff": _relative(tgt, conv, caller)}, None
     if isinstance(tgt, ToConversation):
         return {"agent": detours[tgt.conversation]}, tgt
-    end = EndedError.terminated(cast("Terminate", tgt))  # choosing is refused
+    if isinstance(tgt, Choose):
+        return {"agent": detours[CHOOSER]}, tgt
+    end = EndedError.terminated(tgt)
     return {"ends": {"reason": end.reason, "outcome": end.outcome}}, None
+
+
+def _relative(tgt: Relative, conv: Conversation, caller: str) -> str:
+    """Who a relative target names, ``caller`` having just spoken."""
+    order = conv.participants
+    if tgt.kind == "round_robin":
+        return order[(order.index(caller) + 1) % len(order)]
+    return caller if tgt.kind == "stay" else conv.start.speaker
 
 
 __all__ = ["DetourClient", "DetourConfig", "Detoured", "returning"]

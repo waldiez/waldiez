@@ -33,6 +33,7 @@ fails its conversation; any other error in a turn stops the run, raised from
 import asyncio
 import json
 import logging
+import random
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from typing import cast
@@ -58,9 +59,11 @@ from waldiez.engine.native.runtime import (
     routing_tools,
 )
 from waldiez.engine.native.support import UnsupportedTurnError
-from waldiez.engine.runtime import Entry, TurnFailedError
+from waldiez.engine.runtime import ChooseRequest, Entry, TurnFailedError
 from waldiez.engine.tools import Toolset
 from waldiez.flow.model import (
+    ByRandom,
+    Choose,
     Conversation,
     Flow,
     FunctionParticipant,
@@ -75,9 +78,10 @@ from waldiez.flow.templates import Names, as_text, render, render_object
 from .adapter import Adapter, Plan
 from .channel import Closed, Detour, Failed, Feed, Run, bookkeeping, ignored
 from .detours import DetourConfig, Detoured, returning
-from .graph import EMPTY, VALUE, Setting, ended, graph, turn_text
+from .graph import CHOOSER, EMPTY, VALUE, Setting, ended, graph, turn_text
 from .graph import Detour as GraphDetour
 from .models import CompleterConfig, FunctionConfig, Meter, Now, PersonConfig, Seat
+from .picks import PICKER, Picker
 from .tools import RoutingTool, flow_tools
 
 # AG2 logs a turn that failed with its traceback; the run says it as the conversation's end.
@@ -107,6 +111,8 @@ class Ag2Engine:
     listener: Listener | None = None
     #: The flow's tools by id, open (`waldiez.tools.load.resolve`, `open_tools`).
     tools: Mapping[str, Toolset] = field(default_factory=dict[str, Toolset])
+    #: Picks a ``random`` choice's speaker.
+    rng: random.Random = field(default_factory=random.Random)
     #: What the run has cost so far: every event's ``cost_usd``.
     spent: float = field(default=0.0, init=False)
     #: The turns the run has taken, in all its conversations (``agent.max_run_turns``).
@@ -223,8 +229,9 @@ class Ag2Engine:
             ids = {pid: await self._register(client, run, plan, pid) for pid in conv.participants}
             run.pids = {aid: pid for pid, aid in ids.items()}
             plan.ids = ids
-            detours = {cid: await self._detour_agent(client, run, cid) for cid in _calls(conv)}
+            detours = {key: await self._detour_agent(client, run, key) for key in _calls(conv)}
             plan.detours = set(run.detours)
+            plan.chooser = detours.get(CHOOSER, "")
             routing = graph(conv, start.agent_id, ids, detours)
             knobs: dict[str, JsonValue] = {
                 "graph": cast("dict[str, JsonValue]", routing.to_dict()),
@@ -280,11 +287,15 @@ class Ag2Engine:
             plan.structured.add(aid)
         return aid
 
-    async def _detour_agent(self, client: HubClient, run: Run, cid: str) -> str:
-        """The agent that stands for sub-conversation ``cid`` in ``run``'s channel; its id."""
+    async def _detour_agent(self, client: HubClient, run: Run, key: str) -> str:
+        """The agent that stands for a sub-conversation, or the picks, in ``run``'s channel.
+
+        ``key`` is the sub-conversation's id, or `CHOOSER`; the agent's id is returned.
+        """
         config = DetourConfig()
-        aid = await self._join(client, run, Agent(self.labels.conversations[cid], config=config))
-        run.detours[aid] = Detour(cid, config)
+        name = PICKER if key == CHOOSER else self.labels.conversations[key]
+        aid = await self._join(client, run, Agent(name, config=config))
+        run.detours[aid] = Detour(key, config)
         return aid
 
     async def _join(self, client: HubClient, run: Run, agent: Agent) -> str:
@@ -383,11 +394,15 @@ class Ag2Engine:
         task.add_done_callback(run.given.discard)
 
     async def _turn(self, run: Run, packet: Envelope) -> None:
-        """A packet taken: a participant's turn, or a sub-conversation's result posted back."""
+        """A packet taken: a participant's turn, or a sub-conversation's result posted back.
+
+        A pick's packet says nothing: it routes.
+        """
         text = turn_text(packet)
         detour = run.detours.get(packet.sender_id)
         if detour is not None:  # as natively, a result is not a turn
-            run.history.append(Entry("result", detour.conversation, text))
+            if detour.conversation != CHOOSER:
+                run.history.append(Entry("result", detour.conversation, text))
             return
         speaker = run.pids[packet.sender_id]
         run.turn += 1
@@ -398,14 +413,17 @@ class Ag2Engine:
         run.history.append(Entry("turn", speaker, text))
         await self._tell(TurnEvent(run.cid, run.depth, run.turn, speaker, text, run.meter.take()))
 
-    async def _call(self, run: Run, call: ToConversation, detours: dict[str, str]) -> None:
+    async def _call(self, run: Run, call: ToConversation | Choose, detours: dict[str, str]) -> None:
         """Run the sub-conversation ``call``, and give its agent what to say: its result.
 
         Its message is rendered here, in the calling conversation; then its
         ``return_to`` is resolved as if the speaker who called it had just spoken.
         """
-        message = None if call.message is None else as_text(render(call.message, run.names()))
         caller = "" if run.last is None else run.last[0]
+        if isinstance(call, Choose):
+            await self._choose(run, call, detours[CHOOSER])
+            return
+        message = None if call.message is None else as_text(render(call.message, run.names()))
         cid = call.conversation
         result, end = await self._conversation(cid, run.base, run.depth + 1, message, run)
         if end.outcome == "failure":
@@ -417,6 +435,35 @@ class Ag2Engine:
         else:
             routing, run.calling = returning(call.return_to, run.conv, caller, detours)
         run.detours[detours[cid]].config.said = Detoured(result, call.writes, routing)
+
+    async def _choose(self, run: Run, choice: Choose, chooser: str) -> None:
+        """Pick the next speaker as ``choice`` says, and give the chooser that to route to.
+
+        The pick is checked, never trusted: one not among the candidates ends the
+        conversation, as natively.
+        """
+        by = choice.by
+        if isinstance(by, ByRandom):
+            pid = self.rng.choice(choice.among)
+        else:
+            descriptions = {p: _description(self.flow, p) for p in choice.among}
+            request = ChooseRequest(
+                run.cid,
+                tuple(choice.among),
+                by,
+                descriptions,
+                choice.prompt,
+                tuple(run.history),
+                run.names(),
+            )
+            picker = Picker(self.flow, self.system, self.resolve, self.operator, self.tools)
+            pid = await picker.pick(request, run.meter)
+        routing: dict[str, JsonValue] = {"handoff": pid}
+        if pid not in choice.among:
+            bad = EndedError.bad_pick(pid, choice.among)
+            routing = {"ends": {"reason": bad.reason, "outcome": bad.outcome}}
+        run.calling = None
+        run.detours[chooser].config.said = Detoured("", None, routing)
 
     def _failed(self, run: Run, problem: BaseException) -> EndedError:
         """The end a failed turn makes: its conversation fails, or the run stops."""
@@ -476,14 +523,27 @@ class Ag2Engine:
             await self.listener(event)
 
 
+def _description(flow: Flow, pid: str) -> str:
+    """What a model that picks reads of candidate ``pid``, as natively: its description."""
+    description = flow.participants[pid].description
+    return "" if description is None else description
+
+
 def _calls(conv: Conversation) -> list[str]:
-    """The sub-conversations ``conv``'s routing calls, each once, in order."""
-    found = [tgt.conversation for _, tgt in conv.targets() if isinstance(tgt, ToConversation)]
-    return list(dict.fromkeys(found))
+    """The sub-conversations ``conv``'s routing calls, each once, in order.
+
+    Then the picks' (`CHOOSER`), if it picks.
+    """
+    found = [
+        tgt.conversation if isinstance(tgt, ToConversation) else CHOOSER
+        for _, tgt in conv.targets()
+        if isinstance(tgt, ToConversation | Choose)
+    ]
+    return sorted(dict.fromkeys(found), key=lambda key: key == CHOOSER)
 
 
-def _called(run: Run, plan: Plan, packet: Envelope) -> ToConversation:
-    """The sub-conversation the packet just folded calls.
+def _called(run: Run, plan: Plan, packet: Envelope) -> ToConversation | Choose:
+    """The sub-conversation or pick the packet just folded calls.
 
     The last one's ``return_to``, when it called one; else the target the graph's
     rules took.

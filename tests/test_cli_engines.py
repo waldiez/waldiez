@@ -26,16 +26,12 @@ def cli(*args: str) -> tuple[int, str, str]:
     return result.exit_code, result.stdout, result.stderr
 
 
-def on_ag2(tmp_path: Path, *, chosen: bool = False) -> Path:
-    """The review flow, naming the AG2 engine; ``chosen``: a speaker chosen, not run on AG2 yet."""
+def on_ag2(tmp_path: Path, *, actor: bool = False) -> Path:
+    """The review flow, naming the AG2 engine; ``actor``: with an actor, not run on AG2 yet."""
     raw = read(REVIEW)
     raw["engine"] = "ag2"
-    if chosen:
-        put(
-            raw,
-            "conversations.review.routing.default",
-            {"kind": "choose", "among": ["writer"], "by": {"random": True}},
-        )
+    if actor:
+        put(raw, "participants.helper", {"kind": "agent", "name": "Helper", "actor": "helper"})
     path = tmp_path / "flow.waldiez"
     _ = path.write_text(json.dumps(raw), "utf-8")
     return path
@@ -51,12 +47,13 @@ def test_a_flow_runs_on_ag2_as_on_the_native_engine() -> None:
 
 
 def test_the_flows_engine_runs_it_unless_another_is_asked_for(tmp_path: Path) -> None:
-    flow = str(on_ag2(tmp_path, chosen=True))
+    flow = str(on_ag2(tmp_path, actor=True))
     code, _out, err = cli("run", flow, "--llm", "fake", "-i", "hi")
     assert code == 1
-    assert "the AG2 engine does not run choosing the next speaker yet" in err
-    code, _out, _err = cli("run", flow, "--engine", "wactorz", "--llm", "fake", "-i", "hi")
-    assert code == 0
+    assert "the AG2 engine does not run agent participants yet" in err
+    code, _out, err = cli("run", flow, "--engine", "wactorz", "--llm", "fake", "-i", "hi")
+    assert code == 1  # the native engine's own refusal: no actor runs here
+    assert "an agent participant asks another wactorz actor, and none runs here" in err
 
 
 def test_only_a_run_on_the_native_engine_is_stepped() -> None:
@@ -82,10 +79,10 @@ def test_a_run_on_wactorz_is_exported_for_the_engine_asked_for() -> None:
 
 
 def test_validate_says_what_its_engine_cannot_run(tmp_path: Path) -> None:
-    flow = str(on_ag2(tmp_path, chosen=True))
+    flow = str(on_ag2(tmp_path, actor=True))
     code, out, _err = cli("validate", flow)
     assert code == 1
-    assert "the AG2 engine cannot run this yet: the AG2 engine does not run choosing" in out
+    assert "the AG2 engine cannot run this yet: the AG2 engine does not run agent" in out
     assert cli("validate", flow, "--engine", "wactorz")[0] == 0
     code, out, _err = cli("validate", str(REVIEW), "--engine", "langgraph")
     assert code == 1

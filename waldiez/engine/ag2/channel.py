@@ -20,7 +20,7 @@ from pydantic import JsonValue
 from typing_extensions import override
 
 from waldiez.engine.runtime import Entry
-from waldiez.flow.model import Conversation, JsonObject, ToConversation
+from waldiez.flow.model import Choose, Conversation, JsonObject, ToConversation
 from waldiez.flow.templates import Names
 
 from .detours import DetourConfig
@@ -81,8 +81,9 @@ class Feed(BaseHubListener):
 
 @dataclass(frozen=True)
 class Detour:
-    """The agent that stands for a sub-conversation in a channel."""
+    """The agent that stands for a sub-conversation in a channel, or for its picks."""
 
+    #: The sub-conversation's id; `waldiez.engine.ag2.graph.CHOOSER` for the picks.
     conversation: str
     config: DetourConfig
 
@@ -116,7 +117,7 @@ class Run:
     latest: dict[str, JsonValue] = field(default_factory=dict[str, JsonValue])
     #: The sub-conversation running now, and the one its ``return_to`` calls next.
     inner: "Run | None" = None
-    calling: ToConversation | None = None
+    calling: ToConversation | Choose | None = None
     #: Each agent's client, by its id.
     clients: "dict[str, AgentClient]" = field(default_factory=dict[str, "AgentClient"])
     #: The turns given and not yet taken (`waldiez.engine.ag2.engine.Ag2Engine._give`).
