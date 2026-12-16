@@ -3,12 +3,15 @@
 
 Each run opens a hub of its own (a `MemoryKnowledgeStore`, a `LocalLink`: nothing
 leaves the process) and registers an AG2 agent per participant, whose model is
-one of wactorz's or a person (`waldiez.engine.ag2.models`). The run's start is
-an agent too, the channel's creator: it opens the workflow with the routing as
-AG2's graph (`waldiez.engine.ag2.graph`) and posts the opening message. AG2 then
-passes the turns; the engine only follows them, as the hub reports each
-envelope it accepted, and says them as the native engine does
-(`waldiez.engine.events`), with the same ends (`EndedError`) and the same output.
+one of wactorz's or a person (`waldiez.engine.ag2.models`), with the tools it is
+offered: the flow's, and its handoff and finish (`waldiez.engine.ag2.tools`).
+The run's start is an agent too, the channel's creator: it opens the workflow
+with the routing as AG2's graph (`waldiez.engine.ag2.graph`) and posts the
+opening message. AG2 then passes the turns, each a packet that the engine's
+adapter makes and folds (`waldiez.engine.ag2.adapter`); the engine follows them,
+as the hub reports each envelope it accepted, and says them as the native
+engine does (`waldiez.engine.events`), with the same ends (`EndedError`) and the
+same output.
 
 The routing is AG2's to apply, so a run here takes the same route as on the
 native engine: the same speakers in order, the same end and result. What each
@@ -19,8 +22,9 @@ fails its conversation; any other error in a turn stops the run, raised from
 """
 
 import asyncio
+import json
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, cast
 
@@ -31,7 +35,6 @@ from ag2.network import (
     Hub,
     HubClient,
     LocalLink,
-    WorkflowAdapter,
     WorkflowState,
 )
 from ag2.network.channel import ChannelMetadata
@@ -45,14 +48,17 @@ from waldiez.engine.core import Failure, FlowOutcome
 from waldiez.engine.ends import EndedError
 from waldiez.engine.events import DoneEvent, EndEvent, Event, Listener, SpeakingEvent, TurnEvent
 from waldiez.engine.native import Completer, ModelResolver, Operator
-from waldiez.engine.native.runtime import completer_for
+from waldiez.engine.native.runtime import REPLY_AS_JSON, completer_for, routing_tools
 from waldiez.engine.native.support import UnsupportedTurnError
 from waldiez.engine.runtime import TurnFailedError
+from waldiez.engine.tools import Toolset
 from waldiez.flow.model import Conversation, Flow, HumanParticipant, JsonObject, LlmParticipant
 from waldiez.flow.templates import Names, as_text, render, render_object
 
+from .adapter import Adapter, Plan
 from .graph import ended, graph, turn_text
-from .models import CompleterConfig, Meter, Now, PersonConfig
+from .models import CompleterConfig, Meter, Now, PersonConfig, Seat
+from .tools import RoutingTool, flow_tools
 
 if TYPE_CHECKING:
     from ag2.network.client import AgentClient
@@ -64,6 +70,8 @@ logging.getLogger("ag2").addHandler(logging.NullHandler())
 START = "start"
 #: What a channel's own events are named (an invite, which a participant acks).
 CHANNEL_EVENTS = "ag2.channel."
+#: A model's system prompt, as AG2 asks for it at each turn.
+SystemPrompt = Callable[[], Awaitable[str]]
 
 
 @dataclass(frozen=True)
@@ -126,8 +134,12 @@ class _Run:
     channel: str = ""
     turn: int = 0
     last: tuple[str, str] | None = None
-    #: Each speaker's latest text, for a ``participant`` result.
-    latest: dict[str, str] = field(default_factory=dict[str, str])
+    #: The latest turn's value (a structured reply's object, else its text).
+    value: JsonValue = ""
+    #: Each speaker's latest value, for a ``participant`` result.
+    latest: dict[str, JsonValue] = field(default_factory=dict[str, JsonValue])
+    #: The conversation's context, as the latest turn left it.
+    context: JsonObject = field(default_factory=dict[str, JsonValue])
     #: Each agent's client, by its id.
     clients: "dict[str, AgentClient]" = field(default_factory=dict[str, "AgentClient"])
     #: The turns given and not yet taken (`Ag2Engine._give`).
@@ -148,6 +160,8 @@ class Ag2Engine:
     resolve: ModelResolver | None = None
     operator: Operator | None = None
     listener: Listener | None = None
+    #: The flow's tools by id, open (`waldiez.tools.load.resolve`, `open_tools`).
+    tools: Mapping[str, Toolset] = field(default_factory=dict[str, Toolset])
     #: What the run has cost so far: every event's ``cost_usd``.
     spent: float = field(default=0.0, init=False)
 
@@ -177,16 +191,19 @@ class Ag2Engine:
         names: Names = {**base, "context": dict(conv.context)}
         message = as_text(render(conv.start.message, names))
         hub = await Hub.open(MemoryKnowledgeStore(), expectation_sweep_interval=0)
-        hub.register_adapter(WorkflowAdapter())
+        run = _Run(cid, conv, base, message, {}, Meter(), context=dict(conv.context))
+        plan = Plan(names=lambda _state, envelope: self._names(run, envelope))
+        adapter = Adapter(plan)
+        hub.register_adapter(adapter)
         feed = _Feed()
         hub.register_listener(feed)
         client = await HubClient(LocalLink(hub), hub=hub).open()
-        run = _Run(cid, conv, base, message, {}, Meter())
         try:
             start = await client.register(Agent(START), attach_plugin=False)
             start.on_envelope(_ignored)  # it opens and speaks first, then only listens
-            ids = {pid: await self._register(client, run, pid) for pid in conv.participants}
+            ids = {pid: await self._register(client, run, plan, pid) for pid in conv.participants}
             run.pids = {aid: pid for pid, aid in ids.items()}
+            plan.ids = ids
             routing = graph(conv, start.agent_id, ids)
             knobs: dict[str, JsonValue] = {
                 "graph": cast("dict[str, JsonValue]", routing.to_dict()),
@@ -195,7 +212,7 @@ class Ag2Engine:
             channel = await start.open(type=WORKFLOW_TYPE, target=list(ids.values()), knobs=knobs)
             run.channel = channel.channel_id
             _ = await channel.send(message)
-            end, state = await self._follow(run, feed, channel.metadata)
+            end, state = await self._follow(run, feed, adapter, channel.metadata)
             result = self._result(run)
             event = EndEvent(cid, 0, end.reason, end.outcome, result, dict(state), run.meter.take())
             await self._tell(event)
@@ -207,34 +224,76 @@ class Ag2Engine:
             await client.close()
             await hub.close()
 
-    async def _register(self, client: HubClient, run: _Run, pid: str) -> str:
-        """The agent of participant ``pid``, registered; its id."""
+    async def _register(self, client: HubClient, run: _Run, plan: Plan, pid: str) -> str:
+        """The agent of participant ``pid``, registered with its tools; its id."""
         part = self.flow.participants[pid]
+        seat = self._seat(run, pid)
+        routing = routing_tools(self.flow, seat.handoffs, can_finish=seat.can_finish)
+        tools = [RoutingTool(spec, seat.handoffs, seat.voice) for spec in routing]
+        own: dict[str, str] = {}
         if isinstance(part, HumanParticipant):
             if self.operator is None:
                 raise UnsupportedTurnError.no_operator()
-            config = PersonConfig(part, self.operator, lambda: self._now(client, run))
-            agent = Agent(part.name, config=config)
+            config = PersonConfig(part, self.operator, lambda: self._now(client, run), seat)
+            agent = Agent(part.name, config=config, tools=tools)
         else:
             llm = cast("LlmParticipant", part)  # the others are refused
+            for tid in llm.tools:
+                toolset = self.tools.get(tid)
+                if toolset is None:
+                    raise UnsupportedTurnError.missing_tool(tid)
+                own |= {str(spec["name"]): tid for spec in toolset.specs}
+                tools += flow_tools([toolset])
             completer, params = completer_for(self.flow, llm.model, self.system, self.resolve)
-            prompt = llm.prompt if isinstance(llm.prompt, str) else "\n".join(llm.prompt)
-
-            async def system() -> str:
-                now = await self._now(client, run)
-                return as_text(render(prompt, now.names))
-
-            agent = Agent(part.name, system, config=CompleterConfig(completer, params, run.meter))
+            agent = Agent(
+                part.name,
+                self._system(client, run, llm),
+                config=CompleterConfig(completer, params, run.meter, seat),
+                tools=tools,
+            )
         registered = await client.register(agent, attach_plugin=False)
+        aid = registered.agent_id
         registered.on_envelope(_bookkeeping(registered))  # its turns are given (`_give`)
-        run.clients[registered.agent_id] = registered
-        return registered.agent_id
+        run.clients[aid] = registered
+        plan.tools[aid] = own
+        if part.writes is not None:
+            plan.writes[aid] = part.writes
+        if seat.schema is not None:
+            plan.structured.add(aid)
+        return aid
+
+    def _seat(self, run: _Run, pid: str) -> Seat:
+        """What participant ``pid`` may do in its turns of ``run``'s conversation."""
+        part = self.flow.participants[pid]
+        seat = Seat(part.name)
+        if isinstance(part, LlmParticipant):
+            seat.schema = part.response_schema
+        if isinstance(part, LlmParticipant | HumanParticipant) and part.handoffs is not None:
+            seat.handoffs = tuple(p for p in part.handoffs.to if p in run.conv.participants)
+            seat.hand_to = tuple(self.flow.participants[p].name for p in seat.handoffs)
+            seat.can_finish = part.handoffs.finish
+        return seat
+
+    def _system(self, client: HubClient, run: _Run, llm: LlmParticipant) -> SystemPrompt:
+        """A model's system prompt, rendered as its turn begins, as the native engine has it."""
+        prompt = llm.prompt if isinstance(llm.prompt, str) else "\n".join(llm.prompt)
+        schema = llm.response_schema
+        asked = (
+            ""
+            if schema is None
+            else f"\n\n{REPLY_AS_JSON}\n{json.dumps(schema, ensure_ascii=False)}"
+        )
+
+        async def system() -> str:
+            now = await self._now(client, run)
+            return f"{as_text(render(prompt, now.names))}{asked}"
+
+        return system
 
     async def _follow(
-        self, run: _Run, feed: _Feed, metadata: ChannelMetadata
+        self, run: _Run, feed: _Feed, adapter: Adapter, metadata: ChannelMetadata
     ) -> tuple[EndedError, JsonObject]:
         """Say each turn as AG2 passes it, to the conversation's end; and its context then."""
-        adapter = WorkflowAdapter()
         state: WorkflowState = adapter.initial_state(metadata)
         cap = run.conv.turn_cap + 1
         while True:
@@ -246,8 +305,9 @@ class Ag2Engine:
             if item.event_type not in {EV_TEXT, EV_PACKET}:
                 continue
             state = adapter.fold(item, state)
+            run.context = _context(state)
             if item.event_type == EV_PACKET:
-                await self._turn(run, item)
+                await self._turn(run, adapter, item)
             following = state.expected_next_speaker
             if following is not None and state.turn_count < cap:
                 await self._tell(
@@ -268,11 +328,12 @@ class Ag2Engine:
         run.given.add(task)
         task.add_done_callback(run.given.discard)
 
-    async def _turn(self, run: _Run, packet: Envelope) -> None:
+    async def _turn(self, run: _Run, adapter: Adapter, packet: Envelope) -> None:
         speaker, text = run.pids[packet.sender_id], turn_text(packet)
         run.turn += 1
         run.last = (speaker, text)
-        run.latest[speaker] = text
+        run.value = adapter.value(packet.sender_id, text)
+        run.latest[speaker] = run.value
         await self._tell(TurnEvent(run.cid, 0, run.turn, speaker, text, run.meter.take()))
 
     def _failed(self, run: _Run, problem: BaseException) -> EndedError:
@@ -286,18 +347,22 @@ class Ag2Engine:
         """What the turn about to be taken sees, from the channel as the hub holds it."""
         wal = await client.read_wal(run.channel)
         said = [e for e in wal if e.event_type == EV_PACKET]
-        names: JsonObject = {**run.base, "context": dict(run.conv.context)}
         if said == []:
-            return Now(names, run.message)
-        speaker, text = run.pids[said[-1].sender_id], turn_text(said[-1])
-        names["last"] = {"text": text, "speaker": speaker}
-        return Now(names, f"{self.flow.participants[speaker].name}: {text}")
+            return Now({**run.base, "context": run.context}, run.message)
+        speaker = run.pids[said[-1].sender_id]
+        names = self._names(run, said[-1])
+        return Now(names, f"{self.flow.participants[speaker].name}: {turn_text(said[-1])}")
+
+    def _names(self, run: _Run, packet: Envelope) -> Names:
+        """The names a template renders with once ``packet``'s turn is taken (native's)."""
+        last: JsonObject = {"text": turn_text(packet), "speaker": run.pids[packet.sender_id]}
+        return {**run.base, "context": run.context, "last": last}
 
     def _result(self, run: _Run) -> JsonValue:
         spec = run.conv.result
         if spec.source == "participant":
             return run.latest.get(cast("str", spec.participant), "")
-        return "" if run.last is None else run.last[1]  # a summary is refused
+        return run.value  # a summary is refused
 
     async def _tell(self, event: Event) -> None:
         if not isinstance(event, DoneEvent):

@@ -268,17 +268,11 @@ def test_what_this_stage_does_not_run_is_said_where_it_is() -> None:
     assert found == {
         "/agent/then": NOT_YET.format("a sequence of conversations"),
         "/agent/max_run_turns": NOT_YET.format("a run's turn cap"),
-        "/participants/critic/handoffs": NOT_YET.format("handoffs and finish"),
-        "/participants/writer/writes": NOT_YET.format("a turn written into the context"),
-        "/participants/writer/tools": NOT_YET.format("tools"),
-        "/participants/writer/response_schema": NOT_YET.format("structured replies"),
         "/participants/fn": NOT_YET.format("agent participants"),
         "/conversations/c/timeout_s": NOT_YET.format("a conversation's timeout"),
         "/conversations/c/result": NOT_YET.format("a summary result"),
         "/conversations/c/routing/transitions/0/then": NOT_YET.format("choosing the next speaker"),
         "/conversations/c/routing/transitions/1/then": NOT_YET.format("sub-conversations"),
-        "/conversations/c/routing/transitions/0/set": NOT_YET.format("context set"),
-        "/conversations/c/routing/transitions/0/when": NOT_YET.format("routing on a tool call"),
     }
 
 
@@ -297,5 +291,7 @@ async def test_a_named_participant_speaks_next_even_after_itself() -> None:
     engine.listener = None  # a run may be told to no one
     outcome = await engine.run({"text": "bees"})
     assert outcome.result == "two"
-    assert run.llms["critic"].calls[-1][-1]["content"].endswith("two")  # on its own last message
+    assert str(run.llms["critic"].calls[-1][-1]["content"]).endswith(
+        "two"
+    )  # on its own last message
     assert run.events == []

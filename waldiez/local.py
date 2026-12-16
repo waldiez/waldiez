@@ -216,15 +216,15 @@ async def _run(
     def resolved(mid: str, _model: Model) -> Completer:
         return run.models[mid]
 
-    if run.engine == "ag2":
-        from waldiez.engine.ag2 import Ag2Engine  # noqa: PLC0415  # an extra, loaded when asked for
-
-        return await Ag2Engine(flow, run.system, resolved, operator, listener).run(given)
     system = answering_tools(run.system)
-    runtime = NativeRuntime(flow, system, resolve=resolved, tools=tools, operator=operator)
-    engine = Engine(flow, runtime, listener, rng=random.Random(), debugger=debugger)  # noqa: S311  # routing, not secrets
     await open_tools(flow, tools)
     try:
+        if run.engine == "ag2":
+            from waldiez.engine.ag2 import Ag2Engine  # noqa: PLC0415  # an extra, loaded when asked for
+
+            return await Ag2Engine(flow, system, resolved, operator, listener, tools).run(given)
+        runtime = NativeRuntime(flow, system, resolve=resolved, tools=tools, operator=operator)
+        engine = Engine(flow, runtime, listener, rng=random.Random(), debugger=debugger)  # noqa: S311  # routing, not secrets
         return await engine.run(given)
     finally:
         await close_tools(tools)

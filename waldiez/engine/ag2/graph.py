@@ -11,9 +11,13 @@ back from JSON at every turn:
 - `Says`: ``text_contains`` and ``text_equals``, on the turn's text;
 - `ContextAt`: ``context_equals`` on a dotted path (AG2's is one key);
 - `Each` and `NotThat`: ``all``/``any`` and ``not``, over conditions given as JSON;
+- `Called`: ``tool_called``, on the tools the turn called, which its packet lists
+  (AG2's ``ToolCalled`` reads only the tool that routed the turn);
 - `NextOf`: ``round_robin`` over the conversation's participants, not the channel's
   (whose creator, the run's start, is one of them);
-- `Ends`: ``terminate``, and every end the routing implies, with its outcome.
+- `Ends`: ``terminate``, and every end the routing implies, with its outcome;
+- `Setting`: a transition's target that also sets the context (``set``), which the
+  engine's adapter applies when it is taken (`waldiez.engine.ag2.adapter`).
 
 The run's start is the channel's creator: its opening message is the first
 envelope, and a rule checked before all others gives the first turn to
@@ -57,6 +61,7 @@ from waldiez.flow.model import (
     Terminate,
     TextContains,
     TextEquals,
+    ToolCalled,
     ToParticipant,
 )
 from waldiez.flow.model import ContextEquals as ContextEqualsCondition
@@ -68,6 +73,8 @@ from waldiez.flow.texts import says
 EMPTY = "\u200b"
 #: The JSON a condition or target is given as, to and from AG2.
 Spec = dict[str, JsonValue]
+#: Where a turn's packet lists the tools it called, by id (`Called`).
+CALLED = "waldiez_called"
 
 
 def turn_text(envelope: Envelope) -> str:
@@ -144,6 +151,20 @@ class NotThat(TransitionCondition):
 
 
 @dataclass(slots=True)
+class Called(TransitionCondition):
+    """The turn just taken called the tool ``tool`` (an id of the flow's tools)."""
+
+    tool: str
+    name: ClassVar[str] = "waldiez.called"
+
+    @override
+    def evaluate(self, state: WorkflowState, envelope: Envelope) -> bool:
+        """Whether its packet lists it."""
+        called = envelope.event_data.get(CALLED)
+        return envelope.event_type == EV_PACKET and isinstance(called, list) and self.tool in called
+
+
+@dataclass(slots=True)
 class NextOf(TransitionTarget):
     """The participant after the one who just spoke, in the conversation's order."""
 
@@ -172,9 +193,23 @@ class Ends(TransitionTarget):
         return TransitionDecision(next_speaker=None, close_reason=said)
 
 
+@dataclass(slots=True)
+class Setting(TransitionTarget):
+    """The target given as JSON, taken with ``sets`` applied to the context (``set``)."""
+
+    sets: dict[str, JsonValue]
+    then: Spec
+    name: ClassVar[str] = "waldiez.setting"
+
+    @override
+    def resolve(self, state: WorkflowState, envelope: Envelope) -> TransitionDecision:
+        """Where ``then`` goes: the context is set by the adapter, which sees it taken."""
+        return TransitionRegistry.default().target_from_dict(self.then).resolve(state, envelope)
+
+
 #: Our own conditions and targets, registered with AG2 once, on import.
-CONDITIONS: tuple[type[TransitionCondition], ...] = (Says, ContextAt, Each, NotThat)
-TARGETS: tuple[type[TransitionTarget], ...] = (NextOf, Ends)
+CONDITIONS: tuple[type[TransitionCondition], ...] = (Says, ContextAt, Each, NotThat, Called)
+TARGETS: tuple[type[TransitionTarget], ...] = (NextOf, Ends, Setting)
 for _condition_cls in CONDITIONS:
     register_condition(_condition_cls)
 for _target_cls in TARGETS:
@@ -199,10 +234,12 @@ def ended(close_reason: str) -> EndedError:
 def graph(conv: Conversation, start: str, ids: dict[str, str]) -> TransitionGraph:
     """``conv``'s routing as AG2's graph, ``start`` the creator's id, ``ids`` the participants'."""
     routing = conv.routing
-    rules = [
-        Transition(_when(tr.when, ids), _then(tr.then, conv, ids), -tr.priority)
-        for tr in routing.transitions
-    ]
+    rules: list[Transition] = []
+    for tr in routing.transitions:
+        then = _then(tr.then, conv, ids)
+        if tr.set is not None:
+            then = Setting(dict(tr.set), _target_spec(then))
+        rules.append(Transition(_when(tr.when, ids), then, -tr.priority))
     first = min((rule.priority for rule in rules), default=0) - 1
     opening = Transition(FromSpeaker(start), AgentTarget(ids[conv.start.speaker]), first)
     default = (
@@ -218,13 +255,19 @@ def _when(cond: Condition, ids: dict[str, str]) -> TransitionCondition:
         return Each(cond.kind == "all", [_spec(_when(c, ids)) for c in cond.of])
     if isinstance(cond, Not):
         return NotThat(_spec(_when(cond.condition, ids)))
+    return _leaf(cond, ids)
+
+
+def _leaf(cond: Condition, ids: dict[str, str]) -> TransitionCondition:
     if isinstance(cond, From):
         return FromSpeaker(ids[cond.participant])
     if isinstance(cond, TextContains | TextEquals):
         return Says(cond.text, cond.case_sensitive, equals=isinstance(cond, TextEquals))
     if isinstance(cond, ContextEqualsCondition):
         return ContextAt(cond.key, cond.value)
-    return Always()  # tool_called is refused (`waldiez.engine.ag2.support`)
+    if isinstance(cond, ToolCalled):
+        return Called(cond.tool)
+    return Always()
 
 
 def _then(tgt: Target, conv: Conversation, ids: dict[str, str]) -> TransitionTarget:
@@ -247,21 +290,31 @@ def _spec(cond: TransitionCondition) -> Spec:
     return rules[0]["when"]
 
 
+def _target_spec(tgt: TransitionTarget) -> Spec:
+    """A target as AG2's graph holds it in JSON."""
+    graph_json = TransitionGraph("", [Transition(Always(), tgt)]).to_dict()
+    rules = cast("list[dict[str, Spec]]", graph_json["transitions"])
+    return rules[0]["then"]
+
+
 def _condition(spec: Spec) -> TransitionCondition:
     """A condition read back from JSON, from AG2's registry (ours are in it)."""
     return TransitionRegistry.default().condition_from_dict(spec)
 
 
 __all__ = [
+    "CALLED",
     "CONDITIONS",
     "EMPTY",
     "TARGETS",
+    "Called",
     "ContextAt",
     "Each",
     "Ends",
     "NextOf",
     "NotThat",
     "Says",
+    "Setting",
     "ended",
     "graph",
     "turn_text",

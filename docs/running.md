@@ -64,10 +64,12 @@ route, ends the same way, and gives the same output as on the native engine; its
 models are the same, and so is what they cost. What a model is shown of the
 conversation is AG2's own view of it.
 
-So far it runs one conversation of models and people: transitions, round robin,
-`max_turns`, terminate. A flow with more (handoffs, tools, `response_schema`,
-`choose`, sub-conversations, sequences) is refused before anything runs, with what
-and where; `waldiez validate --engine ag2` says the same without running it. It is
+So far it runs one conversation of models and people, with its routing and
+handoffs, the flow's tools, structured replies, and the context (`writes`, `set`).
+A flow with more (`function` and `agent` participants, `choose`, sub-conversations,
+sequences, summaries, a conversation's timeout) is refused before anything runs,
+with what and where; `waldiez validate --engine ag2` says the same without running
+it. It is
 not stepped (`--step`), and on wactorz a flow runs on the native engine only.
 
 ## In a notebook

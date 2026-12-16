@@ -3,7 +3,9 @@
 
 Each `llm` participant is given a model of its own (``model: <its id>``), so the
 resolver hands each its own script; people are told apart by the name their
-question says (``Your turn as <name>.``).
+question says (``Your turn as <name>.``). A model's line is its text, or a turn
+of a conformance fixture's script (`Line`): its text, and the handoff or finish
+it makes, or the tools it calls (``calls``: name and arguments, each).
 """
 
 import json
@@ -11,13 +13,15 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, cast
 
+from wactorz.agents.llm.base import ToolCall, ToolCompletion
+
 import waldiez
-from tests.conftest import obj
+from tests.conftest import node, obj
 from waldiez.engine.ag2 import Ag2Engine
 from waldiez.engine.events import Event
 from waldiez.engine.history import Message
-from waldiez.engine.native import Completer, Question, ToolCompletion, ToolMessage
-from waldiez.engine.tools import ToolSpec
+from waldiez.engine.native import Completer, Question, ToolMessage
+from waldiez.engine.tools import FINISH_TOOL, HANDOFF_TOOL, Toolset, ToolSpec
 from waldiez.flow.model import Flow, JsonObject, Model
 
 if TYPE_CHECKING:
@@ -25,38 +29,67 @@ if TYPE_CHECKING:
 
 #: What each scripted call costs.
 CALL_COST = 0.5
+#: A model's scripted reply: its text, or a fixture's turn (``text``, ``handoff``,
+#: ``finish``), or one that calls tools (``calls``: ``[name, arguments]`` each;
+#: ``bare``: with no reply of the provider's own to give back).
+Line = str | JsonObject
 
 
 @dataclass
 class Scripted:
     """A participant's model, saying its scripted lines in order (the last one repeats)."""
 
-    lines: list[str]
+    lines: list[Line]
     #: The system prompt of each call, in order.
     prompts: list[str] = field(default_factory=list[str])
     #: The messages of each call, in order.
-    calls: list[list[Message]] = field(default_factory=list[list[Message]])
+    calls: list[list[ToolMessage]] = field(default_factory=list[list[ToolMessage]])
+    #: The tools offered at each call, by name.
+    offered: list[list[str]] = field(default_factory=list[list[str]])
     #: Raised by the next call instead of a line.
     problem: Exception | None = None
 
-    async def complete(
-        self, messages: list[Message], system: str = "", **kwargs: float
-    ) -> tuple[str, Mapping[str, object]]:
-        """The next line, and its cost."""
-        _ = kwargs
+    def _next(self, messages: list[ToolMessage], system: str) -> JsonObject:
         if self.problem is not None:
             raise self.problem
         self.prompts.append(system)
         self.calls.append(messages)
         line = self.lines[min(len(self.prompts) - 1, len(self.lines) - 1)]
-        return line, {"cost_usd": CALL_COST}
+        return {"text": line} if isinstance(line, str) else line
+
+    async def complete(
+        self, messages: list[Message], system: str = "", **kwargs: float
+    ) -> tuple[str, Mapping[str, object]]:
+        """The next line's text, and its cost."""
+        _ = kwargs
+        line = self._next([dict[str, object](m) for m in messages], system)
+        return str(line["text"]), {"cost_usd": CALL_COST}
 
     async def complete_with_tools(
         self, messages: list[ToolMessage], tools: list[ToolSpec], system: str = "", **kwargs: float
     ) -> ToolCompletion:
-        """Not called: this stage offers no tools."""
-        _ = messages, tools, system, kwargs
-        raise NotImplementedError
+        """The next line: its text, and the calls it makes (each of a tool offered)."""
+        _ = kwargs
+        self.offered.append([str(t["name"]) for t in tools])
+        line = self._next(messages, system)
+        wanted: list[tuple[str, JsonObject]] = []
+        if "handoff" in line:
+            wanted.append((HANDOFF_TOOL, {"to": line["handoff"]}))
+        if line.get("finish") is True:
+            wanted.append((FINISH_TOOL, {}))
+        calling = cast("list[list[JsonValue]]", line.get("calls", []))
+        wanted += [(str(call[0]), obj(call[1])) for call in calling]
+        n = len(self.prompts)
+        calls = [
+            ToolCall(f"call-{n}-{i}", name, dict(args)) for i, (name, args) in enumerate(wanted)
+        ]
+        said = {"role": "assistant", "content": line["text"], "calls": [c.id for c in calls]}
+        return ToolCompletion(
+            str(line["text"]),
+            {"cost_usd": CALL_COST},
+            calls,
+            said if calls != [] and line.get("bare") is not True else None,
+        )
 
 
 @dataclass
@@ -96,9 +129,10 @@ class Scripts:
         """Keep the event."""
         self.events.append(event)
 
-    def engine(self) -> Ag2Engine:
-        """The AG2 engine on these scripts."""
-        return Ag2Engine(self.flow, None, self.resolve, self.people, self.listen)
+    def engine(self, tools: Mapping[str, Toolset] | None = None) -> Ag2Engine:
+        """The AG2 engine on these scripts, with the flow's ``tools``."""
+        given: Mapping[str, Toolset] = {} if tools is None else tools
+        return Ag2Engine(self.flow, None, self.resolve, self.people, self.listen, given)
 
     def said(self) -> list[JsonObject]:
         """The events as published, with no costs."""
@@ -109,7 +143,7 @@ class Scripts:
         return found
 
 
-def scripted(doc: JsonObject, lines: Mapping[str, list[str]]) -> Scripts:
+def scripted(doc: JsonObject, lines: Mapping[str, list[Line]]) -> Scripts:
     """``doc``'s flow with a model of its own per `llm` participant, saying ``lines``."""
     raw = obj(cast("JsonValue", json.loads(json.dumps(doc))))
     models = obj(raw.setdefault("models", {}))
@@ -123,18 +157,24 @@ def scripted(doc: JsonObject, lines: Mapping[str, list[str]]) -> Scripts:
             models[pid] = {"provider": "openai", "model": pid}
             llms[pid] = Scripted(list(lines.get(pid, [""])))
         else:
-            people[pid] = list(lines.get(pid, [""]))
+            people[pid] = [str(line) for line in lines.get(pid, [""])]
             names[str(part["name"])] = pid
     return Scripts(waldiez.load(raw).flow, llms, People(people, names))
 
 
-def fixture_lines(fixture: JsonObject) -> dict[str, list[str]]:
-    """A conformance fixture's script: each participant's lines."""
-    found: dict[str, list[str]] = {}
+def fixture_lines(fixture: JsonObject) -> dict[str, list[Line]]:
+    """A conformance fixture's script: each model's turns, each person's answers."""
+    people = {
+        pid
+        for pid, part in obj(node(fixture, "flow.participants")).items()
+        if obj(part)["kind"] == "human"
+    }
+    found: dict[str, list[Line]] = {}
     for pid, replies in obj(fixture["script"]).items():
         assert isinstance(replies, list)
-        found[pid] = [str(obj(r)["text"]) for r in replies]
+        turns = [obj(r) for r in replies]
+        found[pid] = [str(t["text"]) for t in turns] if pid in people else list(turns)
     return found
 
 
-__all__ = ["CALL_COST", "People", "Scripted", "Scripts", "fixture_lines", "scripted"]
+__all__ = ["CALL_COST", "Line", "People", "Scripted", "Scripts", "fixture_lines", "scripted"]

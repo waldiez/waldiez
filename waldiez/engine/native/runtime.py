@@ -2,7 +2,7 @@
 """The native runtime itself: each kind of turn, choice and summary."""
 
 import json
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cached_property
 from typing import cast
@@ -141,7 +141,7 @@ class NativeRuntime:
         while True:
             reply = await self._reply(ask, messages)
             cost += reply.cost_usd
-            value, problems = _structured_value(schema, reply.text)
+            value, problems = structured_value(schema, reply.text)
             if problems == []:
                 text = json.dumps(value, ensure_ascii=False)
                 return Reply(text=text, value=value, tools=ask.turn.called(), cost_usd=cost)
@@ -244,35 +244,7 @@ class NativeRuntime:
 
     def engine_tools(self, request: SpeakRequest) -> list[ToolSpec]:
         """The handoff and finish tools a turn is offered, if any."""
-        tools: list[ToolSpec] = []
-        if request.handoffs != ():
-            candidates = "\n".join(f"- {pid}: {self._describe(pid)}" for pid in request.handoffs)
-            tools.append(
-                {
-                    "name": HANDOFF_TOOL,
-                    "description": (
-                        "Hand the conversation to the participant who should speak next."
-                        f" The candidates:\n{candidates}"
-                    ),
-                    "parameters": {
-                        "type": "object",
-                        "properties": {"to": {"type": "string", "enum": list(request.handoffs)}},
-                        "required": ["to"],
-                    },
-                }
-            )
-        if request.can_finish:
-            tools.append(
-                {
-                    "name": FINISH_TOOL,
-                    "description": (
-                        "End this conversation. Call it when the task is done and nobody else"
-                        " needs to speak."
-                    ),
-                    "parameters": {"type": "object", "properties": {}},
-                }
-            )
-        return tools
+        return routing_tools(self.flow, request.handoffs, can_finish=request.can_finish)
 
     async def _with_tools(self, ask: "_Ask", messages: list[ToolMessage]) -> Reply:
         """A turn whose model is offered tools: answered until it stops calling them."""
@@ -307,10 +279,6 @@ class NativeRuntime:
                 messages.append(dict(reply.assistant_message))
             messages.extend(results)
         return Reply(text=text, cost_usd=cost, tools=turn.called())
-
-    def _describe(self, pid: str) -> str:
-        part = self.flow.participants[pid]
-        return part.name if part.description is None else part.description
 
     async def choose(self, request: ChooseRequest) -> Picked:
         """The next speaker, picked by a model or a participant (the core checks the pick)."""
@@ -449,7 +417,46 @@ def usage_cost(usage: Mapping[str, object]) -> float:
     return float(cost) if isinstance(cost, int | float) and not isinstance(cost, bool) else 0.0
 
 
-def _structured_value(schema: JsonSchema, text: str) -> tuple[JsonValue, list[str]]:
+def routing_tools(flow: Flow, handoffs: Sequence[str], *, can_finish: bool) -> list[ToolSpec]:
+    """The handoff tool (to one of ``handoffs``) and the finish tool, those a turn is offered."""
+    tools: list[ToolSpec] = []
+    if len(handoffs) > 0:
+        candidates = "\n".join(f"- {pid}: {describe(flow, pid)}" for pid in handoffs)
+        tools.append(
+            {
+                "name": HANDOFF_TOOL,
+                "description": (
+                    "Hand the conversation to the participant who should speak next."
+                    f" The candidates:\n{candidates}"
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {"to": {"type": "string", "enum": list(handoffs)}},
+                    "required": ["to"],
+                },
+            }
+        )
+    if can_finish:
+        tools.append(
+            {
+                "name": FINISH_TOOL,
+                "description": (
+                    "End this conversation. Call it when the task is done and nobody else"
+                    " needs to speak."
+                ),
+                "parameters": {"type": "object", "properties": {}},
+            }
+        )
+    return tools
+
+
+def describe(flow: Flow, pid: str) -> str:
+    """Participant ``pid`` as a model is told of it: its description, else its name."""
+    part = flow.participants[pid]
+    return part.name if part.description is None else part.description
+
+
+def structured_value(schema: JsonSchema, text: str) -> tuple[JsonValue, list[str]]:
     """The object a structured reply's ``text`` holds, and what is wrong with it, if anything."""
     try:
         value = _read_json(text)
@@ -543,6 +550,9 @@ __all__ = [
     "WHO_NEXT",
     "NativeRuntime",
     "completer_for",
+    "describe",
     "model_params",
+    "routing_tools",
+    "structured_value",
     "usage_cost",
 ]

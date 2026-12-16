@@ -29,12 +29,12 @@ def test_the_engine_chosen_wins_then_the_flows_then_the_native() -> None:
 
 def test_each_engine_refuses_what_it_does_not_run() -> None:
     raw = read(REVIEW)
-    put(raw, "participants.writer.handoffs", {"to": ["critic"]})
+    put(raw, "conversations.review.timeout_s", 30)
     flow = waldiez.load(raw).flow
     assert unsupported_on(flow, "wactorz", other_models=True) == []
     on_ag2 = [str(p) for p in unsupported_on(flow, "ag2", other_models=True)]
     assert on_ag2 == [
-        "/participants/writer/handoffs: the AG2 engine does not run handoffs and finish yet"
+        "/conversations/review/timeout_s: the AG2 engine does not run a conversation's timeout yet"
     ]
     on_langgraph = [str(p) for p in unsupported_on(flow, "langgraph", other_models=True)]
     assert on_langgraph == ["/engine: the LangGraph engine is not built yet"]

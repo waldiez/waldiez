@@ -3,7 +3,10 @@
 
 What each turn is shown is AG2's own (decisions.md → The AG2 engine), so a
 fixture's ``asked`` is held only for what is ours in it: the prompt an `llm`
-participant's turn is given, rendered on the same names.
+participant's turn is given, rendered on the same names. A fixture scripts a
+turn, not its calls: a structured reply that does not match is asked again on
+AG2, as natively, with the same prompt, and the asking that follows a model's
+JSON Schema (``REPLY_AS_JSON``) is the runtime's, not the participant's prompt.
 """
 
 from pathlib import Path
@@ -12,9 +15,10 @@ from typing import TYPE_CHECKING, cast
 import pytest
 
 import waldiez
-from tests.ag2_scripted import CALL_COST, fixture_lines, scripted
+from tests.ag2_scripted import CALL_COST, Scripted, fixture_lines, scripted
 from tests.conftest import CONFORMANCE, node, obj, read
 from waldiez.engine.ag2 import unsupported
+from waldiez.engine.native.runtime import REPLY_AGAIN, REPLY_AS_JSON
 from waldiez.flow.model import JsonObject
 
 if TYPE_CHECKING:
@@ -50,6 +54,7 @@ def test_this_stage_runs_some_of_them() -> None:
     assert [p.stem for p in RUNS] == [
         "chat-until-a-stop-word",
         "group-chat-round-robin",
+        "handoffs-swarm-like",
         "reflection-loop",
     ]
 
@@ -68,4 +73,14 @@ async def test_fixture_takes_the_same_route_on_ag2(path: Path) -> None:
     prompts = {
         pid: [str(a["prompt"]) for a in asked if a["participant"] == pid] for pid in run.llms
     }
-    assert {pid: s.prompts for pid, s in run.llms.items()} == prompts
+    assert {pid: turns(s) for pid, s in run.llms.items()} == prompts
+
+
+def turns(model: Scripted) -> list[str]:
+    """The participant's prompt at each of its turns: not again for a reply asked again."""
+    again = REPLY_AGAIN.split("{}", 1)[0]
+    return [
+        prompt.split(f"\n\n{REPLY_AS_JSON}", 1)[0]
+        for prompt, messages in zip(model.prompts, model.calls, strict=True)
+        if not str(messages[-1]["content"]).startswith(again)
+    ]
