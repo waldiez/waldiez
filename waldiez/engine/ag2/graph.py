@@ -1,0 +1,268 @@
+# SPDX-License-Identifier: Apache-2.0
+"""A conversation's routing as AG2's own: a ``TransitionGraph`` over the run's agent ids.
+
+AG2's conditions and targets name agents by the ids the hub gave them, so the
+graph is made once the participants are registered (`graph`). What AG2 has
+is used as it is (``FromSpeaker``, ``AgentTarget``, ``StayTarget``); what the
+format means and AG2 does not say is a condition or target of our own,
+registered with AG2 under a ``waldiez.`` name, since a workflow reads its graph
+back from JSON at every turn:
+
+- `Says`: ``text_contains`` and ``text_equals``, on the turn's text;
+- `ContextAt`: ``context_equals`` on a dotted path (AG2's is one key);
+- `Each` and `NotThat`: ``all``/``any`` and ``not``, over conditions given as JSON;
+- `NextOf`: ``round_robin`` over the conversation's participants, not the channel's
+  (whose creator, the run's start, is one of them);
+- `Ends`: ``terminate``, and every end the routing implies, with its outcome.
+
+The run's start is the channel's creator: its opening message is the first
+envelope, and a rule checked before all others gives the first turn to
+``start.speaker``. AG2 counts that message as a turn, so its ``max_turns`` is
+one more than the conversation's.
+"""
+
+import json
+from dataclasses import dataclass, field
+from typing import ClassVar, cast
+
+from ag2.network import WorkflowState
+from ag2.network.envelope import EV_PACKET, Envelope
+from ag2.network.transitions import (
+    AgentTarget,
+    Always,
+    FromSpeaker,
+    StayTarget,
+    Transition,
+    TransitionCondition,
+    TransitionDecision,
+    TransitionGraph,
+    TransitionRegistry,
+    TransitionTarget,
+    register_condition,
+    register_target,
+)
+from pydantic import JsonValue
+from typing_extensions import override
+
+from waldiez.engine.ends import EndedError
+from waldiez.flow.model import (
+    AllAny,
+    Condition,
+    Conversation,
+    From,
+    Not,
+    Outcome,
+    Relative,
+    Target,
+    Terminate,
+    TextContains,
+    TextEquals,
+    ToParticipant,
+)
+from waldiez.flow.model import ContextEquals as ContextEqualsCondition
+from waldiez.flow.templates import json_equal, lookup, path_exists
+from waldiez.flow.texts import says
+
+#: What a turn's text is in the channel when it said nothing: AG2 posts no envelope
+#: for an empty reply, which would leave the turn untaken (`turn_text` reads it back).
+EMPTY = "\u200b"
+#: The JSON a condition or target is given as, to and from AG2.
+Spec = dict[str, JsonValue]
+
+
+def turn_text(envelope: Envelope) -> str:
+    """What a turn said: a packet's body, with `EMPTY` read as nothing."""
+    body = envelope.event_data.get("body")
+    text = body if isinstance(body, str) else ""
+    return "" if text == EMPTY else text
+
+
+@dataclass(slots=True)
+class Says(TransitionCondition):
+    """The turn's text contains, or is, ``text`` (`waldiez.flow.texts.says`)."""
+
+    text: str
+    case_sensitive: bool
+    equals: bool
+    name: ClassVar[str] = "waldiez.says"
+
+    @override
+    def evaluate(self, state: WorkflowState, envelope: Envelope) -> bool:
+        """Whether the turn just taken said it."""
+        cond = (
+            TextEquals(kind="text_equals", text=self.text, case_sensitive=self.case_sensitive)
+            if self.equals
+            else TextContains(
+                kind="text_contains", text=self.text, case_sensitive=self.case_sensitive
+            )
+        )
+        return envelope.event_type == EV_PACKET and says(turn_text(envelope), cond)
+
+
+@dataclass(slots=True)
+class ContextAt(TransitionCondition):
+    """The value at the dotted ``key`` in the conversation's context equals ``value``."""
+
+    key: str
+    value: JsonValue
+    name: ClassVar[str] = "waldiez.context_at"
+
+    @override
+    def evaluate(self, state: WorkflowState, envelope: Envelope) -> bool:
+        """Whether the context holds it now."""
+        parts = self.key.split(".")
+        context = state.context_vars
+        return path_exists(context, parts) and json_equal(lookup(context, parts), self.value)
+
+
+@dataclass(slots=True)
+class Each(TransitionCondition):
+    """Every (``all``) or some (``any``) of the conditions given as JSON hold."""
+
+    every: bool
+    of: list[Spec] = field(default_factory=list[Spec])
+    name: ClassVar[str] = "waldiez.each"
+
+    @override
+    def evaluate(self, state: WorkflowState, envelope: Envelope) -> bool:
+        """Whether they hold, read as AG2 reads its own."""
+        found = (_condition(spec).evaluate(state, envelope) for spec in self.of)
+        return all(found) if self.every else any(found)
+
+
+@dataclass(slots=True)
+class NotThat(TransitionCondition):
+    """The condition given as JSON does not hold."""
+
+    condition: Spec
+    name: ClassVar[str] = "waldiez.not"
+
+    @override
+    def evaluate(self, state: WorkflowState, envelope: Envelope) -> bool:
+        """Whether it does not."""
+        return not _condition(self.condition).evaluate(state, envelope)
+
+
+@dataclass(slots=True)
+class NextOf(TransitionTarget):
+    """The participant after the one who just spoke, in the conversation's order."""
+
+    order: list[str]
+    name: ClassVar[str] = "waldiez.next_of"
+
+    @override
+    def resolve(self, state: WorkflowState, envelope: Envelope) -> TransitionDecision:
+        """The next of ``order``: the round robin of the conversation's participants."""
+        spoke = envelope.sender_id if state.last_speaker_id is None else state.last_speaker_id
+        return TransitionDecision(self.order[(self.order.index(spoke) + 1) % len(self.order)])
+
+
+@dataclass(slots=True)
+class Ends(TransitionTarget):
+    """The conversation ends: AG2's close reason carries ours and its outcome (`ended`)."""
+
+    reason: str
+    outcome: str = "success"
+    name: ClassVar[str] = "waldiez.ends"
+
+    @override
+    def resolve(self, state: WorkflowState, envelope: Envelope) -> TransitionDecision:
+        """No one speaks next."""
+        said = json.dumps({"reason": self.reason, "outcome": self.outcome})
+        return TransitionDecision(next_speaker=None, close_reason=said)
+
+
+#: Our own conditions and targets, registered with AG2 once, on import.
+CONDITIONS: tuple[type[TransitionCondition], ...] = (Says, ContextAt, Each, NotThat)
+TARGETS: tuple[type[TransitionTarget], ...] = (NextOf, Ends)
+for _condition_cls in CONDITIONS:
+    register_condition(_condition_cls)
+for _target_cls in TARGETS:
+    register_target(_target_cls)
+
+#: AG2's close reason when its own ``max_turns`` was reached.
+AG2_MAX_TURNS = "max_turns"
+
+
+def ended(close_reason: str) -> EndedError:
+    """How a conversation ended, from the reason AG2 closed its channel with.
+
+    An `Ends` target's reason is ours with its outcome; AG2's own ``max_turns`` is the
+    conversation's turn cap.
+    """
+    if close_reason == AG2_MAX_TURNS:
+        return EndedError.max_turns()
+    said = cast("dict[str, str]", json.loads(close_reason))
+    return EndedError(said["reason"], cast("Outcome", said["outcome"]))
+
+
+def graph(conv: Conversation, start: str, ids: dict[str, str]) -> TransitionGraph:
+    """``conv``'s routing as AG2's graph, ``start`` the creator's id, ``ids`` the participants'."""
+    routing = conv.routing
+    rules = [
+        Transition(_when(tr.when, ids), _then(tr.then, conv, ids), -tr.priority)
+        for tr in routing.transitions
+    ]
+    first = min((rule.priority for rule in rules), default=0) - 1
+    opening = Transition(FromSpeaker(start), AgentTarget(ids[conv.start.speaker]), first)
+    default = (
+        Ends(EndedError.no_route().reason)
+        if routing.default is None
+        else _then(routing.default, conv, ids)
+    )
+    return TransitionGraph(start, [opening, *rules], default, conv.turn_cap + 1)
+
+
+def _when(cond: Condition, ids: dict[str, str]) -> TransitionCondition:
+    if isinstance(cond, AllAny):
+        return Each(cond.kind == "all", [_spec(_when(c, ids)) for c in cond.of])
+    if isinstance(cond, Not):
+        return NotThat(_spec(_when(cond.condition, ids)))
+    if isinstance(cond, From):
+        return FromSpeaker(ids[cond.participant])
+    if isinstance(cond, TextContains | TextEquals):
+        return Says(cond.text, cond.case_sensitive, equals=isinstance(cond, TextEquals))
+    if isinstance(cond, ContextEqualsCondition):
+        return ContextAt(cond.key, cond.value)
+    return Always()  # tool_called is refused (`waldiez.engine.ag2.support`)
+
+
+def _then(tgt: Target, conv: Conversation, ids: dict[str, str]) -> TransitionTarget:
+    if isinstance(tgt, ToParticipant):
+        return AgentTarget(ids[tgt.participant])
+    if isinstance(tgt, Relative):
+        if tgt.kind == "round_robin":
+            return NextOf([ids[p] for p in conv.participants])
+        if tgt.kind == "stay":
+            return StayTarget()
+        return AgentTarget(ids[conv.start.speaker])
+    end = EndedError.terminated(cast("Terminate", tgt))  # the others are refused
+    return Ends(end.reason, end.outcome)
+
+
+def _spec(cond: TransitionCondition) -> Spec:
+    """A condition as AG2's graph holds it in JSON."""
+    graph_json = TransitionGraph("", [Transition(cond, StayTarget())]).to_dict()
+    rules = cast("list[dict[str, Spec]]", graph_json["transitions"])
+    return rules[0]["when"]
+
+
+def _condition(spec: Spec) -> TransitionCondition:
+    """A condition read back from JSON, from AG2's registry (ours are in it)."""
+    return TransitionRegistry.default().condition_from_dict(spec)
+
+
+__all__ = [
+    "CONDITIONS",
+    "EMPTY",
+    "TARGETS",
+    "ContextAt",
+    "Each",
+    "Ends",
+    "NextOf",
+    "NotThat",
+    "Says",
+    "ended",
+    "graph",
+    "turn_text",
+]

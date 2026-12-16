@@ -21,6 +21,22 @@ exclude-newer-span = "P7D"
 wactorz = { timestamp = "0001-01-01T00:00:00Z", span = "PT0S" }
 
 [[package]]
+name = "ag2"
+version = "1.4.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "anyio" },
+    { name = "fast-depends", extra = ["pydantic"] },
+    { name = "httpx" },
+    { name = "pydantic" },
+    { name = "pyyaml" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/15/17/5e7d55f6983bb7638cd866d3240dce56df8bd15cc75f1ac223371275b2a8/ag2-1.4.1.tar.gz", hash = "sha256:caf67d495b60add42ff7747db4c93ea3c81f980c2cb61da6d49083f087672614", size = 1086645, upload-time = "2026-12-06T21:29:18.312Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/03/32/b6fb652692c122424d3c1fd796d40d6831a9d25a27c625034208dd727a47/ag2-1.4.1-py3-none-any.whl", hash = "sha256:dc3287b3c47e27845119d0db51953fb002e9eda71188bd9fc01c8c514069bf79", size = 1377411, upload-time = "2026-12-06T21:29:16.815Z" },
+]
+
+[[package]]
 name = "aiohappyeyeballs"
 version = "2.7.1"
 source = { registry = "https://pypi.org/simple" }
@@ -1008,6 +1024,24 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/52/92/8a611141e42930c0f194f7504063ab87dfe970cf1a5af28e7703df448734/executing-2.3.0.tar.gz", hash = "sha256:15919cb5d667e5cb4e099511971d00d659573fff2dd5c4e6cd8b71636c7858d2", size = 1338003, upload-time = "2026-10-10T14:06:04.64Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/4d/dd/8bc67e7d5ffc1d88aa5af511189dfb76dc4e1e5b808fab186146ef2663e5/executing-2.3.0-py3-none-any.whl", hash = "sha256:736e859c9f8701f11fcf516856f26f562e04776387824b43a35a1dfe21c84122", size = 29393, upload-time = "2026-10-10T14:06:02.777Z" },
+]
+
+[[package]]
+name = "fast-depends"
+version = "3.0.11"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "anyio" },
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/fc/09/f133c54cc221cd667842f3804d1d84f911d2425bc09a8f224be9cc7ac3be/fast_depends-3.0.11.tar.gz", hash = "sha256:fd609ce6cefbc45258403be93af78225a17f72800207aa88825fff763c33796a", size = 19804, upload-time = "2026-11-03T19:09:17.279Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/5c/c7/4e262d4082881cd4b5209a9ba5c7ef3937b65d9357d00640b7ab63b1976b/fast_depends-3.0.11-py3-none-any.whl", hash = "sha256:5c6f2f448e013d7f6555ba1cff27d4c913a4954675631183b48f57411b5566a1", size = 25544, upload-time = "2026-11-03T19:09:15.683Z" },
+]
+
+[package.optional-dependencies]
+pydantic = [
+    { name = "pydantic" },
 ]
 
 [[package]]
@@ -3904,7 +3938,11 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+ag2 = [
+    { name = "ag2" },
+]
 all = [
+    { name = "ag2" },
     { name = "anywidget" },
     { name = "wactorz", extra = ["anthropic", "cron", "google", "mcp", "openai"] },
 ]
@@ -3915,6 +3953,7 @@ cron = [
     { name = "wactorz", extra = ["cron"] },
 ]
 dev = [
+    { name = "ag2" },
     { name = "anywidget" },
     { name = "basedpyright" },
     { name = "chess" },
@@ -3962,6 +4001,9 @@ openai = [
 
 [package.metadata]
 requires-dist = [
+    { name = "ag2", marker = "extra == 'ag2'", specifier = ">=1.4.1,<1.5" },
+    { name = "ag2", marker = "extra == 'all'", specifier = ">=1.4.1,<1.5" },
+    { name = "ag2", marker = "extra == 'dev'", specifier = ">=1.4.1,<1.5" },
     { name = "aiohttp", specifier = ">=3.13.3" },
     { name = "anywidget", marker = "extra == 'all'", specifier = ">=0.9,<1" },
     { name = "anywidget", marker = "extra == 'dev'", specifier = ">=0.9,<1" },
@@ -4010,7 +4052,7 @@ requires-dist = [
     { name = "wactorz", extras = ["openai"], marker = "extra == 'llm'", specifier = ">=0.8.2,<0.9" },
     { name = "wactorz", extras = ["openai"], marker = "extra == 'openai'", specifier = ">=0.8.2,<0.9" },
 ]
-provides-extras = ["all", "anthropic", "cron", "dev", "docs", "e2e", "google", "llm", "mcp", "notebook", "openai"]
+provides-extras = ["ag2", "all", "anthropic", "cron", "dev", "docs", "e2e", "google", "llm", "mcp", "notebook", "openai"]
 
 [[package]]
 name = "wcwidth"

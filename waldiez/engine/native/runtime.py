@@ -169,7 +169,7 @@ class NativeRuntime:
                 {"role": str(m["role"]), "content": str(m["content"])} for m in messages
             ]
             text, usage = await ask.completer.complete(said, ask.system, **ask.params)
-            return Reply(text=text, cost_usd=_cost(usage))
+            return Reply(text=text, cost_usd=usage_cost(usage))
         return await self._with_tools(ask, messages)
 
     async def _function(self, part: FunctionParticipant, request: SpeakRequest) -> Reply:
@@ -283,7 +283,7 @@ class NativeRuntime:
             reply = await ask.completer.complete_with_tools(
                 messages, ask.tools, ask.system, **ask.params
             )
-            cost += _cost(reply.usage)
+            cost += usage_cost(reply.usage)
             text = reply.content
             if len(reply.tool_calls) == 0:
                 break
@@ -343,7 +343,7 @@ class NativeRuntime:
         text, usage = await completer.complete(
             [{"role": "user", "content": content}], system, **params
         )
-        return Picked(_pick(text, request.among), _cost(usage))
+        return Picked(_pick(text, request.among), usage_cost(usage))
 
     async def _person_pick(self, part: HumanParticipant, request: ChooseRequest) -> str:
         """A person's pick, among the candidates' names (an unknown answer is passed on)."""
@@ -380,25 +380,11 @@ class NativeRuntime:
         text, usage = await completer.complete(
             [{"role": "user", "content": content}], system, **params
         )
-        return Written(text, _cost(usage))
+        return Written(text, usage_cost(usage))
 
     def model(self, model_id: str | None) -> tuple[Completer, dict[str, float]]:
         """The provider and call parameters for a model id (None: the flow's default)."""
-        found = self.flow.model_for(model_id)
-        if found is None:  # no such model, and no `default`: the system's
-            return self._system(), {}
-        chosen, model = found
-        params = _params(model)
-        if model.provider == "system":
-            return self._system(), params
-        if self.resolve is None:
-            raise UnsupportedModelError(chosen, model.provider)
-        return self.resolve(chosen, model), params
-
-    def _system(self) -> Completer:
-        if self.system is None:
-            raise NoSystemModelError
-        return self.system
+        return completer_for(self.flow, model_id, self.system, self.resolve)
 
     @cached_property
     def labels(self) -> Labels:
@@ -419,7 +405,34 @@ def _json(value: object) -> JsonValue:
         return str(value)
 
 
-def _params(model: Model) -> dict[str, float]:
+def completer_for(
+    flow: Flow, model_id: str | None, system: Completer | None, resolve: ModelResolver | None
+) -> tuple[Completer, dict[str, float]]:
+    """The provider and call parameters for a model id (None: the flow's default).
+
+    The system's model is ``system``; any other is made by ``resolve``. Raises
+    `NoSystemModelError` or `UnsupportedModelError` when the one needed was not given.
+    """
+    found = flow.model_for(model_id)
+    if found is None:  # no such model, and no `default`: the system's
+        return _given(system), {}
+    chosen, model = found
+    params = model_params(model)
+    if model.provider == "system":
+        return _given(system), params
+    if resolve is None:
+        raise UnsupportedModelError(chosen, model.provider)
+    return resolve(chosen, model), params
+
+
+def _given(system: Completer | None) -> Completer:
+    if system is None:
+        raise NoSystemModelError
+    return system
+
+
+def model_params(model: Model) -> dict[str, float]:
+    """The call parameters a model gives: its temperature and its most tokens."""
     if model.params is None:
         return {}
     params: dict[str, float] = {}
@@ -430,7 +443,8 @@ def _params(model: Model) -> dict[str, float]:
     return params
 
 
-def _cost(usage: Mapping[str, object]) -> float:
+def usage_cost(usage: Mapping[str, object]) -> float:
+    """What a model call cost, from its usage (``cost_usd``; nothing when it says none)."""
     cost = usage.get("cost_usd")
     return float(cost) if isinstance(cost, int | float) and not isinstance(cost, bool) else 0.0
 
@@ -528,4 +542,7 @@ __all__ = [
     "REPLY_RETRIES",
     "WHO_NEXT",
     "NativeRuntime",
+    "completer_for",
+    "model_params",
+    "usage_cost",
 ]
