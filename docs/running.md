@@ -204,6 +204,7 @@ than a few minutes still runs.
 A run ends when its last conversation does: at a `terminate`, when no route is left, at
 `max_turns` or `timeout_s` (those are successes), or when something fails: a turn the
 model or a tool could not make, a reply that still does not match its `response_schema`
-once asked for again, a person who did not answer in time, the run's `max_run_turns`
+once asked for again, a person who did not answer in time (a turn, or a pick of who speaks
+next), the run's `max_run_turns`
 reached, a `terminate` with `"outcome": "failure"`. Its outcome says which, and its output
 is the flow's `agent.output`, rendered from the result.

@@ -17,7 +17,6 @@ from tests.test_ag2_turns import TOOL, Lookup
 from waldiez.engine.ag2 import Ag2Engine
 from waldiez.engine.core import FlowOutcome
 from waldiez.engine.native.support import UnsupportedTurnError
-from waldiez.engine.runtime import TurnFailedError
 from waldiez.engine.tools import Toolset
 from waldiez.flow.model import JsonObject
 
@@ -231,14 +230,19 @@ async def test_a_sub_conversation_returns_to_a_pick() -> None:
 
 
 async def test_a_pick_that_cannot_be_made() -> None:
-    silent = scripted(picking({"participant": "pat"}), {"writer": ["v1"]})
-
     async def no_answer(_question: object, /) -> str:
         raise TimeoutError
 
-    silent.people.ask = no_answer  # type: ignore[method-assign]
-    with pytest.raises(TurnFailedError):  # as natively, a pick is not a turn: the run stops
-        _ = await silent.engine().run({"text": "x"})
+    said: list[list[JsonObject]] = []
+    for engine in ("native", "ag2"):
+        silent = scripted(picking({"participant": "pat"}), {"writer": ["v1"]})
+        silent.people.ask = no_answer  # type: ignore[method-assign]
+        on = silent.native() if engine == "native" else silent.engine()
+        outcome = await on.run({"text": "x"})  # it fails, as a turn not taken does
+        assert outcome.failure is not None
+        assert outcome.failure.reason == "Pat did not answer"
+        said.append(silent.said())
+    assert said[0] == said[1]
     with pytest.raises(UnsupportedTurnError, match="t"):
         _ = (
             await scripted(picking({"participant": "fn"}), {"writer": ["v1"]})

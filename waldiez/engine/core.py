@@ -11,7 +11,7 @@ One mechanism runs every pattern of the format. After each turn, in order:
 
 A conversation also ends at ``max_turns`` or ``timeout_s``; those ends, and
 ``no_route``, are successes. A ``terminate`` target says its own outcome. A
-turn the runtime could not make (`TurnFailedError`), a structured reply whose
+turn or pick the runtime could not make (`TurnFailedError`), a structured reply whose
 value does not match its ``response_schema``, and a run that has taken its
 ``agent.max_run_turns`` (counted over all its conversations), are failures. A
 failure stops the ``agent.then`` sequence.
@@ -404,7 +404,11 @@ class Engine:
             tuple(run.history),
             run.names(),
         )
-        picked = await self.runtime.choose(request)
+        try:
+            picked = await self.runtime.choose(request)
+        except TurnFailedError as failed:  # one who picks and cannot, as one who speaks
+            run.spent += failed.cost_usd
+            raise EndedError(failed.reason, "failure") from None
         run.spent += picked.cost_usd
         if picked.id not in tgt.among:  # a model's pick is checked, never trusted
             raise EndedError.bad_pick(picked.id, tgt.among)

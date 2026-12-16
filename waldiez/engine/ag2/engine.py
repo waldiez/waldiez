@@ -457,8 +457,17 @@ class Ag2Engine:
                 run.names(),
             )
             picker = Picker(self.flow, self.system, self.resolve, self.operator, self.tools)
-            pid = await picker.pick(request, run.meter)
-        routing: dict[str, JsonValue] = {"handoff": pid}
+            try:
+                pid = await picker.pick(request, run.meter)
+            except TurnFailedError as failed:  # one who picks and cannot, as one who speaks
+                run.meter.spent += failed.cost_usd
+                routing: dict[str, JsonValue] = {
+                    "ends": {"reason": failed.reason, "outcome": "failure"}
+                }
+                run.calling = None
+                run.detours[chooser].config.said = Detoured("", None, routing)
+                return
+        routing = {"handoff": pid}
         if pid not in choice.among:
             bad = EndedError.bad_pick(pid, choice.among)
             routing = {"ends": {"reason": bad.reason, "outcome": bad.outcome}}
