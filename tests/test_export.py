@@ -60,7 +60,14 @@ def test_a_flow_is_exported_as_a_module_that_wactorz_registers(tmp_path: Path) -
     done = export(REVIEW, tmp_path / "out")
     assert (done.module, done.written) == (
         "draft_review",
-        ["draft_review.py", "requirements.txt", ".env.example", "README.md"],
+        [
+            "flow.waldiez",
+            "run.py",
+            "draft_review.py",
+            "requirements.txt",
+            ".env.example",
+            "README.md",
+        ],
     )
     assert done.run_command == (
         "PYTHONPATH=. WACTORZ_AGENTS=draft_review:Agent wactorz --minimal --llm <provider>"
@@ -305,7 +312,8 @@ def test_waldiez_export_says_what_it_wrote_and_how_to_run_it(
     lines = result.output.splitlines()
     assert lines[0] == f"{REVIEW}: exported to draft-review/ as draft_review"
     assert "  requirements.txt" in lines
-    assert lines[-1].startswith("Run it from the folder: PYTHONPATH=. WACTORZ_AGENTS=")
+    assert lines[-2] == "Run it here, from the folder: python run.py"
+    assert lines[-1].startswith("Run it on wactorz, from the folder: PYTHONPATH=. WACTORZ_AGENTS=")
     raw = read(REVIEW)
     put(raw, "agent.schedule_input", {"text": "never used"})
     warned = CliRunner().invoke(

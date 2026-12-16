@@ -82,8 +82,8 @@ uv run waldiez run --wactorz examples/reflection/reflection.waldiez --llm fake \
 
 This exports the flow, starts a wactorz with it, and follows the run there. That
 wactorz needs an MQTT broker: its settings come from the environment, or a `.env` file
-given with `--env-file`. To deploy a flow for good, export it as an agent folder that
-wactorz starts:
+given with `--env-file`. To share a flow, or deploy it for good, export it as a folder
+that runs it (`python run.py`) and that wactorz starts as an agent:
 
 ```sh
 uv run waldiez export examples/reflection/reflection.waldiez -o reflection-agent

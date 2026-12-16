@@ -91,10 +91,11 @@ def export_command(
     module: ModuleName = None,
     force: Force = False,  # noqa: FBT002  # typer reads an option's default here
 ) -> None:
-    """Write a flow out as an agent folder for wactorz.
+    """Write a flow out as a folder that runs it here, and as an agent for wactorz.
 
-    The folder holds the agent's module (the flow inside it), the modules its
-    module tools import, requirements.txt, .env.example and a README. Exits 1,
+    The folder holds the flow (flow.waldiez) and run.py, which runs it once in
+    this process; the agent's module (the flow inside it); the modules its
+    module tools import; requirements.txt, .env.example and a README. Exits 1,
     writing nothing, when the flow cannot be exported.
     """
     try:
@@ -107,7 +108,9 @@ def export_command(
         typer.echo(f"  {name}")
     for warning in done.warnings:
         typer.echo(f"  {warning}")
-    typer.echo(f"Run it from the folder: {done.run_command}")
+    if done.here_command is not None:
+        typer.echo(f"Run it here, from the folder: {done.here_command}")
+    typer.echo(f"Run it on wactorz, from the folder: {done.run_command}")
 
 
 def validation(flow: Path, path: DeployPath) -> list[Problem]:

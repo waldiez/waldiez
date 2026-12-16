@@ -3,6 +3,8 @@
 
 The folder holds:
 
+- ``flow.waldiez``: the flow, to read, change and export again, and what ``run.py``
+  runs: the flow once, in this process, with no wactorz (`waldiez.command.run_exported`);
 - ``<module>.py``: the flow, as a string, and the agent class built from it
   (`waldiez.export.build`). wactorz sends only an agent folder's ``.py`` files
   when it moves the agent to a node, so the flow lives in the module rather
@@ -14,7 +16,8 @@ The folder holds:
 
 A flow is exported only when it loads for the export path and the native engine
 runs all of it, so an export never makes an agent that refuses to start. The
-folder is build output: the ``.waldiez`` file stays the source.
+folder is a project of its own: exported again from its ``flow.waldiez``, into itself, it
+is brought up to date.
 """
 
 import importlib.util
@@ -30,7 +33,18 @@ from waldiez.flow.model import JsonObject, McpTool, ModuleTool
 from waldiez.needs import env_needs
 from waldiez.tools.beside import module_beside, with_imported
 
-from .texts import Folder, env_example, flow_text, module_text, readme, requirements
+from .texts import (
+    FLOW_FILE,
+    RUN_SCRIPT,
+    Folder,
+    actors,
+    env_example,
+    flow_text,
+    module_text,
+    readme,
+    requirements,
+    run_text,
+)
 
 #: What is never copied with a module tool's package.
 _SKIPPED = shutil.ignore_patterns("__pycache__", ".*", "*.pyc")
@@ -51,6 +65,11 @@ class ExportError(ValueError):
             f"a module named {name!r} would hide the one Python already imports by that name;"
             " name the agent otherwise, or its module with --module"
         )
+
+    @classmethod
+    def taken(cls, name: str, where: str) -> "ExportError":
+        """A module that would be written over by the folder's own ``run.py``."""
+        return cls(f"{where}: a module named {name!r} would be the folder's own {RUN_SCRIPT}")
 
     @classmethod
     def no_tool_module(cls, tid: str, top: str, folder: Path) -> "ExportError":
@@ -91,6 +110,8 @@ class Exported:
     warnings: list[str] = field(default_factory=list[str])
     #: How the agent is started, from inside the folder.
     run_command: str = ""
+    #: How the flow is run once, in this process; None when it asks wactorz agents.
+    here_command: str | None = None
 
 
 def export(
@@ -140,11 +161,15 @@ def export(
     folder.mkdir(parents=True, exist_ok=True)
     for copied in copies:
         target = folder / copied.name
+        if target.resolve() == copied.resolve():  # exported again into its own folder
+            continue
         if copied.is_dir():
             _ = shutil.copytree(copied, target, ignore=_SKIPPED, dirs_exist_ok=True)
         else:
             _ = shutil.copy2(copied, target)
     files = {
+        FLOW_FILE: made.text + "\n",
+        RUN_SCRIPT: run_text(made),
         f"{name}.py": module_text(made),
         "requirements.txt": requirements(made),
         ".env.example": env_example(made),
@@ -155,10 +180,13 @@ def export(
         _ = (folder / file).write_text(text, "utf-8")
     warnings = [f"{p.severity}: {p}" for p in loaded.warnings] + _not_copied(flow)
     written = [*names, *(c.name for c in copies)]
-    return Exported(folder, name, written, warnings, made.run_command)
+    here = None if actors(flow) != [] else f"python {RUN_SCRIPT}"
+    return Exported(folder, name, written, warnings, made.run_command, here)
 
 
 def _check_module(name: str) -> None:
+    if f"{name}.py" == RUN_SCRIPT:
+        raise ExportError.taken(name, "the agent's module")
     if not name.isidentifier() or keyword.iskeyword(name):
         raise ExportError.bad_module(name)
     if importlib.util.find_spec(name) is not None:
@@ -174,6 +202,8 @@ def _tool_modules(flow: Flow, origin: Path, name: str) -> list[Path]:
         top = tool.ref.split(":", 1)[0].split(".", 1)[0]
         if top == name:
             raise ExportError.tool_named_as_agent(tid, name)
+        if f"{top}.py" == RUN_SCRIPT:
+            raise ExportError.taken(top, f"/tools/{tid}/ref")
         module = module_beside(origin, top)
         if module is None:
             raise ExportError.no_tool_module(tid, top, origin)

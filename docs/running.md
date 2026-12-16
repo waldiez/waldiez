@@ -110,10 +110,14 @@ running on that wactorz.
 waldiez export examples/reflection/reflection.waldiez -o reflection-agent
 ```
 
-writes a folder wactorz starts as one of its agents: a Python module holding the flow,
-the modules its module tools import, `requirements.txt`, `.env.example` (each variable the
-flow needs) and a README with the command that starts it. The folder is build output:
-change the `.waldiez` file and export it again. wactorz moves the agent to a node with
+writes a folder of its own, to share or keep working on: the flow as `flow.waldiez`,
+`run.py`, a Python module holding the flow for wactorz, the modules its module tools
+import, `requirements.txt`, `.env.example` (each variable the flow needs) and a README.
+Unzipped somewhere else, `pip install -r requirements.txt`, the keys in `.env`, and
+`python run.py "the input"` runs it once, as `waldiez run` does, with no wactorz or broker
+(not a flow that asks wactorz agents). The README's other command starts it as one of
+wactorz's agents. To change it, change `flow.waldiez` and export it again into the same
+folder (`waldiez export flow.waldiez -o . --force`). wactorz moves the agent to a node with
 its module, so the flow goes too.
 
 ### Send it as data: the flow runner

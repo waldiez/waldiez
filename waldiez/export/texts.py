@@ -10,7 +10,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from waldiez.flow import Flow
-from waldiez.flow.model import ModuleTool
+from waldiez.flow.model import AgentParticipant, ModuleTool
 from waldiez.flow.needs import SHARED_KEY, SYSTEM_PROVIDER, Need
 
 from .bind import requirement
@@ -22,6 +22,12 @@ PROVIDER_EXTRAS: Mapping[str, str] = {
     "nim": "openai",
     "gemini": "google",
 }
+
+
+#: The flow, kept readable in the folder: what ``run.py`` runs, and what to change.
+FLOW_FILE = "flow.waldiez"
+#: The script that runs the flow once, here, with no wactorz.
+RUN_SCRIPT = "run.py"
 
 
 @dataclass(frozen=True)
@@ -64,8 +70,8 @@ def module_text(folder: Folder) -> str:
     flow = folder.flow
     return f'''"""The waldiez flow agent {flow.agent.name}, exported by waldiez {folder.version}.
 
-Made from {_in_docstring(folder.source)}: change the flow there and export it
-again, rather than editing this file. Started from this folder (see README.md):
+Made from {FLOW_FILE}, beside it: change the flow there and export it again,
+rather than editing this file (see README.md). Started from this folder:
 
     {folder.run_command}
 """
@@ -81,6 +87,33 @@ FLOW = {flow_literal(folder.text)}
 class Agent(waldiez.build(FLOW, folder=Path(__file__).resolve().parent)):
     """The flow agent wactorz registers, defined here so it moves with this folder."""
 '''
+
+
+def run_text(folder: Folder) -> str:
+    """``run.py``: the flow run once, in this process, with the folder's ``.env``."""
+    return f'''"""Run {_in_docstring(folder.flow.name)} once, here: no wactorz, no broker.
+
+    python {RUN_SCRIPT} "the input"
+
+The input is text, or a JSON object; without it, what the flow needs is asked
+for. A person in the flow answers at the terminal. The models and keys are read
+from the .env beside this file (see .env.example). Every option of
+`waldiez run` may follow, `--llm fake` for a run with no model or key among them.
+"""
+
+from pathlib import Path
+
+from waldiez.command import run_exported
+
+if __name__ == "__main__":
+    run_exported(Path(__file__).resolve().parent / "{FLOW_FILE}")
+'''
+
+
+def actors(flow: Flow) -> list[str]:
+    """The wactorz actors ``flow``'s `agent` participants ask, each once."""
+    parts = flow.participants.values()
+    return list(dict.fromkeys(p.actor for p in parts if isinstance(p, AgentParticipant)))
 
 
 def provider_extras(flow: Flow) -> list[str]:
@@ -138,22 +171,38 @@ def readme(folder: Folder, files: list[str], copied: list[str]) -> str:
 
 {about}
 
-The waldiez flow `{folder.source}` as a wactorz agent named `{flow.agent.name}`, exported
-by waldiez {folder.version}. The flow is held in `{folder.module}.py`: change the
-`.waldiez` file and export it again, rather than editing it here.
+The waldiez flow `{folder.source}`, exported by waldiez {folder.version}: to run here,
+and as a wactorz agent named `{flow.agent.name}`.
 
 {listed}
 {tools}
-## Run it
+## Set it up
 
 ```sh
 pip install -r requirements.txt
 cp .env.example .env    # then fill it in
+```
+
+{_run_here(folder)}
+## Run it on wactorz
+
+As an agent of its own, on a topic, a schedule or from the dashboard:
+
+```sh
 {folder.run_command}
 ```
 
 wactorz also needs its MQTT broker (`MQTT_HOST`, `MQTT_PORT`): see wactorz's
 deployment guide, <https://docs.waldiez.io/wactorz/guide/deployment.html>.
+
+## Change it
+
+`{FLOW_FILE}` is the flow: open the folder with `waldiez edit .`, or edit the
+file, then export it again here, so `{folder.module}.py` holds what it says:
+
+```sh
+waldiez export {FLOW_FILE} -o . --module {folder.module} --force
+```
 
 ## On a node
 
@@ -161,6 +210,25 @@ wactorz sends this folder's `.py` files with the agent when it moves to a node,
 so the flow goes too, and the node installs what the agent requires: this
 waldiez and the flow's `agent.requires.packages`. An agent on a node has no
 model, so a flow whose participants call one runs on main.
+"""
+
+
+def _run_here(folder: Folder) -> str:
+    """The README's first way to run the flow: ``run.py``, or why it cannot."""
+    asked = actors(folder.flow)
+    if asked != []:
+        return f"""## Run it
+
+It asks wactorz agents ({_names(asked)}), so it runs only on wactorz, below.
+"""
+    return f"""## Run it here
+
+```sh
+python {RUN_SCRIPT} "the input"
+```
+
+One run, in this process, with no wactorz or broker; a person in the flow answers
+at the terminal. The options of `waldiez run` may follow (`--llm fake`: no model or key).
 """
 
 
@@ -179,8 +247,11 @@ def flow_text(flow: Flow) -> str:
 
 
 __all__ = [
+    "FLOW_FILE",
     "PROVIDER_EXTRAS",
+    "RUN_SCRIPT",
     "Folder",
+    "actors",
     "env_example",
     "flow_literal",
     "flow_text",
@@ -188,4 +259,5 @@ __all__ = [
     "provider_extras",
     "readme",
     "requirements",
+    "run_text",
 ]

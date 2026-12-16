@@ -47,4 +47,22 @@ def main() -> None:
     command()
 
 
-__all__ = ["ENV_FILE", "main", "settings_file"]
+def run_exported(flow: Path, argv: list[str] | None = None) -> None:
+    """``waldiez run`` on ``flow``, with its folder's settings: what an exported ``run.py`` does.
+
+    ``argv`` (by default the script's own arguments) are ``waldiez run``'s, but for a
+    first one that is not an option: that is the run's input (``-i``). The settings
+    are the ``.env`` beside the flow, wherever it is run from, unless ``argv`` names a file.
+    """
+    args = sys.argv[1:] if argv is None else list(argv)
+    if args != [] and not args[0].startswith("-"):
+        args = ["-i", *args]
+    env = flow.parent / ".env"
+    named = any(a == ENV_FILE or a.startswith(f"{ENV_FILE}=") for a in args)
+    if not named and env.is_file():
+        args += [ENV_FILE, str(env)]
+    sys.argv = ["waldiez", "run", str(flow), *args]
+    main()
+
+
+__all__ = ["ENV_FILE", "main", "run_exported", "settings_file"]
