@@ -72,7 +72,7 @@ from waldiez.flow.model import (
 )
 from waldiez.flow.templates import Names, as_text, render, render_object
 
-from .adapter import Adapter, Plan, taken
+from .adapter import Adapter, Plan
 from .channel import Closed, Detour, Failed, Feed, Run, bookkeeping, ignored
 from .detours import DetourConfig, Detoured, returning
 from .graph import EMPTY, VALUE, Setting, ended, graph, turn_text
@@ -357,7 +357,7 @@ class Ag2Engine:
                 await self._turn(run, item)
             following = state.expected_next_speaker
             if following in run.detours:
-                await self._call(run, _called(run, state, item), detours)
+                await self._call(run, _called(run, adapter.plan, item), detours)
             elif following is None or state.turn_count >= cap:
                 continue  # AG2 closes the channel
             elif run_cap is not None and self.turns >= run_cap:
@@ -482,7 +482,7 @@ def _calls(conv: Conversation) -> list[str]:
     return list(dict.fromkeys(found))
 
 
-def _called(run: Run, state: WorkflowState, packet: Envelope) -> ToConversation:
+def _called(run: Run, plan: Plan, packet: Envelope) -> ToConversation:
     """The sub-conversation the packet just folded calls.
 
     The last one's ``return_to``, when it called one; else the target the graph's
@@ -490,7 +490,7 @@ def _called(run: Run, state: WorkflowState, packet: Envelope) -> ToConversation:
     """
     if run.calling is not None:
         return run.calling
-    then = taken(state, packet)
+    then = plan.taken[packet.envelope_id]
     if isinstance(then, Setting):
         then = TransitionRegistry.default().target_from_dict(then.then)
     return cast("GraphDetour", then).call()

@@ -69,6 +69,9 @@ class Plan:
     tools: dict[str, dict[str, str]] = field(default_factory=dict[str, dict[str, str]])
     #: The agents that stand for sub-conversations, whose packets are not turns.
     detours: set[str] = field(default_factory=set[str])
+    #: The target the rules took for each packet they routed, by its envelope id: read
+    #: again after the fold, a rule may no longer hold once its ``set`` is applied.
+    taken: dict[str, TransitionTarget] = field(default_factory=dict[str, TransitionTarget])
 
 
 class Adapter(WorkflowAdapter):
@@ -164,6 +167,7 @@ class Adapter(WorkflowAdapter):
         if isinstance(routing, dict) and routing.get("kind") in {"handoff", "finish"}:
             return folded
         then = taken(folded, envelope)
+        self.plan.taken[envelope.envelope_id] = then
         if isinstance(then, Setting):
             names = {**self.plan.names(folded, envelope), "context": folded.context_vars}
             sets = render_object(then.sets, names)

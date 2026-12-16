@@ -147,3 +147,13 @@ async def test_a_timeout_in_a_turn_is_not_the_conversations() -> None:
     run.llms["critic"].problem = TimeoutError()
     with pytest.raises(TimeoutError):
         _ = await run.engine().run({"text": "x"})
+
+
+async def test_a_sub_conversation_whose_rule_no_longer_holds_once_its_set_is_applied() -> None:
+    raw = calling({"kind": "conversation", "conversation": "d"})
+    once: JsonObject = {"kind": "context_equals", "key": "called", "value": False}
+    put(raw, "conversations.c.context", {"called": False})
+    put(raw, "conversations.c.routing.transitions.0.when", once)
+    put(raw, "conversations.c.routing.transitions.0.set", {"called": True})
+    run, _ = await on_both(raw, {"writer": ["v1", "v2"], "critic": ["ok", "fine"]})
+    assert [e["conversation"] for e in run.said() if e["event"] == "end"] == ["d", "c"]
