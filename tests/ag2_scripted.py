@@ -8,6 +8,7 @@ of a conformance fixture's script (`Line`): its text, and the handoff or finish
 it makes, or the tools it calls (``calls``: name and arguments, each).
 """
 
+import asyncio
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -17,10 +18,11 @@ from wactorz.agents.llm.base import ToolCall, ToolCompletion
 
 import waldiez
 from tests.conftest import node, obj
+from waldiez.engine import Engine
 from waldiez.engine.ag2 import Ag2Engine
 from waldiez.engine.events import Event
 from waldiez.engine.history import Message
-from waldiez.engine.native import Completer, Question, ToolMessage
+from waldiez.engine.native import Completer, NativeRuntime, Question, ToolMessage
 from waldiez.engine.tools import FINISH_TOOL, HANDOFF_TOOL, Toolset, ToolSpec
 from waldiez.flow.model import Flow, JsonObject, Model
 
@@ -31,7 +33,8 @@ if TYPE_CHECKING:
 CALL_COST = 0.5
 #: A model's scripted reply: its text, or a fixture's turn (``text``, ``handoff``,
 #: ``finish``), or one that calls tools (``calls``: ``[name, arguments]`` each;
-#: ``bare``: with no reply of the provider's own to give back).
+#: ``bare``: with no reply of the provider's own to give back); ``wait``: the
+#: seconds it takes.
 Line = str | JsonObject
 
 
@@ -63,6 +66,7 @@ class Scripted:
         """The next line's text, and its cost."""
         _ = kwargs
         line = self._next([dict[str, object](m) for m in messages], system)
+        await asyncio.sleep(float(str(line.get("wait", 0))))
         return str(line["text"]), {"cost_usd": CALL_COST}
 
     async def complete_with_tools(
@@ -72,6 +76,7 @@ class Scripted:
         _ = kwargs
         self.offered.append([str(t["name"]) for t in tools])
         line = self._next(messages, system)
+        await asyncio.sleep(float(str(line.get("wait", 0))))
         wanted: list[tuple[str, JsonObject]] = []
         if "handoff" in line:
             wanted.append((HANDOFF_TOOL, {"to": line["handoff"]}))
@@ -133,6 +138,12 @@ class Scripts:
         """The AG2 engine on these scripts, with the flow's ``tools``."""
         given: Mapping[str, Toolset] = {} if tools is None else tools
         return Ag2Engine(self.flow, None, self.resolve, self.people, self.listen, given)
+
+    def native(self, tools: Mapping[str, Toolset] | None = None) -> Engine:
+        """The native engine on these scripts, with the flow's ``tools``: to compare with."""
+        given: Mapping[str, Toolset] = {} if tools is None else tools
+        runtime = NativeRuntime(self.flow, None, self.resolve, given, self.people)
+        return Engine(self.flow, runtime, self.listen)
 
     def said(self) -> list[JsonObject]:
         """The events as published, with no costs."""

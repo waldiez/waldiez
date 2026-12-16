@@ -16,20 +16,28 @@ a turn, by what the conversation's `Plan` says of its speaker:
 - its value, which a `function` participant's reply carries as it is (`VALUE`).
 
 A transition's ``set`` is applied when it is taken: after AG2 folds a packet by
-the graph's rules, the adapter finds the rule that held, as AG2 found it, and
-sets the context as its `Setting` says, rendered as the native engine renders it.
+the graph's rules, the adapter finds the rule that held, as AG2 found it
+(`taken`), and sets the context as its `Setting` says, rendered as the native
+engine renders it.
+
+A sub-conversation's agent (`waldiez.engine.ag2.graph.Detour`) says its result
+in a packet of its own, routed as the engine says (the ``return_to``, or back
+to who called it), in a field of ours (`NEXT`): as AG2's routing, AG2 would show
+the result as a handoff. As natively, that is not a turn: it is not counted towards
+``max_turns``, and a conversation at its cap still runs the sub-conversation
+its last turn called, then ends.
 """
 
 import json
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, cast
 
 from ag2.events import BaseEvent, ToolCallEvent
-from ag2.network import WorkflowAdapter, WorkflowState
+from ag2.network import AdapterResult, WorkflowAdapter, WorkflowState
 from ag2.network.channel import ChannelMetadata
 from ag2.network.envelope import EV_PACKET, Envelope
-from ag2.network.transitions import TransitionGraph
+from ag2.network.transitions import TransitionGraph, TransitionTarget
 from pydantic import JsonValue
 from typing_extensions import override
 
@@ -37,7 +45,7 @@ from waldiez.engine.ends import EndedError
 from waldiez.engine.tools import FINISH_TOOL, HANDOFF_TOOL
 from waldiez.flow.templates import Names, render_object
 
-from .graph import CALLED, EMPTY, VALUE, Setting
+from .graph import CALLED, EMPTY, NEXT, VALUE, WRITES, Setting
 from .tools import routed
 
 if TYPE_CHECKING:
@@ -59,6 +67,8 @@ class Plan:
     structured: set[str] = field(default_factory=set[str])
     #: Each speaker's own tools: the name each function is offered under, to its tool id.
     tools: dict[str, dict[str, str]] = field(default_factory=dict[str, dict[str, str]])
+    #: The agents that stand for sub-conversations, whose packets are not turns.
+    detours: set[str] = field(default_factory=set[str])
 
 
 class Adapter(WorkflowAdapter):
@@ -84,19 +94,23 @@ class Adapter(WorkflowAdapter):
         said = reply.response.metadata
         value = cast("JsonValue", said[VALUE]) if VALUE in said else self.value(sender_id, body)
         updates: dict[str, JsonValue] = {}
-        key = self.plan.writes.get(sender_id)
+        key = cast("str | None", said.get(WRITES, self.plan.writes.get(sender_id)))
         if key is not None:
             updates[key] = value
         own = self.plan.tools.get(sender_id, {})
         called = [own[e.name] for e in events if isinstance(e, ToolCallEvent) and e.name in own]
         called += cast("list[str]", said.get(CALLED, []))
+        routing = self._routing(routed(said))
         data: dict[str, JsonValue] = {
-            "routing": self._routing(routed(said)),
+            "routing": routing,
             "context_updates": {"set": updates, "delete": []},
             "body": body if body != "" else EMPTY,
             CALLED: list(dict.fromkeys(called)),
             VALUE: value,
         }
+        if sender_id in self.plan.detours:  # its own, so AG2 shows no handoff with the result
+            data[NEXT] = routing
+            data["routing"] = {"kind": "text"}
         return Envelope(
             channel_id=metadata.channel_id,
             sender_id=sender_id,
@@ -113,35 +127,70 @@ class Adapter(WorkflowAdapter):
         return text
 
     def _routing(self, chosen: dict[str, JsonValue] | None) -> dict[str, JsonValue]:
-        """AG2's routing for the speaker's handoff or finish; ``text``, for neither."""
+        """AG2's routing for the reply's handoff or end; ``text``, for neither.
+
+        A speaker hands off to a participant (``handoff``) or finishes; a
+        sub-conversation's agent goes on to an agent (``agent``) or ends the
+        conversation as its ``return_to`` says (``ends``).
+        """
         if chosen is None:
             return {"kind": "text"}
         to = chosen.get("handoff")
-        if isinstance(to, str):
-            target = self.plan.ids[to]
-            return {"kind": "handoff", "tool": HANDOFF_TOOL, "reason": "", "target": target}
-        end = EndedError.finished()
-        reason = json.dumps({"reason": end.reason, "outcome": end.outcome})
+        agent = self.plan.ids[to] if isinstance(to, str) else chosen.get("agent")
+        if isinstance(agent, str):
+            return {"kind": "handoff", "tool": HANDOFF_TOOL, "reason": "", "target": agent}
+        end = cast("dict[str, str]", chosen.get("ends", {}))
+        if end == {}:
+            finished = EndedError.finished()
+            end = {"reason": finished.reason, "outcome": finished.outcome}
+        reason = json.dumps(end)
         return {"kind": "finish", "tool": FINISH_TOOL, "reason": reason, "summary": ""}
 
     @override
     def fold(self, envelope: Envelope, state: WorkflowState) -> WorkflowState:
-        """AG2's fold, then the ``set`` of the transition it took, if any."""
+        """AG2's fold, then the ``set`` of the transition it took, if any.
+
+        A sub-conversation's packet is not a turn: the count stays as it was.
+        """
+        if envelope.event_type == EV_PACKET and envelope.sender_id in self.plan.detours:
+            data = {**envelope.event_data, "routing": envelope.event_data[NEXT]}
+            folded = super().fold(replace(envelope, event_data=data), state)  # routed as it says
+            folded.turn_count = state.turn_count
+            return folded
         folded = super().fold(envelope, state)
         if envelope.event_type != EV_PACKET:
             return folded
         routing = envelope.event_data.get("routing")
         if isinstance(routing, dict) and routing.get("kind") in {"handoff", "finish"}:
             return folded
-        graph = TransitionGraph.loads(folded.graph_data)
-        for rule in sorted(graph.transitions, key=lambda t: t.priority):
-            if rule.when.evaluate(folded, envelope):
-                if isinstance(rule.then, Setting):
-                    names = {**self.plan.names(folded, envelope), "context": folded.context_vars}
-                    sets = render_object(rule.then.sets, names)
-                    folded.context_vars = {**folded.context_vars, **sets}
-                break
+        then = taken(folded, envelope)
+        if isinstance(then, Setting):
+            names = {**self.plan.names(folded, envelope), "context": folded.context_vars}
+            sets = render_object(then.sets, names)
+            folded.context_vars = {**folded.context_vars, **sets}
         return folded
 
+    @override
+    def on_accepted(
+        self, metadata: ChannelMetadata, envelope: Envelope, state: WorkflowState
+    ) -> AdapterResult:
+        """AG2's, but for a sub-conversation called: it runs even at ``max_turns``."""
+        if state.expected_next_speaker in self.plan.detours:
+            return AdapterResult()
+        return super().on_accepted(metadata, envelope, state)
 
-__all__ = ["Adapter", "Plan"]
+
+def taken(state: WorkflowState, envelope: Envelope) -> TransitionTarget:
+    """The target the graph's rules chose for ``envelope``, folded into ``state``, as AG2 chose.
+
+    A rule's target that sets the context is that `Setting`; the routing's default
+    is the graph's.
+    """
+    graph = TransitionGraph.loads(state.graph_data)
+    for rule in sorted(graph.transitions, key=lambda t: t.priority):
+        if rule.when.evaluate(state, envelope):
+            return rule.then
+    return graph.default_target
+
+
+__all__ = ["Adapter", "Plan", "taken"]

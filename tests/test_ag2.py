@@ -11,6 +11,7 @@ import waldiez
 from tests.ag2_scripted import People, Scripted, scripted
 from tests.conftest import put
 from waldiez.engine.ag2 import NOT_YET, unsupported
+from waldiez.engine.ag2.detours import DetourConfig
 from waldiez.engine.ag2.graph import EMPTY, ended
 from waldiez.engine.ag2.models import (
     CompleterConfig,
@@ -235,7 +236,7 @@ def test_the_configs_are_wactorzs_not_ag2s() -> None:
     person = PersonConfig(pat, People({"pat": ["hi"]}, {}), seeing)
     check = FunctionParticipant(kind="function", name="Check", tool="t")
     function = FunctionConfig(check, cast("Toolset", object()), seeing)
-    for config in (model, person, function):
+    for config in (model, person, function, DetourConfig()):
         assert (config.model, config.copy()) == (None, config)
         with pytest.raises(NotImplementedError):
             _ = config.provider
@@ -284,12 +285,8 @@ def test_what_this_stage_does_not_run_is_said_where_it_is() -> None:
     )
     found = {p.pointer: p.message for p in unsupported(waldiez.load(raw).flow)}
     assert found == {
-        "/agent/then": NOT_YET.format("a sequence of conversations"),
-        "/agent/max_run_turns": NOT_YET.format("a run's turn cap"),
         "/participants/fn": NOT_YET.format("agent participants"),
-        "/conversations/c/timeout_s": NOT_YET.format("a conversation's timeout"),
         "/conversations/c/routing/transitions/0/then": NOT_YET.format("choosing the next speaker"),
-        "/conversations/c/routing/transitions/1/then": NOT_YET.format("sub-conversations"),
     }
 
 

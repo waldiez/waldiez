@@ -17,7 +17,10 @@ back from JSON at every turn:
   (whose creator, the run's start, is one of them);
 - `Ends`: ``terminate``, and every end the routing implies, with its outcome;
 - `Setting`: a transition's target that also sets the context (``set``), which the
-  engine's adapter applies when it is taken (`waldiez.engine.ag2.adapter`).
+  engine's adapter applies when it is taken (`waldiez.engine.ag2.adapter`);
+- `Detour`: a sub-conversation, whose turn is an agent of its own, standing for
+  the sub-conversation in this channel: AG2's targets do no I/O, so the engine
+  runs it when that agent is the next speaker, and the agent says its result.
 
 The run's start is the channel's creator: its opening message is the first
 envelope, and a rule checked before all others gives the first turn to
@@ -61,6 +64,7 @@ from waldiez.flow.model import (
     Terminate,
     TextContains,
     TextEquals,
+    ToConversation,
     ToolCalled,
     ToParticipant,
 )
@@ -78,6 +82,10 @@ CALLED = "waldiez_called"
 #: Where a turn's packet holds its value: a structured reply's object, a function's
 #: return, else its text (`waldiez.engine.ag2.adapter`).
 VALUE = "waldiez_value"
+#: Where a sub-conversation's reply says the context key its result is written to.
+WRITES = "waldiez_writes"
+#: Where a sub-conversation's result says who speaks next, or how its caller ends.
+NEXT = "waldiez_next"
 
 
 def turn_text(envelope: Envelope) -> str:
@@ -210,9 +218,27 @@ class Setting(TransitionTarget):
         return TransitionRegistry.default().target_from_dict(self.then).resolve(state, envelope)
 
 
+@dataclass(slots=True)
+class Detour(TransitionTarget):
+    """A sub-conversation (given as JSON, the format's own target): its agent speaks next."""
+
+    agent: str
+    target: Spec
+    name: ClassVar[str] = "waldiez.detour"
+
+    @override
+    def resolve(self, state: WorkflowState, envelope: Envelope) -> TransitionDecision:
+        """The agent of the sub-conversation, whose turn the engine runs it in."""
+        return TransitionDecision(self.agent)
+
+    def call(self) -> ToConversation:
+        """The sub-conversation, as the format says it."""
+        return ToConversation.model_validate(self.target)
+
+
 #: Our own conditions and targets, registered with AG2 once, on import.
 CONDITIONS: tuple[type[TransitionCondition], ...] = (Says, ContextAt, Each, NotThat, Called)
-TARGETS: tuple[type[TransitionTarget], ...] = (NextOf, Ends, Setting)
+TARGETS: tuple[type[TransitionTarget], ...] = (NextOf, Ends, Setting, Detour)
 for _condition_cls in CONDITIONS:
     register_condition(_condition_cls)
 for _target_cls in TARGETS:
@@ -234,9 +260,16 @@ def ended(close_reason: str) -> EndedError:
     return EndedError(said["reason"], cast("Outcome", said["outcome"]))
 
 
-def graph(conv: Conversation, start: str, ids: dict[str, str]) -> TransitionGraph:
-    """``conv``'s routing as AG2's graph, ``start`` the creator's id, ``ids`` the participants'."""
+def graph(
+    conv: Conversation, start: str, ids: dict[str, str], detours: dict[str, str]
+) -> TransitionGraph:
+    """``conv``'s routing as AG2's graph, ``start`` the creator's id.
+
+    ``ids`` are the participants' agent ids; ``detours`` the agents' that stand for
+    the sub-conversations the routing calls, by the conversation's id.
+    """
     routing = conv.routing
+    ids = {**ids, **{f"/{cid}": aid for cid, aid in detours.items()}}
     rules: list[Transition] = []
     for tr in routing.transitions:
         then = _then(tr.then, conv, ids)
@@ -282,6 +315,9 @@ def _then(tgt: Target, conv: Conversation, ids: dict[str, str]) -> TransitionTar
         if tgt.kind == "stay":
             return StayTarget()
         return AgentTarget(ids[conv.start.speaker])
+    if isinstance(tgt, ToConversation):
+        call = tgt.model_dump(mode="json", exclude_unset=True)
+        return Detour(ids[f"/{tgt.conversation}"], call)  # "/": a conversation, not a participant
     end = EndedError.terminated(cast("Terminate", tgt))  # the others are refused
     return Ends(end.reason, end.outcome)
 
@@ -309,10 +345,13 @@ __all__ = [
     "CALLED",
     "CONDITIONS",
     "EMPTY",
+    "NEXT",
     "TARGETS",
     "VALUE",
+    "WRITES",
     "Called",
     "ContextAt",
+    "Detour",
     "Each",
     "Ends",
     "NextOf",

@@ -51,12 +51,7 @@ def _stem(path: Path) -> str:
 
 
 def test_this_stage_runs_some_of_them() -> None:
-    assert [p.stem for p in RUNS] == [
-        "chat-until-a-stop-word",
-        "group-chat-round-robin",
-        "handoffs-swarm-like",
-        "reflection-loop",
-    ]
+    assert [p.stem for p in CONFORMANCE if p not in RUNS] == ["model-picks-the-speaker-choose"]
 
 
 @pytest.mark.parametrize("path", RUNS, ids=_stem)

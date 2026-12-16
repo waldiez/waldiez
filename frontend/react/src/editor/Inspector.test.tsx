@@ -67,7 +67,7 @@ test("the flow's fields, and its agent's", async () => {
     expect(engine.value).toBe("");
     expect([...engine.options].map(o => o.text)).toEqual([
         "wactorz (native)",
-        "AG2 (one conversation, so far; not on wactorz)",
+        "AG2 (not on wactorz; no agent participants or choose yet)",
         "LangGraph (not built yet)",
     ]);
     await userEvent.selectOptions(engine, "ag2");
