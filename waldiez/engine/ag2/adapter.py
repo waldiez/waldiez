@@ -33,11 +33,12 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, cast
 
-from ag2.events import BaseEvent, ToolCallEvent
+from ag2.events import BaseEvent, ModelMessage, ModelResponse, ToolCallEvent
 from ag2.network import AdapterResult, WorkflowAdapter, WorkflowState
 from ag2.network.channel import ChannelMetadata
 from ag2.network.envelope import EV_PACKET, Envelope
 from ag2.network.transitions import TransitionGraph, TransitionTarget
+from ag2.network.views import EnvelopeRenderer, NameResolver, ViewPolicy, default_name_resolver
 from pydantic import JsonValue
 from typing_extensions import override
 
@@ -74,6 +75,40 @@ class Plan:
     #: The target the rules took for each packet they routed, by its envelope id: read
     #: again after the fold, a rule may no longer hold once its ``set`` is applied.
     taken: dict[str, TransitionTarget] = field(default_factory=dict[str, TransitionTarget])
+
+
+class _KeptReplies:
+    """AG2's own view of the channel, with the speaker's earlier replies kept.
+
+    AG2's view gives a speaker each of its own earlier turns as a bare
+    ``ModelMessage``, which AG2 marks transient and leaves out of what the model
+    is sent (ag2 1.4.2): the speaker would never see what it said. Given as the
+    ``ModelResponse`` it was, it is sent, as natively.
+    """
+
+    def __init__(self, inner: ViewPolicy) -> None:
+        """AG2's ``inner`` view, its own replies kept."""
+        self.inner: ViewPolicy = inner
+        self.name: str = "waldiez_kept_replies"
+
+    async def project(
+        self,
+        wal: list[Envelope],
+        *,
+        participant_id: str,
+        channel: ChannelMetadata,
+        render_envelope: EnvelopeRenderer,
+        name_for: NameResolver = default_name_resolver,
+    ) -> list[BaseEvent]:
+        """The inner view's events, each own reply a ``ModelResponse``."""
+        events = await self.inner.project(
+            wal,
+            participant_id=participant_id,
+            channel=channel,
+            render_envelope=render_envelope,
+            name_for=name_for,
+        )
+        return [ModelResponse(e) if type(e) is ModelMessage else e for e in events]
 
 
 class Adapter(WorkflowAdapter):
@@ -175,6 +210,11 @@ class Adapter(WorkflowAdapter):
             sets = render_object(then.sets, names)
             folded.context_vars = {**folded.context_vars, **sets}
         return folded
+
+    @override
+    def default_view_policy(self, metadata: ChannelMetadata, participant_id: str) -> ViewPolicy:
+        """AG2's own view, with the speaker's earlier replies kept (a view of our own)."""
+        return _KeptReplies(super().default_view_policy(metadata, participant_id))
 
     @override
     def on_accepted(

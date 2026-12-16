@@ -29,6 +29,7 @@ from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, NoReturn, Self, cast
 
+from ag2.compact import CompactionSummary
 from ag2.config.client import LLMClient
 from ag2.config.config import ModelConfig, ModelProvider
 from ag2.context import ConversationContext
@@ -449,11 +450,19 @@ def tool_chat(
 
 
 def _text(message: BaseEvent) -> tuple[str, str] | None:
-    """A message that is only said, and who said it: the user (AG2) or the assistant."""
+    """A message that is only said, and who said it: the user (AG2) or the assistant.
+
+    The assistant's are its replies of this turn (a `ModelResponse`) and, from the
+    channel, its earlier turns (AG2's view gives each as a bare `ModelMessage`);
+    AG2's summary of the messages its view leaves out is the user's.
+    """
     if isinstance(message, ModelRequest):
         return "user", "\n".join(p.content for p in message.parts if isinstance(p, TextInput))
-    if isinstance(message, ModelResponse) and isinstance(message.message, ModelMessage):
-        return "assistant", message.message.content
+    if isinstance(message, CompactionSummary):
+        return "user", message.summary
+    said = message.message if isinstance(message, ModelResponse) else message
+    if isinstance(said, ModelMessage) and said.content not in {"", EMPTY}:
+        return "assistant", said.content
     return None
 
 

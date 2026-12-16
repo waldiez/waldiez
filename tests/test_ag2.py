@@ -8,7 +8,7 @@ from ag2.events import ModelMessage, ModelRequest, ModelResponse, TextInput, Too
 from ag2.exceptions import FilesAPIUnsupportedError
 
 import waldiez
-from tests.ag2_scripted import People, Scripted, scripted
+from tests.ag2_scripted import Line, People, Scripted, scripted
 from tests.conftest import put
 from waldiez.engine.ag2 import NOT_YET, unsupported
 from waldiez.engine.ag2.detours import DetourConfig
@@ -308,3 +308,17 @@ async def test_a_named_participant_speaks_next_even_after_itself() -> None:
         "two"
     )  # on its own last message
     assert run.events == []
+
+
+async def test_a_speaker_sees_its_own_earlier_turns_and_what_the_window_left_out() -> None:
+    raw = doc({"transitions": [], "default": {"kind": "round_robin"}}, max_turns=12)
+    lines: dict[str, list[Line]] = {"writer": [f"w{n}" for n in range(6)]}
+    run = scripted(raw, {**lines, "critic": [f"c{n}" for n in range(6)]})
+    _ = await run.engine().run({"text": "bees"})
+    second = run.llms["writer"].calls[1]
+    assert [m["role"] for m in second] == ["user", "assistant", "user"]
+    assert second[1]["content"] == "w0"  # its own first turn, as natively
+    last = run.llms["writer"].calls[-1]
+    assert "w4" in [m["content"] for m in last]
+    assert "bees" not in str(last[-1])  # the opening is out of AG2's window:
+    assert str(last[0]["content"]) != "[start]: bees"  # its summary stands for it
