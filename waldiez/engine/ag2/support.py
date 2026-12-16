@@ -2,21 +2,20 @@
 """What the AG2 engine does not run yet, found before a run rather than in it.
 
 The AG2 engine comes in stages (decisions.md → The AG2 engine). This one runs
-one conversation of `llm` and `human` participants under the routing AG2's graph
-holds (`waldiez.engine.ag2.graph`), with their handoffs, tools, structured
-replies and context. The rest is listed here, where it is, so a
-flow that needs it is refused before it runs, as the native engine refuses what
-it does not make (`waldiez.engine.native.unsupported`).
+one conversation of `llm`, `human` and `function` participants under the routing
+AG2's graph holds (`waldiez.engine.ag2.graph`), with their handoffs, tools,
+structured replies and context, and its result (a summary too). The rest is
+listed here, where it is, so a flow that needs it is refused before it runs, as
+the native engine refuses what it does not make (`waldiez.engine.native.unsupported`).
 """
 
 from waldiez.flow.errors import Problem
 from waldiez.flow.model import Agent as FlowAgentSettings
 from waldiez.flow.model import (
+    AgentParticipant,
     Choose,
     Conversation,
     Flow,
-    HumanParticipant,
-    LlmParticipant,
     Participant,
     ToConversation,
 )
@@ -36,8 +35,8 @@ def unsupported(flow: Flow) -> list[Problem]:
 
 
 def _participant_problems(at: str, part: Participant) -> list[Problem]:
-    if not isinstance(part, LlmParticipant | HumanParticipant):
-        return [_problem(at, f"{part.kind} participants")]
+    if isinstance(part, AgentParticipant):
+        return [_problem(at, "agent participants")]
     return []
 
 
@@ -45,8 +44,6 @@ def _conversation_problems(at: str, conv: Conversation) -> list[Problem]:
     problems: list[Problem] = []
     if conv.timeout_s is not None:
         problems.append(_problem(f"{at}/timeout_s", "a conversation's timeout"))
-    if conv.result.source == "summary":
-        problems.append(_problem(f"{at}/result", "a summary result"))
     for where, tgt in conv.targets():
         if isinstance(tgt, Choose):
             problems.append(_problem(f"{at}/{where}", "choosing the next speaker"))

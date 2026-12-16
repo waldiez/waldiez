@@ -48,16 +48,29 @@ from waldiez.engine.core import Failure, FlowOutcome
 from waldiez.engine.ends import EndedError
 from waldiez.engine.events import DoneEvent, EndEvent, Event, Listener, SpeakingEvent, TurnEvent
 from waldiez.engine.native import Completer, ModelResolver, Operator
-from waldiez.engine.native.runtime import REPLY_AS_JSON, completer_for, routing_tools
+from waldiez.engine.native.runtime import (
+    DEFAULT_SUMMARY_PROMPT,
+    REPLY_AS_JSON,
+    completer_for,
+    routing_tools,
+)
 from waldiez.engine.native.support import UnsupportedTurnError
 from waldiez.engine.runtime import TurnFailedError
 from waldiez.engine.tools import Toolset
-from waldiez.flow.model import Conversation, Flow, HumanParticipant, JsonObject, LlmParticipant
+from waldiez.flow.model import (
+    Conversation,
+    Flow,
+    FunctionParticipant,
+    HumanParticipant,
+    JsonObject,
+    LlmParticipant,
+    Summary,
+)
 from waldiez.flow.templates import Names, as_text, render, render_object
 
 from .adapter import Adapter, Plan
-from .graph import ended, graph, turn_text
-from .models import CompleterConfig, Meter, Now, PersonConfig, Seat
+from .graph import EMPTY, VALUE, ended, graph, turn_text
+from .models import CompleterConfig, FunctionConfig, Meter, Now, PersonConfig, Seat
 from .tools import RoutingTool, flow_tools
 
 if TYPE_CHECKING:
@@ -70,6 +83,8 @@ logging.getLogger("ag2").addHandler(logging.NullHandler())
 START = "start"
 #: What a channel's own events are named (an invite, which a participant acks).
 CHANNEL_EVENTS = "ag2.channel."
+#: The name of the agent that writes a summary result.
+SUMMARY = "summary"
 #: A model's system prompt, as AG2 asks for it at each turn.
 SystemPrompt = Callable[[], Awaitable[str]]
 
@@ -140,6 +155,8 @@ class _Run:
     latest: dict[str, JsonValue] = field(default_factory=dict[str, JsonValue])
     #: The conversation's context, as the latest turn left it.
     context: JsonObject = field(default_factory=dict[str, JsonValue])
+    #: The conversation as an observer reads it, for a summary: the opening, then each turn.
+    transcript: list[str] = field(default_factory=list[str])
     #: Each agent's client, by its id.
     clients: "dict[str, AgentClient]" = field(default_factory=dict[str, "AgentClient"])
     #: The turns given and not yet taken (`Ag2Engine._give`).
@@ -192,6 +209,7 @@ class Ag2Engine:
         message = as_text(render(conv.start.message, names))
         hub = await Hub.open(MemoryKnowledgeStore(), expectation_sweep_interval=0)
         run = _Run(cid, conv, base, message, {}, Meter(), context=dict(conv.context))
+        run.transcript.append(message)
         plan = Plan(names=lambda _state, envelope: self._names(run, envelope))
         adapter = Adapter(plan)
         hub.register_adapter(adapter)
@@ -213,7 +231,7 @@ class Ag2Engine:
             run.channel = channel.channel_id
             _ = await channel.send(message)
             end, state = await self._follow(run, feed, adapter, channel.metadata)
-            result = self._result(run)
+            result = await self._result(run)
             event = EndEvent(cid, 0, end.reason, end.outcome, result, dict(state), run.meter.take())
             await self._tell(event)
             return result, end
@@ -231,17 +249,22 @@ class Ag2Engine:
         routing = routing_tools(self.flow, seat.handoffs, can_finish=seat.can_finish)
         tools = [RoutingTool(spec, seat.handoffs, seat.voice) for spec in routing]
         own: dict[str, str] = {}
+
+        def seeing() -> Awaitable[Now]:
+            return self._now(client, run)
+
         if isinstance(part, HumanParticipant):
             if self.operator is None:
                 raise UnsupportedTurnError.no_operator()
-            config = PersonConfig(part, self.operator, lambda: self._now(client, run), seat)
+            config = PersonConfig(part, self.operator, seeing, seat)
             agent = Agent(part.name, config=config, tools=tools)
+        elif isinstance(part, FunctionParticipant):
+            config = FunctionConfig(part, self._toolset(part.tool), seeing)
+            agent = Agent(part.name, config=config)
         else:
             llm = cast("LlmParticipant", part)  # the others are refused
             for tid in llm.tools:
-                toolset = self.tools.get(tid)
-                if toolset is None:
-                    raise UnsupportedTurnError.missing_tool(tid)
+                toolset = self._toolset(tid)
                 own |= {str(spec["name"]): tid for spec in toolset.specs}
                 tools += flow_tools([toolset])
             completer, params = completer_for(self.flow, llm.model, self.system, self.resolve)
@@ -261,6 +284,13 @@ class Ag2Engine:
         if seat.schema is not None:
             plan.structured.add(aid)
         return aid
+
+    def _toolset(self, tid: str) -> Toolset:
+        """The flow's tool ``tid``, as the run was given it."""
+        toolset = self.tools.get(tid)
+        if toolset is None:
+            raise UnsupportedTurnError.missing_tool(tid)
+        return toolset
 
     def _seat(self, run: _Run, pid: str) -> Seat:
         """What participant ``pid`` may do in its turns of ``run``'s conversation."""
@@ -307,7 +337,7 @@ class Ag2Engine:
             state = adapter.fold(item, state)
             run.context = _context(state)
             if item.event_type == EV_PACKET:
-                await self._turn(run, adapter, item)
+                await self._turn(run, item)
             following = state.expected_next_speaker
             if following is not None and state.turn_count < cap:
                 await self._tell(
@@ -328,12 +358,13 @@ class Ag2Engine:
         run.given.add(task)
         task.add_done_callback(run.given.discard)
 
-    async def _turn(self, run: _Run, adapter: Adapter, packet: Envelope) -> None:
+    async def _turn(self, run: _Run, packet: Envelope) -> None:
         speaker, text = run.pids[packet.sender_id], turn_text(packet)
         run.turn += 1
         run.last = (speaker, text)
-        run.value = adapter.value(packet.sender_id, text)
+        run.value = packet.event_data[VALUE]
         run.latest[speaker] = run.value
+        run.transcript.append(f"{self.flow.participants[speaker].name}: {text}")
         await self._tell(TurnEvent(run.cid, 0, run.turn, speaker, text, run.meter.take()))
 
     def _failed(self, run: _Run, problem: BaseException) -> EndedError:
@@ -358,11 +389,30 @@ class Ag2Engine:
         last: JsonObject = {"text": turn_text(packet), "speaker": run.pids[packet.sender_id]}
         return {**run.base, "context": run.context, "last": last}
 
-    def _result(self, run: _Run) -> JsonValue:
+    async def _result(self, run: _Run) -> JsonValue:
         spec = run.conv.result
         if spec.source == "participant":
             return run.latest.get(cast("str", spec.participant), "")
-        return run.value  # a summary is refused
+        if spec.source == "last":
+            return run.value
+        return await self._summary(run, Summary() if spec.summary is None else spec.summary)
+
+    async def _summary(self, run: _Run, summary: Summary) -> str:
+        """The conversation's result, written by a model from its transcript, as natively.
+
+        It is asked of an AG2 agent of its own, on the conversation's model, its
+        prompt rendered on the names the conversation ended with.
+        """
+        names: JsonObject = {**run.base, "context": run.context}
+        if run.last is not None:
+            names["last"] = {"text": run.last[1], "speaker": run.last[0]}
+        prompt = DEFAULT_SUMMARY_PROMPT if summary.prompt is None else summary.prompt
+        completer, params = completer_for(self.flow, summary.model, self.system, self.resolve)
+        config = CompleterConfig(completer, params, run.meter)
+        writer = Agent(SUMMARY, as_text(render(prompt, names)), config=config)
+        reply = await writer.ask("\n\n".join(run.transcript))
+        body = reply.body
+        return "" if body is None or body == EMPTY else body
 
     async def _tell(self, event: Event) -> None:
         if not isinstance(event, DoneEvent):

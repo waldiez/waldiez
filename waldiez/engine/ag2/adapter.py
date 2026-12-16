@@ -12,7 +12,8 @@ a turn, by what the conversation's `Plan` says of its speaker:
 - its ``writes``: the turn's value (a structured reply's object, else its text),
   as AG2's own context update, applied before the rules are read;
 - the flow's tools it called, by id, for ``tool_called``
-  (`waldiez.engine.ag2.graph.Called`).
+  (`waldiez.engine.ag2.graph.Called`);
+- its value, which a `function` participant's reply carries as it is (`VALUE`).
 
 A transition's ``set`` is applied when it is taken: after AG2 folds a packet by
 the graph's rules, the adapter finds the rule that held, as AG2 found it, and
@@ -36,7 +37,7 @@ from waldiez.engine.ends import EndedError
 from waldiez.engine.tools import FINISH_TOOL, HANDOFF_TOOL
 from waldiez.flow.templates import Names, render_object
 
-from .graph import CALLED, EMPTY, Setting
+from .graph import CALLED, EMPTY, VALUE, Setting
 from .tools import routed
 
 if TYPE_CHECKING:
@@ -80,17 +81,21 @@ class Adapter(WorkflowAdapter):
     ) -> Envelope:
         """The turn's packet: its text, its routing, its writes, the tools it called."""
         body = "" if reply.body is None else reply.body
+        said = reply.response.metadata
+        value = cast("JsonValue", said[VALUE]) if VALUE in said else self.value(sender_id, body)
         updates: dict[str, JsonValue] = {}
         key = self.plan.writes.get(sender_id)
         if key is not None:
-            updates[key] = self.value(sender_id, body)
+            updates[key] = value
         own = self.plan.tools.get(sender_id, {})
         called = [own[e.name] for e in events if isinstance(e, ToolCallEvent) and e.name in own]
+        called += cast("list[str]", said.get(CALLED, []))
         data: dict[str, JsonValue] = {
-            "routing": self._routing(routed(reply.response.metadata)),
+            "routing": self._routing(routed(said)),
             "context_updates": {"set": updates, "delete": []},
             "body": body if body != "" else EMPTY,
             CALLED: list(dict.fromkeys(called)),
+            VALUE: value,
         }
         return Envelope(
             channel_id=metadata.channel_id,

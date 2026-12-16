@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The AG2 engine: routing as AG2's graph, people, ends, and what it refuses."""
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pytest
 from ag2.events import ModelMessage, ModelRequest, ModelResponse, TextInput, ToolCallsEvent
@@ -12,13 +12,22 @@ from tests.ag2_scripted import People, Scripted, scripted
 from tests.conftest import put
 from waldiez.engine.ag2 import NOT_YET, unsupported
 from waldiez.engine.ag2.graph import EMPTY, ended
-from waldiez.engine.ag2.models import CompleterConfig, Meter, Now, PersonConfig, chat
+from waldiez.engine.ag2.models import (
+    CompleterConfig,
+    FunctionConfig,
+    Meter,
+    Now,
+    PersonConfig,
+    chat,
+)
 from waldiez.engine.native import Question
 from waldiez.engine.native.support import UnsupportedTurnError
-from waldiez.flow.model import HumanParticipant, JsonObject
+from waldiez.flow.model import FunctionParticipant, HumanParticipant, JsonObject
 
 if TYPE_CHECKING:
     from pydantic import JsonValue
+
+    from waldiez.engine.tools import Toolset
 
 WRITER: JsonObject = {"kind": "llm", "name": "Writer", "prompt": "Write on {input.text}."}
 CRITIC: JsonObject = {"kind": "llm", "name": "Critic", "prompt": ["Critique", "{last.text}"]}
@@ -177,6 +186,13 @@ async def test_a_person_who_does_not_answer_fails_the_conversation() -> None:
     assert outcome.failure is not None
     assert "Pat" in outcome.failure.reason
     assert run.said()[-2]["outcome"] == "failure"
+    put(raw, "conversations.c.start.speaker", "critic")  # no turn is taken, but a summary is
+    put(raw, "conversations.c.result", {"from": "summary", "summary": {"model": "writer"}})
+    first = scripted(raw, {"writer": ["nothing was said"]})
+    first.people.ask = silent  # type: ignore[method-assign]
+    _ = await first.engine().run({"text": "bees"})
+    assert first.said()[-2]["result"] == "nothing was said"
+    assert first.llms["writer"].calls == [[{"role": "user", "content": "bees"}]]
 
 
 async def test_a_model_that_breaks_stops_the_run() -> None:
@@ -217,7 +233,9 @@ def test_the_configs_are_wactorzs_not_ag2s() -> None:
     model = CompleterConfig(Scripted([""]), {}, Meter())
     pat = HumanParticipant(kind="human", name="Pat")
     person = PersonConfig(pat, People({"pat": ["hi"]}, {}), seeing)
-    for config in (model, person):
+    check = FunctionParticipant(kind="function", name="Check", tool="t")
+    function = FunctionConfig(check, cast("Toolset", object()), seeing)
+    for config in (model, person, function):
         assert (config.model, config.copy()) == (None, config)
         with pytest.raises(NotImplementedError):
             _ = config.provider
@@ -270,7 +288,6 @@ def test_what_this_stage_does_not_run_is_said_where_it_is() -> None:
         "/agent/max_run_turns": NOT_YET.format("a run's turn cap"),
         "/participants/fn": NOT_YET.format("agent participants"),
         "/conversations/c/timeout_s": NOT_YET.format("a conversation's timeout"),
-        "/conversations/c/result": NOT_YET.format("a summary result"),
         "/conversations/c/routing/transitions/0/then": NOT_YET.format("choosing the next speaker"),
         "/conversations/c/routing/transitions/1/then": NOT_YET.format("sub-conversations"),
     }

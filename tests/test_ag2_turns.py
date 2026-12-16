@@ -7,10 +7,16 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from tests.ag2_scripted import Line, scripted
+from tests.ag2_scripted import CALL_COST, Line, scripted
 from tests.conftest import put
 from tests.test_ag2 import PERSON, doc, turns
-from waldiez.engine.native.runtime import MAX_TOOL_ROUNDS, REPLY_AGAIN, REPLY_RETRIES
+from waldiez.engine.events import EndEvent
+from waldiez.engine.native.runtime import (
+    DEFAULT_SUMMARY_PROMPT,
+    MAX_TOOL_ROUNDS,
+    REPLY_AGAIN,
+    REPLY_RETRIES,
+)
 from waldiez.engine.native.support import UnsupportedTurnError
 from waldiez.engine.tools import FINISH_TOOL, HANDOFF_TOOL, ToolError, ToolSpec
 from waldiez.flow.model import JsonObject
@@ -45,9 +51,12 @@ class Lookup:
         """What it found, or why it found nothing."""
         assert name == "lookup"
         self.called.append(dict(arguments))
-        if arguments.get("q") == "bad":
+        q = str(arguments.get("q"))
+        if q == "bad":
             raise ToolError(NOT_FOUND)
-        return {"found": str(arguments.get("q"))}
+        if q.startswith("say "):
+            return q.removeprefix("say ")
+        return {"found": q}
 
 
 def with_tool(routing: JsonObject) -> JsonObject:
@@ -214,3 +223,71 @@ async def test_a_model_hands_off_only_to_whom_it_may() -> None:
     refused = writer.calls[1][-1]
     assert (refused["content"], refused["is_error"]) == ("`to` must be one of: critic", True)
     assert FINISH_TOOL not in writer.offered[0]
+
+
+def with_checker(routing: JsonObject) -> JsonObject:
+    """The writer, and a function in the critic's place: the tool ``t`` on the writer's text."""
+    raw = doc(routing)
+    put(raw, "tools", {"t": TOOL})
+    checker: JsonObject = {"kind": "function", "name": "Checker", "tool": "t"}
+    put(raw, "participants.critic", {**checker, "args": {"q": "{last.text}"}, "writes": "found"})
+    return raw
+
+
+async def test_a_function_calls_its_tool_and_its_value_is_kept_as_it_is() -> None:
+    routing: JsonObject = {
+        "transitions": [
+            {
+                "id": "checked",
+                "when": {"kind": "tool_called", "tool": "t"},
+                "then": {"kind": "terminate", "reason": "checked"},
+            }
+        ],
+        "default": {"kind": "round_robin"},
+    }
+    run = scripted(with_checker(routing), {"writer": ["bees"]})
+    tool = Lookup()
+    outcome = await run.engine({"t": tool}).run({"text": "x"})
+    assert tool.called == [{"q": "bees"}]
+    assert turns(run.said()) == [("writer", "bees"), ("critic", '{"found": "bees"}')]
+    end = run.said()[-2]
+    assert (end["reason"], end["context"]) == ("checked", {"found": {"found": "bees"}})
+    assert outcome.result == {"found": "bees"}
+    said = scripted(with_checker(routing), {"writer": ["say 5"]})
+    assert (await said.engine({"t": Lookup()}).run({"text": "x"})).result == "5"  # not 5
+    empty = scripted(with_checker(routing), {"writer": ["say "]})
+    _ = await empty.engine({"t": Lookup()}).run({"text": "x"})
+    assert turns(empty.said())[-1] == ("critic", "")
+
+
+async def test_a_function_whose_tool_was_not_given_is_refused() -> None:
+    run = scripted(with_checker({"transitions": []}), {})
+    with pytest.raises(UnsupportedTurnError, match="t"):
+        _ = await run.engine().run({"text": "x"})
+
+
+async def test_a_summary_is_written_from_the_transcript_on_its_model() -> None:
+    raw = doc({"transitions": [], "default": {"kind": "round_robin"}}, max_turns=2)
+    summary: JsonObject = {
+        "prompt": "Sum up {input.text}, after {last.speaker}.",
+        "model": "critic",
+    }
+    put(raw, "conversations.c.result", {"from": "summary", "summary": summary})
+    run = scripted(raw, {"writer": ["v1"], "critic": ["ok", "a summary"]})
+    outcome = await run.engine().run({"text": "bees"})
+    assert outcome.result == "a summary"
+    critic = run.llms["critic"]
+    assert critic.prompts[-1] == "Sum up bees, after critic."
+    content = "bees\n\nWriter: v1\n\nCritic: ok"
+    assert critic.calls[-1] == [{"role": "user", "content": content}]
+    end = next(e for e in run.events if isinstance(e, EndEvent))
+    assert (end.result, end.cost_usd) == ("a summary", CALL_COST)  # the summary's call
+
+
+async def test_a_summary_on_the_default_prompt_may_say_nothing() -> None:
+    raw = doc({"transitions": [], "default": {"kind": "terminate", "reason": "one"}})
+    put(raw, "conversations.c.result", {"from": "summary", "summary": {"model": "writer"}})
+    run = scripted(raw, {"writer": ["v1", ""]})
+    outcome = await run.engine().run({"text": "bees"})
+    assert outcome.result == ""
+    assert run.llms["writer"].prompts[-1] == DEFAULT_SUMMARY_PROMPT

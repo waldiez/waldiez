@@ -75,6 +75,9 @@ EMPTY = "\u200b"
 Spec = dict[str, JsonValue]
 #: Where a turn's packet lists the tools it called, by id (`Called`).
 CALLED = "waldiez_called"
+#: Where a turn's packet holds its value: a structured reply's object, a function's
+#: return, else its text (`waldiez.engine.ag2.adapter`).
+VALUE = "waldiez_value"
 
 
 def turn_text(envelope: Envelope) -> str:
@@ -307,6 +310,7 @@ __all__ = [
     "CONDITIONS",
     "EMPTY",
     "TARGETS",
+    "VALUE",
     "Called",
     "ContextAt",
     "Each",
