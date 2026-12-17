@@ -91,7 +91,7 @@ class Agent(waldiez.build(FLOW, folder=Path(__file__).resolve().parent)):
 
 def run_text(folder: Folder) -> str:
     """``run.py``: the flow run once, in this process, with the folder's ``.env``."""
-    return f'''"""Run {_in_docstring(folder.flow.name)} once, here: no wactorz, no broker.
+    return f'''"""Run {in_docstring(folder.flow.name)} once, here: no wactorz, no broker.
 
     python {RUN_SCRIPT} "the input"
 
@@ -132,12 +132,16 @@ def requirements(folder: Folder) -> str:
     if folder.system_model:
         named = ", ".join(f"{p}: wactorz[{e}]" for p, e in PROVIDER_EXTRAS.items())
         lines.append(f"# and the extra of the provider wactorz runs with, if it has one ({named})")
-    packages: list[str] = [] if flow.agent.requires is None else list(flow.agent.requires.packages)
+    return "\n".join([*lines, *packages(flow)]) + "\n"
+
+
+def packages(flow: Flow) -> list[str]:
+    """The packages ``flow`` asks for itself and for its module tools, each once."""
+    found: list[str] = [] if flow.agent.requires is None else list(flow.agent.requires.packages)
     for tool in flow.tools.values():
         if isinstance(tool, ModuleTool):
-            packages += tool.requires
-    lines += list(dict.fromkeys(packages))
-    return "\n".join(lines) + "\n"
+            found += tool.requires
+    return list(dict.fromkeys(found))
 
 
 def env_example(folder: Folder) -> str:
@@ -154,11 +158,17 @@ def env_example(folder: Folder) -> str:
             "LLM_MODEL=",
             f"{SHARED_KEY}=",
         ]
-    for need in folder.needs:
+    return "\n".join(lines + need_lines(folder.needs)) + "\n"
+
+
+def need_lines(needs: list[Need]) -> list[str]:
+    """Each variable a flow needs, after what needs it."""
+    lines: list[str] = []
+    for need in needs:
         first, *others = need.variables
         lines += ["", f"# {need.pointer}" + ("" if others == [] else f" (or {', '.join(others)})")]
         lines.append(f"{first}=")
-    return "\n".join(lines) + "\n"
+    return lines
 
 
 def readme(folder: Folder, files: list[str], copied: list[str]) -> str:
@@ -232,7 +242,7 @@ at the terminal. The options of `waldiez run` may follow (`--llm fake`: no model
 """
 
 
-def _in_docstring(text: str) -> str:
+def in_docstring(text: str) -> str:
     """``text`` as it can stand in a docstring: no quote or backslash to end or escape it."""
     return text.replace("\\", "/").replace('"', "'")
 
@@ -255,7 +265,10 @@ __all__ = [
     "env_example",
     "flow_literal",
     "flow_text",
+    "in_docstring",
     "module_text",
+    "need_lines",
+    "packages",
     "provider_extras",
     "readme",
     "requirements",

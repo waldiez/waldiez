@@ -32,15 +32,39 @@ def with_imported(folder: Path, modules: list[Path]) -> list[Path]:
     return found
 
 
-def _imported(folder: Path, module: Path) -> Iterator[str]:
-    """The names ``module`` imports from the top of ``folder``."""
+def imports_beside(folder: Path, module: Path) -> bool:
+    """Whether ``module`` imports another from the top of ``folder``."""
+    return next(_imported(folder, module), None) is not None
+
+
+def imports_package(module: Path, package: str) -> bool:
+    """Whether ``module``, a file or a package, imports the installed ``package``."""
+    for _, tree in _trees(module):
+        for node in ast.walk(tree):
+            names: list[str] = []
+            if isinstance(node, ast.Import):
+                names = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module is not None:
+                names = [node.module]
+            if any(name.partition(".")[0] == package for name in names):
+                return True
+    return False
+
+
+def _trees(module: Path) -> Iterator[tuple[Path, ast.Module]]:
+    """Each file of ``module``, a file or a package, read as Python."""
     for file in sorted(module.rglob("*.py")) if module.is_dir() else [module]:
-        # One dot is the file's own package: the folder, for a file directly in it.
-        to_the_top = len(file.relative_to(folder).parts)
         try:
-            tree = ast.parse(file.read_bytes())
+            yield file, ast.parse(file.read_bytes())
         except (SyntaxError, ValueError):  # said when it is imported
             continue
+
+
+def _imported(folder: Path, module: Path) -> Iterator[str]:
+    """The names ``module`` imports from the top of ``folder``."""
+    for file, tree in _trees(module):
+        # One dot is the file's own package: the folder, for a file directly in it.
+        to_the_top = len(file.relative_to(folder).parts)
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom) and node.level == to_the_top:
                 if node.module is None:
@@ -61,4 +85,10 @@ def missing_modules(flow: Flow, folder: Path) -> list[Problem]:
     return found
 
 
-__all__ = ["missing_modules", "module_beside", "with_imported"]
+__all__ = [
+    "imports_beside",
+    "imports_package",
+    "missing_modules",
+    "module_beside",
+    "with_imported",
+]

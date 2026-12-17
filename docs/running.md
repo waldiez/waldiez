@@ -64,10 +64,23 @@ route, ends the same way, and gives the same output as on the native engine; its
 models are the same, and so is what they cost. What a model is shown of the
 conversation is AG2's own view of it.
 
-It runs on wactorz too: `waldiez export --engine ag2` writes a folder whose agent runs
-the flow on AG2 (its `requirements.txt` asks for `waldiez[ag2]`), and
-`waldiez run --wactorz --engine ag2` runs it there once. A flow with `agent`
-participants needs that, as on the native engine: they ask other wactorz agents.
+`waldiez export --engine ag2` writes the flow out as AG2 code, which runs without waldiez:
+
+```sh
+waldiez export examples/reflection/reflection.waldiez --engine ag2 -o reflection-code
+```
+
+Its participants are in `agents.py`, as AG2 agents, and its conversations in `flow.py`,
+each with its AG2 `TransitionGraph`; the `workflow` folder beside them has what they need
+beyond AG2. The code is yours to read and change: `python run.py "the input"` runs it, once
+its `requirements.txt` is installed and its `.env` filled in. Two things need wactorz, and
+are refused: a flow with `agent` participants, which ask wactorz agents, and an MCP server
+named by a deployment.
+
+It runs on wactorz too: `waldiez export --engine ag2 --agent` writes the
+[agent's folder](#deploy-it-export), whose agent runs the flow on AG2 (its
+`requirements.txt` asks for `waldiez[ag2]`), and `waldiez run --wactorz --engine ag2` runs
+it there once. A flow with `agent` participants needs that, as on the native engine.
 
 A run on AG2 is not held step by step (`--step`), and on wactorz it is neither recorded
 to replay nor resumed: one that was going when its agent stopped is told as stopped when

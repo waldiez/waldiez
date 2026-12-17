@@ -81,42 +81,56 @@ ModuleName = Annotated[
     str | None,
     typer.Option("--module", help="The agent module's name (default: the agent's, snake case)."),
 ]
+AsAgent = Annotated[
+    bool,
+    typer.Option(
+        "--agent",
+        help="For the AG2 engine: the agent for wactorz, which runs the flow on AG2, rather"
+        " than AG2 code of its own. For the native engine it is always the agent.",
+    ),
+]
 Force = Annotated[bool, typer.Option("--force", help="Write over the folder's files.")]
 
 
 @app.command(
     name="export",
     epilog=examples(
-        "waldiez export review.waldiez", "waldiez export review.waldiez -o agents/review --force"
+        "waldiez export review.waldiez",
+        "waldiez export review.waldiez -o agents/review --force",
+        "waldiez export review.waldiez --engine ag2   # AG2 code, no waldiez needed",
     ),
 )
-def export_command(
+def export_command(  # noqa: PLR0913, PLR0917  # each is one of the command's options
     flow: FlowFile,
     output: ExportTo = None,
     module: ModuleName = None,
     force: Force = False,  # noqa: FBT002  # typer reads an option's default here
     engine: EngineOption = None,
+    agent: AsAgent = False,  # noqa: FBT002  # typer reads an option's default here
 ) -> None:
     """Write a flow out as a folder that runs it here, and as an agent for wactorz.
 
     The folder holds the flow (flow.waldiez) and run.py, which runs it once in
     this process; the agent's module (the flow inside it); the modules its
-    module tools import; requirements.txt, .env.example and a README. Exits 1,
-    writing nothing, when the flow cannot be exported.
+    module tools import; requirements.txt, .env.example and a README. With
+    --engine ag2 it is AG2 code instead, which needs no waldiez to run. Exits
+    1, writing nothing, when the flow cannot be exported.
     """
     try:
-        done = export(flow, output, module=module, force=force, engine=engine)
+        done = export(flow, output, module=module, force=force, engine=engine, agent=agent)
     except (FlowError, ExportError) as refused:
         typer.echo(f"{flow}: not exported: {refused}", err=True)
         raise typer.Exit(1) from None
-    typer.echo(f"{flow}: exported to {done.folder}/ as {done.module}")
+    what = "AG2 code" if done.module == "" else done.module
+    typer.echo(f"{flow}: exported to {done.folder}/ as {what}")
     for name in done.written:
         typer.echo(f"  {name}")
     for warning in done.warnings:
         typer.echo(f"  {warning}")
     if done.here_command is not None:
         typer.echo(f"Run it here, from the folder: {done.here_command}")
-    typer.echo(f"Run it on wactorz, from the folder: {done.run_command}")
+    if done.run_command != "":
+        typer.echo(f"Run it on wactorz, from the folder: {done.run_command}")
 
 
 def validation(flow: Path, path: DeployPath, engine: EngineName | None = None) -> list[Problem]:

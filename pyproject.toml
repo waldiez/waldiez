@@ -250,13 +250,32 @@ layers = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "Inside the export: the folder, then what its files say, then the agent class"
+name = "Inside the export: the folder, the AG2 code, then what its files say, then the agent class"
 type = "layers"
 containers = ["waldiez.export"]
 layers = [
     "folder",
+    "ag2_folder",
+    "ag2_graphs",
+    "ag2_agents",
+    "code",
     "texts",
-    "bind",
+    "bind | errors",
+]
+
+[[tool.importlinter.contracts]]
+name = "What is copied into an exported AG2 folder runs without waldiez"
+type = "forbidden"
+source_modules = ["waldiez.export._workflow"]
+forbidden_modules = [
+    "wactorz",
+    "waldiez.agent",
+    "waldiez.cli",
+    "waldiez.command",
+    "waldiez.edit",
+    "waldiez.engine",
+    "waldiez.flow",
+    "waldiez.tools",
 ]
 
 [[tool.importlinter.contracts]]

@@ -268,7 +268,7 @@ async def launched(
         source = _unscheduled(flow)
     with tempfile.TemporaryDirectory(prefix="waldiez-run-") as tmp:
         state = Path(tmp)
-        exported = export(source, state / "agent", origin=origin, engine=how.engine)
+        exported = export(source, state / "agent", origin=origin, engine=how.engine, agent=True)
         port = free_port()
         command = wactorz_command(port, how) if how.command is None else how.command(port)
         env = wactorz_env(how, exported.folder, exported.module, state)

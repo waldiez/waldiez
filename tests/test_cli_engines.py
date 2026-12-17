@@ -98,7 +98,8 @@ def test_validate_says_what_its_engine_cannot_run(tmp_path: Path) -> None:
 def test_export_is_for_the_flows_engine_or_the_one_asked_for(tmp_path: Path) -> None:
     flow = str(on_ag2(tmp_path))
     assert cli("export", flow, "-o", str(tmp_path / "own"))[0] == 0
-    assert "waldiez[ag2]==" in (tmp_path / "own" / "requirements.txt").read_text("utf-8")
+    assert "ag2[anthropic]>=" in (tmp_path / "own" / "requirements.txt").read_text("utf-8")
+    assert (tmp_path / "own" / "agents.py").is_file()  # AG2 code
     code, out, _err = cli("export", flow, "-o", str(tmp_path / "out"), "--engine", "wactorz")
     assert code == 0
     assert "waldiez[ag2]" not in (tmp_path / "out" / "requirements.txt").read_text("utf-8")

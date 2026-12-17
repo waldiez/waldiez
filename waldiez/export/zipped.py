@@ -40,7 +40,7 @@ def zipped(document: JsonObject, *, origin: Path) -> Zipped:
     agent = load(document).flow.agent.name
     with tempfile.TemporaryDirectory(prefix="waldiez-export-") as tmp:
         root = Path(tmp)
-        exported = export(document, root / "agent", origin=origin)
+        exported = export(document, root / "agent", origin=origin, agent=True)
         held = io.BytesIO()
         with zipfile.ZipFile(held, "w", zipfile.ZIP_DEFLATED) as archive:
             for path in sorted(exported.folder.rglob("*")):
