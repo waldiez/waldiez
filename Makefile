@@ -73,7 +73,7 @@ help:
 	@echo "check         what CI runs: py-check, js-check, md-lint and docs-check"
 	@echo "e2e-setup     what e2e needs, once: its extra, and a browser"
 	@echo "e2e           what a person does with waldiez, on the real thing (e2e/README.md)"
-	@echo "try-examples  every example on a real model, judged: it costs (EXAMPLES=, LLM=, MODEL=, MOST_USD=)"
+	@echo "try-examples  every example on a real model, judged: it costs (EXAMPLES=, LLM=, MODEL=, ENGINE=, MOST_USD=)"
 	@echo "package       what a release uploads, into dist/; package-check installs and tries it"
 	@echo "image         the container image (CONTAINERS=docker|podman, IMAGE=); image-check tries it too, image-scan"
 	@echo "              looks it up for known vulnerabilities (trivy)"
@@ -200,10 +200,11 @@ image-scan:
 		$(call tool-image,trivy) image --quiet --scanners vuln --severity CRITICAL,HIGH \
 		--ignore-unfixed --ignorefile /trivyignore.yaml --exit-code 1 $(IMAGE)
 
-# On the settings file's model, or LLM= and MODEL=; EXAMPLES= names some instead of all.
+# On the settings file's model, or LLM= and MODEL=; EXAMPLES= names some instead of all;
+# ENGINE=ag2 runs them on AG2.
 try-examples:
 	$(PY) -m e2e.try_examples $(EXAMPLES) --most-usd $(MOST_USD) \
-		$(if $(LLM),--llm $(LLM)) $(if $(MODEL),--model $(MODEL))
+		$(if $(LLM),--llm $(LLM)) $(if $(MODEL),--model $(MODEL)) $(if $(ENGINE),--engine $(ENGINE))
 
 # ── frontend ──────────────────────────────────────────────────────────────────
 

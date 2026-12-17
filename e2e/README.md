@@ -44,6 +44,7 @@ flow of a folder, edits one, and starts wactorz with the tab. `CONTAINERS=podman
 make try-examples                                  # all, on the model in .env
 make try-examples EXAMPLES="planning purchases"
 make try-examples LLM=ollama MODEL=qwen2.5:7b
+make try-examples ENGINE=ag2                       # on AG2
 ```
 
 This calls a paid model unless yours is local. `MOST_USD` (5 by default) is when it stops asking
@@ -51,7 +52,11 @@ the model to answer and judge; runs already going still finish.
 
 Each example runs on the input its flow gives as an example. Where it asks a person, a model
 answers from a brief, so a run goes to its end. A model then judges the run against what the
-example's README promises. `out/examples/README.md` has the result, beside each transcript. The
-judge can be wrong: read the transcript of what it doubts.
+example's README promises.
+
+`out/examples/report.html` is the report, and the command ends with its address. It has each
+example's last run in full: what it should do, its input, every turn, what its person was asked
+and answered, its output, its log, and what the judge doubts. Running some again leaves the others
+in it. The judge can be wrong, so read what was said.
 
 Some need the network, and `react-search` a `TAVILY_API_KEY`.
