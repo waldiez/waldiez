@@ -361,7 +361,7 @@ class Ag2Engine:
         cap = run.conv.turn_cap + 1
         run_cap = self.flow.agent.max_run_turns
         while True:
-            item = await feed.items.get()
+            item = await feed.next()
             if isinstance(item, Failed):
                 return self._failed(run, item.problem)
             if isinstance(item, Closed):

@@ -5,10 +5,13 @@ Each flow is run on both engines with the same scripts: the events, results and
 output must be the same.
 """
 
-from collections.abc import Mapping
-from typing import TYPE_CHECKING
+import asyncio
+import contextlib
+from collections.abc import Awaitable, Callable, Mapping
+from typing import TYPE_CHECKING, cast
 
 import pytest
+from ag2.network.client import AgentClient
 
 from tests.ag2_scripted import Line, Scripts, scripted
 from tests.conftest import put
@@ -259,3 +262,31 @@ async def test_a_pick_that_cannot_be_made() -> None:
     nobody = scripted(picking({"participant": "pat"}), {"writer": ["v1"]})
     with pytest.raises(UnsupportedTurnError):
         _ = await Ag2Engine(nobody.flow, None, nobody.resolve).run({"text": "x"})
+
+
+def losing_its_deadline(monkeypatch: pytest.MonkeyPatch) -> JsonObject:
+    """A flow whose deadline comes while AG2 opens its channel, which loses the cancellation.
+
+    Python 3.11's ``asyncio.wait_for``, which AG2 opens it with, can.
+    """
+    opening = AgentClient.open
+
+    async def losing(self: AgentClient, *given: object, **named: object) -> object:
+        channel = await cast("Callable[..., Awaitable[object]]", opening)(self, *given, **named)
+        with contextlib.suppress(asyncio.CancelledError):
+            await asyncio.sleep(SLOW)
+        return channel
+
+    monkeypatch.setattr(AgentClient, "open", losing)
+    raw = doc({"transitions": [], "default": {"kind": "stay"}}, max_turns=2)
+    put(raw, "conversations.c.timeout_s", SHORT)
+    return raw
+
+
+async def test_a_deadline_ag2_loses_still_ends_its_conversation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run = scripted(losing_its_deadline(monkeypatch), {"writer": ["v1"]})
+    _ = await run.engine().run({"text": "bees"})
+    said = [(e["event"], e.get("reason")) for e in run.said()]
+    assert said == [("end", "timeout"), ("done", "timeout")]

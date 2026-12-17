@@ -10,7 +10,7 @@ goes, as the native engine keeps it: the history, the context, the turns.
 import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from ag2.network.channel import ChannelMetadata
 from ag2.network.client.handlers import default_handler
@@ -47,6 +47,11 @@ class Closed:
     reason: str
 
 
+def _cancellations() -> int:
+    """How many cancellations this task was sent and has not dealt with."""
+    return cast("asyncio.Task[object]", asyncio.current_task()).cancelling()
+
+
 class Feed(BaseHubListener):
     """What the hub accepted on the run's channel, and the turns that failed, in order."""
 
@@ -54,6 +59,18 @@ class Feed(BaseHubListener):
         """An empty feed, which the hub it is registered with fills."""
         super().__init__()
         self.items: asyncio.Queue[Envelope | Failed | Closed] = asyncio.Queue()
+        self._cancelled: int = _cancellations()
+
+    async def next(self) -> Envelope | Failed | Closed:
+        """The next of them, or the cancellation this task was sent and AG2 lost.
+
+        AG2 opens a channel with ``asyncio.wait_for``, which on Python 3.11 drops a
+        cancellation that comes with what it waits for: the conversation's deadline,
+        sent once, would never end it.
+        """
+        if _cancellations() > self._cancelled:
+            raise asyncio.CancelledError
+        return await self.items.get()
 
     @override
     async def on_envelope_posted(self, envelope: Envelope, metadata: ChannelMetadata) -> None:

@@ -10,7 +10,7 @@ from tests.ag2_scripted import Line, scripted
 from tests.conftest import obj, put
 from tests.flow_code import CODE, Code
 from tests.test_ag2 import PERSON, doc, turns
-from tests.test_ag2_runs import SHORT, SLOW, calling, picking
+from tests.test_ag2_runs import SHORT, SLOW, calling, losing_its_deadline, picking
 from tests.test_ag2_turns import CALLED_T, SCHEMA, with_checker
 from waldiez.engine.native.runtime import MAX_TOOL_ROUNDS, REPLY_RETRIES
 from waldiez.flow.model import JsonObject
@@ -353,3 +353,12 @@ async def test_a_model_hands_off_only_to_whom_it_may(code: Code, tmp_path: Path)
     told = str(run.llms["writer"].calls[1][-1]["content"])
     assert "critic" in told
     assert "nobody" not in told.replace("'nobody' is not one of", "")
+
+
+async def test_a_deadline_ag2_loses_still_ends_its_conversation(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    run = scripted(losing_its_deadline(monkeypatch), {"writer": ["v1"]})
+    events = await Code("ag2").run(run, tmp_path / "out", {"text": "bees"})
+    said = [(e["event"], e.get("reason")) for e in events]
+    assert said == [("end", "timeout"), ("done", "timeout")]

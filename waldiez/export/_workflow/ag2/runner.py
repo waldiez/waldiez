@@ -85,12 +85,29 @@ class Flow(runs.Flow[ModelConfig]):
         return "" if said is None else said
 
 
+def _cancellations() -> int:
+    """How many cancellations this task was sent and has not dealt with."""
+    return cast("asyncio.Task[object]", asyncio.current_task()).cancelling()
+
+
 class _Feed(BaseHubListener):
     """What the hub reports of the channel: each envelope, a turn that failed, its close."""
 
     def __init__(self) -> None:
         super().__init__()
         self.items: asyncio.Queue[Envelope | End | BaseException] = asyncio.Queue()
+        self._cancelled: int = _cancellations()
+
+    async def next(self) -> Envelope | End | BaseException:
+        """The next of them, or the cancellation this task was sent and AG2 lost.
+
+        AG2 opens a channel with ``asyncio.wait_for``, which on Python 3.11 drops a
+        cancellation that comes with what it waits for: the conversation's deadline,
+        sent once, would never end it.
+        """
+        if _cancellations() > self._cancelled:
+            raise asyncio.CancelledError
+        return await self.items.get()
 
     @override
     async def on_envelope_posted(self, envelope: Envelope, metadata: ChannelMetadata) -> None:
@@ -198,7 +215,7 @@ class _Channel:
     async def _follow(self, feed: _Feed, adapter: Adapter, state: WorkflowState, cap: int) -> End:
         """Each turn told as AG2 accepts it, and the next given, to the conversation's end."""
         while True:
-            item = await feed.items.get()
+            item = await feed.next()
             if isinstance(item, End):
                 return item
             if isinstance(item, BaseException):
