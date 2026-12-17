@@ -57,9 +57,10 @@ Keep a pull request to one change, and give it a title as
 [Conventional Commits](https://www.conventionalcommits.org/) has them:
 `fix(edit): keep the folder's order`.
 
-An example is a folder in `examples/`, with its flow, a README, a notebook, and its tools if it
-has any. `tests/test_example_folders.py` runs each on canned replies, and `make try-examples`
-on a real model.
+An example is a folder in `examples/`: [how to add one](examples/README.md#add-an-example).
+After a change to a flow there, `python -m scripts.notebooks` writes its notebook again.
+`tests/test_example_folders.py` runs each on canned replies, and `make try-examples` on a real
+model.
 
 ## A release
 

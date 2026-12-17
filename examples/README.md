@@ -14,6 +14,18 @@ waldiez edit examples/reflection/reflection.waldiez
 `--llm fake` tries a flow with no model or key. A flow's notebook needs
 `pip install "waldiez[notebook]>=0.8.0a0"`, and draws the run live in the cell.
 
+To have one as Python code, to read, run or build on, export it:
+
+```sh
+cd examples/reflection
+waldiez export reflection.waldiez -o exported/wactorz
+waldiez export reflection.waldiez --engine ag2 -o exported/ag2
+```
+
+Each folder is whole, a project of its own: its README says how to run it, use its agents and
+change it. [As code](../docs/running.md#as-code-export) says more. Git ignores `exported/` here:
+export to a folder outside the repository to keep your changes.
+
 | Example | Shows |
 | --- | --- |
 | [Standup comedians](standup-comedians/) | a two-participant chat, ending on what is said |
@@ -35,3 +47,16 @@ waldiez edit examples/reflection/reflection.waldiez
 | [The gardener and the greenhouse](gardener/) | a wactorz agent taking turns in a flow: asked, told what to do, and asked again |
 | [The morning paper](morning-paper/) | a flow on a schedule, which publishes what it made only once a checker has compared it with its source |
 | [Purchase requests](purchases/) | a person approving a step, only when it is needed, for as long as it takes; requests taken from a topic |
+
+## Add an example
+
+1. Make a folder here, with the flow (`<name>/<name>.waldiez`; the flow's `id` is `<name>` too)
+   and, if it has module tools, their `tools.py`. Give the flow's `input_schema` an example: the
+   notebook and the tests start from it.
+2. Write its `README.md`: what it shows, and how to run it.
+3. List it in the table above, in `docs/examples.md`, and in `docs/nav.toml`.
+4. `python -m scripts.notebooks` writes its notebook. Run it again after each change to the flow.
+5. Take its pictures for the README (`canvas-light.webp`, `canvas-dark.webp`), as the top of
+   `docs/screenshots.py` says.
+6. `make py-test` says what is missing. `make try-examples EXAMPLES=<name>` runs it on a real
+   model, which costs; a person in the flow needs their answers in `e2e/try_examples.py`.

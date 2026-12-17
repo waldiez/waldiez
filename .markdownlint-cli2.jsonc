@@ -5,5 +5,5 @@
     "MD013": { "line_length": 100, "tables": false }
   },
   "globs": ["**/*.md"],
-  "ignores": ["**/node_modules/**", ".local/**", ".venv/**", "frontend/react/docs/**", "e2e/out/**"]
+  "ignores": ["**/node_modules/**", "examples/*/exported/**", ".local/**", ".venv/**", "frontend/react/docs/**", "e2e/out/**"]
 }

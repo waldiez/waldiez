@@ -31,6 +31,9 @@ htmlcov/
 # The docs site, built by `make docs` (scripts/docs); docs.yaml publishes it.
 /site/
 
+# An example exported as code, to try (examples/README.md).
+/examples/*/exported/
+
 # Built from frontend/panel (`make build`); shipped in the wheel as an artifact.
 waldiez/ext/panel.js
 # Built from frontend/widget (`make build`); the notebook view's script, shipped the same way.
