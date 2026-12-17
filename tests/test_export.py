@@ -7,7 +7,9 @@ import importlib
 import json
 import shutil
 import sys
+from importlib import metadata
 from pathlib import Path
+from types import ModuleType
 from typing import TYPE_CHECKING, cast
 
 import pytest
@@ -354,3 +356,63 @@ def test_an_agent_on_ag2_requires_its_extra() -> None:
     raw = read(REVIEW)
     raw["engine"] = "ag2"
     assert requirement(load(raw).flow) == f"waldiez[ag2]=={waldiez.__version__}"
+
+
+IMPORTING = '''"""A tool, and all the ways to import."""
+
+import json
+from typing import TYPE_CHECKING
+
+import chess.pgn
+import PIL.Image
+from pydantic import BaseModel
+
+import beside
+from .beside import up
+
+if TYPE_CHECKING:
+    import for_types
+else:
+    import not_for_types
+
+try:
+    import quicker
+except ImportError:
+    quicker = None
+
+try:
+    import tried
+except OSError:
+    raise
+
+try:
+    import anything
+except:
+    anything = None
+
+
+def look() -> None:
+    """Look."""
+    import inside
+'''
+
+
+@pytest.mark.parametrize("agent", [False, True])
+def test_a_package_a_tool_imports_and_nothing_asks_for_is_warned_of(
+    *, agent: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    here = {"PIL": ["Pillow"], "chess": ["chess"], "pydantic": ["pydantic"]}
+    monkeypatch.setattr(metadata, "packages_distributions", lambda: here)
+    # An export imports the tools, so what they import first is there.
+    for name in ("chess", "chess.pgn", "PIL", "PIL.Image", "beside", "not_for_types", "tried"):
+        monkeypatch.setitem(sys.modules, name, ModuleType(name))
+    raw = read(REVIEW)
+    put(raw, "tools", {"look": {"kind": "module", "ref": "eyes:look", "requires": ["chess>=1"]}})
+    _ = (tmp_path / "eyes.py").write_text(IMPORTING, "utf-8")
+    _ = (tmp_path / "beside.py").write_text("import wactorz\n\nup = 1\n", "utf-8")
+    done = export(raw, tmp_path / "out", origin=tmp_path, engine="wactorz", agent=agent)
+    says = "warning: eyes.py imports {}, which requirements.txt does not ask for:"
+    says += " put {} in the `requires` of its tool"
+    unknown = "the package it is from"
+    wanted = [("PIL", '"pillow"'), *((n, unknown) for n in ("inside", "not_for_types", "tried"))]
+    assert done.warnings == [says.format(*each) for each in wanted]

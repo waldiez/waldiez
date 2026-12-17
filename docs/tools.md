@@ -34,7 +34,8 @@ A function in the flow's own folder: `ref` is `module:function`, so `tools:looku
 `lookup_order` in a `tools.py` beside the `.waldiez` file. It is code that travels with the
 flow, so it runs where a person chose to put it (`waldiez run`, a notebook, an exported
 agent) and never on a flow runner, which takes flows as data. `requires` lists the
-packages it needs, installed with an export.
+packages it needs, installed with an export, which warns of one that is imported and not
+listed.
 
 It imports another file beside it with a dot, `from .helpers import clean`, and an export
 takes that file along.

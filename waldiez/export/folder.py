@@ -22,11 +22,15 @@ folder is a project of its own: exported again from its ``flow.waldiez``, into i
 is brought up to date.
 """
 
+import importlib.metadata
 import importlib.util
 import keyword
 import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
+
+from packaging.requirements import InvalidRequirement, Requirement
+from packaging.utils import canonicalize_name
 
 from waldiez._version import __version__
 from waldiez.engine.engines import (
@@ -39,7 +43,7 @@ from waldiez.engine.native import uses_system_model
 from waldiez.flow import Flow, FlowError, load
 from waldiez.flow.model import JsonObject, McpTool, ModuleTool
 from waldiez.needs import env_needs
-from waldiez.tools.beside import imports_package, module_beside, with_imported
+from waldiez.tools.beside import imports_package, module_beside, packages_needed, with_imported
 
 from .code_folder import FRAMEWORKS, code_files, refused, start_command
 from .errors import ExportError
@@ -58,6 +62,8 @@ from .texts import (
 
 #: The names of an agent folder's own modules, besides the agent's.
 AGENT_FOLDERS_OWN = ("run",)
+#: Packages that every framework brings, and waldiez: no tool has to ask for them.
+BROUGHT = {"pydantic", "typing-extensions"}
 #: What is never copied with a module tool's package.
 _SKIPPED = shutil.ignore_patterns("__pycache__", ".*", "*.pyc")
 
@@ -152,6 +158,8 @@ def export(  # noqa: PLR0913  # each is one of the export's settings, given by n
             for c in copies
             if imports_package(c, "waldiez")
         ]
+    asked = _asked_for(files["requirements.txt"]) | (set[str]() if as_code else {"wactorz"})
+    warnings += _not_asked_for(origin, copies, asked)
     written += [c.name for c in copies]
     here = None if actors(flow) != [] else f"python {RUN_SCRIPT}"
     start = made.run_command
@@ -226,6 +234,39 @@ def _tool_modules(flow: Flow, origin: Path, name: str, taken: tuple[str, ...]) -
         if copied.stem in taken:
             raise ExportError.taken(copied.stem, "a module its tools import")
     return copies
+
+
+def _asked_for(requirements: str) -> set[str]:
+    """The packages ``requirements``, a ``requirements.txt``, names."""
+    found: set[str] = set()
+    for line in requirements.splitlines():
+        try:
+            found.add(canonicalize_name(Requirement(line).name))
+        except InvalidRequirement:  # a comment, or pip's own syntax
+            continue
+    return found
+
+
+def _not_asked_for(origin: Path, copies: list[Path], asked: set[str]) -> list[str]:
+    """What the tools' modules import that nothing ``asked`` for installs, but by chance.
+
+    A package is told by the name it is installed under here, which may not be the one
+    it is imported by (``PIL`` is ``pillow``'s).
+    """
+    needed = [(module.name, name) for module in copies for name in packages_needed(origin, module)]
+    if needed == []:
+        return []
+    installed = importlib.metadata.packages_distributions()
+    found: list[str] = []
+    for module, name in needed:
+        packages = {canonicalize_name(package) for package in installed.get(name, [])}
+        if (asked | BROUGHT).isdisjoint(packages | {canonicalize_name(name)}):
+            package = f'"{packages.pop()}"' if len(packages) == 1 else "the package it is from"
+            found.append(
+                f"warning: {module} imports {name}, which requirements.txt does not ask for:"
+                f" put {package} in the `requires` of its tool"
+            )
+    return found
 
 
 def _not_copied(flow: Flow) -> list[str]:

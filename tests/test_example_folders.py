@@ -1,9 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The examples (`examples/`): each loads with nothing to say, exports, runs, has its notebook."""
 
-import ast
 import asyncio
-import re
 import runpy
 import sys
 from pathlib import Path
@@ -14,10 +12,11 @@ import pytest
 
 import waldiez
 from scripts import notebooks
+from waldiez.engine.engines import EngineName
 from waldiez.engine.native import Question
 from waldiez.export import export
 from waldiez.flow import load
-from waldiez.flow.model import AgentParticipant, ModuleTool
+from waldiez.flow.model import AgentParticipant
 from waldiez.ipynb import example_input
 from waldiez.local import LocalRunError
 
@@ -58,29 +57,14 @@ def test_every_example_is_in_a_folder_of_its_own_with_a_readme() -> None:
         assert f'source = "{readme}"' in nav, f"{folder.name} has no page (docs/nav.toml)"
 
 
-#: What each framework brings with it, and what an export asks for when a tool imports it.
-BROUGHT = {"pydantic", "typing_extensions", "waldiez"}
-
-
-def _imports(module: Path) -> set[str]:
-    """The packages a module imports, but for Python's own."""
-    found: set[str] = set()
-    for node in ast.walk(ast.parse(module.read_text("utf-8"))):
-        if isinstance(node, ast.Import):
-            found |= {alias.name.partition(".")[0] for alias in node.names}
-        elif isinstance(node, ast.ImportFrom) and node.module is not None and node.level == 0:
-            found.add(node.module.partition(".")[0])
-    return found - sys.stdlib_module_names
-
-
-def test_every_example_says_what_its_tools_need_installed() -> None:
-    """An export on wactorz hides what is missing, since wactorz brings more than the others."""
+@pytest.mark.parametrize("engine", ["wactorz", "langgraph"])
+def test_every_example_says_what_its_tools_need_installed(
+    engine: EngineName, tmp_path: Path
+) -> None:
     for path in FLOWS:
-        for tid, tool in load(path).flow.tools.items():
-            if isinstance(tool, ModuleTool):
-                module = path.with_name(f"{tool.ref.partition(':')[0]}.py")
-                required = {re.split(r"[^\w-]", each)[0] for each in tool.requires}
-                assert _imports(module) - BROUGHT <= required, f"{path.stem}: {tid}"
+        agent = path.stem == "gardener"  # it asks wactorz agents
+        done = export(path, tmp_path / path.stem, engine=engine, agent=agent)
+        assert [w for w in done.warnings if "does not ask for" in w] == [], path.stem
 
 
 def test_every_example_shows_its_flow_drawn_light_and_dark() -> None:

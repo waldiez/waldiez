@@ -6,6 +6,7 @@ import up``), as a module of one package does (`waldiez.tools.load`).
 """
 
 import ast
+import sys
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -39,16 +40,46 @@ def imports_beside(folder: Path, module: Path) -> bool:
 
 def imports_package(module: Path, package: str) -> bool:
     """Whether ``module``, a file or a package, imports the installed ``package``."""
-    for _, tree in _trees(module):
-        for node in ast.walk(tree):
-            names: list[str] = []
-            if isinstance(node, ast.Import):
-                names = [alias.name for alias in node.names]
-            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module is not None:
-                names = [node.module]
-            if any(name.partition(".")[0] == package for name in names):
-                return True
-    return False
+    return any(package in _top_names(node) for _, tree in _trees(module) for node in ast.walk(tree))
+
+
+def packages_needed(folder: Path, module: Path) -> list[str]:
+    """The packages ``module`` of ``folder`` does not run without, as it imports them.
+
+    Not Python's own, those beside it, nor those it can do without: what it imports for
+    its types alone, or in a ``try`` that says what to do when they are missing.
+    """
+    found = {name for _, tree in _trees(module) for name in _needed(tree)}
+    return sorted(
+        name for name in found - sys.stdlib_module_names if module_beside(folder, name) is None
+    )
+
+
+def _needed(node: ast.AST) -> Iterator[str]:
+    """The top-level names imported in ``node`` whatever happens."""
+    yield from _top_names(node)
+    if isinstance(node, ast.Try) and any(_catches_missing(h) for h in node.handlers):
+        return
+    inside = ast.iter_child_nodes(node)
+    if isinstance(node, ast.If) and "TYPE_CHECKING" in ast.unparse(node.test):
+        inside = iter(node.orelse)
+    for child in inside:
+        yield from _needed(child)
+
+
+def _catches_missing(handler: ast.ExceptHandler) -> bool:
+    """Whether ``handler`` deals with a package that is not there."""
+    caught = "Exception" if handler.type is None else ast.unparse(handler.type)
+    return any(name in caught for name in ("ImportError", "ModuleNotFoundError", "Exception"))
+
+
+def _top_names(node: ast.AST) -> list[str]:
+    """The top-level names ``node`` imports, when it is an import of installed modules."""
+    if isinstance(node, ast.Import):
+        return [alias.name.partition(".")[0] for alias in node.names]
+    if isinstance(node, ast.ImportFrom) and node.level == 0 and node.module is not None:
+        return [node.module.partition(".")[0]]
+    return []
 
 
 def _trees(module: Path) -> Iterator[tuple[Path, ast.Module]]:
@@ -90,5 +121,6 @@ __all__ = [
     "imports_package",
     "missing_modules",
     "module_beside",
+    "packages_needed",
     "with_imported",
 ]
