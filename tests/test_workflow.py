@@ -2,23 +2,26 @@
 """The package copied into exported AG2 code: its models, MCP servers, terminal and printer."""
 
 import asyncio
+import importlib
 import io
 import sys
 import time
 from pathlib import Path
-from typing import Self, cast
+from typing import TYPE_CHECKING, Self, cast
 
 import pytest
 from ag2.config import ModelConfig
 from ag2.network.transitions import AgentTarget, FromSpeaker, Transition, TransitionGraph
 from mcp.types import CallToolResult
 
-from tests.ag2_code import run_code
+from tests.ag2_code import AsProviders, imported, run_code
 from tests.ag2_scripted import scripted
 from tests.conftest import put
 from tests.test_ag2 import doc
 from tests.test_ag2_turns import CALLED_T
 from tests.test_mcp import KB_SCRIPT, kb_url
+from waldiez.engine.ag2.models import Meter
+from waldiez.export import export
 from waldiez.export._workflow import servers, terminal
 from waldiez.export._workflow.graph import Ends, Ids
 from waldiez.export._workflow.models import MAX_TOKENS, NIM_URL, ModelError, model
@@ -35,6 +38,9 @@ from waldiez.export._workflow.terminal import (
     show,
 )
 from waldiez.export.code import WIDTH, Made, Raw, literal, source
+
+if TYPE_CHECKING:
+    from ag2 import Agent
 
 __all__ = ["kb_url"]  # its fixture
 
@@ -163,6 +169,22 @@ async def test_a_model_is_offered_a_servers_tools_and_is_routed_on_them(
     assert "HI" in str(run.llms["writer"].calls[1][-1]["content"])
     assert (run.llms["writer"].offered[0] == ["shout"]) is (by == "command")
     assert (tmp_path / "out" / "workflow" / "servers.py").is_file()
+
+
+async def test_an_agent_calls_a_servers_tools_with_no_flow(
+    kb_url: str,  # the fixture
+    tmp_path: Path,
+) -> None:
+    raw = doc(CALLED_T)
+    put(raw, "tools", {"t": {"kind": "mcp", "url": kb_url}})
+    put(raw, "participants.writer.tools", ["t"])
+    run = scripted(raw, {"writer": [{"text": "", "calls": [["shout", {"text": "hi"}]]}, "said"]})
+    folder = export(run.flow.to_json(), tmp_path / "out", engine="ag2").folder
+    configs = {pid: AsProviders(script, {}, Meter()) for pid, script in run.llms.items()}
+    with imported(folder, configs):
+        writer = cast("Agent", importlib.import_module("agents").writer)
+        assert (await writer.ask("hello")).body == "said"
+    assert "HI" in str(run.llms["writer"].calls[1][-1]["content"])
 
 
 async def test_a_function_participant_on_a_servers_tool(

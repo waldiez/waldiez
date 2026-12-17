@@ -1,35 +1,36 @@
 # SPDX-License-Identifier: Apache-2.0
-"""``agents.py``: the flow's models, tools and participants, as AG2's.
+"""``agents.py``: the flow's models, tools and `llm` participants, as AG2's own.
 
-Each function here turns a part of the flow into the call that makes it in the
-folder (`waldiez.export._workflow.parts`), as code to be written.
+Its agents are plain ``ag2.Agent`` objects, so they work with all of AG2, with or
+without the flow: what only the flow means by them (who they hand off to, what they
+write to the context) is in ``flow.py`` (`waldiez.export.ag2_graphs`).
 """
 
-from collections.abc import Mapping
+import keyword
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
 from waldiez.flow import Flow
 from waldiez.flow.model import (
-    FunctionParticipant,
-    HumanParticipant,
     LlmParticipant,
     McpTool,
     Model,
-    Participant,
 )
 
 from .code import Made, Raw, calls, imports, literal, source
 
 #: What ``agents.py`` may import, by module: what is used of it is.
 MODULES: Mapping[str, tuple[str, ...]] = {
-    "ag2": ("tool",),
+    "ag2": ("Agent", "tool"),
+    "ag2.response.schema": ("RawSchema",),
     "workflow.beside": ("beside",),
     "workflow.models": ("model",),
-    "workflow.parts": ("Person", "Speaker", "Step", "noted"),
     "workflow.servers": ("Server",),
 }
 #: The model of a participant that names none, in a flow with no ``default``.
 SYSTEM = "system"
+#: The tables of ``agents.py``.
+TABLES = ("MODELS", "SERVERS", "TOOLS")
 _TAKEN = {name for names in MODULES.values() for name in names} | {"ag2", "workflow"}
 
 
@@ -51,6 +52,11 @@ class Function:
         return f"{self.module.replace('.', '_')}_"
 
     @property
+    def code(self) -> str:
+        """The function itself."""
+        return f"{self.called}.{self.attribute}"
+
+    @property
     def imported(self) -> str:
         """The line that imports its module."""
         if self.called == self.module:
@@ -69,38 +75,66 @@ def model_key(flow: Flow, model_id: str | None) -> str:
     return key
 
 
+def agent_names(flow: Flow, functions: Mapping[str, Function]) -> dict[str, str]:
+    """The variable each `llm` participant's agent is in ``agents.py``, by its id."""
+    taken = {*keyword.kwlist, *_TAKEN, *TABLES}
+    taken |= {f.called.partition(".")[0] for f in functions.values()}
+    names: dict[str, str] = {}
+    for pid, part in flow.participants.items():
+        if isinstance(part, LlmParticipant):
+            name = pid.replace("-", "_")
+            while name in taken:
+                name += "_"
+            taken.add(name)
+            names[pid] = name
+    return names
+
+
 def agents_text(flow: Flow, functions: Mapping[str, Function], about: str) -> str:
-    """``agents.py`` for ``flow``, its module and registered tools being ``functions``."""
+    """``agents.py``: each `llm` participant as an AG2 ``Agent``, which any AG2 code may use.
+
+    ``functions`` are the flow's module and registered tools.
+    """
     models = {
         model_key(flow, ref): _model(None if found is None else found[1])
         for _, ref in flow.model_refs()
         for found in [flow.model_for(ref)]
     }
     servers = {tid: _server(tid, t) for tid, t in flow.tools.items() if isinstance(t, McpTool)}
-    people = flow.participants.values()
-    offered = {tid for p in people if isinstance(p, LlmParticipant) for tid in p.tools}
-    stepped = {p.tool for p in people if isinstance(p, FunctionParticipant)}
-    tools = {
-        tid: _tool(tid, function, flow.tools[tid].description)
-        for tid, function in functions.items()
-        if tid in offered
+    speakers = {
+        p: part for p, part in flow.participants.items() if isinstance(part, LlmParticipant)
     }
-    parts = {pid: _participant(flow, part, functions) for pid, part in flow.participants.items()}
-    used = [f for tid, f in functions.items() if tid in offered | stepped]
-    together = {f.module: f.called for f in used if f.together}
-    named = calls([models, servers, tools, parts])
-    if together != {}:
-        named.add("beside")
+    offered = {tid for part in speakers.values() for tid in part.tools}
+    used = {tid: function for tid, function in functions.items() if tid in offered}
+    tools = {tid: _tool(tid, f, flow.tools[tid].description) for tid, f in used.items()}
+    names = agent_names(flow, functions)
+    agents = {names[pid]: _agent(flow, part) for pid, part in speakers.items()}
+    written = [f"{name} = {source(made, 0, len(name) + 3)}" for name, made in agents.items()]
     blocks = [
-        imports(named, MODULES, {f.imported for f in used if not f.together}),
-        "\n".join(f"{alias} = beside({literal(module)})" for module, alias in together.items()),
+        imported(calls([models, servers, tools, agents]), MODULES, used.values()),
         _table("MODELS", "The flow's models.", models),
         _table("SERVERS", "Its MCP servers.", servers),
-        _table("TOOLS", "The functions its models may call.", tools),
-        _table("PARTICIPANTS", "Who speaks in its conversations.", parts),
+        _table("TOOLS", "The functions its agents may call.", tools),
+        *written,
     ]
     body = "\n\n".join(block for block in blocks if block != "")
     return f'"""{about}"""\n\n{body}\n'
+
+
+def imported(
+    names: set[str],
+    modules: Mapping[str, tuple[str, ...]],
+    functions: Iterable[Function],
+    plain: Iterable[str] = (),
+) -> str:
+    """The top of a file: its imports, and the modules of its ``functions``."""
+    used = [*functions]
+    together = {f.module: f.called for f in used if f.together}
+    beside = {"beside"} if together != {} else set[str]()
+    lines = {f.imported for f in used if not f.together}
+    top = imports(names | beside, modules, lines.union(plain))
+    made = [f"{alias} = beside({literal(module)})" for module, alias in together.items()]
+    return "\n\n".join([top, *(["\n".join(made)] if made != [] else [])])
 
 
 def _table(name: str, about: str, values: Mapping[str, Made]) -> str:
@@ -134,32 +168,10 @@ def _server(tid: str, tool: McpTool) -> Made:
 
 
 def _tool(tid: str, function: Function, description: str | None) -> Made:
-    noted = [Made("noted", (tid,))]
-    named = {"name": tid, "description": description, "middleware": noted}
-    return Made("tool", (Raw(f"{function.called}.{function.attribute}"),), named)
+    return Made("tool", (Raw(function.code),), {"name": tid, "description": description})
 
 
-def _participant(flow: Flow, part: Participant, functions: Mapping[str, Function]) -> Made:
-    if isinstance(part, LlmParticipant):
-        return _speaker(flow, part)
-    if isinstance(part, HumanParticipant):
-        return _person(part)
-    assert isinstance(part, FunctionParticipant)  # noqa: S101  # a wactorz actor was refused
-    if part.tool in functions:
-        function = functions[part.tool]
-        called = Raw(f"{function.called}.{function.attribute}")
-    else:
-        called = Raw(f"SERVERS[{literal(part.tool)}].call")
-    named = {
-        "tool": part.tool,
-        "args": part.call_args,
-        "description": part.description,
-        "writes": part.writes,
-    }
-    return Made("Step", (part.name, called), named)
-
-
-def _speaker(flow: Flow, part: LlmParticipant) -> Made:
+def _agent(flow: Flow, part: LlmParticipant) -> Made:
     prompt = part.prompt if isinstance(part.prompt, str) else "\n".join(part.prompt)
     tools = [
         Raw(
@@ -169,38 +181,13 @@ def _speaker(flow: Flow, part: LlmParticipant) -> Made:
         )
         for tid in part.tools
     ]
+    schema = part.response_schema
     named = {
         "config": Raw(f"MODELS[{literal(model_key(flow, part.model))}]"),
         "tools": None if tools == [] else tools,
-        "description": part.description,
-        "schema": part.response_schema,
-        "writes": part.writes,
-        **_handoffs(part),
+        "response_schema": None if schema is None else Made("RawSchema", (schema, "reply")),
     }
-    return Made("Speaker", (part.name, prompt), named)
+    return Made("Agent", (part.name, prompt), named)
 
 
-def _person(part: HumanParticipant) -> Made:
-    options = tuple(o.strip() for o in ([] if part.options is None else part.options))
-    named = {
-        "prompt": part.prompt,
-        "options": None if options == () else options,
-        "timeout_s": part.timeout_s,
-        "description": part.description,
-        "writes": part.writes,
-        **_handoffs(part),
-    }
-    return Made("Person", (part.name,), named)
-
-
-def _handoffs(part: LlmParticipant | HumanParticipant) -> dict[str, object]:
-    handoffs = part.handoffs
-    if handoffs is None:
-        return {}
-    return {
-        "handoffs": None if handoffs.to == [] else tuple(handoffs.to),
-        "finish": True if handoffs.finish else None,
-    }
-
-
-__all__ = ["Function", "agents_text", "model_key"]
+__all__ = ["Function", "agent_names", "agents_text", "imported", "model_key"]

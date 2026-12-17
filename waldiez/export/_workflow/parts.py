@@ -1,19 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 """What a flow is made of: who speaks (a model, a person, a function), and where.
 
-- `Speaker`: an AG2 ``Agent`` whose prompt is a template, with what it may do in a
-  conversation: hand off, finish, reply with an object matching a schema.
+- `Speaker`: an AG2 ``Agent``, with what it may do in a conversation: hand off, finish.
 - `Person`: someone asked at the terminal.
 - `Step`: a function called with templated arguments, no model.
 - `Conversation`: them taking turns on an AG2 ``TransitionGraph``.
 - `Flow`: its conversations one after the other, and what a run gives back.
 
-A `Speaker`'s model is asked again when its reply does not match its schema, and
-is stopped when it only calls tools (`Replies`, an AG2 middleware).
+The agent is AG2's own, and stays so: what a run adds to its turns (`InTurn`, an AG2
+middleware) is added for that run.
 """
 
 import json
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, cast
@@ -29,10 +28,9 @@ from ag2.events import (
     ToolCallEvent,
     ToolResultsEvent,
 )
-from ag2.middleware import BaseMiddleware, Middleware
-from ag2.middleware.base import LLMCall, ToolExecution, ToolMiddleware, ToolResultType
+from ag2.middleware import BaseMiddleware
+from ag2.middleware.base import AgentTurn, LLMCall, ToolExecution, ToolMiddleware, ToolResultType
 from ag2.network.transitions import TransitionGraph
-from ag2.tools.tool import Tool
 from jsonschema import Draft202012Validator
 from pydantic import JsonValue
 from referencing import Registry
@@ -96,24 +94,56 @@ TURN: ContextVar[Turn] = ContextVar("turn")
 
 
 def noted(tool: str) -> ToolMiddleware:
-    """A tool's middleware noting that the turn called it, for `workflow.graph.Called`."""
+    """A toolkit's middleware noting its tools' calls as the flow's one tool ``tool``.
+
+    Outside a run there is nothing to note it for.
+    """
 
     async def note(
         call_next: ToolExecution, event: ToolCallEvent, context: Context
     ) -> ToolResultType:
-        TURN.get().called.append(tool)
+        turn = TURN.get(None)
+        if turn is not None:
+            turn.called.append(tool)
         return await call_next(event, context)
 
     return note
 
 
-class Replies(BaseMiddleware):
-    """What a model's replies are held to: its rounds of tools, its schema, some text."""
+class InTurn(BaseMiddleware):
+    """What a run adds to an agent's turn: its prompt filled in, its replies held to a few rules.
 
-    def __init__(self, event: BaseEvent, context: Context, *, speaker: "Speaker") -> None:
-        """For one turn of ``speaker``."""
+    The rules: so many rounds of tools, and an object matching the agent's
+    ``response_schema`` when it has one.
+    """
+
+    def __init__(self, event: BaseEvent, context: Context, *, agent: Agent) -> None:
+        """For one turn of ``agent``."""
         super().__init__(event, context)
-        self.speaker: Speaker = speaker
+        self.agent: Agent = agent
+
+    @override
+    async def on_turn(
+        self, call_next: AgentTurn, event: BaseEvent, context: Context
+    ) -> ModelResponse:
+        """The turn, on the agent's prompt as the conversation stands."""
+        names = TURN.get().names
+        own = self.agent.system_prompt
+        prompt = [as_text(render(p, names)) if p in own else p for p in context.prompt]
+        schema = reply_schema(self.agent)
+        if schema is not None:
+            prompt.append(f"{AS_JSON}\n{json.dumps(schema, ensure_ascii=False)}")
+        context.prompt[:] = prompt
+        return await call_next(event, context)
+
+    @override
+    async def on_tool_execution(
+        self, call_next: ToolExecution, event: ToolCallEvent, context: Context
+    ) -> ToolResultType:
+        """A call of one of the agent's own tools, noted for `workflow.graph.Called`."""
+        if any(own.name == event.name for own in self.agent.tools):
+            TURN.get().called.append(event.name)
+        return await call_next(event, context)
 
     @override
     async def on_llm_call(
@@ -121,6 +151,7 @@ class Replies(BaseMiddleware):
     ) -> ModelResponse:
         """The model's reply, asked for again while it does not match the schema."""
         rounds = sum(isinstance(e, ToolResultsEvent) for e in events)
+        schema = reply_schema(self.agent)
         retries = 0
         while True:
             response = await call_next(events, context)
@@ -128,18 +159,23 @@ class Replies(BaseMiddleware):
             TURN.get().said = text
             if len(response.tool_calls) > 0 and rounds + 1 < MAX_TOOL_ROUNDS:
                 return response
-            schema = self.speaker.schema
             if schema is None:
                 return _saying(text, response)
             value, problems = read_reply(schema, text)
             if problems == []:
                 return _saying(json.dumps(value, ensure_ascii=False), response)
             if retries == REPLY_RETRIES:
-                raise TurnFailedError.mismatch(self.speaker.name, problems)
+                raise TurnFailedError.mismatch(self.agent.name, problems)
             retries += 1
             again = AGAIN.format("; ".join(problems[:NAMED_PROBLEMS]))
             said = _saying(text if text.strip() != "" else "(no reply)", response)
             events = [*events, said, ModelRequest([TextInput(again)])]
+
+
+def reply_schema(agent: Agent) -> JsonObject | None:
+    """The JSON Schema ``agent``'s replies match, from its ``response_schema``."""
+    wanted = agent.response_schema
+    return None if wanted is None else cast("JsonObject | None", wanted.json_schema)
 
 
 def _saying(text: str, response: ModelResponse) -> ModelResponse:
@@ -182,50 +218,27 @@ def _not_json(constant: str) -> None:
 # ── who speaks ────────────────────────────────────────────────────────────────
 
 
-class Speaker(Agent):
-    """An AG2 agent taking turns in a flow's conversations."""
+@dataclass(frozen=True)
+class Speaker:
+    """An AG2 ``Agent`` taking turns: any one, with what it may do in the flow's conversations.
 
-    def __init__(  # noqa: PLR0913  # each is one of a participant's settings, given by name
-        self,
-        name: str,
-        prompt: str,
-        *,
-        config: ModelConfig,
-        tools: Iterable[Tool] = (),
-        description: str | None = None,
-        schema: JsonObject | None = None,
-        writes: str | None = None,
-        handoffs: Sequence[str] = (),
-        finish: bool = False,
-    ) -> None:
-        """An agent on ``config``'s model, told ``prompt``, a template, at each of its turns.
+    Each of its prompts is a template, filled in at each of its turns.
+    """
 
-        ``description`` is what others are told of it. ``schema``: its reply is an
-        object matching it. ``writes``: the context key its turns go to.
-        ``handoffs``: who it may hand the turn to, in a conversation they are in;
-        ``finish``: whether it may end one.
-        """
-        super().__init__(
-            name,
-            self.system_prompt_now,
-            config=config,
-            tools=tools,
-            middleware=[Middleware(Replies, speaker=self)],
-        )
-        self.template: str = prompt
-        self.on: ModelConfig = config
-        self.description: str | None = description
-        self.schema: JsonObject | None = schema
-        self.writes: str | None = writes
-        self.handoffs: tuple[str, ...] = tuple(handoffs)
-        self.finish: bool = finish
+    agent: Agent
+    #: What others are told of it.
+    description: str | None = None
+    #: The context key its turns go to.
+    writes: str | None = None
+    #: Who it may hand the turn to, in a conversation they are in.
+    handoffs: tuple[str, ...] = ()
+    #: Whether it may end a conversation.
+    finish: bool = False
 
-    async def system_prompt_now(self) -> str:
-        """The prompt, as the turn being taken sees it."""
-        text = as_text(render(self.template, TURN.get().names))
-        if self.schema is None:
-            return text
-        return f"{text}\n\n{AS_JSON}\n{json.dumps(self.schema, ensure_ascii=False)}"
+    @property
+    def name(self) -> str:
+        """The agent's."""
+        return self.agent.name
 
 
 @dataclass(frozen=True)
@@ -314,6 +327,7 @@ __all__ = [
     "TURN",
     "Conversation",
     "Flow",
+    "InTurn",
     "JsonObject",
     "Participant",
     "Person",
@@ -324,5 +338,6 @@ __all__ = [
     "TurnFailedError",
     "noted",
     "read_reply",
+    "reply_schema",
     "schema_problems",
 ]

@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING, cast
 
 from ag2 import Agent
 from ag2.knowledge import MemoryKnowledgeStore
+from ag2.middleware import Middleware
 from ag2.network import WORKFLOW_TYPE, Hub, HubClient, LocalLink, WorkflowState
 from ag2.network.channel import ChannelMetadata
 from ag2.network.client.handlers import default_handler
@@ -37,6 +38,7 @@ from .parts import (
     TURN,
     Conversation,
     Flow,
+    InTurn,
     JsonObject,
     Participant,
     Person,
@@ -50,6 +52,7 @@ from .picks import Ask, Picking, Question, answer, picked
 from .templates import Names, as_text, render, render_object
 
 if TYPE_CHECKING:
+    from ag2.agent import AgentReply
     from ag2.network.client import AgentClient
 
 # AG2 logs a turn that failed with its traceback; the run says why it ended.
@@ -85,6 +88,21 @@ class _Feed(BaseHubListener):
         self, channel_id: str, agent_id: str, envelope_id: str, exc: BaseException
     ) -> None:
         await self.items.put(exc)
+
+
+class _Seat(Agent):
+    """An agent's place in a conversation: its turns are the agent's own, as a run takes them."""
+
+    def __init__(self, agent: Agent) -> None:
+        super().__init__(agent.name)
+        self._taking: Agent = agent
+
+    @override
+    async def ask(self, *msg: object, **settings: object) -> "AgentReply":  # pyrefly: ignore[bad-override]  # it takes whatever the agent's does
+        """The agent's answer (`InTurn`), its schema held to there rather than by its model."""
+        ask = cast("Callable[..., Awaitable[AgentReply]]", self._taking.ask)
+        within = Middleware(InTurn, agent=self._taking)
+        return await ask(*msg, **settings, middleware=[within], response_schema=None)
 
 
 @dataclass
@@ -238,7 +256,7 @@ class Runner:
         try:
             start = await self._join(client, talk, Agent("start"))
             for pid, part in conv.participants.items():
-                agent = part if isinstance(part, Speaker) else Agent(part.name)
+                agent = _Seat(part.agent) if isinstance(part, Speaker) else Agent(part.name)
                 plan.ids[pid] = await self._join(client, talk, agent)
                 plan.participants[plan.ids[pid]] = pid
             calls = {

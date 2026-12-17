@@ -188,6 +188,97 @@ def test_a_run_that_fails_or_breaks_exits_1_and_says_why(
     assert "Traceback" not in broken.stderr
 
 
+AS_AG2 = """
+import asyncio
+import sys
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+load_dotenv(Path(__file__).with_name(".env"))
+
+from ag2 import Agent
+
+import agents
+from flow import FLOW, PARTICIPANTS
+from workflow.parts import Speaker
+from workflow.runner import Runner
+
+
+async def listen(event):
+    if event["event"] == "turn":
+        print(event["speaker"], event["text"])
+
+
+async def main():
+    assert type(agents.writer) is Agent
+    print((await agents.writer.ask("How many?")).body)
+    mine = Agent("Mine", "I am mine.", config=agents.writer.config)
+    mine.prompt(lambda: "Always.")
+    FLOW.conversations["c"].participants["writer"] = Speaker(mine)
+    await Runner(FLOW, listen, None).run({"text": "bees"})
+    print((await agents.writer.ask("And now?")).body)
+
+
+asyncio.run(main())
+"""
+
+
+def test_its_agents_are_ag2s_own_with_or_without_the_flow(
+    tmp_path: Path, provider: Provider
+) -> None:
+    raw, files = with_count()
+    put(raw, "participants.writer.prompt", "You count.")
+    put(raw, "participants.writer.response_schema", {"type": "object", "properties": {}})
+    origin = written(tmp_path, files)
+    folder = export(raw, tmp_path / "out", origin=origin, engine="ag2").folder
+    _ = written(folder, {"run.py": AS_AG2})  # a script of one's own
+    call: JsonValue = [
+        {
+            "id": "c1",
+            "type": "function",
+            "function": {"name": "count", "arguments": '{"text": "a"}'},
+        }
+    ]
+    provider.replies = [
+        {"content": None, "tool_calls": call},
+        {"content": '{"n": 1}'},
+        {"content": "mine"},
+        {"content": '{"n": 2}'},
+    ]
+    ran = run_py(folder, provider)
+    assert (ran.stderr, ran.stdout) == ("", '{"n": 1}\nwriter mine\n{"n": 2}\n')
+    alone, _, flowing, after = provider.asked
+    told: JsonObject = {"role": "system", "content": "You count."}
+    assert cast("list[JsonObject]", alone["messages"])[0] == told
+    assert "response_format" in alone  # AG2 asks the model for its schema
+    system = [m for m in cast("list[JsonObject]", flowing["messages"]) if m["role"] == "system"]
+    assert "\n".join(str(m["content"]) for m in system).split() == ["I", "am", "mine.", "Always."]
+    assert cast("list[JsonObject]", after["messages"])[0] == told  # the run left nothing on it
+
+
+def test_an_agents_variable_is_a_name_python_takes(tmp_path: Path) -> None:
+    raw = doc(ONE_TURN)
+    writer = obj(raw["participants"])["writer"]
+    ids = ["a-b", "a_b", "class", "tool"]
+    raw["participants"] = dict.fromkeys(ids, writer)
+    put(raw, "conversations.c.participants", [*ids])
+    put(raw, "conversations.c.start.speaker", "class")
+    folder = export(raw, tmp_path / "out", engine="ag2").folder
+    agents = (folder / "agents.py").read_text("utf-8")
+    found = [line.partition(" = Agent(")[0] for line in agents.splitlines() if " = Agent(" in line]
+    assert found == ["a_b", "a_b_", "class_", "tool_"]
+    assert '"class": Speaker(agents.class_)' in (folder / "flow.py").read_text("utf-8")
+
+
+def test_a_flow_no_model_speaks_in(tmp_path: Path) -> None:
+    raw = doc(ONE_TURN)
+    raw["participants"] = {"writer": PERSON, "critic": PERSON}
+    folder = export(raw, tmp_path / "out", engine="ag2").folder
+    assert "no model speaks in it" in (folder / "README.md").read_text("utf-8")
+    assert "ag2>=" in (folder / "requirements.txt").read_text("utf-8")
+
+
 # ── every example ─────────────────────────────────────────────────────────────
 
 
@@ -293,7 +384,7 @@ def test_a_registered_tool_is_imported_from_its_package(
     done = export(raw, tmp_path / "out", engine="ag2")
     agents = (done.folder / "agents.py").read_text("utf-8")
     assert "import looking.words\n" in agents
-    assert 'tool(looking.words.count, name="t", middleware=[noted("t")])' in agents
+    assert 'tool(looking.words.count, name="t")' in agents
     assert "looking==1.2\n" in (done.folder / "requirements.txt").read_text("utf-8")
 
 

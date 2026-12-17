@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """A flow as AG2 code that runs with no waldiez: what its folder's files say.
 
-``agents.py`` and ``flow.py`` are the flow, written for a person to read and go on
-from; ``run.py`` runs it once at the terminal; the ``workflow`` package
-(`WORKFLOW`) is copied beside them as it is. What such code cannot do is refused
-(`refused`): asking wactorz agents, and looking an MCP server up by the name a
-deployment gives it.
+``agents.py`` has plain AG2 agents, which work with or without the flow, and ``flow.py``
+the flow on them, both written for a person to read and go on from; ``run.py`` runs it
+once at the terminal; the ``workflow`` package (`WORKFLOW`) is copied beside them as it
+is. What such code cannot do is refused (`refused`): asking wactorz agents, and looking
+an MCP server up by the name a deployment gives it.
 """
 
 from collections.abc import Mapping
@@ -20,7 +20,7 @@ from waldiez.flow.model import McpTool, ModuleTool, RegisteredTool
 from waldiez.tools.beside import imports_beside, imports_package, module_beside
 from waldiez.tools.load import ENTRY_POINT_GROUP
 
-from .ag2_agents import Function, agents_text
+from .ag2_agents import Function, agent_names, agents_text
 from .ag2_graphs import flow_text
 from .errors import ExportError
 from .texts import (
@@ -75,13 +75,15 @@ def plain(folder: Folder, origin: Path, copied: list[Path]) -> dict[str, str]:
     about = f"{in_docstring(flow.name)}: {{}}, exported by waldiez {folder.version}."
     uses_waldiez = any(imports_package(module, "waldiez") for module in copied)
     files = {
-        "agents.py": agents_text(flow, functions, about.format("who speaks")),
-        "flow.py": flow_text(flow, about.format("its conversations")),
+        "agents.py": agents_text(flow, functions, about.format("its agents")),
+        "flow.py": flow_text(flow, functions, about.format("its conversations")),
         RUN_SCRIPT: _run_text(flow),
         "requirements.txt": _requirements(folder, registered, uses_waldiez=uses_waldiez),
         ".env.example": _env_example(folder),
     }
-    files["README.md"] = _readme(folder, [c.name for c in copied], uses_waldiez=uses_waldiez)
+    files["README.md"] = _readme(
+        folder, functions, [c.name for c in copied], uses_waldiez=uses_waldiez
+    )
     return files
 
 
@@ -181,7 +183,33 @@ def _env_example(folder: Folder) -> str:
     return "\n".join(lines + need_lines(folder.needs)) + "\n"
 
 
-def _readme(folder: Folder, copied: list[str], *, uses_waldiez: bool) -> str:
+def _agents_used(flow: Flow, functions: Mapping[str, Function]) -> str:
+    """How an agent of ``agents.py`` is used with no flow."""
+    names = [*agent_names(flow, functions).values()]
+    if names == []:
+        return "The flow has none: no model speaks in it."
+    listed = ", ".join(f"`{name}`" for name in names)
+    return f"""Those in `agents.py` are plain `ag2.Agent` objects, so they work with all of
+AG2, with or without the flow: {listed}.
+
+```python
+from dotenv import load_dotenv
+
+load_dotenv()  # before the agents, whose models read it
+
+from agents import {names[0]}
+
+reply = await {names[0]}.ask("Hello!")
+print(reply.body)
+```
+
+The flow fills in what a prompt has in braces, such as `{{last.text}}`. On its own an agent is told
+it as written: give it other words with `{names[0]}.ask(..., prompt=["..."])`."""
+
+
+def _readme(
+    folder: Folder, functions: Mapping[str, Function], copied: list[str], *, uses_waldiez: bool
+) -> str:
     """``README.md``: what the folder is, how to run it, and how to change it."""
     flow = folder.flow
     about = flow.name if flow.agent.description is None else flow.agent.description
@@ -191,6 +219,7 @@ def _readme(folder: Folder, copied: list[str], *, uses_waldiez: bool) -> str:
         if uses_waldiez
         else "It does not need waldiez."
     )
+    agents = _agents_used(flow, functions)
     return f"""# {flow.name}
 
 {about}
@@ -198,9 +227,9 @@ def _readme(folder: Folder, copied: list[str], *, uses_waldiez: bool) -> str:
 The waldiez flow `{folder.source}` as [AG2](https://docs.ag2.ai) code, exported by waldiez
 {folder.version}. {needs}
 
-- `agents.py`: who speaks, as AG2 agents, with their models and tools.
-- `flow.py`: the conversations they speak in, each routed by an AG2 `TransitionGraph`.
-- `workflow/`: what those need beyond AG2's own.
+- `agents.py`: AG2 agents, with their models and tools.
+- `flow.py`: who speaks, and the conversations, each routed by an AG2 `TransitionGraph`.
+- `workflow/`: what the flow needs beyond AG2's own.
 - `{RUN_SCRIPT}`: one run, at the terminal.
 {tools}- `{FLOW_FILE}`: the flow it was made from.
 
@@ -214,7 +243,11 @@ python {RUN_SCRIPT} "the input"
 
 A person in the flow answers at the terminal. It exits 1 when the run fails.
 
-## Use it from your own code
+## Use its agents
+
+{agents}
+
+## Run the flow from your own code
 
 ```python
 from flow import FLOW
@@ -229,8 +262,10 @@ person's question (`workflow/terminal.py` has the terminal's).
 
 ## Change it
 
-The code is yours to change. To change the flow instead, edit `{FLOW_FILE}` (with
-`waldiez edit .`) and export it again here, which writes over these files:
+The code is yours to change: give an agent another prompt, model or tool in `agents.py`, or
+put an agent of your own in the flow as a `Speaker` in `flow.py`. To change the flow
+instead, edit `{FLOW_FILE}` (with `waldiez edit .`) and export it again here, which writes
+over these files:
 
 ```sh
 waldiez export {FLOW_FILE} -o . --engine ag2 --force

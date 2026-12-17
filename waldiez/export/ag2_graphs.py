@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""``flow.py``: the flow's conversations, each with its routing as AG2's ``TransitionGraph``.
+"""``flow.py``: who speaks in the flow, and its conversations, each with its ``TransitionGraph``.
 
 A conversation's graph is written as the function that makes it once its agents
 have ids (`waldiez.export._workflow.graph.Ids`), in AG2's own conditions and
@@ -20,7 +20,11 @@ from waldiez.flow.model import (
     ContextEquals,
     Conversation,
     From,
+    FunctionParticipant,
+    HumanParticipant,
+    LlmParticipant,
     Not,
+    Participant,
     Relative,
     Target,
     TextContains,
@@ -31,8 +35,8 @@ from waldiez.flow.model import (
     Transition,
 )
 
-from .ag2_agents import model_key
-from .code import INDENT, Made, Raw, calls, imports, literal, source
+from .ag2_agents import Function, agent_names, imported, model_key
+from .code import INDENT, Made, Raw, calls, literal, source
 
 #: What ``flow.py`` may import, by module: what is used of it is.
 MODULES: Mapping[str, tuple[str, ...]] = {
@@ -44,7 +48,7 @@ MODULES: Mapping[str, tuple[str, ...]] = {
         "Transition",
         "TransitionGraph",
     ),
-    "agents": ("MODELS", "PARTICIPANTS"),
+    "workflow.beside": ("beside",),
     "workflow.graph": (
         "Call",
         "Called",
@@ -59,12 +63,12 @@ MODULES: Mapping[str, tuple[str, ...]] = {
         "Some",
         "Unless",
     ),
-    "workflow.parts": ("Conversation", "Flow", "Summary"),
+    "workflow.parts": ("Conversation", "Flow", "Person", "Speaker", "Step", "Summary"),
 }
 
 
-def flow_text(flow: Flow, about: str) -> str:
-    """``flow.py`` for ``flow``."""
+def flow_text(flow: Flow, functions: Mapping[str, Function], about: str) -> str:
+    """``flow.py`` for ``flow``, its module and registered tools being ``functions``."""
     names: dict[str, str] = {}
     for cid in flow.conversations:
         name = f"graph_of_{cid.replace('-', '_')}"
@@ -72,7 +76,7 @@ def flow_text(flow: Flow, about: str) -> str:
             name += "_"
         names[cid] = name
     graphs = {cid: _graph(conv) for cid, conv in flow.conversations.items()}
-    functions = [
+    functions_text = [
         f"def {names[cid]}(ids: Ids) -> TransitionGraph:\n"
         f'{INDENT}"""Who speaks when in {cid}."""\n'
         f"{INDENT}return {source(graph, 1, len('return '))}"
@@ -93,12 +97,64 @@ def flow_text(flow: Flow, about: str) -> str:
             "input_schema": flow.agent.input_schema,
         },
     )
+    agents = agent_names(flow, functions)
+    people = flow.participants
+    parts = {
+        pid: _participant(part, agents.get(pid, ""), functions) for pid, part in people.items()
+    }
+    stepped = {p.tool for p in people.values() if isinstance(p, FunctionParticipant)}
+    top = imported(
+        calls([graphs, made, parts]) | {"Ids"},
+        MODULES,
+        [function for tid, function in functions.items() if tid in stepped],
+        ["import agents"],
+    )
+    table = f"#: Who speaks in its conversations.\nPARTICIPANTS = {source(parts, 0, 15)}"
     end = f"FLOW = {source(made, 0, len('FLOW = '))}"
-    used = calls([graphs, made]) | {"Ids", "PARTICIPANTS"}
-    if "MODELS[" in end:
-        used.add("MODELS")
-    body = "\n\n\n".join([imports(used, MODULES), *functions, end])
+    body = "\n\n\n".join([f"{top}\n\n{table}", *functions_text, end])
     return f'"""{about}"""\n\n{body}\n'
+
+
+def _participant(part: Participant, agent: str, functions: Mapping[str, Function]) -> Made:
+    """A participant: ``agent`` is the variable an `llm` one's agent is in ``agents.py``."""
+    if isinstance(part, LlmParticipant):
+        named = {"description": part.description, "writes": part.writes, **_handoffs(part)}
+        return Made("Speaker", (Raw(f"agents.{agent}"),), named)
+    if isinstance(part, HumanParticipant):
+        return _person(part)
+    assert isinstance(part, FunctionParticipant)  # noqa: S101  # a wactorz actor was refused
+    function = functions.get(part.tool)
+    server = f"agents.SERVERS[{literal(part.tool)}].call"
+    named = {
+        "tool": part.tool,
+        "args": part.call_args,
+        "description": part.description,
+        "writes": part.writes,
+    }
+    return Made("Step", (part.name, Raw(server if function is None else function.code)), named)
+
+
+def _person(part: HumanParticipant) -> Made:
+    options = tuple(o.strip() for o in ([] if part.options is None else part.options))
+    named = {
+        "prompt": part.prompt,
+        "options": None if options == () else options,
+        "timeout_s": part.timeout_s,
+        "description": part.description,
+        "writes": part.writes,
+        **_handoffs(part),
+    }
+    return Made("Person", (part.name,), named)
+
+
+def _handoffs(part: LlmParticipant | HumanParticipant) -> dict[str, object]:
+    handoffs = part.handoffs
+    if handoffs is None:
+        return {}
+    return {
+        "handoffs": None if handoffs.to == [] else tuple(handoffs.to),
+        "finish": True if handoffs.finish else None,
+    }
 
 
 def _conversation(flow: Flow, conv: Conversation, graph: str) -> Made:
@@ -126,7 +182,7 @@ def _result(flow: Flow, conv: Conversation) -> object:
         return spec.participant
     if spec.source == "last" or spec.summary is None:
         return None
-    config = Raw(f"MODELS[{literal(model_key(flow, spec.summary.model))}]")
+    config = Raw(f"agents.MODELS[{literal(model_key(flow, spec.summary.model))}]")
     return Made("Summary", (config,), {"prompt": spec.summary.prompt})
 
 
@@ -138,7 +194,7 @@ def _pickers(flow: Flow) -> dict[str, Raw] | None:
             by = tgt.by if isinstance(tgt, Choose) else None
             if isinstance(by, ByModel):
                 key = literal(model_key(flow, by.model))
-                found[_by_model(by)] = Raw(f"MODELS[{key}]")
+                found[_by_model(by)] = Raw(f"agents.MODELS[{key}]")
             elif isinstance(by, ByParticipant):
                 found[by.participant] = Raw(f"PARTICIPANTS[{literal(by.participant)}]")
     return None if found == {} else found

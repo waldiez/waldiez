@@ -70,10 +70,12 @@ conversation is AG2's own view of it.
 waldiez export examples/reflection/reflection.waldiez --engine ag2 -o reflection-code
 ```
 
-Its participants are in `agents.py`, as AG2 agents, and its conversations in `flow.py`,
-each with its AG2 `TransitionGraph`; the `workflow` folder beside them has what they need
-beyond AG2. The code is yours to read and change: `python run.py "the input"` runs it, once
-its `requirements.txt` is installed and its `.env` filled in. Two things need wactorz, and
+Its agents are in `agents.py`, as plain `ag2.Agent` objects: import them into your own AG2
+code (`await writer.ask("...")`), or change their prompts, models and tools. Its
+conversations are in `flow.py`, each with its AG2 `TransitionGraph`, where an agent of your
+own can speak too; the `workflow` folder has what the flow needs beyond AG2.
+`python run.py "the input"` runs the flow, once its `requirements.txt` is installed and its
+`.env` filled in. Two things need wactorz, and
 are refused: a flow with `agent` participants, which ask wactorz agents, and an MCP server
 named by a deployment.
 

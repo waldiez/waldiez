@@ -66,14 +66,18 @@ async def picked(
         question = Question(text, tuple(ids), picking.last, by.timeout_s)
         name = await answer(ask, by, question)
         return ids.get(name, name)
-    own = [as_text(render(by.template, names))] if isinstance(by, Speaker) else []
+    own = (
+        [as_text(render(p, names)) for p in by.agent.system_prompt]
+        if isinstance(by, Speaker)
+        else []
+    )
     said = [
         *own,
         *([] if asked is None else [asked]),
         f"You pick who speaks next in this conversation. The candidates:\n{_listed(picking)}",
         "Reply with the id of one candidate and nothing else.",
     ]
-    config = by.on if isinstance(by, Speaker) else by
+    config = by.agent.config if isinstance(by, Speaker) else by
     reply = await Agent("picker", "\n\n".join(said), config=config).ask(picking.transcript)
     return _read("" if reply.body is None else reply.body, picking.pick.among)
 

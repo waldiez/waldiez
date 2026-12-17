@@ -30,7 +30,7 @@ from pydantic import JsonValue
 from typing_extensions import override
 
 from .graph import CALLED, EMPTY, VALUE, End, Setting, taken, turn_text
-from .parts import TURN, Conversation, JsonObject, Speaker
+from .parts import TURN, Conversation, JsonObject, Speaker, reply_schema
 from .templates import as_text, render_object
 
 if TYPE_CHECKING:
@@ -175,8 +175,8 @@ class Adapter(WorkflowAdapter):
         """The packet of a speaker's turn: an object, for one with a schema, else its text."""
         part = self.plan.conversation.participants[self.plan.participants[sender_id]]
         body = "" if reply.body is None or reply.body == EMPTY else reply.body
-        schema = getattr(part, "schema", None)
-        value = body if schema is None else cast("JsonValue", json.loads(body))
+        in_json = isinstance(part, Speaker) and reply_schema(part.agent) is not None
+        value = body if not in_json else cast("JsonValue", json.loads(body))
         routing = cast("JsonObject | None", reply.response.metadata.get(ROUTING))
         return self.packet(
             metadata.channel_id,
