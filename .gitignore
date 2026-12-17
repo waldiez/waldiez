@@ -31,6 +31,9 @@ htmlcov/
 # The docs site, built by `make docs` (scripts/docs); docs.yaml publishes it.
 /site/
 
+# What the currency chart example draws, run from here.
+/charts/
+
 # An example exported as code, to try (examples/README.md).
 /examples/*/exported/
 

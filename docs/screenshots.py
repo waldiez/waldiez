@@ -9,7 +9,8 @@ Run it by hand when the editor's look changes, from the repository's root, after
 
     uv run --with playwright --with pillow python docs/screenshots.py
 
-(the first time, ``uv run --with playwright playwright install chromium`` too). It serves
+(named examples alone: ``python docs/screenshots.py currency-chart``;
+the first time, ``uv run --with playwright playwright install chromium`` too). It serves
 ``waldiez edit`` on a copy of each example, on the fake model, and takes each shot in a
 headless Chromium, once in each colour scheme. Nothing is saved into ``examples`` but the
 pictures. It is not one of the checked scripts (``scripts/``): it needs a browser.
@@ -188,10 +189,11 @@ async def main() -> None:
     """Both colour schemes' shots, each on a fresh copy of the example it shows."""
     OUT.mkdir(parents=True, exist_ok=True)
     examples = sorted(path.parent.name for path in (ROOT / "examples").glob("*/*.waldiez"))
+    asked = sys.argv[1:] or ["", *examples]  # "": the editor guide's tour
     async with async_playwright() as playwright:
         browser = await playwright.chromium.launch()
         for scheme in ("light", "dark"):
-            for example in ["", *examples]:  # "": the editor guide's tour
+            for example in asked:
                 with tempfile.TemporaryDirectory(prefix="waldiez-shots-") as tmp:
                     name = example or "reflection"
                     folder = shutil.copytree(ROOT / "examples" / name, Path(tmp) / name)

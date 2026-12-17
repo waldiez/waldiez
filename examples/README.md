@@ -47,6 +47,7 @@ export to a folder outside the repository to keep your changes.
 | [The gardener and the greenhouse](gardener/) | a wactorz agent taking turns in a flow: asked, told what to do, and asked again |
 | [The morning paper](morning-paper/) | a flow on a schedule, which publishes what it made only once a checker has compared it with its source |
 | [Purchase requests](purchases/) | a person approving a step, only when it is needed, for as long as it takes; requests taken from a topic |
+| [Currency chart](currency-chart/) | a program a model writes, approved by a person and run in a container, its errors sent back |
 
 ## Add an example
 
@@ -56,7 +57,7 @@ export to a folder outside the repository to keep your changes.
 2. Write its `README.md`: what it shows, and how to run it.
 3. List it in the table above, in `docs/examples.md`, and in `docs/nav.toml`.
 4. `python -m scripts.notebooks` writes its notebook. Run it again after each change to the flow.
-5. Take its pictures for the README (`canvas-light.webp`, `canvas-dark.webp`), as the top of
-   `docs/screenshots.py` says.
+5. Take its pictures for the README (`canvas-light.webp`, `canvas-dark.webp`) with
+   `docs/screenshots.py <name>`, as the top of that file says.
 6. `make py-test` says what is missing. `make try-examples EXAMPLES=<name>` runs it on a real
    model, which costs; a person in the flow needs their answers in `e2e/try_examples.py`.

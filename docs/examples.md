@@ -25,6 +25,7 @@ itself, and a notebook that runs it. In the repository, each is a folder of
 | [The gardener and the greenhouse](../examples/gardener/README.md) | a wactorz agent taking turns in a flow: asked, told what to do, and asked again |
 | [The morning paper](../examples/morning-paper/README.md) | a flow on a schedule, which publishes what it made only once a checker has compared it with its source |
 | [Purchase requests](../examples/purchases/README.md) | a person approving a step, only when it is needed, for as long as it takes; requests taken from a topic |
+| [Currency chart](../examples/currency-chart/README.md) | a program a model writes, approved by a person and run in a container, its errors sent back |
 
 Each is checked on every change: it loads with nothing to say, exports, runs on canned
 replies, and its notebook is current. The `fake` model takes most of them to their end, but

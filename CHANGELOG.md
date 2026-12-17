@@ -35,7 +35,7 @@ npm install @waldiez/react@0.7
 | Python 3.10 | Python 3.11 or newer |
 
 Code execution by an agent and the RAG agent have no counterpart in 0.8. A tool of your own can do
-either.
+either: the [currency chart](examples/currency-chart/) runs code a model wrote, in a container.
 
 ### What is there
 

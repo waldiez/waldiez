@@ -17,6 +17,8 @@
         "output, something made up that a tool or a person had said otherwise, an answer cut off,",
         "a question left without an answer, a loop that repeats itself.",
         "Does not matter: style, or what the example does not promise.",
+        "You are not shown the tools an agent calls inside its turn: that none is seen is no problem,",
+        "and what a turn reports of one is not made up unless something else in the run says otherwise.",
         "problems: each in one sentence, naming the turn. Empty when there is none."
       ],
       "response_schema": {

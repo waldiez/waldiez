@@ -48,6 +48,7 @@ pages = [
     { label = "The gardener and the greenhouse", source = "../examples/gardener/README.md" },
     { label = "The morning paper", source = "../examples/morning-paper/README.md" },
     { label = "Purchase requests", source = "../examples/purchases/README.md" },
+    { label = "Currency chart", source = "../examples/currency-chart/README.md" },
 ]
 
 [[link]]

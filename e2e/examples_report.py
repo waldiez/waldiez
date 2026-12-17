@@ -58,6 +58,8 @@ class Record:
     seconds: float = 0.0
     #: The judge's verdict; None when it was not asked.
     judged: bool | None = None
+    #: The pictures it drew, whose files its output names, as data URIs.
+    pictures: list[str] = field(default_factory=list[str])
     #: What was wrong: how it ended, or what the judge doubts.
     problems: list[str] = field(default_factory=list[str])
 
@@ -85,6 +87,11 @@ def flow_of(name: str) -> Path:
 def flow_hash(flow: Path) -> str:
     """What tells one version of a flow from the next."""
     return hashlib.sha256(flow.read_bytes()).hexdigest()[:12]
+
+
+def picture(path: Path, kind: str) -> str:
+    """The picture at ``path`` as an address that holds it."""
+    return f"data:image/{kind};base64,{base64.b64encode(path.read_bytes()).decode()}"
 
 
 def promise(folder: Path) -> str:
@@ -136,10 +143,11 @@ def _e(text: object) -> str:
 
 
 def _laid_out(text: str) -> str:
-    """``text``, indented when it is JSON."""
+    """``text``, indented when it is JSON, its strings' lines on lines of their own."""
     if text.lstrip().startswith(("{", "[")):
         try:
-            return json.dumps(json.loads(text), indent=2, ensure_ascii=False)
+            laid_out = json.dumps(json.loads(text), indent=2, ensure_ascii=False)
+            return laid_out.replace("\\n", "\n")
         except ValueError:
             return text
     return text
@@ -164,9 +172,7 @@ def _folded(title: str, inside: str) -> str:
 def _picture(folder: Path) -> str:
     """The flow on the canvas, light or dark as the page is."""
     light, dark = (
-        "data:image/webp;base64,"
-        + base64.b64encode((folder / f"canvas-{scheme}.webp").read_bytes()).decode()
-        for scheme in ("light", "dark")
+        picture(folder / f"canvas-{scheme}.webp", "webp") for scheme in ("light", "dark")
     )
     return (
         f'<picture><source srcset="{dark}" media="(prefers-color-scheme: dark)">'
@@ -238,6 +244,7 @@ def _section(record: Record) -> str:
         for pid, part in _participants(document).items()
     )
     told = promise(flow.parent).split("\n", 1)[1].split("![")[0].strip()
+    drawn = "".join(f'<img src="{_e(each)}" alt="What it drew">' for each in record.pictures)
     turns = f"{len(record.turns)} turn{'' if len(record.turns) == 1 else 's'}"
     told_by = f"{_e(record.engine)} · {_e(record.model)} · {_e(record.when)}"
     facts = f"{told_by} · {turns} · {record.seconds:.0f} s · ${record.usd:.3f}"
@@ -249,7 +256,7 @@ def _section(record: Record) -> str:
         _folded("The flow", _picture(flow.parent) + prompts),
         f"<h3>What it was given</h3><pre class=box>{_e(_laid_out(record.given))}</pre>",
         f"<h3>What was said</h3>{_conversation(record, document)}",
-        f"<h3>What it gave back</h3><pre class=box>{_e(output)}</pre>",
+        f"<h3>What it gave back</h3><pre class=box>{_e(output)}</pre>{drawn}",
         f"<h3>How it ended</h3><p>{_e(record.outcome)}: {_e(record.reason)}</p>",
         _folded("What its person was asked, as it was shown to them", asked) if asked else "",
         _folded(
@@ -301,7 +308,7 @@ def page(runs: list[Record]) -> str:
 <h1>The examples on a real model</h1>
 <p><b>{good} of {len(runs)} good.</b> Each is its last run, whole. “Good” is a model's reading of
 the run against the example's README, so it can be wrong either way: what was said is below. A
-tool an agent calls inside its turn is not shown on its own.</p>
+tool an agent calls inside its turn is not shown on its own, and the judge sees no picture.</p>
 {unrun}
 <div class="wide"><table>
 <tr><th>Example</th><th>Verdict</th><th>Ended</th><th>Engine</th><th class=n>Turns</th>

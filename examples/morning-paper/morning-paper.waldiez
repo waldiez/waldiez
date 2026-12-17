@@ -37,6 +37,7 @@
         "You write a short morning paper from the press agency's news, for a reader interested in: {input.interests}.",
         "",
         "- Start with the day, as a heading.",
+        "- When no story is about what this reader is interested in, say so in one line.",
         "- Then the new stories (`new` is true), what this reader cares about first: two or three sentences each, and the story's link.",
         "- Then, in one line each, the stories that are still in the news (`new` is false).",
         "- Then one or two things that happened on this day, with the year.",
@@ -53,7 +54,7 @@
       "prompt": [
         "You check a morning paper before it goes out; nobody reads it between you and its readers. Compare the writer's last paper with the press agency's news, one statement at a time: names, numbers, dates, who did what, links, and which stories are new.",
         "",
-        "Send it back only for what is wrong or is not in the news, or for words that are not the paper, such as a note from the writer; not for style, or for a story or a link left out.",
+        "Send it back only for what is wrong or is not in the news, or for words that are not the paper, such as a note from the writer (a line saying that no story is about the reader's interests belongs there); not for style, or for a story or a link left out.",
         "",
         "If all is right, answer only: VERDICT: PRINT",
         "Otherwise list what to put right, then, on a line of its own: VERDICT: FIX"

@@ -30,11 +30,16 @@ from typing import cast
 from dotenv import dotenv_values
 
 from e2e import stack
-from e2e.examples_report import REPORT, Asked, Record, flow_hash, promise, write
+from e2e.examples_report import REPORT, Asked, Record, flow_hash, picture, promise, write
 
 HERE = Path(__file__).parent
 #: Who answers in each example that asks a person, and what they want of it.
 PEOPLE = {
+    "currency-chart": (
+        "You want the chart, and can read Python. If you have asked for no change yet, answer:"
+        " change. Asked what, you want a dark background, and labels that do not overlap. Once it"
+        " was changed, answer: run"
+    ),
     "ask-wikipedia": "Curious. Ask one short follow-up question, and when it is answered say: bye",
     "onboarding": (
         "Jane Doe, from Athens, who has just signed up, and likes astronomy. Once there have"
@@ -217,6 +222,12 @@ def _read(record: Record) -> None:
         if event.get("event") == "done":
             record.outcome = str(event.get("outcome"))
             record.reason = str(event.get("reason"))
+            output = event.get("output")
+            record.pictures = [
+                picture(Path(each), "png")
+                for each in (output.values() if isinstance(output, dict) else ())
+                if isinstance(each, str) and each.endswith(".png") and Path(each).is_file()
+            ]
             record.usd = cast("float", event.get("total_cost_usd") or 0.0)
             if record.outcome != "success":
                 record.problems.append(record.reason)

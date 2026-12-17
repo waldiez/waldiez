@@ -1,0 +1,341 @@
+{
+  "schema": 1,
+  "version": "0.8.0",
+  "id": "currency-chart",
+  "name": "Currency chart",
+  "description": "A model writes a program that draws a chart, a person approves it, and it runs in a container of its own.",
+  "tags": [
+    "example",
+    "tools",
+    "human",
+    "code"
+  ],
+  "models": {
+    "default": {
+      "provider": "system"
+    }
+  },
+  "tools": {
+    "rates": {
+      "kind": "module",
+      "ref": "tools:exchange_rates"
+    },
+    "draw": {
+      "kind": "module",
+      "ref": "tools:draw"
+    }
+  },
+  "participants": {
+    "rates": {
+      "kind": "function",
+      "name": "Rates",
+      "description": "Fetches the exchange rates.",
+      "tool": "rates",
+      "args": {
+        "base": "{input.base}",
+        "currencies": "{input.currencies}",
+        "days": "{input.days}"
+      },
+      "writes": "rates"
+    },
+    "coder": {
+      "kind": "llm",
+      "name": "Coder",
+      "description": "Writes the program that draws the chart.",
+      "prompt": [
+        "You write a short Python program that draws one chart. What is asked for:",
+        "",
+        "{input.text}",
+        "",
+        "The rates are in rates.csv, beside the program: a date column, then one column per currency, each what one {input.base} was worth that day. Read them from the file, not from what you were shown.",
+        "",
+        "The program may use the standard library, pandas and matplotlib, and has no network. It saves one picture, chart.png, with a title, labelled axes and a legend.",
+        "",
+        "When the program fails, or its reader asks for a change, write the whole program again with that put right, and nothing else changed.",
+        "",
+        "Fill in:",
+        "- code: the whole program, with no Markdown around it;",
+        "- say: what the chart shows, or what you changed, in a sentence."
+      ],
+      "response_schema": {
+        "type": "object",
+        "required": [
+          "code",
+          "say"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "The whole program, in Python."
+          },
+          "say": {
+            "type": "string",
+            "description": "What the chart shows, or what changed, in a sentence."
+          }
+        }
+      },
+      "writes": "draft"
+    },
+    "reader": {
+      "kind": "human",
+      "name": "Reader",
+      "description": "Reads the program before it runs.",
+      "prompt": "{context.draft.say}\n\n{context.draft.code}\n\nRun it, have it changed, or stop?",
+      "options": [
+        "run",
+        "change",
+        "stop"
+      ],
+      "writes": "answer"
+    },
+    "changes": {
+      "kind": "human",
+      "name": "Reader's change",
+      "description": "Says what to change.",
+      "prompt": "What should change?"
+    },
+    "sandbox": {
+      "kind": "function",
+      "name": "Sandbox",
+      "description": "Runs the program in a container.",
+      "tool": "draw",
+      "args": {
+        "code": "{context.draft.code}",
+        "csv": "{context.rates.csv}",
+        "answer": "{context.answer}"
+      },
+      "writes": "drawn"
+    }
+  },
+  "conversations": {
+    "chart": {
+      "name": "Chart",
+      "participants": [
+        "rates",
+        "coder",
+        "reader",
+        "changes",
+        "sandbox"
+      ],
+      "context": {
+        "answer": "",
+        "draft": {
+          "code": "",
+          "say": ""
+        },
+        "drawn": {
+          "problem": "",
+          "chart": ""
+        },
+        "rates": {
+          "problem": "",
+          "csv": ""
+        }
+      },
+      "start": {
+        "speaker": "rates",
+        "message": "{input.text}"
+      },
+      "routing": {
+        "transitions": [
+          {
+            "id": "fetched",
+            "when": {
+              "kind": "all",
+              "of": [
+                {
+                  "kind": "from",
+                  "participant": "rates"
+                },
+                {
+                  "kind": "context_equals",
+                  "key": "rates.problem",
+                  "value": ""
+                }
+              ]
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "coder"
+            }
+          },
+          {
+            "id": "no-rates",
+            "when": {
+              "kind": "from",
+              "participant": "rates"
+            },
+            "then": {
+              "kind": "terminate",
+              "reason": "there are no exchange rates to draw",
+              "outcome": "failure"
+            }
+          },
+          {
+            "id": "written",
+            "when": {
+              "kind": "from",
+              "participant": "coder"
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "reader"
+            }
+          },
+          {
+            "id": "run",
+            "when": {
+              "kind": "all",
+              "of": [
+                {
+                  "kind": "from",
+                  "participant": "reader"
+                },
+                {
+                  "kind": "text_equals",
+                  "text": "run"
+                }
+              ]
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "sandbox"
+            }
+          },
+          {
+            "id": "change",
+            "when": {
+              "kind": "all",
+              "of": [
+                {
+                  "kind": "from",
+                  "participant": "reader"
+                },
+                {
+                  "kind": "text_equals",
+                  "text": "change"
+                }
+              ]
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "changes"
+            }
+          },
+          {
+            "id": "stop",
+            "when": {
+              "kind": "from",
+              "participant": "reader"
+            },
+            "then": {
+              "kind": "terminate",
+              "reason": "its reader stopped it",
+              "outcome": "failure"
+            }
+          },
+          {
+            "id": "changed",
+            "when": {
+              "kind": "from",
+              "participant": "changes"
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "coder"
+            }
+          },
+          {
+            "id": "drawn",
+            "when": {
+              "kind": "all",
+              "of": [
+                {
+                  "kind": "from",
+                  "participant": "sandbox"
+                },
+                {
+                  "kind": "context_equals",
+                  "key": "drawn.problem",
+                  "value": ""
+                }
+              ]
+            },
+            "then": {
+              "kind": "terminate",
+              "reason": "the chart is drawn"
+            }
+          },
+          {
+            "id": "failed",
+            "when": {
+              "kind": "from",
+              "participant": "sandbox"
+            },
+            "then": {
+              "kind": "participant",
+              "participant": "coder"
+            }
+          }
+        ]
+      },
+      "max_turns": 20,
+      "result": {
+        "from": "participant",
+        "participant": "sandbox"
+      }
+    }
+  },
+  "agent": {
+    "name": "currency-chart",
+    "input_schema": {
+      "type": "object",
+      "required": [
+        "text",
+        "base",
+        "currencies",
+        "days"
+      ],
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "What to draw."
+        },
+        "base": {
+          "type": "string",
+          "description": "The currency to compare with, by its code."
+        },
+        "currencies": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The currencies to compare, by their codes."
+        },
+        "days": {
+          "type": "integer",
+          "minimum": 7,
+          "maximum": 1000,
+          "description": "How many days back."
+        }
+      },
+      "examples": [
+        {
+          "text": "Show how far each currency has moved since the first day, in percent, and mark each one's highest day.",
+          "base": "EUR",
+          "currencies": [
+            "USD",
+            "GBP",
+            "JPY"
+          ],
+          "days": 90
+        }
+      ]
+    },
+    "entry": "chart",
+    "output": {
+      "chart": "{result.chart}"
+    }
+  }
+}
