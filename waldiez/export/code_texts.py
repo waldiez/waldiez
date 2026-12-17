@@ -134,7 +134,7 @@ def code_readme(
     if about.start != "":
         files.append("- `agent.py`: the flow as an agent of wactorz, to deploy.")
     if about.engine == "langgraph":
-        files.append("- `langgraph.json`: the flow as a graph, for LangGraph's server and Studio.")
+        files.append("- `langgraph.json`: the flow as a graph, for LangGraph's server.")
     files += [f"- `{name}`: its tools' own code." for name in copied]
     files.append(f"- `{FLOW_FILE}`: the flow it was made from.")
     sections = [
@@ -225,7 +225,10 @@ the dashboard draws, export the flow as an agent that waldiez runs:
 _AS_A_GRAPH = """## Use it as a graph
 
 `GRAPH`, in `flow.py`, is the flow as a compiled LangGraph graph: a node of a graph of your
-own, or what `langgraph dev` serves and opens in Studio (`pip install "langgraph-cli[inmem]"`).
+own, or what `langgraph dev` serves here (`pip install "langgraph-cli[inmem]"`). It opens
+LangSmith Studio, a web page that draws and runs it, for which you need a LangSmith account;
+with `LANGSMITH_TRACING=false` in `.env`, no traces of its runs are sent to LangSmith.
+
 A person in the flow is asked with `interrupt()`, so the run stops there until it is answered:
 
 ```python
