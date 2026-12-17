@@ -80,10 +80,10 @@ async def test_a_run_on_ag2_given_a_debugger_is_refused() -> None:
         _ = await run_local(prepared, {"text": "hi"}, listener=heard, debugger=Stepper())
 
 
-def test_a_run_on_wactorz_is_exported_for_the_engine_asked_for() -> None:
-    code, _out, err = cli("run", str(REVIEW), "--wactorz", "--engine", "ag2", "-i", "hi")
-    assert code == 1
-    assert "cannot run on wactorz: an export for the AG2 engine is not built yet" in err
+def test_a_run_on_wactorz_is_stepped_on_the_native_engine_only() -> None:
+    code, _out, err = cli("run", str(REVIEW), "--wactorz", "--engine", "ag2", "--step", "-i", "hi")
+    assert code == 1  # before any wactorz is started
+    assert "cannot run on wactorz: a run on the AG2 engine cannot be stepped yet" in err
 
 
 def test_validate_says_what_its_engine_cannot_run(tmp_path: Path) -> None:
@@ -95,11 +95,11 @@ def test_validate_says_what_its_engine_cannot_run(tmp_path: Path) -> None:
     assert "the LangGraph engine cannot run this yet: the LangGraph engine is not built" in out
 
 
-def test_export_is_for_the_native_engine_only_so_far(tmp_path: Path) -> None:
+def test_export_is_for_the_flows_engine_or_the_one_asked_for(tmp_path: Path) -> None:
     flow = str(on_ag2(tmp_path))
-    code, _out, err = cli("export", flow, "-o", str(tmp_path / "out"))
-    assert code == 1
-    assert "--engine wactorz exports it for the native one" in err
+    assert cli("export", flow, "-o", str(tmp_path / "own"))[0] == 0
+    assert "waldiez[ag2]==" in (tmp_path / "own" / "requirements.txt").read_text("utf-8")
     code, out, _err = cli("export", flow, "-o", str(tmp_path / "out"), "--engine", "wactorz")
     assert code == 0
+    assert "waldiez[ag2]" not in (tmp_path / "out" / "requirements.txt").read_text("utf-8")
     assert "Run it here, from the folder: python run.py" in out

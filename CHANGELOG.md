@@ -43,8 +43,7 @@ either.
 - **`waldiez run`**: a flow in the terminal, with a person's questions asked there. `--llm fake`
   needs no model or key.
 - **AG2, again, as an engine**: `waldiez run --engine ag2` (or `"engine": "ag2"` in the flow) runs
-  a conversation on AG2's own workflow, with `pip install "waldiez[ag2]"`. So far, all
-  but `agent` participants:
+  a conversation on AG2's own workflow, with `pip install "waldiez[ag2]"`, here or on wactorz:
   [On AG2](docs/running.md#on-ag2).
 - **Notebooks**: `waldiez.start` draws a run in the cell as it goes.
 - **wactorz**: an exported flow is an agent that takes its input from a topic, a schedule or

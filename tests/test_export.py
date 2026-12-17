@@ -19,7 +19,9 @@ from tests.conftest import obj, put, read
 from tests.test_agent import REVIEW
 from waldiez.agent import FlowAgent
 from waldiez.cli import app
+from waldiez.engine.engines import EngineName, engine_of
 from waldiez.export import ExportError, export
+from waldiez.export.bind import requirement
 from waldiez.export.texts import flow_literal
 from waldiez.flow import FlowError, load
 from waldiez.flow.model import JsonObject
@@ -332,19 +334,25 @@ def test_waldiez_export_refuses_with_why_and_writes_nothing(tmp_path: Path) -> N
     assert not (tmp_path / "out").exists()
 
 
-def test_only_the_native_export_is_built_and_another_engines_flow_is_made_native(
-    tmp_path: Path,
-) -> None:
+def test_an_export_is_for_the_flows_engine_or_the_one_asked_for(tmp_path: Path) -> None:
     raw = read(REVIEW)
-    raw["engine"] = "ag2"
     source = flow_file(tmp_path, raw)
-    with pytest.raises(ExportError, match="names the AG2 engine: an export for the AG2"):
-        _ = export(source, tmp_path / "out")
     with pytest.raises(ExportError, match=r"^an export for the LangGraph engine is not built yet$"):
         _ = export(source, tmp_path / "out", engine="langgraph")
-    done = export(source, tmp_path / "out", engine="wactorz")
-    written = load(done.folder / "flow.waldiez").flow
-    assert written.engine == "wactorz"  # it runs natively now
-    put(raw, "participants.writer.handoffs", {"to": ["critic"]})
-    raw["engine"] = "wactorz"
-    _ = export(flow_file(tmp_path, raw), tmp_path / "again", engine="wactorz")  # natively, as named
+    engines: tuple[EngineName, ...] = ("ag2", "wactorz")
+    for engine in engines:
+        done = export(source, tmp_path / engine, engine=engine)
+        assert engine_of(load(done.folder / "flow.waldiez").flow) == engine
+    raw["engine"] = "langgraph"
+    source = flow_file(tmp_path, raw)
+    with pytest.raises(ExportError, match="the flow names the LangGraph engine: an export for"):
+        _ = export(source, tmp_path / "out")
+    assert not (tmp_path / "out").exists()
+    done = export(source, tmp_path / "native", engine="wactorz")
+    assert load(done.folder / "flow.waldiez").flow.engine == "wactorz"  # it runs natively now
+
+
+def test_an_agent_on_ag2_requires_its_extra() -> None:
+    raw = read(REVIEW)
+    raw["engine"] = "ag2"
+    assert requirement(load(raw).flow) == f"waldiez[ag2]=={waldiez.__version__}"

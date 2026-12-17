@@ -113,7 +113,12 @@ def run(  # noqa: PLR0913, PLR0917  # each is one of the command's options, as t
             typer.echo(f"{flow}: cannot run on wactorz: {refused}", err=True)
             raise typer.Exit(1) from None
         how = Launch(
-            settings_environ(env_file), llm, model, cwd=settings_folder(env_file), engine=engine
+            settings_environ(env_file),
+            llm,
+            model,
+            cwd=settings_folder(env_file),
+            engine=engine,
+            stepped=step,
         )
         _there(flow, _input(given, schema), how, as_json=as_json, step=step)
         return

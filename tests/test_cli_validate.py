@@ -66,12 +66,12 @@ def test_what_the_engine_cannot_run_yet_is_an_error(tmp_path: Path) -> None:
     assert "/participants/critic: the native engine cannot run this yet: option" in result.output
 
 
-def test_a_flow_for_another_engine_is_said_to_run_natively_on_wactorz(tmp_path: Path) -> None:
+def test_a_flow_for_ag2_is_valid_as_it_is(tmp_path: Path) -> None:
     raw = read(REVIEW)
     raw["engine"] = "ag2"
     result = CliRunner().invoke(app, ["validate", str(written(tmp_path, raw))])
     assert result.exit_code == 0
-    assert "  warning: /engine: on wactorz (exported, or on the flow runner)" in result.output
+    assert "/engine" not in result.output
 
 
 def test_warnings_are_said_and_do_not_fail_it(tmp_path: Path) -> None:

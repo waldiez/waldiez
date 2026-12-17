@@ -39,7 +39,7 @@ import contextlib
 import json
 import uuid
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Protocol, cast, get_args
 
@@ -265,8 +265,9 @@ class Session:
             await listen(event)
 
         following = Following(listen, self, paused if asked.step else None)
+        how = replace(self.launch, stepped=asked.step)
         try:
-            async with launched(asked.doc, self.launch, origin=self.folder) as running:
+            async with launched(asked.doc, how, origin=self.folder) as running:
                 try:
                     _ = await follow(running, asked.given, following)
                 finally:

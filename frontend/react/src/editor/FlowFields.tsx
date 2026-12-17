@@ -32,7 +32,7 @@ export interface FlowFieldsProps {
 
 /** The engines a flow may name besides the native one, each as it is shown (`waldiez.engine.engines`). */
 const ENGINES = [
-    ["ag2", "AG2 (not on wactorz; no agent participants yet)"],
+    ["ag2", "AG2"],
     ["langgraph", "LangGraph (not built yet)"],
 ] as const;
 

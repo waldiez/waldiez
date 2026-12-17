@@ -28,6 +28,7 @@ from .errors import (
     HearsItselfError,
     InvalidInputError,
     NoModelError,
+    NoSteppingError,
     NoWordsError,
     RecordingError,
 )
@@ -51,6 +52,7 @@ __all__ = [
     "HearsItselfError",
     "InvalidInputError",
     "NoModelError",
+    "NoSteppingError",
     "NoWordsError",
     "RecordingError",
     "events_topic",

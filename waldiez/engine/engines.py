@@ -56,6 +56,11 @@ def refusal(engine: EngineName) -> str:
     return f"this flow needs what the {LABELS[engine]} engine does not run yet"
 
 
+def no_stepping(engine: EngineName) -> str:
+    """What is said of a run to be stepped on an engine that cannot hold one at its stops."""
+    return f"a run on the {LABELS[engine]} engine cannot be stepped yet"
+
+
 __all__ = [
     "AG2_EXTRA",
     "DEFAULT_ENGINE",
@@ -63,6 +68,7 @@ __all__ = [
     "LABELS",
     "EngineName",
     "engine_of",
+    "no_stepping",
     "refusal",
     "unsupported_on",
 ]

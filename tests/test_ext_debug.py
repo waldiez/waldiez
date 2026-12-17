@@ -204,3 +204,15 @@ async def test_a_debug_run_past_the_limit_is_a_conflict(client: Client, agent: F
     assert refused.status == HTTPStatus.CONFLICT
     assert "as many as this agent allows" in str((await body_of(refused))["error"])
     _ = await client.post(f"{BASE}/debug/{(await body_of(first))['run']}/stop")
+
+
+async def test_a_flow_on_ag2_is_not_stepped() -> None:
+    raw = read(REVIEW)
+    put(raw, "engine", "ag2")
+    app = web.Application()
+    app[contract.ACTOR_REGISTRY] = Registry([built(waldiez.build(raw))])
+    setup(app)
+    async with TestClient(TestServer(app)) as client:
+        response = await client.post(f"{BASE}/debug", json={"input": DRAFT})
+        assert response.status == HTTPStatus.CONFLICT
+        assert "cannot be stepped yet" in str((await body_of(response))["error"])

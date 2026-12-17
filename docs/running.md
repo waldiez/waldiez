@@ -64,13 +64,15 @@ route, ends the same way, and gives the same output as on the native engine; its
 models are the same, and so is what they cost. What a model is shown of the
 conversation is AG2's own view of it.
 
-So far it runs the flow's sequence of conversations of models, people and
-functions, sub-conversations too, with their routing, handoffs and picks
-(`choose`), the flow's tools, structured replies, the context (`writes`, `set`),
-deadlines and results. A flow with `agent` participants is refused before
-anything runs, with where; `waldiez validate --engine ag2` says the same without
-running it. It is
-not stepped (`--step`), and on wactorz a flow runs on the native engine only.
+It runs on wactorz too: `waldiez export --engine ag2` writes a folder whose agent runs
+the flow on AG2 (its `requirements.txt` asks for `waldiez[ag2]`), and
+`waldiez run --wactorz --engine ag2` runs it there once. A flow with `agent`
+participants needs that, as on the native engine: they ask other wactorz agents.
+
+A run on AG2 is not held step by step (`--step`), and on wactorz it is neither recorded
+to replay nor resumed: one that was going when its agent stopped is told as stopped when
+the agent starts again, and the questions it asked are closed. Take the native engine for
+a flow whose person may answer days later.
 
 ## In a notebook
 

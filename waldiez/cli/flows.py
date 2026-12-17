@@ -8,7 +8,7 @@ from typing import Annotated
 
 import typer
 
-from waldiez.engine.engines import DEFAULT_ENGINE, LABELS, EngineName, engine_of, unsupported_on
+from waldiez.engine.engines import LABELS, EngineName, engine_of, unsupported_on
 from waldiez.export import ExportError, export
 from waldiez.flow import FlowError, load
 from waldiez.flow.errors import Problem
@@ -68,11 +68,6 @@ def validate(
         raise typer.Exit(1)
 
 
-#: What is said of a flow validated for another engine than the native one.
-ON_WACTORZ = (
-    "on wactorz (exported, or on the flow runner) a flow runs on the native engine only, so"
-    " far; --engine wactorz says what that one cannot run"
-)
 #: How each way of loading a flow is said after the result.
 AS_WORDS: dict[DeployPath, str] = {"data": "on the flow runner", "export": "as an export"}
 
@@ -142,8 +137,6 @@ def validation(flow: Path, path: DeployPath, engine: EngineName | None = None) -
         Problem(p.pointer, f"the {LABELS[chosen]} engine cannot run this yet: {p.message}")
         for p in unsupported_on(loaded.flow, chosen, other_models=True)
     ]
-    if chosen != DEFAULT_ENGINE:
-        cannot.append(Problem("/engine", ON_WACTORZ, "warning"))
     missing = missing_modules(loaded.flow, flow.resolve().parent) if path == "export" else []
     return [*cannot, *loaded.warnings, *missing]
 

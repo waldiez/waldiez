@@ -36,9 +36,9 @@ from waldiez.engine import Engine, FlowOutcome
 from waldiez.engine.debug import Debugger
 from waldiez.engine.engines import (
     DEFAULT_ENGINE,
-    LABELS,
     EngineName,
     engine_of,
+    no_stepping,
     refusal,
     unsupported_on,
 )
@@ -71,7 +71,7 @@ class LocalRunError(ValueError):
     @classmethod
     def no_stepping(cls, engine: EngineName) -> "LocalRunError":
         """A run to be stepped on an engine that cannot hold one at its stops yet."""
-        return cls(f"a run on the {LABELS[engine]} engine cannot be stepped yet")
+        return cls(no_stepping(engine))
 
     @classmethod
     def no_system_model(cls, provider: str, why: str = "it is none") -> "LocalRunError":

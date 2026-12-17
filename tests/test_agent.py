@@ -151,12 +151,12 @@ def test_a_built_agent_runs_only_its_own_flow() -> None:
         _ = built(waldiez.build(REVIEW), options={"flow": read(REVIEW)})
 
 
-def test_what_the_native_engine_cannot_run_is_refused_up_front() -> None:
+def test_what_the_flows_engine_cannot_run_is_refused_up_front() -> None:
     raw = read(REVIEW)
-    put(raw, "engine", "ag2")
-    with pytest.raises(FlowError, match="native engine does not run yet") as caught:
+    put(raw, "engine", "langgraph")
+    with pytest.raises(FlowError, match="what the LangGraph engine does not run yet") as caught:
         _ = waldiez.build(raw)(llm_provider=FakeProvider())
-    assert "/engine: the AG2 engine: a flow agent runs the native engine only" in str(caught.value)
+    assert "/engine: the LangGraph engine is not built yet" in str(caught.value)
 
 
 # ── runs ──────────────────────────────────────────────────────────────────────

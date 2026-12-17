@@ -32,6 +32,7 @@ from waldiez.agent import (
     FlowAgent,
     InvalidInputError,
     NoModelError,
+    NoSteppingError,
     NoWordsError,
     RecordingError,
     redacted,
@@ -116,7 +117,7 @@ async def start_handler(request: web.Request) -> web.Response:
         return refused(400, problem)
     except RecordingError as problem:
         return refused(404, problem)
-    except (NoModelError, NoWordsError, DebugLimitError) as problem:
+    except (NoModelError, NoWordsError, NoSteppingError, DebugLimitError) as problem:
         return refused(409, problem)
     return web.json_response(state(run_id, agent.debug_runs[run_id]), status=201)
 

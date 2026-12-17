@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Why a flow agent refuses to be made, or to run: the errors `waldiez.agent` raises."""
 
+from waldiez.engine.engines import EngineName, no_stepping
+
 from .binding import events_topic
 
 
@@ -98,6 +100,14 @@ class DebugLimitError(RuntimeError):
         )
 
 
+class NoSteppingError(RuntimeError):
+    """A debug run refused: the flow's engine cannot hold a run at its stops."""
+
+    def __init__(self, actor_name: str, engine: EngineName) -> None:
+        """The error for actor ``actor_name``, whose flow runs on ``engine``."""
+        super().__init__(f"{actor_name}: {no_stepping(engine)}")
+
+
 class RecordingError(LookupError):
     """A recorded run that cannot be replayed here."""
 
@@ -119,6 +129,7 @@ __all__ = [
     "HearsItselfError",
     "InvalidInputError",
     "NoModelError",
+    "NoSteppingError",
     "NoWordsError",
     "RecordingError",
 ]

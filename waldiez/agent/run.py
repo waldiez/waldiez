@@ -5,18 +5,23 @@
 answers its core, the operator that asks its person, and its events on the
 agent's topic. What outlives the run (its record, the agent's tools and models,
 the tasks runs go in) is the agent's, which a run knows as its `RunHost`.
+
+A flow on the AG2 engine runs on it instead, with no journal: its runs are not
+resumed, replayed or stepped.
 """
 
 import asyncio
+import itertools
 import logging
 import random
 from dataclasses import dataclass, field
-from typing import Protocol, cast
+from typing import TYPE_CHECKING, Protocol, cast
 
 from pydantic import JsonValue
 
 from waldiez.engine import DoneEvent, Engine, Event, FlowOutcome
 from waldiez.engine.debug import Snapshot
+from waldiez.engine.engines import engine_of
 from waldiez.engine.journal import Journal, JournalRuntime, replay
 from waldiez.engine.native import Completer, NativeRuntime
 from waldiez.flow import Flow
@@ -29,7 +34,14 @@ from .questions import Asks, RunOperator, close_questions
 from .runs import RunBook, whole
 from .scripted import answering_tools
 
+if TYPE_CHECKING:
+    from waldiez.engine.ag2 import Ag2Engine
+
 logger = logging.getLogger(__name__)
+
+
+#: Why a run on AG2 that was going when its agent stopped is done.
+CUT_OFF = "the agent stopped during it, and a run on AG2 is not resumed"
 
 
 class RunHost(Asks, Protocol):
@@ -71,7 +83,8 @@ class AgentRun:
     ``paused`` event, and told as done ``stopped`` if cancelled; it is never kept
     to resume, and a replay answers from its recording alone. So is a run stopped
     for good (told, and not kept), unlike one the agent stopping ended. Once it is
-    over, the questions it left open are closed.
+    over, the questions it left open are closed. On AG2 its record is kept only
+    so that one cut off is told as stopped when the agent starts again (`cut_off`).
     """
 
     agent: RunHost
@@ -92,14 +105,7 @@ class AgentRun:
 
     async def go(self) -> JsonValue:
         """Run (or resume) it; its output."""
-        debug = self.debug
-        stepper = None if debug is None else debug.stepper
-        if debug is not None:
-            debug.stepper.on_pause = lambda snapshot: self._paused(debug, snapshot)
-        rng = random.Random(whole(self.record.get("seed")))  # noqa: S311  # routing, not secrets
-        engine = Engine(
-            self.agent.flow, self._runtime(), self._publish_event, rng=rng, debugger=stepper
-        )
+        engine = self._engine()
         self._save()
         try:
             outcome = await engine.run(cast("JsonObject", self.record["input"]))
@@ -115,6 +121,41 @@ class AgentRun:
         await self._close_questions("the run that asked this has ended")
         return outcome.output
 
+    async def cut_off(self) -> None:
+        """Tell it as stopped, and keep it no longer: the agent stopped during it.
+
+        For a run that cannot be resumed (on AG2), once the agent has started again.
+        """
+        self.agent.book.forget(self.run_id)
+        await self._tell_done(DoneEvent.stopped(CUT_OFF))
+
+    def _engine(self) -> "Engine | Ag2Engine":
+        """The flow's engine, for this run."""
+        rng = random.Random(whole(self.record.get("seed")))  # noqa: S311  # routing, not secrets
+        if engine_of(self.agent.flow) == "ag2":
+            return self._on_ag2(rng)
+        debug = self.debug
+        stepper = None if debug is None else debug.stepper
+        if debug is not None:
+            debug.stepper.on_pause = lambda snapshot: self._paused(debug, snapshot)
+        return Engine(
+            self.agent.flow, self._runtime(), self._publish_event, rng=rng, debugger=stepper
+        )
+
+    def _on_ag2(self, rng: random.Random) -> "Ag2Engine":
+        from waldiez.engine.ag2 import Ag2Engine  # noqa: PLC0415  # an extra, loaded when asked for
+
+        return Ag2Engine(
+            self.agent.flow,
+            answering_tools(self.agent.completer),
+            self._resolve,
+            RunOperator(self.agent, self.run_id, itertools.count(1).__next__),
+            self._publish_event,
+            self.agent.tools,
+            asker=self.agent.ask_actor,
+            rng=rng,
+        )
+
     def _runtime(self) -> JournalRuntime:
         """What answers the core: the journal, then the native runtime (a replay: none)."""
         if self.debug is not None and self.debug.replaying:
@@ -124,7 +165,7 @@ class AgentRun:
             answering_tools(self.agent.completer),
             resolve=self._resolve,
             tools=self.agent.tools,
-            operator=RunOperator(self.agent, self.run_id, self.journal),
+            operator=RunOperator(self.agent, self.run_id, lambda: self.journal.step),
             asker=self.agent.ask_actor,
         )
         return JournalRuntime(native, self.journal, self._save)
@@ -192,4 +233,4 @@ def _how(outcome: FlowOutcome) -> str:
     return "success" if outcome.failure is None else "failure"
 
 
-__all__ = ["AgentRun", "RunHost"]
+__all__ = ["CUT_OFF", "AgentRun", "RunHost"]

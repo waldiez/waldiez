@@ -14,8 +14,8 @@ The folder holds:
 - the modules its module tools import, copied from the flow's own folder;
 - ``requirements.txt``, ``.env.example`` and ``README.md`` (`waldiez.export.texts`).
 
-A flow is exported only when it loads for the export path and the native engine
-runs all of it, so an export never makes an agent that refuses to start. The
+A flow is exported only when it loads for the export path and its engine (the
+native one or AG2) runs all of it, so an export never makes an agent that refuses to start. The
 folder is a project of its own: exported again from its ``flow.waldiez``, into itself, it
 is brought up to date.
 """
@@ -28,7 +28,6 @@ from pathlib import Path
 
 from waldiez._version import __version__
 from waldiez.engine.engines import (
-    DEFAULT_ENGINE,
     LABELS,
     EngineName,
     engine_of,
@@ -76,7 +75,7 @@ class ExportError(ValueError):
 
     @classmethod
     def no_export_for(cls, engine: EngineName, *, chosen: bool) -> "ExportError":
-        """A flow to export for an engine that has no export yet."""
+        """A flow to export for an engine that is not built yet."""
         said = f"an export for the {LABELS[engine]} engine is not built yet"
         if chosen:
             return cls(said)
@@ -147,9 +146,8 @@ def export(  # noqa: PLR0913  # each is one of the export's settings, given by n
     for its agent. ``folder`` is by default one named for the agent, in the working folder.
     ``module`` names the agent's module (by default, the agent's name in
     snake case). ``engine`` exports it for that engine in place of the flow's own
-    (`waldiez.engine.engines.engine_of`): only the native one has an export yet,
-    and a flow that names another is written naming the native one. Raises `FlowError` for a
-    flow that does not load or that the native engine cannot run yet, and
+    (`waldiez.engine.engines.engine_of`): the folder's flow is written naming it. Raises
+    `FlowError` for a flow that does not load or that its engine cannot run, and
     `ExportError` for one that cannot be exported as asked; nothing is written then.
     """
     loaded = load(source)
@@ -204,10 +202,10 @@ def export(  # noqa: PLR0913  # each is one of the export's settings, given by n
 def _for_engine(flow: Flow, engine: EngineName | None) -> Flow:
     """``flow`` as the folder runs it, on the engine it is exported for (`export`)."""
     chosen = engine_of(flow, engine)
-    if chosen != DEFAULT_ENGINE:
+    if chosen == "langgraph":
         raise ExportError.no_export_for(chosen, chosen=engine is not None)
-    if flow.engine not in {None, DEFAULT_ENGINE}:
-        flow = flow.model_copy(update={"engine": DEFAULT_ENGINE})  # the folder runs it natively
+    if engine_of(flow) != chosen:
+        flow = flow.model_copy(update={"engine": chosen})  # what the folder runs it on
     cannot = unsupported_on(flow, chosen, other_models=True)
     if cannot != []:
         raise FlowError(cannot, refusal(chosen))

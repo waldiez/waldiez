@@ -14,7 +14,6 @@ from typing import Protocol
 
 from wactorz.core.questions import Question as AskedQuestion
 
-from waldiez.engine.journal import Journal
 from waldiez.engine.native import Question
 
 logger = logging.getLogger(__name__)
@@ -24,7 +23,7 @@ _QUESTION_PREFIX = "waldiez-"
 
 
 def question_id(run_id: str, step: int) -> str:
-    """The id of the question run ``run_id`` asks at journal step ``step``."""
+    """The id of the question run ``run_id`` asks at ``step`` (its journal's, if it has one)."""
     return f"{_QUESTION_PREFIX}{run_id}-{step}"
 
 
@@ -70,21 +69,23 @@ class RunOperator:
     Each is named by the run and the step it is asked at (`question_id`). A
     resumed run replays to the same step and asks the same question, so wactorz
     finds it in the agent's question book and returns its answer, or waits for
-    it, rather than asking it again.
+    it, rather than asking it again. A run with no journal (AG2's, never
+    resumed) counts its questions instead.
     """
 
     agent: Asks
     run_id: str
-    journal: Journal
+    #: The step a question is asked at: a number of its own in the run.
+    step: Callable[[], int]
 
     async def ask(self, question: Question, /) -> str:
-        """Ask ``question`` as this run's, at its journal's step."""
+        """Ask ``question`` as this run's, at the step it has come to."""
         return await self.agent.ask_operator(
             question.text,
             options=question.options,
             timeout=question.timeout_s,
             context=question.context,
-            id=question_id(self.run_id, self.journal.step),
+            id=question_id(self.run_id, self.step()),
             free_text=question.words,
         )
 
