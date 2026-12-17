@@ -8,9 +8,10 @@ another process too, goes on from there.
 
 import operator
 from collections.abc import Callable
-from typing import Annotated, TypedDict, cast
+from typing import Annotated, cast
 
 from pydantic import JsonValue
+from typing_extensions import TypedDict  # pydantic takes no other before Python 3.12
 
 from waldiez.export._workflow.parts import End, JsonObject, M, Outcome
 from waldiez.export._workflow.routing import Call, Next, Taken, Turn

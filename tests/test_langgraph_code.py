@@ -219,6 +219,16 @@ async def test_what_happens_is_told_on_the_custom_stream(tmp_path: Path) -> None
             assert told == events
 
 
+def test_its_server_can_tell_what_it_takes_and_gives(tmp_path: Path) -> None:
+    """Studio draws its form from this, on each Python."""
+    with exported(scripted(doc(DONE), {}), tmp_path / "out") as flow:
+        graph = flow.graph()
+        takes, gives = graph.get_input_jsonschema(), graph.get_output_jsonschema()
+    assert [*cast("JsonObject", takes["properties"])] == ["input"]
+    told = cast("JsonObject", gives["properties"])
+    assert [*told] == ["output", "outcome", "conversation", "reason"]
+
+
 async def test_its_input_is_held_to_the_schema(tmp_path: Path) -> None:
     raw = doc(DONE)
     put(raw, "agent.input_schema", {"type": "object", "required": ["text"]})
