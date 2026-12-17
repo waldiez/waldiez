@@ -2,7 +2,7 @@
 """``flow.py``: who speaks in the flow, and its conversations, whichever framework runs it.
 
 What is here is the same for all; who speaks when is written as each framework has it
-(`waldiez.export.ag2_graphs`, `waldiez.export.wactorz_routes`).
+(`waldiez.export.ag2_graphs`, `waldiez.export.routes`).
 """
 
 from collections.abc import Mapping
@@ -34,6 +34,10 @@ class Routing:
     conversations: Mapping[str, Mapping[str, object]]
     #: What the flow has besides what all have.
     flow: Mapping[str, object] = field(default_factory=dict[str, object])
+    #: Whether a speaker is told the participant's name, its agent having another.
+    names_speakers: bool = False
+    #: What comes after the flow.
+    end: str = ""
 
 
 def function_names(flow: Flow, before: str) -> dict[str, str]:
@@ -67,7 +71,8 @@ def flow_text(flow: Flow, functions: Mapping[str, Function], about: str, routing
     agents = agent_names(flow, functions)
     people = flow.participants
     parts = {
-        pid: _participant(part, agents.get(pid, ""), functions) for pid, part in people.items()
+        pid: _participant(part, agents.get(pid, ""), functions, naming=routing.names_speakers)
+        for pid, part in people.items()
     }
     stepped = {p.tool for p in people.values() if isinstance(p, FunctionParticipant)}
     used = calls([made, parts]).union(*(called for _, called in routing.functions.values()))
@@ -78,16 +83,26 @@ def flow_text(flow: Flow, functions: Mapping[str, Function], about: str, routing
         ["import agents"] if "agents." in source([made, parts]) else [],
     )
     table = f"#: Who speaks in its conversations.\nPARTICIPANTS = {source(parts, 0, 15)}"
-    end = f"FLOW = {source(made, 0, len('FLOW = '))}"
+    end = "\n".join([f"FLOW = {source(made, 0, len('FLOW = '))}", routing.end]).rstrip()
     written = [code for code, _ in routing.functions.values()]
     body = "\n\n\n".join([f"{top}\n\n{table}", *written, end])
     return f'"""{about}"""\n\n{body}\n'
 
 
-def _participant(part: Participant, agent: str, functions: Mapping[str, Function]) -> Made:
-    """A participant: ``agent`` is the variable an `llm` one's agent is in ``agents.py``."""
+def _participant(
+    part: Participant, agent: str, functions: Mapping[str, Function], *, naming: bool
+) -> Made:
+    """A participant: ``agent`` is the variable an `llm` one's agent is in ``agents.py``.
+
+    Its speaker is named (``naming``) when the agent does not have its name.
+    """
     if isinstance(part, LlmParticipant):
-        named = {"description": part.description, "writes": part.writes, **_handoffs(part)}
+        named = {
+            "name": part.name if naming else None,
+            "description": part.description,
+            "writes": part.writes,
+            **_handoffs(part),
+        }
         return Made("Speaker", (Raw(f"agents.{agent}"),), named)
     if isinstance(part, HumanParticipant):
         return _person(part)

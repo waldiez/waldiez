@@ -94,8 +94,8 @@ What it adds is LangGraph's own tools. With `LANGSMITH_TRACING=true` and a
 all that was said in it. Nothing is sent without them.
 
 `waldiez export --engine langgraph --agent` writes an
-[agent for wactorz](#deploy-it-export---agent) that runs the flow on LangGraph. There is no
-export as LangGraph code yet.
+[agent for wactorz](#deploy-it-export---agent) that runs the flow on LangGraph; without
+`--agent` it writes [LangGraph code](#as-code-export), which needs no waldiez.
 
 ## As code: export
 
@@ -105,8 +105,9 @@ waldiez export examples/reflection/reflection.waldiez -o reflection
 
 writes the flow out as Python code of its own, to run as it is or to build on. It needs no
 waldiez. The code is for the flow's engine, or the one `--engine` names: on
-[wactorz](https://pypi.org/project/wactorz/), or with `--engine ag2`
-[AG2](https://docs.ag2.ai)'s. Either way the folder has:
+[wactorz](https://pypi.org/project/wactorz/), with `--engine ag2`
+[AG2](https://docs.ag2.ai)'s, or with `--engine langgraph`
+[LangGraph](https://docs.langchain.com/oss/python/langgraph/overview)'s. The folder has:
 
 | File | Holds |
 | --- | --- |
@@ -127,7 +128,7 @@ python run.py "A short post about bees."
 To work with it, import an agent into code of yours (`from agents import writer`, then
 `await writer.ask("...")`), change its prompt, model or tools, or change who speaks next in
 `flow.py`. With AG2 an agent is a plain `ag2.Agent`, and the turns are routed by AG2's
-`TransitionGraph`. On wactorz who speaks next is a Python function:
+`TransitionGraph`. On wactorz and LangGraph who speaks next is a Python function:
 
 ```python
 def next_in_write(turn: Turn) -> Next:
@@ -139,12 +140,20 @@ def next_in_write(turn: Turn) -> Next:
     return "writer"
 ```
 
-and the folder has `agent.py` too, the flow as an agent of wactorz; the README says how to
-start it. waldiez does not read changed code back, and exporting again with `--force`
-writes over it.
+On wactorz the folder has `agent.py` too, the flow as an agent of wactorz; the README says
+how to start it. waldiez does not read changed code back, and exporting again with
+`--force` writes over it.
+
+On LangGraph the agents are LangChain's (`create_agent`, so asked with
+`await writer.ainvoke({"messages": [...]})`), and the flow is a compiled graph too, `GRAPH`
+in `flow.py`: a node for a graph of your own, or what `langgraph dev` serves from the
+folder's `langgraph.json`. In the graph a person is asked with LangGraph's `interrupt()`: the
+run stops, kept by its checkpointer, and goes on when it is resumed with the answer, days
+later or in another process. Nothing done before is done again. A `timeout_s` does not run
+out while it is stopped; run with `run.py`, which waits for the answer, it does.
 
 A flow whose `agent` participants ask wactorz agents runs through `agent.py` alone, and is
-refused as AG2 code. An MCP server named by a deployment is refused in both: give the
+refused as AG2 or LangGraph code. An MCP server named by a deployment is refused in all: give the
 tool the server's `url` or `command`, or export the flow with `--agent`.
 
 ## In a notebook

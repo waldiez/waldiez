@@ -71,6 +71,8 @@ dev = [
     "ag2>=1.4.1,<1.5",
     "langgraph>=1.3.2,<2",
     "langchain-core>=1.9.4,<2",
+    # What a flow exported as LangGraph code is written with: waldiez itself needs none of it.
+    "langchain[anthropic,google-genai,openai]>=1.5.3,<2",
     "mcp>=2.3,<3",
     "wactorz[cron]>=0.8.2,<0.9",
     "anywidget>=0.9,<1",
@@ -272,7 +274,7 @@ containers = ["waldiez.export"]
 layers = [
     "folder",
     "code_folder",
-    "wactorz_agent | wactorz_routes | ag2_graphs",
+    "wactorz_agent | routes | ag2_graphs",
     "code_texts",
     "flows",
     "agents",
@@ -301,7 +303,8 @@ name = "What is copied into exported code loads its own framework only"
 type = "layers"
 containers = ["waldiez.export._workflow"]
 layers = [
-    "ag2 | wactorz",
+    "ag2 | langgraph | wactorz",
+    "routing",
     "runs",
     "terminal",
     "servers | replies | beside",
@@ -310,13 +313,15 @@ layers = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "Exported AG2 code never loads wactorz"
+name = "Exported AG2 and LangGraph code never loads wactorz"
 type = "forbidden"
 source_modules = [
     "waldiez.export._workflow.ag2",
     "waldiez.export._workflow.beside",
+    "waldiez.export._workflow.langgraph",
     "waldiez.export._workflow.parts",
     "waldiez.export._workflow.replies",
+    "waldiez.export._workflow.routing",
     "waldiez.export._workflow.runs",
     "waldiez.export._workflow.servers",
     "waldiez.export._workflow.templates",

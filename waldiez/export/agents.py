@@ -7,6 +7,7 @@ A `Style` says how a framework writes them.
 """
 
 import keyword
+import re
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 
@@ -17,18 +18,66 @@ from .code import Made, Raw, calls, imports, literal, source
 
 
 @dataclass(frozen=True)
+class Parts:
+    """What an agent is made of."""
+
+    pid: str
+    name: str
+    prompt: str
+    #: Its model, and its functions, each as ``agents.py`` names it.
+    model: Raw
+    #: Its tools in order, each with whether it is an MCP server's.
+    tools: tuple[tuple[Raw, bool], ...]
+    schema: JsonObject | None
+
+
+@dataclass(frozen=True)
 class Style:
     """How a framework's agents are written."""
 
     #: What ``agents.py`` may import, by module: what is used of it is.
     modules: Mapping[str, tuple[str, ...]]
-    #: What makes a model, and the argument an agent takes it as.
+    #: What makes a model.
     model: str
-    takes_model_as: str
-    #: An agent's ``response_schema``.
-    schema: Callable[[JsonObject], object]
-    #: A server of ``SERVERS``, by its key, as an agent takes it.
-    server: Callable[[str], Raw | Made]
+    agent: Callable[[Parts], Made]
+
+
+def _ag2(parts: Parts) -> Made:
+    tools = [Made("toolkit", (tool,)) if server else tool for tool, server in parts.tools]
+    schema = parts.schema
+    named = {
+        "config": parts.model,
+        "tools": None if tools == [] else tools,
+        "response_schema": None if schema is None else Made("RawSchema", (schema, "reply")),
+    }
+    return Made("Agent", (parts.name, parts.prompt), named)
+
+
+def _wactorz(parts: Parts) -> Made:
+    tools = [tool for tool, _ in parts.tools]
+    named = {
+        "model": parts.model,
+        "tools": None if tools == [] else tools,
+        "response_schema": parts.schema,
+    }
+    return Made("Agent", (parts.name, parts.prompt), named)
+
+
+def _langgraph(parts: Parts) -> Made:
+    """LangChain puts an agent's name on its messages, where OpenAI takes no spaces: its id."""
+    tools = [tool for tool, server in parts.tools if not server]
+    servers = [Made("Toolkit", (tool,)) for tool, server in parts.tools if server]
+    schema = parts.schema
+    if schema is not None and isinstance(title := schema.get("title"), str):  # a name there too
+        schema = {**schema, "title": re.sub(r"[^A-Za-z0-9_-]", "_", title)}
+    named = {
+        "tools": None if tools == [] else tools,
+        "system_prompt": parts.prompt,
+        "response_format": schema,
+        "middleware": [*servers, Made("InTurn", ())],
+        "name": parts.pid,
+    }
+    return Made("create_agent", (parts.model,), named)
 
 
 AG2 = Style(
@@ -41,9 +90,7 @@ AG2 = Style(
         "workflow.toolkits": ("toolkit",),
     },
     model="model",
-    takes_model_as="config",
-    schema=lambda schema: Made("RawSchema", (schema, "reply")),
-    server=lambda key: Made("toolkit", (Raw(f"SERVERS[{literal(key)}]"),)),
+    agent=_ag2,
 )
 WACTORZ = Style(
     modules={
@@ -54,9 +101,20 @@ WACTORZ = Style(
         "workflow.tools": ("tool",),
     },
     model="Model",
-    takes_model_as="model",
-    schema=lambda schema: schema,
-    server=lambda key: Raw(f"SERVERS[{literal(key)}]"),
+    agent=_wactorz,
+)
+LANGGRAPH = Style(
+    modules={
+        "langchain.agents": ("create_agent",),
+        "workflow.beside": ("beside",),
+        "workflow.models": ("model",),
+        "workflow.servers": ("Server",),
+        "workflow.speaking": ("InTurn",),
+        "workflow.toolkits": ("Toolkit",),
+        "workflow.tools": ("tool",),
+    },
+    model="model",
+    agent=_langgraph,
 )
 #: The model of a participant that names none, in a flow with no ``default``.
 SYSTEM = "system"
@@ -64,8 +122,14 @@ SYSTEM = "system"
 TABLES = ("MODELS", "SERVERS", "TOOLS")
 #: What no agent is named: the same in every framework, so that an agent's name is.
 _TAKEN = {
-    *(name for style in (AG2, WACTORZ) for names in style.modules.values() for name in names),
+    *(
+        name
+        for style in (AG2, LANGGRAPH, WACTORZ)
+        for names in style.modules.values()
+        for name in names
+    ),
     "ag2",
+    "langchain",
     "workflow",
 }
 
@@ -127,7 +191,7 @@ def agent_names(flow: Flow, functions: Mapping[str, Function]) -> dict[str, str]
 
 
 def agents_text(flow: Flow, functions: Mapping[str, Function], about: str, style: Style) -> str:
-    """``agents.py``: each `llm` participant as an ``Agent``.
+    """``agents.py``: each `llm` participant as an agent.
 
     ``functions`` are the flow's module and registered tools.
     """
@@ -144,7 +208,7 @@ def agents_text(flow: Flow, functions: Mapping[str, Function], about: str, style
     used = {tid: function for tid, function in functions.items() if tid in offered}
     tools = {tid: _tool(tid, f, flow.tools[tid].description) for tid, f in used.items()}
     names = agent_names(flow, functions)
-    agents = {names[pid]: _agent(flow, part, style) for pid, part in speakers.items()}
+    agents = {names[pid]: _agent(flow, pid, part, style) for pid, part in speakers.items()}
     written = [f"{name} = {source(made, 0, len(name) + 3)}" for name, made in agents.items()]
     blocks = [
         imported(calls([models, servers, tools, agents]), style.modules, used.values()),
@@ -208,23 +272,20 @@ def _tool(tid: str, function: Function, description: str | None) -> Made:
     return Made("tool", (Raw(function.code),), {"name": tid, "description": description})
 
 
-def _agent(flow: Flow, part: LlmParticipant, style: Style) -> Made:
+def _agent(flow: Flow, pid: str, part: LlmParticipant, style: Style) -> Made:
     prompt = part.prompt if isinstance(part.prompt, str) else "\n".join(part.prompt)
-    tools = [
-        style.server(tid) if isinstance(flow.tools[tid], McpTool) else Raw(f"TOOLS[{literal(tid)}]")
+    servers = {tid for tid in part.tools if isinstance(flow.tools[tid], McpTool)}
+    tools = tuple(
+        (Raw(f"{'SERVERS' if tid in servers else 'TOOLS'}[{literal(tid)}]"), tid in servers)
         for tid in part.tools
-    ]
-    schema = part.response_schema
-    named = {
-        style.takes_model_as: Raw(f"MODELS[{literal(model_key(flow, part.model))}]"),
-        "tools": None if tools == [] else tools,
-        "response_schema": None if schema is None else style.schema(schema),
-    }
-    return Made("Agent", (part.name, prompt), named)
+    )
+    model = Raw(f"MODELS[{literal(model_key(flow, part.model))}]")
+    return style.agent(Parts(pid, part.name, prompt, model, tools, part.response_schema))
 
 
 __all__ = [
     "AG2",
+    "LANGGRAPH",
     "WACTORZ",
     "Function",
     "Style",

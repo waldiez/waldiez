@@ -24,14 +24,14 @@ from waldiez.tools.beside import imports_beside, imports_package, module_beside
 from waldiez.tools.load import ENTRY_POINT_GROUP
 
 from .ag2_graphs import graphs
-from .agents import AG2, WACTORZ, Function, Style, agents_text
-from .code_texts import About, code_readme, run_text
+from .agents import AG2, LANGGRAPH, WACTORZ, Function, Style, agents_text
+from .code_texts import About, code_readme, run_text, server_text
 from .copied import WORKFLOW, workflow_files
 from .errors import ExportError
 from .flows import Routing, flow_text
+from .routes import langgraph_routes, wactorz_routes
 from .texts import PROVIDER_EXTRAS, RUN_SCRIPT, Folder, actors, in_docstring, need_lines, packages
 from .wactorz_agent import IMPORTED, WACTORZ_VERSION, agent_text, target, wactorz_extras
-from .wactorz_routes import routes
 
 #: The AG2 the code is written for (as waldiez's ``ag2`` extra).
 AG2_VERSION = ">=1.4.1,<1.5"
@@ -43,6 +43,12 @@ AG2_EXTRAS: Mapping[str, str] = {
     "nim": "openai",
     "ollama": "openai",
 }
+#: The LangChain the code is written for, whose agents run on the LangGraph named with it.
+LANGCHAIN_VERSION = ">=1.5.3,<2"
+#: LangChain's extra of each provider, as AG2's.
+LANGCHAIN_EXTRAS: Mapping[str, str] = {**AG2_EXTRAS, "gemini": "google-genai"}
+#: What LangGraph's server reads, to serve the flow as a graph.
+SERVER_FILE = "langgraph.json"
 
 
 @dataclass(frozen=True)
@@ -60,16 +66,37 @@ class Framework:
     extras: Mapping[str, str]
     #: What else the folder's own code imports.
     imported: tuple[str, ...]
+    #: What it needs for an MCP server; "" for its package's own ``mcp`` extra.
+    mcp: str = ""
+    #: The modules of the ``workflow`` package it has no use for.
+    without: tuple[str, ...] = ()
 
 
 OWN_MODULES = ("agents", "flow", "run", WORKFLOW)
 FRAMEWORKS: Mapping[EngineName, Framework] = {
     "ag2": Framework(
-        AG2, graphs, OWN_MODULES, "ag2", AG2_VERSION, AG2_EXTRAS, ("jsonschema>=4.23",)
+        AG2,
+        graphs,
+        OWN_MODULES,
+        "ag2",
+        AG2_VERSION,
+        AG2_EXTRAS,
+        ("jsonschema>=4.23",),
+        without=("routing.py",),
+    ),
+    "langgraph": Framework(
+        LANGGRAPH,
+        langgraph_routes,
+        OWN_MODULES,
+        "langchain",
+        LANGCHAIN_VERSION,
+        LANGCHAIN_EXTRAS,
+        ("langgraph>=1.3.2,<2", "jsonschema>=4.23"),
+        mcp="mcp>=2.3,<3",
     ),
     "wactorz": Framework(
         WACTORZ,
-        routes,
+        wactorz_routes,
         (*OWN_MODULES, "agent"),
         "wactorz",
         WACTORZ_VERSION,
@@ -80,15 +107,10 @@ FRAMEWORKS: Mapping[EngineName, Framework] = {
 
 
 def refused(flow: Flow, engine: EngineName) -> None:
-    """Raise `ExportError` for what in ``flow`` code for ``engine`` alone cannot do.
-
-    Or for an engine whose code is not written yet.
-    """
-    if engine not in FRAMEWORKS:
-        raise ExportError.no_code_for(engine)
+    """Raise `ExportError` for what in ``flow`` code for ``engine`` alone cannot do."""
     asked = actors(flow)
     if asked != [] and engine != "wactorz":
-        raise ExportError.asks_actors(asked)
+        raise ExportError.asks_actors(asked, engine)
     for tid, tool in flow.tools.items():
         if isinstance(tool, McpTool) and tool.server is not None:
             raise ExportError.named_server(tid, tool.server)
@@ -119,6 +141,8 @@ def code_files(
         )
     if actors(flow) == []:
         files[RUN_SCRIPT] = run_text(flow, engine)
+    if engine == "langgraph":
+        files[SERVER_FILE] = server_text(flow)
     files["requirements.txt"] = _requirements(
         folder, framework, registered, uses_waldiez=uses_waldiez
     )
@@ -128,7 +152,10 @@ def code_files(
         folder, functions, [c.name for c in copied], About(engine, start, uses_waldiez)
     )
     has_servers = any(isinstance(t, McpTool) for t in flow.tools.values())
-    return files | workflow_files(engine, [] if has_servers else ["servers.py", "toolkits.py"])
+    unused = [*framework.without]
+    if not has_servers:
+        unused += ["servers.py", "toolkits.py"]
+    return files | workflow_files(engine, unused)
 
 
 def start_command(folder: Folder) -> str:
@@ -182,9 +209,13 @@ def _requirements(
             f"{p}: {package}[{e}]" for p, e in by_provider.items() if p != "anthropic"
         )
         lines.append(f"# For another LLM_PROVIDER than anthropic, its own extra too ({others}).")
-    extras |= wactorz_extras(flow) - ({"cron"} if package == "ag2" else set[str]())
+    imported = [*framework.imported]
+    extras |= wactorz_extras(flow) - (set[str]() if package == "wactorz" else {"cron"})
+    if "mcp" in extras and framework.mcp != "":
+        extras.remove("mcp")
+        imported.append(framework.mcp)
     named = "" if extras == set() else f"[{','.join(sorted(extras))}]"
-    lines += [f"{package}{named}{framework.version}", *framework.imported, "python-dotenv>=1.0"]
+    lines += [f"{package}{named}{framework.version}", *imported, "python-dotenv>=1.0"]
     if uses_waldiez:
         lines.append(f"waldiez=={folder.version}")
     dists = [entry_point.dist for entry_point in registered.values()]

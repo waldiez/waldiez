@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """What a folder of code says in words: its README, and its ``run.py``."""
 
+import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 
@@ -29,9 +30,11 @@ class _Words:
     framework: str
     agents: str
     flow: str
-    #: What a plain agent is there, what its reply says, and another prompt for it.
+    #: What a plain agent is there, how one is asked, and what its reply says.
     plain: str
+    ask: str
     reply: str
+    #: How one is given other words for a prompt with braces in it.
     prompt: str
 
 
@@ -41,16 +44,29 @@ WORDS: Mapping[EngineName, _Words] = {
         "AG2 agents, with their models and tools",
         "who speaks, and the conversations, each routed by an AG2 `TransitionGraph`",
         "plain `ag2.Agent` objects, so they work with all of\nAG2, with or without the flow",
-        "body",
-        '["..."]',
+        '{}.ask("Hello!")',
+        "reply.body",
+        '`{}.ask(..., prompt=["..."])`',
     ),
     "wactorz": _Words(
         "[wactorz](https://docs.waldiez.io/wactorz/)",
         "the agents, with their models (wactorz's) and tools",
         "who speaks, and the conversations, each with a function that says who speaks next",
         "plain objects, which work with or without the flow",
-        "text",
-        '"..."',
+        '{}.ask("Hello!")',
+        "reply.text",
+        '`{}.ask(..., prompt="...")`',
+    ),
+    "langgraph": _Words(
+        "[LangGraph](https://docs.langchain.com/oss/python/langgraph/overview)",
+        "LangChain agents, with their models and tools",
+        "who speaks, and the conversations, each a LangGraph `StateGraph` routed by a function"
+        "\n  that says who speaks next",
+        "what LangChain's `create_agent`\nmakes, so they work with all of LangChain and LangGraph,"
+        " with or without the flow",
+        '{}.ainvoke({{"messages": [{{"role": "user", "content": "Hello!"}}]}})',
+        'reply["messages"][-1].text',
+        "another `system_prompt`",
     ),
 }
 
@@ -88,6 +104,16 @@ if __name__ == "__main__":
 '''
 
 
+def server_text(flow: Flow) -> str:
+    """``langgraph.json``: the flow's graph, for LangGraph's server."""
+    served = {
+        "dependencies": ["."],
+        "graphs": {flow.agent.name: "./flow.py:GRAPH"},
+        "env": ".env",
+    }
+    return json.dumps(served, indent=2) + "\n"
+
+
 def code_readme(
     folder: Folder, functions: Mapping[str, Function], copied: list[str], about: About
 ) -> str:
@@ -107,6 +133,8 @@ def code_readme(
         files.append(f"- `{RUN_SCRIPT}`: one run, at the terminal.")
     if about.start != "":
         files.append("- `agent.py`: the flow as an agent of wactorz, to deploy.")
+    if about.engine == "langgraph":
+        files.append("- `langgraph.json`: the flow as a graph, for LangGraph's server and Studio.")
     files += [f"- `{name}`: its tools' own code." for name in copied]
     files.append(f"- `{FLOW_FILE}`: the flow it was made from.")
     sections = [
@@ -119,6 +147,7 @@ def code_readme(
         f"## Use its agents\n\n{_agents_used(flow, functions, words)}",
         *([_FROM_CODE] if here else []),
         *([] if about.start == "" else [_on_wactorz(about.start)]),
+        *([_AS_A_GRAPH] if about.engine == "langgraph" else []),
         _change_it(about.engine),
     ]
     return "\n\n".join(sections) + "\n"
@@ -154,12 +183,12 @@ load_dotenv()  # first: the models read the environment
 
 from agents import {names[0]}
 
-reply = await {names[0]}.ask("Hello!")
-print(reply.{words.reply})
+reply = await {words.ask.format(names[0])}
+print({words.reply})
 ```
 
 The flow fills in what a prompt has in braces, such as `{{last.text}}`. On its own an agent is told
-it as written: give it other words with `{names[0]}.ask(..., prompt={words.prompt})`."""
+it as written: give it other words with {words.prompt.format(names[0])}."""
 
 
 _FROM_CODE = """## Run the flow from your own code
@@ -193,17 +222,50 @@ the dashboard draws, export the flow as an agent that waldiez runs:
 `waldiez export {FLOW_FILE} --agent`."""
 
 
+_AS_A_GRAPH = """## Use it as a graph
+
+`GRAPH`, in `flow.py`, is the flow as a compiled LangGraph graph: a node of a graph of your
+own, or what `langgraph dev` serves and opens in Studio (`pip install "langgraph-cli[inmem]"`).
+A person in the flow is asked with `interrupt()`, so the run stops there until it is answered:
+
+```python
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.types import Command
+
+from flow import FLOW
+
+graph = FLOW.graph(checkpointer=InMemorySaver())
+run = {"configurable": {"thread_id": "1"}}
+state = await graph.ainvoke({"input": {"text": "the input"}}, run)
+while "__interrupt__" in state:
+    asked = state["__interrupt__"][0].value  # the question, its context, its options if any
+    state = await graph.ainvoke(Command(resume=input(asked["question"])), run)
+state["output"]
+```
+
+What happens is told on its `custom` stream. A `timeout_s` does not run out while it is stopped."""
+
+
+#: What an agent of one's own needs to do all that the flow's do.
+_YOURS: Mapping[EngineName, str] = {
+    "langgraph": """ Give it
+`middleware=[InTurn()]`, as those in `agents.py` have, if its prompt has braces to fill in, or
+it hands off, ends a conversation or picks who speaks."""
+}
+
+
 def _change_it(engine: EngineName) -> str:
     return f"""## Change it
 
 The code is yours to change: give an agent another prompt, model or tool in `agents.py`, or
-put an agent of your own in the flow as a `Speaker` in `flow.py`. To change the flow
-instead, edit `{FLOW_FILE}` (with `waldiez edit .`) and export it again here, which writes
-over these files:
+put an agent of your own in the flow as a `Speaker` in `flow.py`.{_YOURS.get(engine, "")}
+
+To change the flow instead, edit `{FLOW_FILE}` (with `waldiez edit .`) and export it again
+here, which writes over these files:
 
 ```sh
 waldiez export {FLOW_FILE} -o . --engine {engine} --force
 ```"""
 
 
-__all__ = ["About", "code_readme", "run_text"]
+__all__ = ["About", "code_readme", "run_text", "server_text"]

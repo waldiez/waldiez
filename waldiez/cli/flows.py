@@ -107,6 +107,7 @@ Force = Annotated[bool, typer.Option("--force", help="Write over the folder's fi
     epilog=examples(
         "waldiez export review.waldiez",
         "waldiez export review.waldiez --engine ag2   # as AG2 code",
+        "waldiez export review.waldiez --engine langgraph   # as LangGraph code",
         "waldiez export review.waldiez --agent -o agents/review --force",
     ),
 )

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""``waldiez export``: a folder of code, AG2's or on wactorz, that runs without waldiez."""
+"""``waldiez export``: a folder of code, for each framework, that runs without waldiez."""
 
 import json
 import os
@@ -55,7 +55,13 @@ sys.path.insert(0, str(Path(sys.argv[0]).resolve().parent))
 runpy.run_path(sys.argv[0], run_name="__main__")
 """
 #: What a folder of each framework's code has to run without.
-MISSING = {"ag2": "waldiez,wactorz", "wactorz": "waldiez,ag2"}
+MISSING = {
+    "ag2": "waldiez,wactorz,langgraph",
+    "langgraph": "waldiez,wactorz,ag2",
+    "wactorz": "waldiez,ag2,langgraph",
+}
+#: What makes an agent in each.
+MAKES = {"ag2": "Agent", "langgraph": "create_agent", "wactorz": "Agent"}
 COUNT = '''def count(text: str) -> dict[str, int]:
     """Count the words."""
     return {"words": len(text.split())}
@@ -159,6 +165,7 @@ def test_the_folder_runs_with_no_waldiez(code: Code, tmp_path: Path, provider: P
         "flow.py",
         *(["agent.py"] if on_wactorz else []),
         "run.py",
+        *(["langgraph.json"] if code.engine == "langgraph" else []),
         "requirements.txt",
         ".env.example",
         "README.md",
@@ -180,7 +187,7 @@ def test_the_folder_runs_with_no_waldiez(code: Code, tmp_path: Path, provider: P
     first, second = provider.asked
     assert first["messages"] == [
         {"role": "system", "content": "Write on bees."},
-        {"role": "user", "content": "bees" if on_wactorz else "[start]: bees"},
+        {"role": "user", "content": "[start]: bees" if code.engine == "ag2" else "bees"},
     ]
     [offered] = cast("list[JsonObject]", first["tools"])
     function = obj(offered["function"])
@@ -202,7 +209,8 @@ def test_a_run_that_fails_or_breaks_exits_1_and_says_why(
     broken = run_py(folder, Provider([], url="http://127.0.0.1:9/v1"), "bees", engine=code.engine)
     assert broken.returncode == 1
     assert "\nAG2 test: " in f"\n{broken.stderr}"
-    assert "APIConnectionError" in broken.stderr
+    lost = "OpenAIConnectionError" if code.engine == "langgraph" else "APIConnectionError"
+    assert lost in broken.stderr
     assert "Traceback" not in broken.stderr
 
 
@@ -283,9 +291,11 @@ def test_an_agents_variable_is_a_name_python_takes(code: Code, tmp_path: Path) -
     put(raw, "conversations.c.start.speaker", "class")
     folder = export(raw, tmp_path / "out", engine=code.engine).folder
     agents = (folder / "agents.py").read_text("utf-8")
-    found = [line.partition(" = Agent(")[0] for line in agents.splitlines() if " = Agent(" in line]
+    made = f" = {MAKES[code.engine]}("
+    found = [line.partition(made)[0] for line in agents.splitlines() if made in line]
     assert found == ["a_b", "a_b_", "class_", "tool_"]
-    assert '"class": Speaker(agents.class_)' in (folder / "flow.py").read_text("utf-8")
+    named = ', name="Writer"' if code.engine == "langgraph" else ""
+    assert f'"class": Speaker(agents.class_{named})' in (folder / "flow.py").read_text("utf-8")
 
 
 def test_a_flow_no_model_speaks_in(code: Code, tmp_path: Path) -> None:
@@ -293,7 +303,8 @@ def test_a_flow_no_model_speaks_in(code: Code, tmp_path: Path) -> None:
     raw["participants"] = {"writer": PERSON, "critic": PERSON}
     folder = export(raw, tmp_path / "out", engine=code.engine).folder
     assert "no model speaks in it" in (folder / "README.md").read_text("utf-8")
-    assert f"{code.engine}>=" in (folder / "requirements.txt").read_text("utf-8")
+    package = "langchain" if code.engine == "langgraph" else code.engine
+    assert f"{package}>=" in (folder / "requirements.txt").read_text("utf-8")
 
 
 # ── every example ─────────────────────────────────────────────────────────────
@@ -309,7 +320,7 @@ def _stem(path: Path) -> str:
 
 @pytest.mark.parametrize("path", _flows(), ids=_stem)
 def test_an_example_is_code_laid_out_as_ruff_does(code: Code, path: Path, tmp_path: Path) -> None:
-    if path.stem == "gardener" and code.engine == "ag2":
+    if path.stem == "gardener" and code.engine != "wactorz":
         with pytest.raises(ExportError, match=r"asks wactorz agents \(greenhouse\).*--agent"):
             _ = export(path, tmp_path / "out", engine=code.engine)
         assert not (tmp_path / "out").exists()
@@ -442,7 +453,7 @@ def test_a_model_of_the_flows_named_system_keeps_its_name(code: Code, tmp_path: 
     agents = (export(raw, tmp_path / "out", engine=code.engine).folder / "agents.py").read_text(
         "utf-8"
     )
-    made = "model" if code.engine == "ag2" else "Model"
+    made = "Model" if code.engine == "wactorz" else "model"
     assert f'MODELS = {{"system_": {made}(), "system": {made}("openai", "gpt-5")}}' in agents
 
 

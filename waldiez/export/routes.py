@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Who speaks when in a flow on wactorz: each conversation's route, a function of the last turn.
+"""Who speaks when in a flow on wactorz or LangGraph: a conversation's route, by its last turn.
 
 Its transitions are ``if`` statements, the highest priority first, each returning who
-speaks next or what else comes then (`waldiez.export._workflow.wactorz.routing`).
+speaks next or what else comes then (`waldiez.export._workflow.routing`).
 """
 
 from collections.abc import Mapping
+from dataclasses import replace
 
 from waldiez.engine.ends import EndedError
 from waldiez.flow import Flow
@@ -34,19 +35,43 @@ from .code import Condition as Code
 from .flows import Routing, function_names, model_of
 
 #: What ``flow.py`` may import, by module: what is used of it is.
-MODULES: Mapping[str, tuple[str, ...]] = {
+SHARED: Mapping[str, tuple[str, ...]] = {
     "workflow.beside": ("beside",),
     "workflow.parts": ("End", "Person", "Step", "Summary"),
-    "workflow.routing": ("Call", "Next", "Pick", "Turn"),
-    "workflow.runner": ("Conversation", "Flow", "OtherAgent", "Speaker"),
+    "workflow.routing": ("Call", "Conversation", "Next", "Pick", "Turn"),
 }
+WACTORZ: Mapping[str, tuple[str, ...]] = {
+    **SHARED,
+    "workflow.runner": ("Flow", "OtherAgent", "Speaker"),
+}
+LANGGRAPH: Mapping[str, tuple[str, ...]] = {
+    **SHARED,
+    "workflow.runner": ("Flow",),
+    "workflow.speaking": ("Speaker",),
+}
+#: What ends a ``flow.py`` on LangGraph.
+GRAPH = """#: The flow as a LangGraph graph, for its server (langgraph.json) or a graph of your own.
+GRAPH = FLOW.graph()"""
 
 
-def routes(flow: Flow) -> Routing:
-    """``flow``'s conversations as functions of their turns."""
+def wactorz_routes(flow: Flow) -> Routing:
+    """``flow``'s conversations as functions of their turns, on wactorz."""
+    return _routes(flow, WACTORZ)
+
+
+def langgraph_routes(flow: Flow) -> Routing:
+    """``flow``'s conversations as functions of their turns, on LangGraph.
+
+    An agent there is named by its id (`waldiez.export.agents.LANGGRAPH`), so its speaker
+    has the participant's name.
+    """
+    return replace(_routes(flow, LANGGRAPH), names_speakers=True, end=GRAPH)
+
+
+def _routes(flow: Flow, modules: Mapping[str, tuple[str, ...]]) -> Routing:
     names = function_names(flow, "next_in_")
     return Routing(
-        MODULES,
+        modules,
         {cid: _route(flow, conv, names[cid], cid) for cid, conv in flow.conversations.items()},
         {
             cid: {
@@ -184,4 +209,4 @@ def _picker(flow: Flow, choice: Choose) -> Raw | None:
     return None
 
 
-__all__ = ["routes"]
+__all__ = ["langgraph_routes", "wactorz_routes"]

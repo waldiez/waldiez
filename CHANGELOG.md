@@ -50,7 +50,7 @@ either: the [currency chart](examples/currency-chart/) runs code a model wrote, 
   stepped and resumed as on the native engine:
   [On LangGraph](docs/running.md#on-langgraph).
 - **`waldiez export`**: a flow as Python code that runs without waldiez, its agents and routing
-  there to change, on wactorz or (`--engine ag2`) on AG2:
+  there to change, on wactorz, AG2 (`--engine ag2`) or LangGraph (`--engine langgraph`):
   [As code](docs/running.md#as-code-export).
 - **Notebooks**: `waldiez.start` draws a run in the cell as it goes.
 - **wactorz**: a flow exported with `--agent` is an agent that takes its input from a topic,

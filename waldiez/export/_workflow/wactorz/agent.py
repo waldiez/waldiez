@@ -22,6 +22,7 @@ from waldiez.export._workflow.replies import (
     read_reply,
     schema_problems,
 )
+from waldiez.export._workflow.routing import Exit
 from waldiez.export._workflow.templates import as_text
 from waldiez.export._workflow.wactorz.models import Message, Model, Spec, cost
 from waldiez.export._workflow.wactorz.tools import Offered, Tool, failure, offered
@@ -30,16 +31,6 @@ if TYPE_CHECKING:
     from wactorz.agents.llm.base import ToolCall
 
     from waldiez.export._workflow.servers import Server
-
-
-@dataclass(frozen=True)
-class Exit:
-    """A tool that ends the turn of a model that calls it, rather than giving it a result."""
-
-    name: str
-    description: str
-    #: The JSON Schema of its arguments.
-    parameters: JsonObject
 
 
 @dataclass(frozen=True)
@@ -174,4 +165,4 @@ class _Asking:
             return {**answer, "content": failure(problem), "is_error": True}
 
 
-__all__ = ["Agent", "Exit", "Reply"]
+__all__ = ["Agent", "Reply"]

@@ -30,6 +30,7 @@ from typing_extensions import override
 
 from tests.ag2_scripted import Line, Scripted, Scripts, scripted
 from tests.conftest import obj
+from tests.langchain_scripted import Chat
 from waldiez.engine import native
 from waldiez.engine.ag2.graph import EMPTY
 from waldiez.engine.ag2.models import CompleterClient, CompleterConfig, Meter
@@ -46,7 +47,7 @@ if TYPE_CHECKING:
     from wactorz import FunctionAgent
 
 #: The frameworks a flow is exported as code for.
-CODE: tuple[EngineName, ...] = ("ag2", "wactorz")
+CODE: tuple[EngineName, ...] = ("ag2", "langgraph", "wactorz")
 
 
 def modules(engine: EngineName) -> dict[str, ModuleType]:
@@ -93,7 +94,9 @@ def imported(
 ) -> Generator[Flow[object]]:
     """``folder``'s ``FLOW``, each of its models the one ``given`` under its name."""
 
-    def model(_provider: str | None = None, name: str = "", **_params: float) -> ModelConfig:
+    def model(_provider: str | None = None, name: str = "", **_params: float) -> ModelConfig | Chat:
+        if engine == "langgraph":
+            return Chat(script=given[name])
         return AsProviders(given[name], {}, Meter())
 
     def made(_provider: str, name: str) -> Scripted:
@@ -102,7 +105,7 @@ def imported(
     known = modules(engine)
     with pytest.MonkeyPatch.context() as patch:
         patch.syspath_prepend(folder)  # pyright: ignore[reportUnknownMemberType]  # untyped there
-        if engine == "ag2":
+        if engine != "wactorz":
             patch.setattr(known["workflow.models"], "model", model)
         else:
             patch.setattr(known["workflow.models"], "_made", made)
@@ -202,7 +205,7 @@ class Code:
         run = scripted(raw, lines, picks, actors)
         events = await self.run(run, folder, start, origin)
         assert events == [e for e in own.said() if e["event"] != "speaking"]
-        if self.engine == "wactorz":  # its models are asked exactly what the engine asks them
+        if self.engine != "ag2":  # its models are asked exactly what the engine asks them
             for mid, script in {**run.llms, **run.pickers}.items():
                 engines = {**own.llms, **own.pickers}[mid]
                 assert script.prompts == engines.prompts

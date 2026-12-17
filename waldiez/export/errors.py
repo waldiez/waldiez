@@ -26,23 +26,16 @@ class ExportError(ValueError):
         )
 
     @classmethod
-    def no_code_for(cls, engine: EngineName) -> "ExportError":
-        """A flow to export as code of an engine whose code is not written yet."""
-        return cls(
-            f"{LABELS[engine]} code is not built yet: {AGENT_INSTEAD}, or with --engine wactorz"
-        )
-
-    @classmethod
     def taken(cls, name: str, where: str) -> "ExportError":
         """A module that would be written over by one of the folder's own."""
         return cls(f"{where}: a module named {name!r} would be the folder's own")
 
     @classmethod
-    def asks_actors(cls, actors: list[str]) -> "ExportError":
+    def asks_actors(cls, actors: list[str], engine: EngineName) -> "ExportError":
         """A flow that asks wactorz agents, as code that runs without wactorz."""
         return cls(
-            f"it asks wactorz agents ({', '.join(actors)}), which AG2 code alone cannot:"
-            f" {AGENT_INSTEAD}"
+            f"it asks wactorz agents ({', '.join(actors)}), which {LABELS[engine]} code alone"
+            f" cannot: {AGENT_INSTEAD}"
         )
 
     @classmethod

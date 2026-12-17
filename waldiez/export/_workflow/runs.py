@@ -44,7 +44,7 @@ HAND_OFF_TO = "Hand off to {}"
 FINISH = "Finish"
 
 
-async def _unheard(_event: JsonObject) -> None:
+async def unheard(_event: JsonObject) -> None:
     """Listen to nothing."""
 
 
@@ -64,19 +64,23 @@ class Flow(ABC, Generic[M]):
     input_schema: JsonObject | None = None
 
     async def run(
-        self, given: JsonObject, listen: Listen = _unheard, ask: Ask | None = None
+        self, given: JsonObject, listen: Listen = unheard, ask: Ask | None = None
     ) -> JsonObject:
         """One run on the input ``given``: its ``done`` event, with the ``output``.
 
         ``listen`` is told each event. ``ask`` asks the people in it (by default, at the
         terminal).
         """
+        self.check(given)
+        return await Run(self, listen, Terminal().ask if ask is None else ask).go(given)
+
+    def check(self, given: JsonObject) -> None:
+        """Raise `InputError` for a ``given`` that does not match the ``input_schema``."""
         problems: list[str] = []
         if self.input_schema is not None:
             problems = schema_problems(self.input_schema, given)
         if problems != []:
             raise InputError(problems)
-        return await Run(self, listen, Terminal().ask if ask is None else ask).go(given)
 
     @abstractmethod
     async def take_turns(self, run: "Run[M]", talk: "Talk[M]") -> End:
@@ -142,6 +146,18 @@ class Answer:
 
 
 @dataclass
+class SoFar:
+    """What the conversations of a run came to, so far."""
+
+    given: JsonObject
+    results: JsonObject = field(default_factory=dict[str, JsonValue])
+    #: The last one, its result and how it ended.
+    cid: str = ""
+    previous: JsonValue = None
+    end: End = field(default_factory=lambda: End("no_route"))
+
+
+@dataclass
 class Run(Generic[M]):
     """One run of ``flow``, telling ``listen`` what happens and asking people with ``ask``."""
 
@@ -154,21 +170,32 @@ class Run(Generic[M]):
 
     async def go(self, given: JsonObject) -> JsonObject:
         """The whole run on ``given``: its ``done`` event."""
-        results: JsonObject = {}
-        previous: JsonValue = None
-        cid, end = "", End("no_route")
+        so_far = SoFar(given)
         for cid in self.flow.sequence:
-            base: JsonObject = {"input": given, "results": dict(results)}
-            base["previous"] = {"result": previous}
-            result, end = await self.converse(cid, base)
-            if end.outcome == "failure":
+            if not await self.next(so_far, cid):
                 break
-            results[cid] = previous = result
+        return await self.done(so_far)
+
+    async def next(self, so_far: "SoFar", cid: str) -> bool:
+        """Conversation ``cid`` after those ``so_far``: whether the run goes on."""
+        base: JsonObject = {"input": so_far.given, "results": dict(so_far.results)}
+        base["previous"] = {"result": so_far.previous}
+        result, end = await self.converse(cid, base)
+        so_far.cid, so_far.end = cid, end
+        if end.outcome == "failure":
+            return False
+        so_far.results[cid] = so_far.previous = result
+        return True
+
+    async def done(self, so_far: "SoFar") -> JsonObject:
+        """The run's ``done`` event, told: what its conversations came to."""
+        cid, end, previous = so_far.cid, so_far.end, so_far.previous
         if end.outcome == "failure":
             error: JsonObject = {"conversation": cid, "reason": end.reason}
             output: JsonObject = {"error": error}
         else:
-            names: JsonObject = {"input": given, "results": results, "result": previous}
+            names: JsonObject = {"input": so_far.given, "results": so_far.results}
+            names["result"] = previous
             names["previous"] = {"result": previous}
             output = render_object(self.flow.output, names)
         done: JsonObject = {
@@ -377,4 +404,15 @@ def handing_off(to: Mapping[str, Participant]) -> tuple[str, JsonObject]:
 FINISHING = "End this conversation. Call it when the task is done and nobody else needs to speak."
 
 
-__all__ = ["FINISHING", "Answer", "Flow", "Listen", "Run", "Said", "Talk", "handing_off"]
+__all__ = [
+    "FINISHING",
+    "Answer",
+    "Flow",
+    "Listen",
+    "Run",
+    "Said",
+    "SoFar",
+    "Talk",
+    "handing_off",
+    "unheard",
+]

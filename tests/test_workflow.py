@@ -32,7 +32,10 @@ from waldiez.export._workflow.terminal import NoInputError, Terminal, main, read
 from waldiez.export.code import WIDTH, Joined, Made, Negated, Raw, if_line, literal, source
 
 if TYPE_CHECKING:
+    from langchain_core.messages import AIMessage
+
     from waldiez.engine.engines import EngineName
+    from waldiez.export._workflow.langgraph.graphs import Compiled
 
 __all__ = ["kb_url"]  # its fixture
 
@@ -58,7 +61,7 @@ def _code(request: pytest.FixtureRequest) -> Code:
 
 
 class Asked(Protocol):
-    """An exported agent, as its framework has it."""
+    """An exported agent, as AG2 and wactorz have it."""
 
     async def ask(self, message: str, /) -> object:
         """Its reply."""
@@ -191,9 +194,13 @@ async def test_an_agent_calls_a_servers_tools_with_no_flow(
     run = scripted(raw, {"writer": [{"text": "", "calls": [["shout", {"text": "hi"}]]}, "said"]})
     folder = export(run.flow.to_json(), tmp_path / "out", engine=code.engine).folder
     with imported(folder, run.llms, code.engine):
-        writer = cast("Asked", importlib.import_module("agents").writer)
-        reply = await writer.ask("hello")
-        assert getattr(reply, "body" if code.engine == "ag2" else "text") == "said"
+        writer = cast("object", importlib.import_module("agents").writer)
+        if code.engine == "langgraph":
+            state = await cast("Compiled", writer).ainvoke({"messages": ["hello"]}, context=None)
+            assert cast("list[AIMessage]", state["messages"])[-1].text == "said"
+        else:
+            reply = await cast("Asked", writer).ask("hello")
+            assert getattr(reply, "body" if code.engine == "ag2" else "text") == "said"
     assert "HI" in str(run.llms["writer"].calls[1][-1]["content"])
 
 

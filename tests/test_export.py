@@ -344,11 +344,8 @@ def test_an_export_is_for_the_flows_engine_or_the_one_asked_for(tmp_path: Path) 
         assert (f"waldiez[{engine}]" in required) == (engine != "wactorz")
     raw["engine"] = "langgraph"
     source = flow_file(tmp_path, raw)
-    with pytest.raises(
-        ExportError, match="LangGraph code is not built yet: export it with --agent"
-    ):
-        _ = export(source, tmp_path / "out")
-    assert not (tmp_path / "out").exists()
+    done = export(source, tmp_path / "code")
+    assert (done.engine, done.module) == ("langgraph", "")
     done = export(source, tmp_path / "native", engine="wactorz", agent=True)
     assert load(done.folder / "flow.waldiez").flow.engine == "wactorz"  # it runs natively now
 
