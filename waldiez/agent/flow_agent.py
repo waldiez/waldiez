@@ -69,9 +69,9 @@ from wactorz.llm_factory import ProviderUnavailableError
 
 from waldiez.engine.debug import Stepper, breakpoint_of
 from waldiez.engine.engines import (
-    DEFAULT_ENGINE,
     EngineName,
     engine_of,
+    on_core,
     refusal,
     unsupported_on,
 )
@@ -201,7 +201,7 @@ class FlowAgent(FunctionAgent):
         #: The engine that runs it.
         self.engine: EngineName = engine
         #: Whether its runs keep a journal: to resume, record, replay and step them.
-        self.journals: bool = engine == DEFAULT_ENGINE
+        self.journals: bool = on_core(engine)
         #: The flow's tools by id, ready to call.
         self.tools: dict[str, Toolset] = resolve(loaded, folder=type(self).FOLDER)
         #: The system's model as this agent meters it, or None without one.

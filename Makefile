@@ -201,7 +201,7 @@ image-scan:
 		--ignore-unfixed --ignorefile /trivyignore.yaml --exit-code 1 $(IMAGE)
 
 # On the settings file's model, or LLM= and MODEL=; EXAMPLES= names some instead of all;
-# ENGINE=ag2 runs them on AG2.
+# ENGINE=ag2 runs them on AG2, ENGINE=langgraph on LangGraph.
 try-examples:
 	$(PY) -m e2e.try_examples $(EXAMPLES) --most-usd $(MOST_USD) \
 		$(if $(LLM),--llm $(LLM)) $(if $(MODEL),--model $(MODEL)) $(if $(ENGINE),--engine $(ENGINE))

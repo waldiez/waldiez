@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Every conformance fixture runs through the routing core as the prototype ran it.
 
+So it does with LangGraph passing the turns, whose engine is of the same core.
+
 The fixtures were recorded from a prototype of the routing, before this engine; any
 engine must produce the same events, in the same order, and the same output,
 and ask each turn the same: the prompt rendered on the same names, and the
@@ -16,6 +18,7 @@ import waldiez
 from tests.conftest import CONFORMANCE, node, obj, read
 from tests.scripted import from_fixture
 from waldiez.engine import Engine, SpeakRequest
+from waldiez.engine.langgraph import LangGraphEngine
 from waldiez.flow.model import HumanParticipant, JsonObject, LlmParticipant
 from waldiez.flow.templates import as_text, render
 
@@ -24,12 +27,13 @@ def _stem(path: Path) -> str:
     return path.stem
 
 
+@pytest.mark.parametrize("kind", [Engine, LangGraphEngine])
 @pytest.mark.parametrize("path", CONFORMANCE, ids=_stem)
-async def test_fixture_runs_as_expected(path: Path) -> None:
+async def test_fixture_runs_as_expected(path: Path, kind: type[Engine]) -> None:
     fixture = read(path)
     flow = waldiez.load(obj(fixture["flow"])).flow
     runtime = from_fixture(fixture)
-    engine = Engine(flow, runtime, runtime.listen, random.Random(0))  # noqa: S311 - seeded, for a repeatable run
+    engine = kind(flow, runtime, runtime.listen, random.Random(0))  # noqa: S311 - seeded, for a repeatable run
     outcome = await engine.run(obj(fixture["input"]))
     events = [e.to_json() for e in runtime.events]
     for event in events:  # the prototype makes no model calls

@@ -41,7 +41,7 @@ from typing import cast
 from wactorz.client import Client, ClientError, Frame
 from wactorz.core.mqtt_tls import tls_enabled
 
-from waldiez.engine.engines import DEFAULT_ENGINE, EngineName, engine_of, no_stepping
+from waldiez.engine.engines import EngineName, engine_of, no_stepping, on_core
 from waldiez.export import export
 from waldiez.flow import Flow, load
 from waldiez.flow.model import JsonObject
@@ -260,7 +260,7 @@ async def launched(
     """
     flow = load(source).flow
     chosen = engine_of(flow, how.engine)
-    if how.stepped and chosen != DEFAULT_ENGINE:
+    if how.stepped and not on_core(chosen):
         raise LaunchError.unstepped(chosen)
     agent = flow.agent.name
     if flow.agent.schedule is not None:

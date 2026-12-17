@@ -9,13 +9,18 @@ import pytest
 import waldiez
 from tests.conftest import put, read
 from tests.test_agent import REVIEW
+from waldiez.engine import Engine
 from waldiez.engine.engines import (
-    AG2_EXTRA,
     ENGINES,
+    LABELS,
+    EngineName,
+    core_engine,
     engine_of,
+    on_core,
     refusal,
     unsupported_on,
 )
+from waldiez.engine.langgraph import LangGraphEngine
 
 
 def test_the_engine_chosen_wins_then_the_flows_then_the_native() -> None:
@@ -27,20 +32,22 @@ def test_the_engine_chosen_wins_then_the_flows_then_the_native() -> None:
     assert ENGINES == ("wactorz", "ag2", "langgraph")
 
 
-def test_each_engine_refuses_what_it_does_not_run() -> None:
+def test_every_engine_runs_a_flow_that_asks_an_actor() -> None:
     raw = read(REVIEW)
     put(raw, "participants.helper", {"kind": "agent", "name": "Helper", "actor": "helper"})
     flow = waldiez.load(raw).flow
-    assert unsupported_on(flow, "wactorz", other_models=True) == []
-    assert unsupported_on(flow, "ag2", other_models=True) == []  # its extra is installed
-    on_langgraph = [str(p) for p in unsupported_on(flow, "langgraph", other_models=True)]
-    assert on_langgraph == ["/engine: the LangGraph engine is not built yet"]
+    for engine in ENGINES:  # their extras are installed
+        assert unsupported_on(flow, engine, other_models=True) == []
     assert refusal("ag2") == "this flow needs what the AG2 engine does not run yet"
 
 
-def test_every_engine_refuses_what_people_and_models_cannot_be(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_the_engines_on_the_core_are_run_by_its_class_or_one_of_it() -> None:
+    assert [e for e in ENGINES if on_core(e)] == ["wactorz", "langgraph"]
+    assert core_engine("wactorz") is Engine
+    assert core_engine("langgraph") is LangGraphEngine
+
+
+def test_every_engine_refuses_what_people_and_models_cannot_be() -> None:
     raw = read(REVIEW)
     put(raw, "models.fast", {"provider": "openai", "model": "gpt-5"})
     put(raw, "participants.writer.model", "fast")
@@ -48,11 +55,20 @@ def test_every_engine_refuses_what_people_and_models_cannot_be(
     for engine in ENGINES:
         found = [p.pointer for p in unsupported_on(flow, engine)]
         assert "/participants/writer" in found
+
+
+@pytest.mark.parametrize("engine", ["ag2", "langgraph"])
+def test_an_engine_whose_extra_is_not_installed_says_so(
+    engine: EngineName, monkeypatch: pytest.MonkeyPatch
+) -> None:
     real = importlib.util.find_spec
 
     def find_spec(name: str) -> ModuleSpec | None:
-        return None if name == "ag2" else real(name)
+        return None if name == engine else real(name)
 
     monkeypatch.setattr(importlib.util, "find_spec", find_spec)
-    missing = [str(p) for p in unsupported_on(flow, "ag2", other_models=True)]
-    assert missing == [f"/engine: the AG2 engine needs its extra: {AG2_EXTRA}"]
+    flow = waldiez.load(REVIEW).flow
+    missing = [str(p) for p in unsupported_on(flow, engine, other_models=True)]
+    needs = f'the {LABELS[engine]} engine needs its extra: pip install "waldiez[{engine}]"'
+    assert missing == [f"/engine: {needs}"]
+    assert unsupported_on(flow, "wactorz", other_models=True) == []

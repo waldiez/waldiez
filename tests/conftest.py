@@ -86,6 +86,10 @@ def append(doc: JsonValue, path: str, value: JsonValue) -> None:
     items.append(value)
 
 
+def not_installed(_name: str) -> None:
+    """``importlib.util.find_spec`` where no module is: what an extra not installed looks like."""
+
+
 def messages(error: FlowError) -> list[str]:
     """The problems of a FlowError, as "pointer: message" lines."""
     return [str(p) for p in error.problems]

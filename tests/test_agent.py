@@ -22,7 +22,7 @@ from wactorz.plugins import plugin_from
 
 import waldiez
 import waldiez.agent.binding as binding_module
-from tests.conftest import HERE, Published, append, obj, put, read
+from tests.conftest import HERE, Published, append, not_installed, obj, put, read
 from waldiez.agent import (
     FlowAgent,
     FlowOptionError,
@@ -151,12 +151,16 @@ def test_a_built_agent_runs_only_its_own_flow() -> None:
         _ = built(waldiez.build(REVIEW), options={"flow": read(REVIEW)})
 
 
-def test_what_the_flows_engine_cannot_run_is_refused_up_front() -> None:
+def test_what_the_flows_engine_cannot_run_is_refused_up_front(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     raw = read(REVIEW)
     put(raw, "engine", "langgraph")
+    agent = waldiez.build(raw)
+    monkeypatch.setattr("importlib.util.find_spec", not_installed)
     with pytest.raises(FlowError, match="what the LangGraph engine does not run yet") as caught:
-        _ = waldiez.build(raw)(llm_provider=FakeProvider())
-    assert "/engine: the LangGraph engine is not built yet" in str(caught.value)
+        _ = agent(llm_provider=FakeProvider())
+    assert "/engine: the LangGraph engine needs its extra" in str(caught.value)
 
 
 # ── runs ──────────────────────────────────────────────────────────────────────

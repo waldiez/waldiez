@@ -215,9 +215,9 @@ def start(  # noqa: PLR0913  # each is one of the run's settings, given by name 
     place (else they answer in the view). ``step`` holds the run at its every stop,
     until the view's Step or Go on is pressed: leave the cell free, as awaiting the
     run in it keeps the view from being heard. ``engine`` runs it on that engine in
-    place of the flow's own (``"ag2"``: on AG2, which is not stepped). What cannot
-    run is refused here, before anything is shown: a flow that does not load, input
-    that breaks its schema.
+    place of the flow's own (``"ag2"``: on AG2, which is not stepped;
+    ``"langgraph"``: on LangGraph). What cannot run is refused here, before anything
+    is shown: a flow that does not load, input that breaks its schema.
     Called from a notebook's cell (its event loop running).
     """
     if not SCRIPT.exists():

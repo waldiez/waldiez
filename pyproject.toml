@@ -53,6 +53,10 @@ notebook = ["anywidget>=0.9,<1"]
 # The AG2 engine (`"engine": "ag2"`, or `--engine ag2`): a flow's conversations run by AG2's
 # own orchestration, its `ag2.network` workflow, in memory. 1.x only: 0.x is another API.
 ag2 = ["ag2>=1.4.1,<1.5"]
+# The LangGraph engine (`"engine": "langgraph"`, or `--engine langgraph`): each conversation a
+# compiled `StateGraph`. These floors, wactorz's own, are the first releases whose SDKs do not
+# use orjson, which has advisories and no fixed release.
+langgraph = ["langgraph>=1.3.2,<2", "langchain-core>=1.9.4,<2"]
 # The docs site (`python -m scripts.docs`): the guide from Markdown, the Python API with pdoc.
 docs = ["markdown>=3.10", "pygments>=2.21", "pdoc>=16.0"]
 anthropic = ["wactorz[anthropic]>=0.8.2,<0.9"]
@@ -65,6 +69,8 @@ llm = [
 ]
 dev = [
     "ag2>=1.4.1,<1.5",
+    "langgraph>=1.3.2,<2",
+    "langchain-core>=1.9.4,<2",
     "mcp>=2.3,<3",
     "wactorz[cron]>=0.8.2,<0.9",
     "anywidget>=0.9,<1",
@@ -92,6 +98,7 @@ dev = [
 e2e = ["playwright>=1.60", "jupyterlab>=4.4"]
 all = [
     "waldiez[ag2]",
+    "waldiez[langgraph]",
     "waldiez[mcp]",
     "waldiez[cron]",
     "waldiez[notebook]",
@@ -212,8 +219,17 @@ reportImplicitStringConcatenation = false
 # As in wactorz: releases younger than a week are not locked (a compromised
 # release is usually found and pulled within days).
 exclude-newer = "7 days"
+
+[tool.uv.exclude-newer-package]
 # wactorz is ours, released by us: no wait. Its own dependencies still wait.
-exclude-newer-package = { wactorz = "0 days" }
+wactorz = "0 days"
+# The releases that replace orjson after its December 2026 advisories, as wactorz locks them.
+# Remove these once they are older than the window.
+langgraph = "2026-12-11T00:00:00Z"
+langchain-core = "2026-12-11T00:00:00Z"
+langgraph-sdk = "2026-12-11T00:00:00Z"
+langsmith = "2026-12-11T00:00:00Z"
+meteorjson = "2026-12-10T00:00:00Z"
 
 [tool.importlinter]
 root_package = "waldiez"

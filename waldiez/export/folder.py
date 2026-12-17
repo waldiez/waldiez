@@ -186,8 +186,6 @@ def _copy(copied: Path, target: Path) -> None:
 def _for_engine(flow: Flow, engine: EngineName | None) -> Flow:
     """``flow`` as the folder runs it, on the engine it is exported for (`export`)."""
     chosen = engine_of(flow, engine)
-    if chosen == "langgraph":
-        raise ExportError.no_export_for(chosen, chosen=engine is not None)
     if engine_of(flow) != chosen:
         flow = flow.model_copy(update={"engine": chosen})  # what the folder runs it on
     cannot = unsupported_on(flow, chosen, other_models=True)

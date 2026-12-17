@@ -45,6 +45,10 @@ either: the [currency chart](examples/currency-chart/) runs code a model wrote, 
 - **AG2, again, as an engine**: `waldiez run --engine ag2` (or `"engine": "ag2"` in the flow) runs
   a conversation on AG2's own workflow, with `pip install "waldiez[ag2]"`, here or on wactorz:
   [On AG2](docs/running.md#on-ag2).
+- **LangGraph as an engine**: `--engine langgraph` (or `"engine": "langgraph"`) runs each
+  conversation as a LangGraph `StateGraph`, with `pip install "waldiez[langgraph]"`; its runs are
+  stepped and resumed as on the native engine:
+  [On LangGraph](docs/running.md#on-langgraph).
 - **`waldiez export`**: a flow as Python code that runs without waldiez, its agents and routing
   there to change, on wactorz or (`--engine ag2`) on AG2:
   [As code](docs/running.md#as-code-export).

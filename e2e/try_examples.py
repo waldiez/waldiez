@@ -242,7 +242,7 @@ async def main() -> int:
     _ = parser.add_argument("names", nargs="*", metavar="example", help="default: every one")
     _ = parser.add_argument("--llm", help="the provider (default: the settings file's)")
     _ = parser.add_argument("--model", help="its model")
-    _ = parser.add_argument("--engine", choices=["wactorz", "ag2"], default="wactorz")
+    _ = parser.add_argument("--engine", choices=["wactorz", "ag2", "langgraph"], default="wactorz")
     _ = parser.add_argument("--env-file", type=Path, default=stack.ROOT / ".env")
     _ = parser.add_argument("--most-usd", type=float, default=5.0)
     _ = parser.add_argument("--at-once", type=int, default=3)

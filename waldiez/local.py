@@ -32,13 +32,15 @@ from wactorz.llm_factory import (
 
 from waldiez.agent import InvalidInputError
 from waldiez.agent.scripted import answering_tools
-from waldiez.engine import Engine, FlowOutcome
+from waldiez.engine import FlowOutcome
 from waldiez.engine.debug import Debugger
 from waldiez.engine.engines import (
     DEFAULT_ENGINE,
     EngineName,
+    core_engine,
     engine_of,
     no_stepping,
+    on_core,
     refusal,
     unsupported_on,
 )
@@ -141,7 +143,7 @@ def prepare(  # noqa: PLR0913  # each is one of the run's settings, given by nam
     ``llm`` and ``model`` name the system's model (by default wactorz's
     ``LLM_PROVIDER`` and ``LLM_MODEL``). ``engine`` runs it in place of the flow's
     own (`waldiez.engine.engines.engine_of`); a run to be ``stepped`` must be on
-    the native engine, the only one that holds a run at its stops yet. Raises
+    one that holds a run at its stops (`waldiez.engine.engines.on_core`). Raises
     `FlowError` for a flow that does not load, that its engine cannot run yet, or
     whose models cannot be built here, and `LocalRunError` for one that cannot
     run in this process.
@@ -149,7 +151,7 @@ def prepare(  # noqa: PLR0913  # each is one of the run's settings, given by nam
     loaded = load(source)
     flow = loaded.flow
     chosen = engine_of(flow, engine)
-    if stepped and chosen != DEFAULT_ENGINE:
+    if stepped and not on_core(chosen):
         raise LocalRunError.no_stepping(chosen)
     cannot = unsupported_on(flow, chosen, other_models=True)
     if cannot != []:
@@ -193,7 +195,7 @@ async def run_local(
     and so are the connections its models hold. A run on an engine that cannot
     be stepped yet, given a ``debugger``, raises `LocalRunError` before it starts.
     """
-    if debugger is not None and run.engine != DEFAULT_ENGINE:
+    if debugger is not None and not on_core(run.engine):
         raise LocalRunError.no_stepping(run.engine)
     try:
         return await _run(run, given, listener, operator, debugger)
@@ -224,7 +226,8 @@ async def _run(
 
             return await Ag2Engine(flow, system, resolved, operator, listener, tools).run(given)
         runtime = NativeRuntime(flow, system, resolve=resolved, tools=tools, operator=operator)
-        engine = Engine(flow, runtime, listener, rng=random.Random(), debugger=debugger)  # noqa: S311  # routing, not secrets
+        rng = random.Random()  # noqa: S311  # routing, not secrets
+        engine = core_engine(run.engine)(flow, runtime, listener, rng, debugger)
         return await engine.run(given)
     finally:
         await close_tools(tools)

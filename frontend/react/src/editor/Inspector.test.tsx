@@ -65,11 +65,7 @@ test("the flow's fields, and its agent's", async () => {
     await userEvent.type(field("Description"), "x");
     const engine = field("Engine") as unknown as HTMLSelectElement;
     expect(engine.value).toBe("");
-    expect([...engine.options].map(o => o.text)).toEqual([
-        "wactorz (native)",
-        "AG2",
-        "LangGraph (not built yet)",
-    ]);
+    expect([...engine.options].map(o => o.text)).toEqual(["wactorz (native)", "AG2", "LangGraph"]);
     await userEvent.selectOptions(engine, "ag2");
     await userEvent.selectOptions(engine, "");
     expect(shown.puts).toEqual([

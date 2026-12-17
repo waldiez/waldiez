@@ -6,8 +6,9 @@ answers its core, the operator that asks its person, and its events on the
 agent's topic. What outlives the run (its record, the agent's tools and models,
 the tasks runs go in) is the agent's, which a run knows as its `RunHost`.
 
-A flow on the AG2 engine runs on it instead, with no journal: its runs are not
-resumed, replayed or stepped.
+A flow on LangGraph runs the same way, its engine being of the same core. One on
+the AG2 engine runs on it instead, with no journal: its runs are not resumed,
+replayed or stepped.
 """
 
 import asyncio
@@ -21,7 +22,7 @@ from pydantic import JsonValue
 
 from waldiez.engine import DoneEvent, Engine, Event, FlowOutcome
 from waldiez.engine.debug import Snapshot
-from waldiez.engine.engines import engine_of
+from waldiez.engine.engines import core_engine, engine_of
 from waldiez.engine.journal import Journal, JournalRuntime, replay
 from waldiez.engine.native import Completer, NativeRuntime
 from waldiez.flow import Flow
@@ -132,13 +133,14 @@ class AgentRun:
     def _engine(self) -> "Engine | Ag2Engine":
         """The flow's engine, for this run."""
         rng = random.Random(whole(self.record.get("seed")))  # noqa: S311  # routing, not secrets
-        if engine_of(self.agent.flow) == "ag2":
+        name = engine_of(self.agent.flow)
+        if name == "ag2":
             return self._on_ag2(rng)
         debug = self.debug
         stepper = None if debug is None else debug.stepper
         if debug is not None:
             debug.stepper.on_pause = lambda snapshot: self._paused(debug, snapshot)
-        return Engine(
+        return core_engine(name)(
             self.agent.flow, self._runtime(), self._publish_event, rng=rng, debugger=stepper
         )
 

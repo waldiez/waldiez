@@ -174,7 +174,7 @@ async def run(  # noqa: PLR0913  # each is one of the run's settings, given by n
     questions instead of asking them. ``step`` holds the run at its every stop until
     the person types what next: a step, go on to the end, see what it holds, or stop.
     ``engine`` runs it on that engine in place of the flow's own (``"ag2"``: on AG2,
-    which is not stepped).
+    which is not stepped; ``"langgraph"``: on LangGraph).
 
     Raises `FlowError` for a flow that does not load or cannot run here,
     `LocalRunError` for one that needs what this process does not have,

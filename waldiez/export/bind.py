@@ -8,7 +8,7 @@ from typing import cast
 from waldiez._version import __version__
 from waldiez.agent import FlowAgent
 from waldiez.agent.binding import binding
-from waldiez.engine.engines import engine_of
+from waldiez.engine.engines import WITH_EXTRA, engine_of
 from waldiez.flow import Flow, load
 from waldiez.flow.loader import Source
 from waldiez.flow.model import JsonObject, McpTool
@@ -50,11 +50,11 @@ def build(
 def requirement(flow: Flow) -> str:
     """This waldiez, as an agent running ``flow`` requires it.
 
-    With the extras the flow needs: ``ag2`` for the AG2 engine, ``cron`` for a
-    cron schedule, ``mcp`` for MCP tools.
+    With the extras the flow needs: its engine's (``ag2``, ``langgraph``), ``cron``
+    for a cron schedule, ``mcp`` for MCP tools.
     """
     needed = {
-        "ag2": engine_of(flow) == "ag2",
+        **{engine: engine_of(flow) == engine for engine in WITH_EXTRA},
         "cron": isinstance(flow.agent.schedule, CronSchedule),
         "mcp": any(isinstance(t, McpTool) for t in flow.tools.values()),
     }

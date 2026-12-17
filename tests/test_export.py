@@ -19,7 +19,7 @@ from tests.conftest import obj, put, read
 from tests.test_agent import REVIEW
 from waldiez.agent import FlowAgent
 from waldiez.cli import app
-from waldiez.engine.engines import EngineName, engine_of
+from waldiez.engine.engines import ENGINES, engine_of
 from waldiez.export import ExportError, export
 from waldiez.export.bind import requirement
 from waldiez.export.texts import flow_literal
@@ -337,16 +337,17 @@ def test_waldiez_export_refuses_with_why_and_writes_nothing(tmp_path: Path) -> N
 def test_an_export_is_for_the_flows_engine_or_the_one_asked_for(tmp_path: Path) -> None:
     raw = read(REVIEW)
     source = flow_file(tmp_path, raw)
-    with pytest.raises(ExportError, match=r"^an export for the LangGraph engine is not built yet$"):
-        _ = export(source, tmp_path / "out", engine="langgraph", agent=True)
-    engines: tuple[EngineName, ...] = ("ag2", "wactorz")
-    for engine in engines:
+    for engine in ENGINES:
         done = export(source, tmp_path / engine, engine=engine, agent=True)
         assert engine_of(load(done.folder / "flow.waldiez").flow) == engine
+        required = (done.folder / "requirements.txt").read_text("utf-8")
+        assert (f"waldiez[{engine}]" in required) == (engine != "wactorz")
     raw["engine"] = "langgraph"
     source = flow_file(tmp_path, raw)
-    with pytest.raises(ExportError, match="the flow names the LangGraph engine: an export for"):
-        _ = export(source, tmp_path / "out", agent=True)
+    with pytest.raises(
+        ExportError, match="LangGraph code is not built yet: export it with --agent"
+    ):
+        _ = export(source, tmp_path / "out")
     assert not (tmp_path / "out").exists()
     done = export(source, tmp_path / "native", engine="wactorz", agent=True)
     assert load(done.folder / "flow.waldiez").flow.engine == "wactorz"  # it runs natively now

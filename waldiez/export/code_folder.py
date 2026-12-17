@@ -80,7 +80,12 @@ FRAMEWORKS: Mapping[EngineName, Framework] = {
 
 
 def refused(flow: Flow, engine: EngineName) -> None:
-    """Raise `ExportError` for what in ``flow`` code for ``engine`` alone cannot do."""
+    """Raise `ExportError` for what in ``flow`` code for ``engine`` alone cannot do.
+
+    Or for an engine whose code is not written yet.
+    """
+    if engine not in FRAMEWORKS:
+        raise ExportError.no_code_for(engine)
     asked = actors(flow)
     if asked != [] and engine != "wactorz":
         raise ExportError.asks_actors(asked)

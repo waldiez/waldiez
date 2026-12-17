@@ -26,13 +26,11 @@ class ExportError(ValueError):
         )
 
     @classmethod
-    def no_export_for(cls, engine: EngineName, *, chosen: bool) -> "ExportError":
-        """A flow to export for an engine that is not built yet."""
-        said = f"an export for the {LABELS[engine]} engine is not built yet"
-        if chosen:
-            return cls(said)
-        named = f"the flow names the {LABELS[engine]} engine"
-        return cls(f"{named}: {said}; --engine wactorz exports it for the native one")
+    def no_code_for(cls, engine: EngineName) -> "ExportError":
+        """A flow to export as code of an engine whose code is not written yet."""
+        return cls(
+            f"{LABELS[engine]} code is not built yet: {AGENT_INSTEAD}, or with --engine wactorz"
+        )
 
     @classmethod
     def taken(cls, name: str, where: str) -> "ExportError":

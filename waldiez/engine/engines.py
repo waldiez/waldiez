@@ -1,13 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Which engine runs a flow, and what in it that engine does not run yet.
+"""Which engine runs a flow, and what in it that engine does not run.
 
 A flow names its engine (``"engine"``; none is `DEFAULT_ENGINE`), and whoever
 runs it may name another (``--engine``), which wins (`engine_of`). Every engine
 asks people and calls models the same way, so what the native runtime refuses
 of those (options wactorz cannot show, models it was given no way to make) is
-refused on every engine; then an engine not built yet (LangGraph) refuses the
-flow (`unsupported_on`). The AG2 engine runs the rest; it is said to be missing
-when its extra is not installed.
+refused on every engine (`unsupported_on`), and they run the rest; one whose
+extra is not installed is said to be missing it.
+
+The native engine and LangGraph's run on the routing core, which a host journals,
+resumes and steps (`on_core`, `core_engine`); AG2 passes and routes the turns itself.
 """
 
 import importlib.util
@@ -16,6 +18,7 @@ from typing import Literal, get_args
 from waldiez.flow.errors import Problem
 from waldiez.flow.model import Flow
 
+from .core import Engine
 from .native import unsupported
 
 #: The engines a flow may name.
@@ -26,8 +29,8 @@ ENGINES: tuple[EngineName, ...] = get_args(EngineName)
 DEFAULT_ENGINE: EngineName = "wactorz"
 #: How each engine is named to a person.
 LABELS: dict[EngineName, str] = {"wactorz": "native", "ag2": "AG2", "langgraph": "LangGraph"}
-#: The extra that installs the AG2 engine.
-AG2_EXTRA = 'pip install "waldiez[ag2]"'
+#: The engines that need an extra, each named as its extra and the package that brings.
+WITH_EXTRA: tuple[EngineName, ...] = ("ag2", "langgraph")
 
 
 def engine_of(flow: Flow, chosen: EngineName | None = None) -> EngineName:
@@ -44,11 +47,24 @@ def unsupported_on(flow: Flow, engine: EngineName, *, other_models: bool = False
     other than the system's (`waldiez.engine.native.unsupported`).
     """
     problems = unsupported(flow, other_models=other_models)
-    if engine == "langgraph":
-        problems.append(Problem("/engine", "the LangGraph engine is not built yet"))
-    elif engine == "ag2" and importlib.util.find_spec("ag2") is None:
-        problems.append(Problem("/engine", f"the AG2 engine needs its extra: {AG2_EXTRA}"))
+    if engine in WITH_EXTRA and importlib.util.find_spec(engine) is None:
+        needs = f'the {LABELS[engine]} engine needs its extra: pip install "waldiez[{engine}]"'
+        problems.append(Problem("/engine", needs))
     return problems
+
+
+def on_core(engine: EngineName) -> bool:
+    """Whether ``engine`` runs on the routing core, so its runs can be journaled and stepped."""
+    return engine != "ag2"
+
+
+def core_engine(engine: EngineName) -> type[Engine]:
+    """The class that runs a flow on ``engine``, one `on_core`."""
+    if engine == "langgraph":
+        from .langgraph import LangGraphEngine  # noqa: PLC0415  # an extra, loaded when asked for
+
+        return LangGraphEngine
+    return Engine
 
 
 def refusal(engine: EngineName) -> str:
@@ -62,13 +78,15 @@ def no_stepping(engine: EngineName) -> str:
 
 
 __all__ = [
-    "AG2_EXTRA",
     "DEFAULT_ENGINE",
     "ENGINES",
     "LABELS",
+    "WITH_EXTRA",
     "EngineName",
+    "core_engine",
     "engine_of",
     "no_stepping",
+    "on_core",
     "refusal",
     "unsupported_on",
 ]

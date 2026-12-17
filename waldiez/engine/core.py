@@ -23,6 +23,9 @@ The core holds the state of a run (histories, contexts, turn counts) and
 nothing else: each turn is made by a `Runtime`, so the same core runs real
 models, a scripted test, or a replay. A debug run is given a `Debugger`, told
 of each stop (`waldiez.engine.debug`) and able to hold the run there.
+
+An engine of another framework may pass the turns itself, the core still making
+each one and routing it: LangGraph's does (`waldiez.engine.langgraph`).
 """
 
 import asyncio
@@ -120,7 +123,7 @@ class _Said:
 
 
 @dataclass
-class _Run:
+class Run:
     """The state of one run of one conversation."""
 
     cid: str
@@ -137,7 +140,7 @@ class _Run:
     #: Each speaker's latest reply, for a ``participant`` result.
     latest: dict[str, Reply] = field(default_factory=dict[str, Reply])
     #: The sub-conversation this one waits on while a target runs it.
-    inner: "_Run | None" = None
+    inner: "Run | None" = None
     #: What it spent since its last event (a pick, a failed turn, a summary).
     spent: float = 0.0
     #: What chose the speaker: the start, a handoff, a transition, the default.
@@ -173,7 +176,7 @@ class Engine:
     #: The turns the run has taken, in all its conversations (``agent.max_run_turns``).
     turns: int = field(default=0, init=False)
     #: The conversations open now, outermost first.
-    _open_runs: list[_Run] = field(default_factory=list[_Run], init=False)
+    _open_runs: list[Run] = field(default_factory=list[Run], init=False)
 
     async def run(self, flow_input: JsonObject) -> FlowOutcome:
         """One run of the flow: ``agent.entry`` then each of ``agent.then``."""
@@ -218,20 +221,20 @@ class Engine:
         """Run conversation ``cid`` to its end: its result, and how it ended."""
         return await self._to_end(self._open(cid, base, depth, message))
 
-    def _open(self, cid: str, base: JsonObject, depth: int, message: str | None) -> _Run:
+    def _open(self, cid: str, base: JsonObject, depth: int, message: str | None) -> Run:
         conv = self.flow.conversations[cid]
-        run = _Run(cid, conv, depth, base, dict(conv.context), speaker=conv.start.speaker)
+        run = Run(cid, conv, depth, base, dict(conv.context), speaker=conv.start.speaker)
         if message is None:
             message = as_text(render(conv.start.message, run.names()))
         run.history.append(Entry("start", "", message))
         self._open_runs.append(run)
         return run
 
-    async def _to_end(self, run: _Run) -> tuple[JsonValue, EndedError]:
+    async def _to_end(self, run: Run) -> tuple[JsonValue, EndedError]:
         await self._halt(run, "start")
         return await self._end(run, await self._until_ended(run))
 
-    async def _end(self, run: _Run, ended: EndedError) -> tuple[JsonValue, EndedError]:
+    async def _end(self, run: Run, ended: EndedError) -> tuple[JsonValue, EndedError]:
         """Say how ``run`` ended, with its result: the result, and how it ended.
 
         A sub-conversation still open was cut off by this one's deadline, the
@@ -256,7 +259,7 @@ class Engine:
         await self._tell(end)
         return result, ended
 
-    async def _concluded(self, run: _Run, ended: EndedError) -> tuple[JsonValue, EndedError]:
+    async def _concluded(self, run: Run, ended: EndedError) -> tuple[JsonValue, EndedError]:
         """Its result, and how it ended.
 
         A summary is written within a ``timeout_s`` of its own: a conversation
@@ -277,7 +280,7 @@ class Engine:
                 raise
         return "", EndedError.summary_timeout()
 
-    async def _until_ended(self, run: _Run) -> EndedError:
+    async def _until_ended(self, run: Run) -> EndedError:
         deadline = asyncio.timeout(run.conv.timeout_s)
         run.deadline = deadline
         timed_out = TimedOut(run.cid, run.depth)
@@ -304,33 +307,35 @@ class Engine:
         if isinstance(self.runtime, KeepsTimeouts):
             self.runtime.keep_timeout(timed_out)
 
-    async def _loop(self, run: _Run) -> NoReturn:
-        cap = run.conv.turn_cap
-        run_cap = self.flow.agent.max_run_turns
+    async def _loop(self, run: Run) -> NoReturn:
+        """Its turns, each passed to the next speaker, until one ends it."""
         while True:
-            if run.turn >= cap:
-                raise EndedError.max_turns()
-            if run_cap is not None and self.turns >= run_cap:
-                raise EndedError.run_cap()
-            await self._halt(run, "turn")
-            speaking = SpeakingEvent(
-                run.cid, run.depth, run.turn + 1, run.speaker, run.take_spent()
-            )
-            await self._tell(speaking)
-            reply = await self._speak(run)
-            run.turn += 1
-            self.turns += 1
-            run.last = _Said(run.speaker, reply)
-            run.latest[run.speaker] = reply
-            run.history.append(Entry("turn", run.speaker, reply.text))
-            writes = self.flow.participants[run.speaker].writes
-            if writes is not None:  # before routing, so this turn's conditions see it
-                run.context[writes] = _value(reply)
-            turn = TurnEvent(run.cid, run.depth, run.turn, run.speaker, reply.text, reply.cost_usd)
-            await self._tell(turn)
-            run.speaker = await self._next(run, reply)
+            await self._turn(run)
 
-    async def _speak(self, run: _Run) -> Reply:
+    async def _turn(self, run: Run) -> None:
+        """``run.speaker``'s turn, routed: the next speaker is ``run.speaker`` after it."""
+        if run.turn >= run.conv.turn_cap:
+            raise EndedError.max_turns()
+        run_cap = self.flow.agent.max_run_turns
+        if run_cap is not None and self.turns >= run_cap:
+            raise EndedError.run_cap()
+        await self._halt(run, "turn")
+        speaking = SpeakingEvent(run.cid, run.depth, run.turn + 1, run.speaker, run.take_spent())
+        await self._tell(speaking)
+        reply = await self._speak(run)
+        run.turn += 1
+        self.turns += 1
+        run.last = _Said(run.speaker, reply)
+        run.latest[run.speaker] = reply
+        run.history.append(Entry("turn", run.speaker, reply.text))
+        writes = self.flow.participants[run.speaker].writes
+        if writes is not None:  # before routing, so this turn's conditions see it
+            run.context[writes] = _value(reply)
+        turn = TurnEvent(run.cid, run.depth, run.turn, run.speaker, reply.text, reply.cost_usd)
+        await self._tell(turn)
+        run.speaker = await self._next(run, reply)
+
+    async def _speak(self, run: Run) -> Reply:
         part = self.flow.participants[run.speaker]
         offered: tuple[str, ...] = ()
         can_finish = False
@@ -353,7 +358,7 @@ class Engine:
 
     # ── routing ───────────────────────────────────────────────────────────────
 
-    async def _next(self, run: _Run, reply: Reply) -> str:
+    async def _next(self, run: Run, reply: Reply) -> str:
         if reply.finish:
             raise EndedError.finished()
         if reply.handoff is not None:
@@ -372,7 +377,7 @@ class Engine:
             return await self._target(routing.default, run)
         raise EndedError.no_route()
 
-    def _holds(self, cond: Condition, run: _Run) -> bool:
+    def _holds(self, cond: Condition, run: Run) -> bool:
         if isinstance(cond, AllAny):
             found = (self._holds(c, run) for c in cond.of)
             return all(found) if cond.kind == "all" else any(found)
@@ -380,7 +385,7 @@ class Engine:
             return not self._holds(cond.condition, run)
         return _leaf_holds(cond, run)
 
-    async def _target(self, tgt: Target, run: _Run) -> str:
+    async def _target(self, tgt: Target, run: Run) -> str:
         if isinstance(tgt, ToParticipant):
             return tgt.participant
         if isinstance(tgt, Relative):
@@ -391,7 +396,7 @@ class Engine:
             return await self._choose(tgt, run)
         return await self._call(tgt, run)
 
-    async def _choose(self, tgt: Choose, run: _Run) -> str:
+    async def _choose(self, tgt: Choose, run: Run) -> str:
         if isinstance(tgt.by, ByRandom):
             return self.rng.choice(tgt.among)
         descriptions = {p: _description(self.flow, p) for p in tgt.among}
@@ -414,7 +419,7 @@ class Engine:
             raise EndedError.bad_pick(picked.id, tgt.among)
         return picked.id
 
-    async def _call(self, tgt: ToConversation, run: _Run) -> str:
+    async def _call(self, tgt: ToConversation, run: Run) -> str:
         """Run a sub-conversation, post its result back, and say who speaks next."""
         triggered_by = run.speaker
         # The target's message is rendered here, in the calling conversation.
@@ -434,7 +439,7 @@ class Engine:
 
     # ── the end ───────────────────────────────────────────────────────────────
 
-    async def _result(self, run: _Run) -> JsonValue:
+    async def _result(self, run: Run) -> JsonValue:
         spec = run.conv.result
         if spec.source == "last":
             return "" if run.last is None else _value(run.last.reply)
@@ -454,7 +459,7 @@ class Engine:
 
     # ── debugging ─────────────────────────────────────────────────────────────
 
-    async def _halt(self, run: _Run, kind: StopKind, transition: str | None = None) -> None:
+    async def _halt(self, run: Run, kind: StopKind, transition: str | None = None) -> None:
         """Tell the debugger of a stop, with every open deadline held while it waits.
 
         A deadline is set aside for the stop, not moved on after it: a pause longer
@@ -478,7 +483,7 @@ class Engine:
             for deadline, remaining in left:
                 deadline.reschedule(resumed + remaining)
 
-    def holds(self, condition: Condition, run: _Run) -> bool:
+    def holds(self, condition: Condition, run: Run) -> bool:
         """Whether ``condition`` holds in ``run``, read as routing reads it after the last turn."""
         spoke = "" if run.last is None else run.last.speaker
         return self._holds(condition, dataclasses.replace(run, speaker=spoke))
@@ -495,8 +500,8 @@ class _View:
     """A run held at ``at``, for the debugger."""
 
     at: Stop
-    run: _Run
-    open_runs: tuple[_Run, ...]
+    run: Run
+    open_runs: tuple[Run, ...]
     engine: Engine
 
     def snapshot(self) -> Snapshot:
@@ -535,7 +540,7 @@ def _description(flow: Flow, pid: str) -> str:
     return "" if description is None else description
 
 
-def _leaf_holds(cond: Leaf, run: _Run) -> bool:
+def _leaf_holds(cond: Leaf, run: Run) -> bool:
     last = None if run.last is None else run.last.reply
     if isinstance(cond, From):
         return run.speaker == cond.participant
@@ -551,7 +556,7 @@ def _leaf_holds(cond: Leaf, run: _Run) -> bool:
     return True  # always
 
 
-def _relative(tgt: Relative, run: _Run) -> str:
+def _relative(tgt: Relative, run: Run) -> str:
     order = run.conv.participants
     if tgt.kind == "round_robin":
         return order[(order.index(run.speaker) + 1) % len(order)]
@@ -560,4 +565,4 @@ def _relative(tgt: Relative, run: _Run) -> str:
     return run.conv.start.speaker
 
 
-__all__ = ["Engine", "Failure", "FlowOutcome"]
+__all__ = ["Engine", "Failure", "FlowOutcome", "Run"]

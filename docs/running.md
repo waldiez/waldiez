@@ -2,8 +2,8 @@
 
 A flow runs in your terminal, in a notebook, or on wactorz as an agent of its own. It is
 the same flow and the same engine each time: what differs is who answers a person's
-questions, and how long the flow stays. In the terminal it may also run on
-[AG2](#on-ag2).
+questions, and how long the flow stays. It may also run on [AG2](#on-ag2) or on
+[LangGraph](#on-langgraph).
 
 ## The model
 
@@ -72,8 +72,30 @@ needs wactorz, as on the native engine.
 
 A run on AG2 is not held step by step (`--step`), and on wactorz it is neither recorded
 to replay nor resumed: one that was going when its agent stopped is told as stopped when
-the agent starts again, and the questions it asked are closed. Take the native engine for
-a flow whose person may answer days later.
+the agent starts again, and the questions it asked are closed. Take the native engine,
+or LangGraph, for a flow whose person may answer days later.
+
+### On LangGraph
+
+```sh
+pip install "waldiez[langgraph]>=0.8.0a0"
+waldiez run examples/standup-comedians/standup-comedians.waldiez --engine langgraph --llm fake
+```
+
+`--engine langgraph`, or `"engine": "langgraph"` in the flow, runs each conversation as a
+[LangGraph](https://docs.langchain.com/oss/python/langgraph/overview) `StateGraph`: a node
+for each participant, which takes its turn and goes to the next speaker's. A
+sub-conversation is a graph run inside the node that called it. Everything else is as on
+the native engine: the route, what each model is shown, the output and the cost. So are
+`--step`, and on wactorz the recorded runs and those resumed after a restart.
+
+What it adds is LangGraph's own tools. With `LANGSMITH_TRACING=true` and a
+`LANGSMITH_API_KEY`, each run is traced in LangSmith, node by node: that sends LangSmith
+all that was said in it. Nothing is sent without them.
+
+`waldiez export --engine langgraph --agent` writes an
+[agent for wactorz](#deploy-it-export---agent) that runs the flow on LangGraph. There is no
+export as LangGraph code yet.
 
 ## As code: export
 
