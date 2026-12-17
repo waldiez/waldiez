@@ -1,0 +1,177 @@
+# SPDX-License-Identifier: Apache-2.0
+"""An AG2 ``Agent`` taking turns in a flow (`Speaker`).
+
+The agent is AG2's own, and stays so: what a run adds to its turns (`InTurn`, an AG2
+middleware) is added for that run.
+"""
+
+import json
+from collections.abc import Sequence
+from contextvars import ContextVar
+from dataclasses import dataclass, field
+from typing import cast
+
+from ag2 import Agent, Context
+from ag2.config import ModelConfig
+from ag2.events import (
+    BaseEvent,
+    ModelMessage,
+    ModelRequest,
+    ModelResponse,
+    TextInput,
+    ToolCallEvent,
+    ToolResultsEvent,
+)
+from ag2.middleware import BaseMiddleware
+from ag2.middleware.base import AgentTurn, LLMCall, ToolExecution, ToolMiddleware, ToolResultType
+from typing_extensions import override
+
+from waldiez.export._workflow.ag2.graph import EMPTY
+from waldiez.export._workflow.parts import JsonObject, ModelSpeaker
+from waldiez.export._workflow.replies import (
+    MAX_TOOL_ROUNDS,
+    NO_REPLY,
+    REPLY_RETRIES,
+    again,
+    in_json,
+    mismatch,
+    read_reply,
+)
+from waldiez.export._workflow.templates import Names, as_text, render
+
+
+@dataclass(frozen=True)
+class Speaker(ModelSpeaker[ModelConfig]):
+    """An AG2 ``Agent`` taking turns: any one, with what it may do in the flow's conversations.
+
+    Each of its prompts is a template, filled in at each of its turns.
+    """
+
+    agent: Agent
+
+    @property
+    @override
+    def known_as(self) -> str:
+        return self.agent.name
+
+    @property
+    @override
+    def prompts(self) -> list[str]:
+        return [*self.agent.system_prompt]
+
+    @property
+    @override
+    def model(self) -> ModelConfig:
+        return cast("ModelConfig", self.agent.config)
+
+
+# ── a turn ────────────────────────────────────────────────────────────────────
+
+
+@dataclass
+class Turn:
+    """The turn being taken: what its templates see, and what it has done so far."""
+
+    names: Names
+    #: What the model said in its latest reply: what a turn that hands off says.
+    said: str = ""
+    #: The tools it called, by the flow's names for them.
+    called: list[str] = field(default_factory=list[str])
+
+
+#: The turn being taken, for what AG2 calls during it (a prompt, a tool, a middleware).
+TURN: ContextVar[Turn] = ContextVar("turn")
+
+
+def noted(tool: str) -> ToolMiddleware:
+    """A toolkit's middleware noting its tools' calls as the flow's one tool ``tool``.
+
+    Outside a run there is nothing to note it for.
+    """
+
+    async def note(
+        call_next: ToolExecution, event: ToolCallEvent, context: Context
+    ) -> ToolResultType:
+        turn = TURN.get(None)
+        if turn is not None:
+            turn.called.append(tool)
+        return await call_next(event, context)
+
+    return note
+
+
+class InTurn(BaseMiddleware):
+    """What a run adds to an agent's turn: its prompt filled in, its replies held to a few rules.
+
+    The rules: so many rounds of tools, and an object matching the agent's
+    ``response_schema`` when it has one.
+    """
+
+    def __init__(self, event: BaseEvent, context: Context, *, agent: Agent) -> None:
+        """For one turn of ``agent``."""
+        super().__init__(event, context)
+        self.agent: Agent = agent
+
+    @override
+    async def on_turn(
+        self, call_next: AgentTurn, event: BaseEvent, context: Context
+    ) -> ModelResponse:
+        """The turn, on the agent's prompt as the conversation stands."""
+        names = TURN.get().names
+        own = self.agent.system_prompt
+        prompt = [as_text(render(p, names)) if p in own else p for p in context.prompt]
+        schema = reply_schema(self.agent)
+        if schema is not None:
+            prompt.append(in_json(schema))
+        context.prompt[:] = prompt
+        return await call_next(event, context)
+
+    @override
+    async def on_tool_execution(
+        self, call_next: ToolExecution, event: ToolCallEvent, context: Context
+    ) -> ToolResultType:
+        """A call of one of the agent's own tools, noted for `workflow.graph.Called`."""
+        if any(own.name == event.name for own in self.agent.tools):
+            TURN.get().called.append(event.name)
+        return await call_next(event, context)
+
+    @override
+    async def on_llm_call(
+        self, call_next: LLMCall, events: Sequence[BaseEvent], context: Context
+    ) -> ModelResponse:
+        """The model's reply, asked for again while it does not match the schema."""
+        rounds = sum(isinstance(e, ToolResultsEvent) for e in events)
+        schema = reply_schema(self.agent)
+        retries = 0
+        while True:
+            response = await call_next(events, context)
+            text = "" if response.content is None else response.content
+            TURN.get().said = text
+            if len(response.tool_calls) > 0 and rounds + 1 < MAX_TOOL_ROUNDS:
+                return response
+            if schema is None:
+                return _saying(text, response)
+            value, problems = read_reply(schema, text)
+            if problems == []:
+                return _saying(json.dumps(value, ensure_ascii=False), response)
+            if retries == REPLY_RETRIES:
+                raise mismatch(self.agent.name, problems)
+            retries += 1
+            said = _saying(text if text.strip() != "" else NO_REPLY, response)
+            events = [*events, said, ModelRequest([TextInput(again(problems))])]
+
+
+def reply_schema(agent: Agent) -> JsonObject | None:
+    """The JSON Schema ``agent``'s replies match, from its ``response_schema``."""
+    wanted = agent.response_schema
+    return None if wanted is None else cast("JsonObject | None", wanted.json_schema)
+
+
+def _saying(text: str, response: ModelResponse) -> ModelResponse:
+    """``response`` saying only ``text``, with no tool calls."""
+    if text == response.content and text != "" and len(response.tool_calls) == 0:
+        return response
+    return ModelResponse(ModelMessage(text if text != "" else EMPTY), usage=response.usage)
+
+
+__all__ = ["TURN", "InTurn", "Speaker", "Turn", "noted", "reply_schema"]

@@ -1,0 +1,380 @@
+# SPDX-License-Identifier: Apache-2.0
+"""A run of a flow: its conversations one after the other, and what surrounds their turns.
+
+Who speaks when is each framework's own (`Flow.take_turns`). Here is the rest: a
+conversation's deadline, its end and its result, a person's turn, a pick of the next
+speaker, and what a run gives back.
+
+What happens is told as events, JSON objects: ``turn``, ``end`` (of a
+conversation) and one ``done``.
+"""
+
+import asyncio
+import random
+from abc import ABC, abstractmethod
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Generic, cast
+
+from pydantic import JsonValue
+
+from .parts import (
+    Ask,
+    Conversation,
+    End,
+    InputError,
+    JsonObject,
+    M,
+    ModelSpeaker,
+    Participant,
+    Person,
+    Question,
+    Summary,
+    TurnFailedError,
+    Worker,
+)
+from .replies import schema_problems
+from .templates import Names, as_text, render, render_object
+from .terminal import Terminal
+
+#: Told each event as it happens.
+Listen = Callable[[JsonObject], Awaitable[None]]
+
+HAND_OFF_TO = "Hand off to {}"
+FINISH = "Finish"
+
+
+async def _unheard(_event: JsonObject) -> None:
+    """Listen to nothing."""
+
+
+@dataclass(frozen=True)
+class Flow(ABC, Generic[M]):
+    """Conversations run one after the other, each seeing what those before it gave."""
+
+    name: str
+    conversations: Mapping[str, Conversation[M]]
+    #: The ones a run goes through, in order (the others are called by these).
+    sequence: tuple[str, ...]
+    #: What a run gives back, a template.
+    output: JsonObject
+    #: The most turns a run takes, in all its conversations.
+    max_turns: int | None = None
+    #: The JSON Schema of a run's input.
+    input_schema: JsonObject | None = None
+
+    async def run(
+        self, given: JsonObject, listen: Listen = _unheard, ask: Ask | None = None
+    ) -> JsonObject:
+        """One run on the input ``given``: its ``done`` event, with the ``output``.
+
+        ``listen`` is told each event. ``ask`` asks the people in it (by default, at the
+        terminal).
+        """
+        problems: list[str] = []
+        if self.input_schema is not None:
+            problems = schema_problems(self.input_schema, given)
+        if problems != []:
+            raise InputError(problems)
+        return await Run(self, listen, Terminal().ask if ask is None else ask).go(given)
+
+    @abstractmethod
+    async def take_turns(self, run: "Run[M]", talk: "Talk[M]") -> End:
+        """The turns of ``talk``, until something ends it."""
+
+    @abstractmethod
+    async def complete(self, model: M, prompt: str, text: str) -> str:
+        """What ``model`` says to ``text``, told ``prompt``."""
+
+
+@dataclass(frozen=True)
+class Said:
+    """A message of a conversation."""
+
+    text: str
+    #: Who said it, as others read it; "" for the message that opened it.
+    name: str = ""
+    #: The participant; "" for a message that is not a turn.
+    by: str = ""
+
+    @property
+    def quoted(self) -> str:
+        """The message as someone else reads it."""
+        return self.text if self.name == "" else f"{self.name}: {self.text}"
+
+
+@dataclass
+class Talk(Generic[M]):
+    """One conversation as it goes."""
+
+    cid: str
+    conversation: Conversation[M]
+    depth: int
+    #: What templates see besides the conversation itself.
+    base: JsonObject
+    context: JsonObject
+    said: list[Said] = field(default_factory=list[Said])
+    turn: int = 0
+    #: The last turn, as templates see it, and its value; each participant's latest value.
+    last: JsonObject | None = None
+    value: JsonValue = ""
+    latest: dict[str, JsonValue] = field(default_factory=dict[str, JsonValue])
+    #: The sub-conversation running now.
+    inner: "Talk[M] | None" = None
+
+    def names(self) -> Names:
+        """What a template sees now."""
+        names: JsonObject = {**self.base, "context": self.context}
+        return names if self.last is None else {**names, "last": self.last}
+
+    def transcript(self) -> str:
+        """The whole conversation, as someone outside it reads it."""
+        return "\n\n".join(message.quoted for message in self.said)
+
+
+@dataclass(frozen=True)
+class Answer:
+    """A person's turn: what they said, or where they sent the conversation."""
+
+    text: str
+    to: str | None = None
+    finish: bool = False
+
+
+@dataclass
+class Run(Generic[M]):
+    """One run of ``flow``, telling ``listen`` what happens and asking people with ``ask``."""
+
+    flow: Flow[M]
+    listen: Listen
+    ask: Ask
+    rng: random.Random = field(default_factory=random.Random)
+    #: The turns taken, in all the run's conversations.
+    turns: int = 0
+
+    async def go(self, given: JsonObject) -> JsonObject:
+        """The whole run on ``given``: its ``done`` event."""
+        results: JsonObject = {}
+        previous: JsonValue = None
+        cid, end = "", End("no_route")
+        for cid in self.flow.sequence:
+            base: JsonObject = {"input": given, "results": dict(results)}
+            base["previous"] = {"result": previous}
+            result, end = await self.converse(cid, base)
+            if end.outcome == "failure":
+                break
+            results[cid] = previous = result
+        if end.outcome == "failure":
+            error: JsonObject = {"conversation": cid, "reason": end.reason}
+            output: JsonObject = {"error": error}
+        else:
+            names: JsonObject = {"input": given, "results": results, "result": previous}
+            names["previous"] = {"result": previous}
+            output = render_object(self.flow.output, names)
+        done: JsonObject = {
+            "event": "done",
+            "outcome": end.outcome,
+            "conversation": cid,
+            "reason": end.reason,
+            "output": output,
+        }
+        await self.listen(done)
+        return done
+
+    @property
+    def used_up(self) -> bool:
+        """Whether the run has taken all the turns it may."""
+        return self.flow.max_turns is not None and self.turns >= self.flow.max_turns
+
+    # ── one conversation ──────────────────────────────────────────────────────
+
+    async def converse(
+        self,
+        cid: str,
+        base: JsonObject,
+        message: str | None = None,
+        within: Talk[M] | None = None,
+    ) -> tuple[JsonValue, End]:
+        """Conversation ``cid`` to its end: its result, and how it ended.
+
+        ``message`` opens it in place of its own; ``within`` is the one that called it.
+        """
+        conv = self.flow.conversations[cid]
+        talk = Talk(cid, conv, 0 if within is None else within.depth + 1, base, dict(conv.context))
+        opening = as_text(render(conv.message, talk.names())) if message is None else message
+        talk.said.append(Said(opening))
+        if within is not None:
+            within.inner = talk
+        deadline = asyncio.timeout(conv.timeout_s)
+        try:
+            async with deadline:
+                end = await self.flow.take_turns(self, talk)
+        except TurnFailedError as failed:
+            end = End(str(failed), "failure")
+        except TimeoutError:
+            if not deadline.expired():  # not this conversation's own
+                raise
+            end = End("timeout")
+        if within is not None:
+            within.inner = None
+        return await self._end(talk, end)
+
+    async def _end(self, talk: Talk[M], end: End) -> tuple[JsonValue, End]:
+        """Tell how ``talk`` ended, after the sub-conversation its deadline cut off, if any."""
+        if talk.inner is not None:
+            _ = await self._end(talk.inner, end)
+        result: JsonValue = ""
+        deadline = asyncio.timeout(talk.conversation.timeout_s)
+        try:
+            async with deadline:
+                result = await self._result(talk)
+        except TimeoutError:
+            if not deadline.expired():
+                raise
+            end = End("the summary took longer than timeout_s", "failure")
+        event: JsonObject = {
+            "event": "end",
+            "conversation": talk.cid,
+            "depth": talk.depth,
+            "reason": end.reason,
+            "outcome": end.outcome,
+            "result": result,
+            "context": dict(talk.context),
+        }
+        await self.listen(event)
+        return result, end
+
+    async def _result(self, talk: Talk[M]) -> JsonValue:
+        wanted = talk.conversation.result
+        if wanted is None:
+            return talk.value
+        if isinstance(wanted, Summary):
+            prompt = as_text(render(wanted.prompt, talk.names()))
+            return await self.flow.complete(wanted.model, prompt, talk.transcript())
+        return talk.latest.get(wanted, "")
+
+    async def taken(self, talk: Talk[M], pid: str, value: JsonValue) -> None:
+        """A turn of participant ``pid``, worth ``value``: kept, and told."""
+        self.turns += 1
+        talk.turn += 1
+        text = as_text(value)
+        talk.last = {"text": text, "speaker": pid}
+        talk.value = talk.latest[pid] = value
+        talk.said.append(Said(text, talk.conversation.participants[pid].known_as, pid))
+        event: JsonObject = {
+            "event": "turn",
+            "conversation": talk.cid,
+            "depth": talk.depth,
+            "turn": talk.turn,
+            "speaker": pid,
+            "text": text,
+        }
+        await self.listen(event)
+
+    # ── people, and picks ─────────────────────────────────────────────────────
+
+    async def person(self, talk: Talk[M], part: Person, to: Sequence[str]) -> Answer:
+        """The turn of ``part``, who may hand off to one of ``to``."""
+        people = talk.conversation.participants
+        ends = {HAND_OFF_TO.format(people[p].known_as): Answer("", to=p) for p in to}
+        if part.finish:
+            ends[FINISH] = Answer("", finish=True)
+        text = (
+            f"Your turn as {part.name}."
+            if part.prompt is None
+            else as_text(render(part.prompt, talk.names()))
+        )
+        said = await self._asked(talk, part, text, (*part.options, *ends))
+        return ends[said] if said in ends and said not in part.options else Answer(said)
+
+    async def _asked(self, talk: Talk[M], who: Person, text: str, options: tuple[str, ...]) -> str:
+        """What ``who`` answered; one who does not in time fails the turn."""
+        question = Question(text, options, talk.said[-1].quoted, who.timeout_s)
+        try:
+            return (await self.ask(question)).strip()
+        except TimeoutError:
+            raise TurnFailedError.no_answer(who.name, who.timeout_s) from None
+
+    async def pick(
+        self,
+        talk: Talk[M],
+        among: Sequence[str],
+        by: Participant | M | None = None,
+        prompt: str | None = None,
+    ) -> str:
+        """Who speaks next, one of ``among``: picked ``by`` a participant or a model, or at random.
+
+        A pick of anyone else fails the conversation.
+        """
+        asked = None if prompt is None else as_text(render(prompt, talk.names()))
+        if by is None:
+            who = self.rng.choice(among)
+        elif isinstance(by, Worker):
+            who = as_text(await by.work(talk.names(), talk.said[-1].text, among)).strip()
+        elif isinstance(by, Person):
+            who = await self._persons_pick(talk, by, among, asked)
+        else:
+            who = await self._models_pick(talk, by, among, asked)
+        if who not in among:
+            raise TurnFailedError.bad_pick(who, among)
+        return who
+
+    async def _persons_pick(
+        self, talk: Talk[M], by: Person, among: Sequence[str], asked: str | None
+    ) -> str:
+        people = talk.conversation.participants
+        ids = {people[pid].known_as: pid for pid in among}
+        listed = _listed({name: people[pid] for name, pid in ids.items()})
+        text = f"{'Who speaks next?' if asked is None else asked}\n\n{listed}"
+        name = await self._asked(talk, by, text, tuple(ids))
+        return ids.get(name, name)
+
+    async def _models_pick(
+        self, talk: Talk[M], by: Participant | M, among: Sequence[str], asked: str | None
+    ) -> str:
+        prompts: list[str] = []
+        model = cast("M", by)
+        if isinstance(by, ModelSpeaker):
+            speaker = cast("ModelSpeaker[M]", by)
+            model = speaker.model
+            prompts = [as_text(render(p, talk.names())) for p in speaker.prompts]
+        if asked is not None:
+            prompts.append(asked)
+        listed = _listed({pid: talk.conversation.participants[pid] for pid in among})
+        prompts += [
+            f"You pick who speaks next in this conversation. The candidates:\n{listed}",
+            "Reply with the id of one candidate and nothing else.",
+        ]
+        said = await self.flow.complete(model, "\n\n".join(prompts), talk.transcript())
+        return _read(said, among)
+
+
+def _listed(candidates: Mapping[str, Participant]) -> str:
+    """One line per candidate: what they are called here, and what they do."""
+    return "\n".join(
+        f"- {name}: {'' if part.description is None else part.description}"
+        for name, part in candidates.items()
+    )
+
+
+def _read(text: str, among: Sequence[str]) -> str:
+    """The candidate a model named: its whole reply, else the first it mentions."""
+    reply = text.strip().strip("`'\".").strip()
+    words = {w.strip("`'\".,:;()") for w in reply.split()}
+    return next((pid for pid in among if pid == reply or pid in words), reply)
+
+
+def handing_off(to: Mapping[str, Participant]) -> tuple[str, JsonObject]:
+    """The tool a model hands off with, to one of those in ``to``: its description and arguments."""
+    listed = "\n".join(f"- {pid}: {part.about}" for pid, part in to.items())
+    target: JsonObject = {"type": "string", "enum": [*to]}
+    about = "Hand the conversation to the participant who should speak next. The candidates:"
+    schema: JsonObject = {"type": "object", "properties": {"to": target}, "required": ["to"]}
+    return f"{about}\n{listed}", schema
+
+
+#: What the tool a model ends a conversation with says it does.
+FINISHING = "End this conversation. Call it when the task is done and nobody else needs to speak."
+
+
+__all__ = ["FINISHING", "Answer", "Flow", "Listen", "Run", "Said", "Talk", "handing_off"]

@@ -33,14 +33,14 @@ def _ran(monkeypatch: pytest.MonkeyPatch, flow: Path, argv: list[str]) -> list[s
 
 
 def test_the_folder_holds_the_flow_readable_and_a_script_that_runs_it(tmp_path: Path) -> None:
-    done = export(REVIEW, tmp_path / "out")
+    done = export(REVIEW, tmp_path / "out", agent=True)
     assert load(done.folder / "flow.waldiez").flow == load(REVIEW).flow
     assert done.here_command == "python run.py"
     script = (done.folder / "run.py").read_text("utf-8")
     assert 'run_exported(Path(__file__).resolve().parent / "flow.waldiez")' in script
     readme = (done.folder / "README.md").read_text("utf-8")
     assert '## Run it here\n\n```sh\npython run.py "the input"\n```' in readme
-    assert "waldiez export flow.waldiez -o . --module draft_review --force" in readme
+    assert "waldiez export flow.waldiez --agent -o . --module draft_review --force" in readme
 
 
 def test_run_py_is_waldiez_run_on_the_flow_with_the_folders_settings(
@@ -65,7 +65,7 @@ def test_run_py_is_waldiez_run_on_the_flow_with_the_folders_settings(
 
 
 def test_run_py_runs_the_flow_from_anywhere(tmp_path: Path) -> None:
-    done = export(REVIEW, tmp_path / "out")
+    done = export(REVIEW, tmp_path / "out", agent=True)
     ran = subprocess.run(  # noqa: S603  # this interpreter, on the script just written
         [sys.executable, str(done.folder / "run.py"), "a draft", "--llm", "fake", "--json"],
         cwd=tmp_path,
@@ -80,7 +80,7 @@ def test_run_py_runs_the_flow_from_anywhere(tmp_path: Path) -> None:
 
 
 def test_run_py_does_nothing_when_imported(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    done = export(REVIEW, tmp_path / "out")
+    done = export(REVIEW, tmp_path / "out", agent=True)
     monkeypatch.setattr(waldiez.command, "main", lambda: pytest.fail("ran"))
     _ = runpy.run_path(str(done.folder / "run.py"), run_name="run")
 
@@ -89,13 +89,13 @@ def test_a_flow_that_asks_wactorz_agents_runs_only_there(tmp_path: Path) -> None
     raw = read(REVIEW)
     asker: JsonObject = {"kind": "agent", "name": "Critic", "actor": "style-critic"}
     put(raw, "participants.critic", asker)
-    done = export(raw, tmp_path / "out", origin=tmp_path)
+    done = export(raw, tmp_path / "out", origin=tmp_path, agent=True)
     assert done.here_command is None
     readme = (done.folder / "README.md").read_text("utf-8")
     assert "It asks wactorz agents (`style-critic`), so it runs only on wactorz" in readme
     source = tmp_path / "asks.waldiez"
     _ = source.write_text(json.dumps(raw), "utf-8")
-    said = CliRunner().invoke(app, ["export", str(source), "-o", str(tmp_path / "said")])
+    said = CliRunner().invoke(app, ["export", "--agent", str(source), "-o", str(tmp_path / "said")])
     assert said.exit_code == 0
     assert "Run it here" not in said.output
     assert said.output.splitlines()[-1].startswith("Run it on wactorz, from the folder: ")
@@ -108,12 +108,12 @@ def test_it_is_exported_again_into_its_own_folder(tmp_path: Path) -> None:
     _ = (tmp_path / "tools.py").write_text("def count(t: str) -> int:\n    return 1\n", "utf-8")
     source = tmp_path / "review.waldiez"
     _ = source.write_text(json.dumps(raw), "utf-8")
-    done = export(source, tmp_path / "out")
+    done = export(source, tmp_path / "out", agent=True)
     flow = done.folder / "flow.waldiez"
     changed = read(flow)
     put(changed, "agent.description", "Changed in the folder.")
     _ = flow.write_text(json.dumps(changed), "utf-8")
-    again = export(flow, done.folder, module=done.module, force=True)
+    again = export(flow, done.folder, module=done.module, force=True, agent=True)
     assert again.written[-1] == "tools.py"
     assert "Changed in the folder." in (done.folder / "draft_review.py").read_text("utf-8")
     assert (done.folder / "tools.py").read_text("utf-8").startswith("def count")
@@ -121,10 +121,10 @@ def test_it_is_exported_again_into_its_own_folder(tmp_path: Path) -> None:
 
 def test_nothing_is_named_as_the_folders_run_py(tmp_path: Path) -> None:
     with pytest.raises(ExportError, match="the agent's module: a module named 'run' would be"):
-        _ = export(REVIEW, tmp_path / "out", module="run")
+        _ = export(REVIEW, tmp_path / "out", module="run", agent=True)
     raw = read(REVIEW)
     put(raw, "tools", {"count": {"kind": "module", "ref": "run:count"}})
     put(raw, "participants.writer.tools", ["count"])
     _ = (tmp_path / "run.py").write_text("def count(t: str) -> int:\n    return 1\n", "utf-8")
     with pytest.raises(ExportError, match=r"/tools/count/ref: a module named 'run' would be"):
-        _ = export(raw, tmp_path / "out", origin=tmp_path)
+        _ = export(raw, tmp_path / "out", origin=tmp_path, agent=True)

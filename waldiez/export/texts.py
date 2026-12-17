@@ -203,7 +203,8 @@ As an agent of its own, on a topic, a schedule or from the dashboard:
 ```
 
 wactorz also needs its MQTT broker (`MQTT_HOST`, `MQTT_PORT`): see wactorz's
-deployment guide, <https://docs.waldiez.io/wactorz/guide/deployment.html>.
+deployment guide, <https://docs.waldiez.io/wactorz/guide/deployment.html>. It
+reads this folder's `.env` when `WACTORZ_ENV_FILE=.env` is set too.
 
 ## Change it
 
@@ -211,7 +212,7 @@ deployment guide, <https://docs.waldiez.io/wactorz/guide/deployment.html>.
 file, then export it again here, so `{folder.module}.py` holds what it says:
 
 ```sh
-waldiez export {FLOW_FILE} -o . --module {folder.module} --force
+waldiez export {FLOW_FILE} --agent -o . --module {folder.module} --force
 ```
 
 ## On a node

@@ -37,7 +37,7 @@ play the gardener, whose reply has fields.
 Export the flow, and start wactorz with both agents:
 
 ```sh
-waldiez export examples/gardener/gardener.waldiez -o gardener-agent
+waldiez export examples/gardener/gardener.waldiez --agent -o gardener-agent
 export PYTHONPATH=$PWD/gardener-agent:$PWD/examples/gardener
 export WACTORZ_AGENTS=gardener:Agent,greenhouse:greenhouse
 wactorz --minimal --llm anthropic

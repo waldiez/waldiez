@@ -1,23 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The flow's MCP servers: their tools, as AG2 offers them to a model, or one called by a step.
+"""The flow's MCP servers, and one's tool called by a step.
 
-AG2's ``MCPToolkit`` connects to the server for each call, and so does a step: a
-server started by a command is started each time, and keeps nothing between calls.
+A step connects to the server for each call: one started by a command is started each
+time, and keeps nothing between calls.
 """
 
 import json
 import os
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
-from ag2.tools.tool import Tool
-from ag2.tools.toolkits.mcp_server import MCPServerConfig, MCPStdioServerConfig, MCPToolkit
 from mcp import Client, StdioServerParameters
-from mcp.types import TextContent
+from mcp.types import CallToolResult, TextContent
 from pydantic import JsonValue
-
-from .parts import noted
 
 #: Where a command is started: the flow's folder.
 FOLDER = Path(__file__).resolve().parent.parent
@@ -41,41 +39,62 @@ class Server:
     include: tuple[str, ...] | None = None
 
     @property
-    def _env(self) -> dict[str, str]:
+    def passed(self) -> dict[str, str]:
+        """Those of ``env`` that are set, and what to."""
         return {name: os.environ[name] for name in self.env if name in os.environ}
 
-    def toolkit(self) -> Tool:
-        """Its tools, for a model."""
-        allowed = None if self.include is None else list(self.include)
-        config: MCPServerConfig | MCPStdioServerConfig
+    @asynccontextmanager
+    async def connected(self) -> AsyncGenerator[Client]:
+        """A client of it, connected meanwhile. What goes wrong is raised as it is.
+
+        The client itself raises it inside an ``ExceptionGroup``, even what is not its own.
+        """
+        failed: Exception | None = None
+        try:
+            async with self._client() as client:
+                try:
+                    yield client
+                except Exception as problem:  # noqa: BLE001  # raised below, out of the client
+                    failed = problem
+        except ExceptionGroup as group:
+            failed = _innermost(group)
+        if failed is not None:
+            raise failed
+
+    def _client(self) -> Client:
         if self.command == ():
-            config = MCPServerConfig(server_url=self.url, allowed_tools=allowed)
-        else:
-            program, *args = self.command
-            config = MCPStdioServerConfig(
-                command=program, args=args, env=self._env, cwd=FOLDER, allowed_tools=allowed
-            )
-        return MCPToolkit(config, middleware=[noted(self.tool)])
+            return Client(self.url)
+        program, *args = self.command
+        return Client(
+            StdioServerParameters(command=program, args=args, env=self.passed, cwd=FOLDER)
+        )
 
     async def call(self, **arguments: JsonValue) -> JsonValue:
-        """What its one tool returns: its text, read as JSON when it is, else its structure."""
+        """What its one tool returns."""
         [name] = cast("tuple[str]", self.include)
-        server: str | StdioServerParameters = self.url
-        if self.command != ():
-            program, *args = self.command
-            server = StdioServerParameters(command=program, args=args, env=self._env, cwd=FOLDER)
-        async with Client(server) as client:
-            result = await client.call_tool(name, arguments)
-        texts = [block.text for block in result.content if isinstance(block, TextContent)]
-        text = "\n".join(texts)
-        if result.is_error:
-            raise ServerError(text)
-        if texts == []:
-            return cast("JsonValue", cast("object", result.structured_content))
-        try:
-            return cast("JsonValue", json.loads(text))
-        except ValueError:
-            return text
+        async with self.connected() as client:
+            return returned(await client.call_tool(name, arguments))
 
 
-__all__ = ["Server", "ServerError"]
+def _innermost(problem: Exception) -> Exception:
+    """The first error inside an ``ExceptionGroup``."""
+    while isinstance(problem, ExceptionGroup):
+        problem = cast("tuple[Exception, ...]", problem.exceptions)[0]
+    return problem
+
+
+def returned(result: CallToolResult) -> JsonValue:
+    """What a tool returned: its text, read as JSON when it is, else its structure."""
+    texts = [block.text for block in result.content if isinstance(block, TextContent)]
+    text = "\n".join(texts)
+    if result.is_error:
+        raise ServerError(text)
+    if texts == []:
+        return cast("JsonValue", cast("object", result.structured_content))
+    try:
+        return cast("JsonValue", json.loads(text))
+    except ValueError:
+        return text
+
+
+__all__ = ["FOLDER", "Server", "ServerError", "returned"]

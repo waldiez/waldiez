@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A flow exported to an agent folder: what wactorz starts, and moves to a node.
+"""A flow exported to a folder: code of its own, or the wactorz agent that waldiez runs.
 
-The folder holds:
+By default the folder is a project in the code of the flow's engine, to run as it is or
+build on, with no need of waldiez (`waldiez.export.code_folder`). With ``agent`` it is
+what wactorz starts, and moves to a node, waldiez running the flow there:
 
 - ``flow.waldiez``: the flow, to read, change and export again, and what ``run.py``
   runs: the flow once, in this process, with no wactorz (`waldiez.command.run_exported`);
@@ -14,11 +16,8 @@ The folder holds:
 - the modules its module tools import, copied from the flow's own folder;
 - ``requirements.txt``, ``.env.example`` and ``README.md`` (`waldiez.export.texts`).
 
-For the AG2 engine the folder is, unless the agent is asked for, AG2 code of its own,
-which neither wactorz nor waldiez is needed to run (`waldiez.export.ag2_folder`).
-
 A flow is exported only when it loads for the export path and its engine (the
-native one or AG2) runs all of it, so an export never makes an agent that refuses to start. The
+native one or AG2) runs all of it, so an export never makes one that refuses to start. The
 folder is a project of its own: exported again from its ``flow.waldiez``, into itself, it
 is brought up to date.
 """
@@ -42,7 +41,7 @@ from waldiez.flow.model import JsonObject, McpTool, ModuleTool
 from waldiez.needs import env_needs
 from waldiez.tools.beside import imports_package, module_beside, with_imported
 
-from .ag2_folder import OWN_MODULES, WORKFLOW, WORKFLOW_FOLDER, left_out, plain, refused
+from .code_folder import FRAMEWORKS, code_files, refused, start_command
 from .errors import ExportError
 from .texts import (
     FLOW_FILE,
@@ -68,8 +67,10 @@ class Exported:
     """A flow exported: where, as which module, what was written, and what to know."""
 
     folder: Path
-    #: The agent's module; "" for a folder of AG2 code, which has none.
+    #: The agent's module; "" for a folder of code.
     module: str
+    #: The engine it is for.
+    engine: EngineName
     #: The files written, by their path in the folder.
     written: list[str]
     #: What the exporter has to say (the loader's warnings, and what it could not copy).
@@ -96,21 +97,22 @@ def export(  # noqa: PLR0913  # each is one of the export's settings, given by n
     folder), a file's from its own folder; the texts name a document's file
     for its agent. ``folder`` is by default one named for the agent, in the working folder.
     ``module`` names the agent's module (by default, the agent's name in
-    snake case). ``engine`` exports it for that engine in place of the flow's own
-    (`waldiez.engine.engines.engine_of`): the folder's flow is written naming it. For
-    AG2 the folder is AG2 code of its own (`waldiez.export.ag2_folder`), with no agent for
-    wactorz; with ``agent``, it is the agent, which runs the flow on AG2. Raises
+    snake case), which only an ``agent`` folder has. ``engine`` exports it for that engine in
+    place of the flow's own (`waldiez.engine.engines.engine_of`): the folder's flow is written
+    naming it. The folder is code of its own (`waldiez.export.code_folder`), or, with
+    ``agent``, the wactorz agent that waldiez runs. Raises
     `FlowError` for a flow that does not load or that its engine cannot run, and
     `ExportError` for one that cannot be exported as asked; nothing is written then.
     """
     loaded = load(source)
     flow = _for_engine(loaded.flow, engine)
-    as_code = engine_of(flow) == "ag2" and not agent
+    chosen = engine_of(flow)
+    as_code = not agent
     if as_code:
-        refused(flow)
+        refused(flow, chosen)
         if module is not None:
             raise ExportError.names_no_agent()
-        name, taken = "", OWN_MODULES
+        name, taken = "", FRAMEWORKS[chosen].own_modules
     else:
         name = module if module is not None else flow.agent.name.replace("-", "_")
         _check_module(name)
@@ -131,7 +133,7 @@ def export(  # noqa: PLR0913  # each is one of the export's settings, given by n
         needs=env_needs(flow, folder=origin),
     )
     files = {FLOW_FILE: made.text + "\n"}
-    files |= plain(made, origin, copies) if as_code else _agents_files(made, copies)
+    files |= code_files(made, chosen, origin, copies) if as_code else _agents_files(made, copies)
     if folder is None:
         folder = Path(flow.agent.name)
     if folder.exists() and any(folder.iterdir()) and not force:
@@ -140,12 +142,9 @@ def export(  # noqa: PLR0913  # each is one of the export's settings, given by n
     for copied in copies:
         _copy(copied, folder / copied.name)
     for file, text in files.items():
+        (folder / file).parent.mkdir(exist_ok=True)
         _ = (folder / file).write_text(text, "utf-8")
-    written = [*files]
-    if as_code:
-        without = shutil.ignore_patterns("__pycache__", *left_out(flow))
-        _ = shutil.copytree(WORKFLOW_FOLDER, folder / WORKFLOW, ignore=without, dirs_exist_ok=True)
-        written.append(WORKFLOW)
+    written = [*dict.fromkeys(file.partition("/")[0] for file in files)]
     warnings = [f"{p.severity}: {p}" for p in loaded.warnings] + _not_copied(flow)
     if as_code:
         warnings += [
@@ -155,8 +154,10 @@ def export(  # noqa: PLR0913  # each is one of the export's settings, given by n
         ]
     written += [c.name for c in copies]
     here = None if actors(flow) != [] else f"python {RUN_SCRIPT}"
-    start = "" if as_code else made.run_command
-    return Exported(folder, name, written, warnings, start, here)
+    start = made.run_command
+    if as_code:
+        start = start_command(made) if chosen == "wactorz" else ""
+    return Exported(folder, name, chosen, written, warnings, start, here)
 
 
 def _agents_files(made: Folder, copies: list[Path]) -> dict[str, str]:

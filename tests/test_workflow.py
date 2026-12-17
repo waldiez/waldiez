@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The package copied into exported AG2 code: its models, MCP servers, terminal and printer."""
+"""The package copied into exported code: AG2's models, MCP servers, the terminal, the printer."""
 
 import asyncio
 import importlib
@@ -7,40 +7,32 @@ import io
 import sys
 import time
 from pathlib import Path
-from typing import TYPE_CHECKING, Self, cast
+from typing import TYPE_CHECKING, Protocol, Self, cast
 
 import pytest
 from ag2.config import ModelConfig
 from ag2.network.transitions import AgentTarget, FromSpeaker, Transition, TransitionGraph
 from mcp.types import CallToolResult
 
-from tests.ag2_code import AsProviders, imported, run_code
 from tests.ag2_scripted import scripted
 from tests.conftest import put
+from tests.flow_code import CODE, Code, imported
 from tests.test_ag2 import doc
 from tests.test_ag2_turns import CALLED_T
 from tests.test_mcp import KB_SCRIPT, kb_url
-from waldiez.engine.ag2.models import Meter
 from waldiez.export import export
 from waldiez.export._workflow import servers, terminal
-from waldiez.export._workflow.graph import Ends, Ids
-from waldiez.export._workflow.models import MAX_TOKENS, NIM_URL, ModelError, model
-from waldiez.export._workflow.parts import Conversation, Flow, JsonObject, Participant, Step
-from waldiez.export._workflow.picks import Question
+from waldiez.export._workflow.ag2.graph import Ends, Ids
+from waldiez.export._workflow.ag2.models import MAX_TOKENS, NIM_URL, ModelError, model
+from waldiez.export._workflow.ag2.runner import Conversation, Flow
+from waldiez.export._workflow.parts import JsonObject, Participant, Question, Step
 from waldiez.export._workflow.servers import Server, ServerError
 from waldiez.export._workflow.templates import json_equal, render_all, says
-from waldiez.export._workflow.terminal import (
-    InputError,
-    NoInputError,
-    Terminal,
-    main,
-    read_input,
-    show,
-)
-from waldiez.export.code import WIDTH, Made, Raw, literal, source
+from waldiez.export._workflow.terminal import NoInputError, Terminal, main, read_input, show
+from waldiez.export.code import WIDTH, Joined, Made, Negated, Raw, if_line, literal, source
 
 if TYPE_CHECKING:
-    from ag2 import Agent
+    from waldiez.engine.engines import EngineName
 
 __all__ = ["kb_url"]  # its fixture
 
@@ -57,6 +49,20 @@ VARIABLES = (
     "NVIDIA_API_KEY",
     "OLLAMA_URL",
 )
+
+
+@pytest.fixture(name="code", params=CODE)
+def _code(request: pytest.FixtureRequest) -> Code:
+    """The code of each framework."""
+    return Code(cast("EngineName", request.param))
+
+
+class Asked(Protocol):
+    """An exported agent, as its framework has it."""
+
+    async def ask(self, message: str, /) -> object:
+        """Its reply."""
+        ...
 
 
 # ── models ────────────────────────────────────────────────────────────────────
@@ -130,6 +136,8 @@ async def test_a_step_calls_its_servers_tool(
     assert await by_url.call(query="bees") == {"hits": ["about bees"]}
     with pytest.raises(ServerError, match="broken"):
         _ = await Server("kb", url=kb_url, include=("broken",)).call()
+    with pytest.raises(Exception, match=r"^All connection attempts failed"):  # in no group
+        _ = await Server("kb", url="http://127.0.0.1:9/mcp", include=("any",)).call()
 
 
 async def test_a_servers_result_with_no_text_is_its_structure(
@@ -154,6 +162,7 @@ async def test_a_servers_result_with_no_text_is_its_structure(
 
 @pytest.mark.parametrize("by", ["url", "command"])
 async def test_a_model_is_offered_a_servers_tools_and_is_routed_on_them(
+    code: Code,
     by: str,
     kb_url: str,  # the fixture
     tmp_path: Path,
@@ -164,7 +173,7 @@ async def test_a_model_is_offered_a_servers_tools_and_is_routed_on_them(
     put(raw, "tools", {"t": {"kind": "mcp", **where, **included}})
     put(raw, "participants.writer.tools", ["t"])
     run = scripted(raw, {"writer": [{"text": "", "calls": [["shout", {"text": "hi"}]]}, "said"]})
-    events = await run_code(run, tmp_path / "out", {"text": "x"})
+    events = await code.run(run, tmp_path / "out", {"text": "x"})
     assert events[-1]["reason"] == "looked"
     assert "HI" in str(run.llms["writer"].calls[1][-1]["content"])
     assert (run.llms["writer"].offered[0] == ["shout"]) is (by == "command")
@@ -172,6 +181,7 @@ async def test_a_model_is_offered_a_servers_tools_and_is_routed_on_them(
 
 
 async def test_an_agent_calls_a_servers_tools_with_no_flow(
+    code: Code,
     kb_url: str,  # the fixture
     tmp_path: Path,
 ) -> None:
@@ -179,15 +189,16 @@ async def test_an_agent_calls_a_servers_tools_with_no_flow(
     put(raw, "tools", {"t": {"kind": "mcp", "url": kb_url}})
     put(raw, "participants.writer.tools", ["t"])
     run = scripted(raw, {"writer": [{"text": "", "calls": [["shout", {"text": "hi"}]]}, "said"]})
-    folder = export(run.flow.to_json(), tmp_path / "out", engine="ag2").folder
-    configs = {pid: AsProviders(script, {}, Meter()) for pid, script in run.llms.items()}
-    with imported(folder, configs):
-        writer = cast("Agent", importlib.import_module("agents").writer)
-        assert (await writer.ask("hello")).body == "said"
+    folder = export(run.flow.to_json(), tmp_path / "out", engine=code.engine).folder
+    with imported(folder, run.llms, code.engine):
+        writer = cast("Asked", importlib.import_module("agents").writer)
+        reply = await writer.ask("hello")
+        assert getattr(reply, "body" if code.engine == "ag2" else "text") == "said"
     assert "HI" in str(run.llms["writer"].calls[1][-1]["content"])
 
 
 async def test_a_function_participant_on_a_servers_tool(
+    code: Code,
     kb_url: str,  # the fixture
     tmp_path: Path,
 ) -> None:
@@ -196,7 +207,7 @@ async def test_a_function_participant_on_a_servers_tool(
     checker: JsonObject = {"kind": "function", "name": "Checker", "tool": "t"}
     put(raw, "participants.critic", {**checker, "args": {"text": "{last.text}"}})
     run = scripted(raw, {"writer": ["bees"]})
-    events = await run_code(run, tmp_path / "out", {"text": "x"})
+    events = await code.run(run, tmp_path / "out", {"text": "x"})
     assert events[-2]["result"] == "BEES"
 
 
@@ -217,14 +228,12 @@ TEXT: JsonObject = {
 
 
 def test_an_input_is_an_object_or_text_held_to_the_schema(monkeypatch: pytest.MonkeyPatch) -> None:
-    assert read_input(_flow(), None) == {}
-    assert read_input(_flow(), '{"n": 1}') == {"n": 1}
-    assert read_input(_flow(TEXT), "bees") == {"text": "bees"}
-    assert read_input(_flow(TEXT), "5") == {"text": "5"}
+    assert read_input(None, None) == {}
+    assert read_input(None, '{"n": 1}') == {"n": 1}
+    assert read_input(TEXT, "bees") == {"text": "bees"}
+    assert read_input(TEXT, "5") == {"text": "5"}
     monkeypatch.setattr(sys, "stdin", io.StringIO("typed\n"))
-    assert read_input(_flow(TEXT), None) == {"text": "typed"}
-    with pytest.raises(InputError, match="the input does not fit: at /text: 5 is not of type"):
-        _ = read_input(_flow(TEXT), '{"text": 5}')
+    assert read_input(TEXT, None) == {"text": "typed"}
 
 
 async def test_a_person_answers_by_number_by_name_or_in_words(
@@ -290,13 +299,13 @@ def test_main_exits_by_how_the_run_ends(
         return TransitionGraph(ids.start, [opening], default_target=refused, max_turns=3)
 
     echo: dict[str, Participant] = {"echo": Step("Echo", literal, "echo", {"text": "hi"})}
-    said = {"c": Conversation(echo, "hi", refusing)}
+    said = {"c": Conversation(participants=echo, message="hi", graph=refusing)}
     with pytest.raises(SystemExit) as ended:
         main(Flow("Refusing", said, ("c",), {}))
     assert ended.value.code == 1
     assert "done: failure (no)" in capsys.readouterr().out
 
-    def stopped(_flow: Flow, _given: str | None) -> JsonObject:
+    def stopped(_schema: JsonObject | None, _given: str | None) -> JsonObject:
         raise KeyboardInterrupt
 
     monkeypatch.setattr(terminal, "read_input", stopped)
@@ -335,3 +344,23 @@ def test_code_is_laid_out_in_lines_of_at_most_100_characters() -> None:
     long = source(Made("f", ("word " * 30,), {"left_out": None}))
     assert max(len(line) for line in long.splitlines()) <= WIDTH
     assert eval(long, {"f": str}) == "word " * 30  # noqa: S307  # what was just written
+
+
+def test_conditions_are_laid_out_in_lines_of_at_most_100_characters() -> None:
+    by, says_it = Raw('turn.by == "a"'), Made("turn.says", ("word " * 6,))
+    either = Joined("or", (by, Negated(says_it)))
+    short = Joined("and", (by, Negated(Joined("or", (by, by)))))
+    assert if_line(short, 1) == f"if {by.code} and not ({by.code} or {by.code}):"
+    long = if_line(Joined("and", (either, by, Negated(Joined("or", (says_it,) * 3)))), 1)
+    assert long.splitlines()[:3] == [
+        "if (",
+        f"        ({by.code} or not turn.says({literal('word ' * 6)}))",
+        f"        and {by.code}",
+    ]
+    assert long.splitlines()[3:5] == [
+        "        and not (",
+        f"            turn.says({literal('word ' * 6)})",
+    ]
+    call = if_line(Made("turn.says", ("word " * 20,)), 1)
+    assert call == f"if turn.says(\n        {literal('word ' * 18)}"[:20] + call[20:]
+    assert max(len(line) for line in f"{long}\n{call}".splitlines()) <= WIDTH

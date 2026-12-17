@@ -37,7 +37,7 @@ drawn live in the cell; [purchases.waldiez](purchases.waldiez) is the flow.
 Export it, and keep a wactorz running with it, which needs an MQTT broker:
 
 ```sh
-waldiez export examples/purchases/purchases.waldiez -o purchases
+waldiez export examples/purchases/purchases.waldiez --agent -o purchases
 PYTHONPATH=$PWD/purchases WACTORZ_AGENTS=purchases:Agent WACTORZ_EXTENSIONS=waldiez \
   wactorz --minimal --llm anthropic
 ```

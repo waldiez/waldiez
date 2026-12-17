@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""``waldiez export --engine ag2``: a folder of AG2 code that runs without waldiez."""
+"""``waldiez export``: a folder of code, AG2's or on wactorz, that runs without waldiez."""
 
 import json
 import os
@@ -19,14 +19,14 @@ from wactorz import installed
 from wactorz.config import CONFIG
 
 import waldiez
-from tests.ag2_code import run_code
 from tests.ag2_scripted import scripted
 from tests.conftest import HERE, obj, put, read
+from tests.flow_code import CODE, Code
 from tests.test_ag2 import PERSON, doc
 from tests.test_agent import REVIEW
 from waldiez.cli import app
 from waldiez.export import ExportError, export
-from waldiez.export.ag2_folder import AG2_VERSION
+from waldiez.export.code_folder import AG2_VERSION
 from waldiez.flow import FlowError
 from waldiez.flow.model import JsonObject
 from waldiez.tools.load import ENTRY_POINT_GROUP
@@ -34,27 +34,39 @@ from waldiez.tools.load import ENTRY_POINT_GROUP
 if TYPE_CHECKING:
     from pydantic import JsonValue
 
+    from waldiez.engine.engines import EngineName
+
 EXAMPLES = HERE.parent / "examples"
-#: Runs the script in its arguments as Python does, waldiez and wactorz not installed.
+#: Runs the script in its arguments as Python does, what the first names not installed.
 WITHOUT = """
 import runpy, sys
 from pathlib import Path
 
+missing = sys.argv[1].split(",")
+
 class Missing:
     def find_spec(self, name, path=None, target=None):
-        if name.partition(".")[0] in {"waldiez", "wactorz"}:
+        if name.partition(".")[0] in missing:
             raise ModuleNotFoundError(name)
 
 sys.meta_path.insert(0, Missing())
-sys.argv = sys.argv[1:]
+sys.argv = sys.argv[2:]
 sys.path.insert(0, str(Path(sys.argv[0]).resolve().parent))
 runpy.run_path(sys.argv[0], run_name="__main__")
 """
+#: What a folder of each framework's code has to run without.
+MISSING = {"ag2": "waldiez,wactorz", "wactorz": "waldiez,ag2"}
 COUNT = '''def count(text: str) -> dict[str, int]:
     """Count the words."""
     return {"words": len(text.split())}
 '''
 ONE_TURN: JsonObject = {"transitions": [], "default": {"kind": "terminate", "reason": "said"}}
+
+
+@pytest.fixture(name="code", params=CODE)
+def _code(request: pytest.FixtureRequest) -> Code:
+    """The code of each framework."""
+    return Code(cast("EngineName", request.param))
 
 
 @dataclass
@@ -76,8 +88,9 @@ def _provider() -> Generator[Provider]:
             kept.asked.append(obj(cast("JsonValue", json.loads(body))))
             message = {"role": "assistant", **kept.replies[len(kept.asked) - 1]}
             choice = {"index": 0, "finish_reason": "stop", "message": message}
+            usage = {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}
             reply = {"id": "x", "object": "chat.completion", "created": 1, "model": "m"}
-            data = json.dumps({**reply, "choices": [choice]}).encode()
+            data = json.dumps({**reply, "choices": [choice], "usage": usage}).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(data)))
@@ -115,14 +128,14 @@ def written(folder: Path, files: dict[str, str]) -> Path:
 
 
 def run_py(
-    folder: Path, provider: Provider, *args: str, typed: str = ""
+    folder: Path, provider: Provider, *args: str, typed: str = "", engine: str = "ag2"
 ) -> subprocess.CompletedProcess[str]:
     """``folder``'s run.py from elsewhere, with no waldiez, its model ``provider``'s."""
     lines = f"LLM_PROVIDER=openai\nLLM_MODEL=m\nLLM_API_KEY=k\nOPENAI_URL={provider.url}\n"
     _ = (folder / ".env").write_text(lines, "utf-8")
     kept = {k: v for k, v in os.environ.items() if k in {"PATH", "HOME", "SYSTEMROOT"}}
     return subprocess.run(  # noqa: S603  # this Python, on the folder just written
-        [sys.executable, "-c", WITHOUT, str(folder / "run.py"), *args],
+        [sys.executable, "-c", WITHOUT, MISSING[engine], str(folder / "run.py"), *args],
         capture_output=True,
         text=True,
         input=typed,
@@ -133,16 +146,18 @@ def run_py(
     )
 
 
-def test_the_folder_runs_with_no_waldiez(tmp_path: Path, provider: Provider) -> None:
+def test_the_folder_runs_with_no_waldiez(code: Code, tmp_path: Path, provider: Provider) -> None:
     raw, files = with_count()
     put(raw, "participants.critic", {**PERSON, "options": ["fine", "bad"]})
     put(raw, "conversations.c.routing", {"transitions": [], "default": {"kind": "round_robin"}})
     put(raw, "conversations.c.max_turns", 2)
-    done = export(raw, tmp_path / "out", origin=written(tmp_path, files), engine="ag2")
+    done = export(raw, tmp_path / "out", origin=written(tmp_path, files), engine=code.engine)
+    on_wactorz = code.engine == "wactorz"
     assert done.written == [
         "flow.waldiez",
         "agents.py",
         "flow.py",
+        *(["agent.py"] if on_wactorz else []),
         "run.py",
         "requirements.txt",
         ".env.example",
@@ -150,11 +165,13 @@ def test_the_folder_runs_with_no_waldiez(tmp_path: Path, provider: Provider) -> 
         "workflow",
         "tools.py",
     ]
-    assert (done.module, done.run_command, done.here_command) == ("", "", "python run.py")
+    assert (done.module, done.here_command) == ("", "python run.py")
+    start = "PYTHONPATH=. WACTORZ_AGENTS=agent:ag2_test wactorz --minimal --llm <provider>"
+    assert done.run_command == (start if on_wactorz else "")
     called = {"name": "count", "arguments": '{"text": "two bees"}'}
     call: JsonValue = [{"id": "c1", "type": "function", "function": dict(called)}]
     provider.replies = [{"content": None, "tool_calls": call}, {"content": "two words"}]
-    ran = run_py(done.folder, provider, "bees", typed="neither\n1\n")
+    ran = run_py(done.folder, provider, "bees", typed="neither\n1\n", engine=code.engine)
     assert ran.stderr == ""
     assert ran.returncode == 0
     assert "── writer (c, turn 1)\ntwo words\n" in ran.stdout
@@ -163,7 +180,7 @@ def test_the_folder_runs_with_no_waldiez(tmp_path: Path, provider: Provider) -> 
     first, second = provider.asked
     assert first["messages"] == [
         {"role": "system", "content": "Write on bees."},
-        {"role": "user", "content": "[start]: bees"},
+        {"role": "user", "content": "bees" if on_wactorz else "[start]: bees"},
     ]
     [offered] = cast("list[JsonObject]", first["tools"])
     function = obj(offered["function"])
@@ -174,17 +191,18 @@ def test_the_folder_runs_with_no_waldiez(tmp_path: Path, provider: Provider) -> 
 
 
 def test_a_run_that_fails_or_breaks_exits_1_and_says_why(
-    tmp_path: Path, provider: Provider
+    code: Code, tmp_path: Path, provider: Provider
 ) -> None:
     failed: JsonObject = {"kind": "terminate", "reason": "no", "outcome": "failure"}
     raw = doc({"transitions": [], "default": failed})
-    folder = export(raw, tmp_path / "out", engine="ag2").folder
+    folder = export(raw, tmp_path / "out", engine=code.engine).folder
     provider.replies = [{"content": "v1"}]
-    ran = run_py(folder, provider, "bees")
+    ran = run_py(folder, provider, "bees", engine=code.engine)
     assert (ran.returncode, "done: failure (no)" in ran.stdout) == (1, True)
-    broken = run_py(folder, Provider([], url="http://127.0.0.1:9/v1"), "bees")
+    broken = run_py(folder, Provider([], url="http://127.0.0.1:9/v1"), "bees", engine=code.engine)
     assert broken.returncode == 1
-    assert broken.stderr.startswith("AG2 test: APIConnectionError")
+    assert "\nAG2 test: " in f"\n{broken.stderr}"
+    assert "APIConnectionError" in broken.stderr
     assert "Traceback" not in broken.stderr
 
 
@@ -201,8 +219,7 @@ from ag2 import Agent
 
 import agents
 from flow import FLOW, PARTICIPANTS
-from workflow.parts import Speaker
-from workflow.runner import Runner
+from workflow.speaking import Speaker
 
 
 async def listen(event):
@@ -216,7 +233,7 @@ async def main():
     mine = Agent("Mine", "I am mine.", config=agents.writer.config)
     mine.prompt(lambda: "Always.")
     FLOW.conversations["c"].participants["writer"] = Speaker(mine)
-    await Runner(FLOW, listen, None).run({"text": "bees"})
+    await FLOW.run({"text": "bees"}, listen)
     print((await agents.writer.ask("And now?")).body)
 
 
@@ -257,26 +274,26 @@ def test_its_agents_are_ag2s_own_with_or_without_the_flow(
     assert cast("list[JsonObject]", after["messages"])[0] == told  # the run left nothing on it
 
 
-def test_an_agents_variable_is_a_name_python_takes(tmp_path: Path) -> None:
+def test_an_agents_variable_is_a_name_python_takes(code: Code, tmp_path: Path) -> None:
     raw = doc(ONE_TURN)
     writer = obj(raw["participants"])["writer"]
     ids = ["a-b", "a_b", "class", "tool"]
     raw["participants"] = dict.fromkeys(ids, writer)
     put(raw, "conversations.c.participants", [*ids])
     put(raw, "conversations.c.start.speaker", "class")
-    folder = export(raw, tmp_path / "out", engine="ag2").folder
+    folder = export(raw, tmp_path / "out", engine=code.engine).folder
     agents = (folder / "agents.py").read_text("utf-8")
     found = [line.partition(" = Agent(")[0] for line in agents.splitlines() if " = Agent(" in line]
     assert found == ["a_b", "a_b_", "class_", "tool_"]
     assert '"class": Speaker(agents.class_)' in (folder / "flow.py").read_text("utf-8")
 
 
-def test_a_flow_no_model_speaks_in(tmp_path: Path) -> None:
+def test_a_flow_no_model_speaks_in(code: Code, tmp_path: Path) -> None:
     raw = doc(ONE_TURN)
     raw["participants"] = {"writer": PERSON, "critic": PERSON}
-    folder = export(raw, tmp_path / "out", engine="ag2").folder
+    folder = export(raw, tmp_path / "out", engine=code.engine).folder
     assert "no model speaks in it" in (folder / "README.md").read_text("utf-8")
-    assert "ag2>=" in (folder / "requirements.txt").read_text("utf-8")
+    assert f"{code.engine}>=" in (folder / "requirements.txt").read_text("utf-8")
 
 
 # ── every example ─────────────────────────────────────────────────────────────
@@ -291,18 +308,19 @@ def _stem(path: Path) -> str:
 
 
 @pytest.mark.parametrize("path", _flows(), ids=_stem)
-def test_an_example_is_code_laid_out_as_ruff_does(path: Path, tmp_path: Path) -> None:
-    if path.stem == "gardener":
+def test_an_example_is_code_laid_out_as_ruff_does(code: Code, path: Path, tmp_path: Path) -> None:
+    if path.stem == "gardener" and code.engine == "ag2":
         with pytest.raises(ExportError, match=r"asks wactorz agents \(greenhouse\).*--agent"):
-            _ = export(path, tmp_path / "out", engine="ag2")
+            _ = export(path, tmp_path / "out", engine=code.engine)
         assert not (tmp_path / "out").exists()
         return
-    done = export(path, tmp_path / "out", engine="ag2")
+    done = export(path, tmp_path / "out", engine=code.engine)
     ruff = Path(sys.executable).with_name("ruff")
+    own = [name for name in done.written if name in {"agents.py", "flow.py", "agent.py", "run.py"}]
     for command in (["format", "--check"], ["check", "--select", "F,E9,I"]):
         config = ["--isolated", "--line-length", "100", "--target-version", "py311"]
         ran = subprocess.run(  # noqa: S603  # ruff, on the files just written
-            [ruff, *command, *config, "agents.py", "flow.py", "run.py"],
+            [ruff, *command, *config, *own],
             capture_output=True,
             text=True,
             check=False,
@@ -314,7 +332,7 @@ def test_an_example_is_code_laid_out_as_ruff_does(path: Path, tmp_path: Path) ->
 # ── the tools' code ───────────────────────────────────────────────────────────
 
 
-async def test_a_module_importing_another_is_imported_with_it(tmp_path: Path) -> None:
+async def test_a_module_importing_another_is_imported_with_it(code: Code, tmp_path: Path) -> None:
     text = f"from .words import split\n\n\n{COUNT.replace('text.split()', 'split(text)')}"
     raw, files = with_count("agents_tools", text)
     put(raw, "tools.more", {"kind": "module", "ref": "more:count"})
@@ -324,7 +342,7 @@ async def test_a_module_importing_another_is_imported_with_it(tmp_path: Path) ->
     origin = written(tmp_path / "flow", files)
     lines: JsonObject = {"text": "", "calls": [["count", {"text": "two bees"}]]}
     run = scripted(raw, {"writer": [lines, "done"]})
-    events = await run_code(run, tmp_path / "out", {"text": "x"}, origin)
+    events = await code.run(run, tmp_path / "out", {"text": "x"}, origin)
     assert events[-1]["outcome"] == "success"
     assert "2" in str(run.llms["writer"].calls[1][-1]["content"])
     agents = (tmp_path / "out" / "agents.py").read_text("utf-8")
@@ -332,31 +350,35 @@ async def test_a_module_importing_another_is_imported_with_it(tmp_path: Path) ->
     assert (tmp_path / "out" / "words.py").is_file()
 
 
-async def test_a_module_named_as_what_agents_py_uses(tmp_path: Path) -> None:
+async def test_a_module_named_as_what_agents_py_uses(code: Code, tmp_path: Path) -> None:
     raw, files = with_count("model")
     origin = written(tmp_path / "flow", files)
     run = scripted(raw, {"writer": ["done"]})
-    _ = await run_code(run, tmp_path / "out", {"text": "x"}, origin)
+    _ = await code.run(run, tmp_path / "out", {"text": "x"}, origin)
     assert "import model as model_\n" in (tmp_path / "out" / "agents.py").read_text("utf-8")
 
 
 @pytest.mark.parametrize("name", ["agents", "flow", "run", "workflow"])
-def test_a_module_named_as_one_of_the_folders_own_is_refused(name: str, tmp_path: Path) -> None:
+def test_a_module_named_as_one_of_the_folders_own_is_refused(
+    code: Code, name: str, tmp_path: Path
+) -> None:
     raw, files = with_count(name)
     origin = written(tmp_path, files)
     with pytest.raises(ExportError, match=f"a module named '{name}' would be the folder's own"):
-        _ = export(raw, tmp_path / "out", origin=origin, engine="ag2")
+        _ = export(raw, tmp_path / "out", origin=origin, engine=code.engine)
     raw, files = with_count("tools", f"from . import {name}\n\n\n{COUNT}")
     origin = written(tmp_path, {**files, f"{name}.py": ""})
     with pytest.raises(ExportError, match=f"its tools import: a module named '{name}' would be"):
-        _ = export(raw, tmp_path / "out", origin=origin, engine="ag2")
+        _ = export(raw, tmp_path / "out", origin=origin, engine=code.engine)
 
 
-def test_a_module_that_imports_waldiez_brings_it_and_is_warned_of(tmp_path: Path) -> None:
+def test_a_module_that_imports_waldiez_brings_it_and_is_warned_of(
+    code: Code, tmp_path: Path
+) -> None:
     for n, line in enumerate(("from waldiez.tools import needs", "import waldiez.tools")):
         raw, files = with_count("tools", f"{line}\n\n\n{COUNT}")
         origin = written(tmp_path / str(n), files)
-        done = export(raw, tmp_path / f"out{n}", origin=origin, engine="ag2")
+        done = export(raw, tmp_path / f"out{n}", origin=origin, engine=code.engine)
         requirements = (done.folder / "requirements.txt").read_text("utf-8")
         assert f"waldiez=={waldiez.__version__}\n" in requirements
         assert done.warnings == [
@@ -366,13 +388,13 @@ def test_a_module_that_imports_waldiez_brings_it_and_is_warned_of(tmp_path: Path
 
 
 def test_a_registered_tool_is_imported_from_its_package(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    code: Code, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     raw = doc(ONE_TURN)
     put(raw, "tools", {"t": {"kind": "registered", "name": "look.up"}})
     put(raw, "participants.writer.tools", ["t"])
     with pytest.raises(FlowError, match=r"/tools/t/name: no tool 'look.up' is registered"):
-        _ = export(raw, tmp_path / "out", engine="ag2")
+        _ = export(raw, tmp_path / "out", engine=code.engine)
     info = {
         "METADATA": "Metadata-Version: 2.1\nName: looking\nVersion: 1.2\n",
         "entry_points.txt": f"[{ENTRY_POINT_GROUP}]\nlook.up = looking.words:count\n",
@@ -381,7 +403,7 @@ def test_a_registered_tool_is_imported_from_its_package(
     site = written(tmp_path / "site", {**package, "looking/words.py": COUNT})
     monkeypatch.syspath_prepend(site)  # pyright: ignore[reportUnknownMemberType]  # untyped there
     monkeypatch.setattr(installed, "CONFIG", replace(CONFIG, extensions_env="looking"))
-    done = export(raw, tmp_path / "out", engine="ag2")
+    done = export(raw, tmp_path / "out", engine=code.engine)
     agents = (done.folder / "agents.py").read_text("utf-8")
     assert "import looking.words\n" in agents
     assert 'tool(looking.words.count, name="t")' in agents
@@ -413,22 +435,28 @@ def test_requirements_name_the_extras_and_the_flows_packages(tmp_path: Path) -> 
     assert "It does not need waldiez." in (done.folder / "README.md").read_text("utf-8")
 
 
-def test_a_model_of_the_flows_named_system_keeps_its_name(tmp_path: Path) -> None:
+def test_a_model_of_the_flows_named_system_keeps_its_name(code: Code, tmp_path: Path) -> None:
     raw = doc(ONE_TURN)
     put(raw, "models", {"system": {"provider": "openai", "model": "gpt-5"}})
     put(raw, "participants.critic.model", "system")
-    agents = (export(raw, tmp_path / "out", engine="ag2").folder / "agents.py").read_text("utf-8")
-    assert 'MODELS = {"system_": model(), "system": model("openai", "gpt-5")}' in agents
+    agents = (export(raw, tmp_path / "out", engine=code.engine).folder / "agents.py").read_text(
+        "utf-8"
+    )
+    made = "model" if code.engine == "ag2" else "Model"
+    assert f'MODELS = {{"system_": {made}(), "system": {made}("openai", "gpt-5")}}' in agents
 
 
-def test_conversations_whose_ids_read_alike_have_graphs_of_their_own(tmp_path: Path) -> None:
+def test_conversations_whose_ids_read_alike_have_routes_of_their_own(
+    code: Code, tmp_path: Path
+) -> None:
     raw = doc(ONE_TURN)
     conversations = obj(raw["conversations"])
     raw["conversations"] = {"a-b": conversations["c"], "a_b": conversations["c"]}
     raw["agent"] = {"name": "x", "entry": "a-b", "then": ["a_b"]}
-    flow = (export(raw, tmp_path / "out", engine="ag2").folder / "flow.py").read_text("utf-8")
-    assert "def graph_of_a_b(" in flow
-    assert "def graph_of_a_b_(" in flow
+    flow = (export(raw, tmp_path / "out", engine=code.engine).folder / "flow.py").read_text("utf-8")
+    name = "graph_of" if code.engine == "ag2" else "next_in"
+    assert f"def {name}_a_b(" in flow
+    assert f"def {name}_a_b_(" in flow
 
 
 # ── the agent instead ─────────────────────────────────────────────────────────
@@ -438,7 +466,7 @@ def test_the_agent_is_written_only_when_asked_for(tmp_path: Path) -> None:
     done = export(REVIEW, tmp_path / "agent", engine="ag2", agent=True)
     assert done.module == "draft_review"
     assert "waldiez[ag2]==" in (done.folder / "requirements.txt").read_text("utf-8")
-    with pytest.raises(ExportError, match="--module names the wactorz agent's module"):
+    with pytest.raises(ExportError, match="this is code: add --agent"):
         _ = export(REVIEW, tmp_path / "out", engine="ag2", module="mine")
     raw = read(REVIEW)
     put(raw, "tools", {"kb": {"kind": "mcp", "server": "kb"}})
@@ -457,9 +485,11 @@ def test_waldiez_export_says_which_it_wrote(tmp_path: Path) -> None:
     assert "Run it on wactorz" in said
 
 
-def test_it_is_exported_again_into_its_own_folder(tmp_path: Path) -> None:
+def test_it_is_exported_again_into_its_own_folder(code: Code, tmp_path: Path) -> None:
     raw, files = with_count()
-    folder = export(raw, tmp_path / "out", origin=written(tmp_path, files), engine="ag2").folder
+    folder = export(
+        raw, tmp_path / "out", origin=written(tmp_path, files), engine=code.engine
+    ).folder
     again = export(folder / "flow.waldiez", folder, force=True)
     assert again.written[-1] == "tools.py"
     assert (folder / "tools.py").read_text("utf-8") == COUNT

@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-"""``flow.py``: who speaks in the flow, and its conversations, each with its ``TransitionGraph``.
+"""Who speaks when in a flow on AG2: each conversation's ``TransitionGraph``.
 
 A conversation's graph is written as the function that makes it once its agents
-have ids (`waldiez.export._workflow.graph.Ids`), in AG2's own conditions and
+have ids (`waldiez.export._workflow.ag2.graph.Ids`), in AG2's own conditions and
 targets where they say what the format means, in the folder's otherwise.
 """
 
@@ -20,11 +20,7 @@ from waldiez.flow.model import (
     ContextEquals,
     Conversation,
     From,
-    FunctionParticipant,
-    HumanParticipant,
-    LlmParticipant,
     Not,
-    Participant,
     Relative,
     Target,
     TextContains,
@@ -35,8 +31,8 @@ from waldiez.flow.model import (
     Transition,
 )
 
-from .ag2_agents import Function, agent_names, imported, model_key
 from .code import INDENT, Made, Raw, calls, literal, source
+from .flows import Routing, function_names, model_of
 
 #: What ``flow.py`` may import, by module: what is used of it is.
 MODULES: Mapping[str, tuple[str, ...]] = {
@@ -63,127 +59,37 @@ MODULES: Mapping[str, tuple[str, ...]] = {
         "Some",
         "Unless",
     ),
-    "workflow.parts": ("Conversation", "Flow", "Person", "Speaker", "Step", "Summary"),
+    "workflow.parts": ("Person", "Step", "Summary"),
+    "workflow.runner": ("Conversation", "Flow"),
+    "workflow.speaking": ("Speaker",),
 }
 
 
-def flow_text(flow: Flow, functions: Mapping[str, Function], about: str) -> str:
-    """``flow.py`` for ``flow``, its module and registered tools being ``functions``."""
-    names: dict[str, str] = {}
-    for cid in flow.conversations:
-        name = f"graph_of_{cid.replace('-', '_')}"
-        while name in names.values():  # "a-b" and "a_b"
-            name += "_"
-        names[cid] = name
-    graphs = {cid: _graph(conv) for cid, conv in flow.conversations.items()}
-    functions_text = [
-        f"def {names[cid]}(ids: Ids) -> TransitionGraph:\n"
-        f'{INDENT}"""Who speaks when in {cid}."""\n'
-        f"{INDENT}return {source(graph, 1, len('return '))}"
-        for cid, graph in graphs.items()
-    ]
-    made = Made(
-        "Flow",
-        (flow.name,),
-        {
-            "conversations": {
-                cid: _conversation(flow, conv, names[cid])
-                for cid, conv in flow.conversations.items()
-            },
-            "sequence": tuple(flow.agent.sequence),
-            "output": flow.agent.output_template,
-            "pickers": _pickers(flow),
-            "max_turns": flow.agent.max_run_turns,
-            "input_schema": flow.agent.input_schema,
-        },
-    )
-    agents = agent_names(flow, functions)
-    people = flow.participants
-    parts = {
-        pid: _participant(part, agents.get(pid, ""), functions) for pid, part in people.items()
-    }
-    stepped = {p.tool for p in people.values() if isinstance(p, FunctionParticipant)}
-    top = imported(
-        calls([graphs, made, parts]) | {"Ids"},
-        MODULES,
-        [function for tid, function in functions.items() if tid in stepped],
-        ["import agents"],
-    )
-    table = f"#: Who speaks in its conversations.\nPARTICIPANTS = {source(parts, 0, 15)}"
-    end = f"FLOW = {source(made, 0, len('FLOW = '))}"
-    body = "\n\n\n".join([f"{top}\n\n{table}", *functions_text, end])
-    return f'"""{about}"""\n\n{body}\n'
+def graphs(flow: Flow) -> Routing:
+    """``flow``'s conversations as graphs, and who makes their picks."""
+    names = function_names(flow, "graph_of_")
+    functions: dict[str, tuple[str, set[str]]] = {}
+    for cid, conv in flow.conversations.items():
+        graph = _graph(conv)
+        code = (
+            f"def {names[cid]}(ids: Ids) -> TransitionGraph:\n"
+            f'{INDENT}"""Who speaks when in {cid}."""\n'
+            f"{INDENT}return {source(graph, 1, len('return '))}"
+        )
+        functions[cid] = code, calls(graph) | {"Ids"}
+    conversations = {cid: _needs(conv, names[cid]) for cid, conv in flow.conversations.items()}
+    return Routing(MODULES, functions, conversations, {"pickers": _pickers(flow)})
 
 
-def _participant(part: Participant, agent: str, functions: Mapping[str, Function]) -> Made:
-    """A participant: ``agent`` is the variable an `llm` one's agent is in ``agents.py``."""
-    if isinstance(part, LlmParticipant):
-        named = {"description": part.description, "writes": part.writes, **_handoffs(part)}
-        return Made("Speaker", (Raw(f"agents.{agent}"),), named)
-    if isinstance(part, HumanParticipant):
-        return _person(part)
-    assert isinstance(part, FunctionParticipant)  # noqa: S101  # a wactorz actor was refused
-    function = functions.get(part.tool)
-    server = f"agents.SERVERS[{literal(part.tool)}].call"
-    named = {
-        "tool": part.tool,
-        "args": part.call_args,
-        "description": part.description,
-        "writes": part.writes,
-    }
-    return Made("Step", (part.name, Raw(server if function is None else function.code)), named)
-
-
-def _person(part: HumanParticipant) -> Made:
-    options = tuple(o.strip() for o in ([] if part.options is None else part.options))
-    named = {
-        "prompt": part.prompt,
-        "options": None if options == () else options,
-        "timeout_s": part.timeout_s,
-        "description": part.description,
-        "writes": part.writes,
-        **_handoffs(part),
-    }
-    return Made("Person", (part.name,), named)
-
-
-def _handoffs(part: LlmParticipant | HumanParticipant) -> dict[str, object]:
-    handoffs = part.handoffs
-    if handoffs is None:
-        return {}
-    return {
-        "handoffs": None if handoffs.to == [] else tuple(handoffs.to),
-        "finish": True if handoffs.finish else None,
-    }
-
-
-def _conversation(flow: Flow, conv: Conversation, graph: str) -> Made:
+def _needs(conv: Conversation, graph: str) -> dict[str, object]:
+    """What a conversation has for its ``graph``."""
     targets = [tgt for _, tgt in conv.targets()]
     called = [t.conversation for t in targets if isinstance(t, ToConversation)]
-    picks = any(isinstance(t, Choose) for t in targets)
-    named = {
-        "participants": {p: Raw(f"PARTICIPANTS[{literal(p)}]") for p in conv.participants},
-        "message": conv.start.message,
+    return {
         "graph": Raw(graph),
         "calls": None if called == [] else tuple(dict.fromkeys(called)),
-        "picks": True if picks else None,
-        "context": None if conv.context == {} else conv.context,
-        "timeout_s": conv.timeout_s,
-        "result": _result(flow, conv),
-        "name": conv.name,
+        "picks": True if any(isinstance(t, Choose) for t in targets) else None,
     }
-    return Made("Conversation", (), named)
-
-
-def _result(flow: Flow, conv: Conversation) -> object:
-    """What it yields; None for its last turn."""
-    spec = conv.result
-    if spec.source == "participant":
-        return spec.participant
-    if spec.source == "last" or spec.summary is None:
-        return None
-    config = Raw(f"agents.MODELS[{literal(model_key(flow, spec.summary.model))}]")
-    return Made("Summary", (config,), {"prompt": spec.summary.prompt})
 
 
 def _pickers(flow: Flow) -> dict[str, Raw] | None:
@@ -193,8 +99,7 @@ def _pickers(flow: Flow) -> dict[str, Raw] | None:
         for _, tgt in conv.targets():
             by = tgt.by if isinstance(tgt, Choose) else None
             if isinstance(by, ByModel):
-                key = literal(model_key(flow, by.model))
-                found[_by_model(by)] = Raw(f"agents.MODELS[{key}]")
+                found[_by_model(by)] = model_of(flow, by.model)
             elif isinstance(by, ByParticipant):
                 found[by.participant] = Raw(f"PARTICIPANTS[{literal(by.participant)}]")
     return None if found == {} else found
@@ -304,4 +209,4 @@ def _to(participant: str) -> Made:
     return Made("AgentTarget", (Raw(f"ids[{literal(participant)}]"),))
 
 
-__all__ = ["flow_text"]
+__all__ = ["graphs"]

@@ -4,8 +4,9 @@
 - `bind`: `build`, a flow bound to a `FlowAgent` subclass, which an exported
   folder's module registers with wactorz.
 - `folder`: `export`, a flow written out as that folder.
-- `ag2_folder`, `ag2_agents`, `ag2_graphs`, `code`: a flow as AG2 code instead, which needs
-  no waldiez; ``_workflow`` is copied with it, and imports nothing of waldiez.
+- `code_folder`: a flow as code of its own instead, which needs no waldiez: its `agents`
+  and `flows`, with the routing of `ag2_graphs` or `wactorz_routes`, and `wactorz_agent`;
+  ``_workflow`` is copied with it (`copied`), and imports nothing of waldiez.
 - `errors`: why a flow is not exported.
 - `texts`: what the folder's files say.
 - `zipped`: `zipped`, the folder as one file, for a page to download.

@@ -120,8 +120,8 @@ Save (or Ctrl+S) writes `support-desk.waldiez` into the folder.
   each needs set and whether it is.
 - **Undo and Redo** take back and redo each change; typing in one box is one change.
 - **Download** gives the `.waldiez` file.
-- **Export** gives the folder [`waldiez export`](running.md#deploy-it-export) makes of the
-  flow as it is in the editor, zipped: what wactorz starts as an agent. The static page
+- **Export** gives the folder [`waldiez export --agent`](running.md#deploy-it-export---agent)
+  makes of the flow as it is in the editor, zipped: what wactorz starts as an agent. The static page
   has no Export, and the dashboard tab refuses a flow whose tools are Python files beside
   it, which it does not have.
 

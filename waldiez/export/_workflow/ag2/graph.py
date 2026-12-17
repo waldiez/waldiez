@@ -13,7 +13,7 @@ of its own (``ids.start``), whose message AG2 counts as a turn: a graph's
 
 import json
 from dataclasses import dataclass, field
-from typing import ClassVar, Literal, cast
+from typing import ClassVar, cast
 
 from ag2.network import WorkflowState
 from ag2.network.envelope import EV_PACKET, Envelope
@@ -32,11 +32,11 @@ from ag2.network.transitions import (
 from pydantic import JsonValue
 from typing_extensions import override
 
-from .templates import find, json_equal, says
+from waldiez.export._workflow.parts import End, Outcome
+from waldiez.export._workflow.templates import find, json_equal, says
 
 #: A condition or a target as AG2 writes it: ``{"name": ..., "args": {...}}``.
 Written = dict[str, JsonValue]
-Outcome = Literal["success", "failure"]
 
 #: The text of a turn that said nothing: AG2 posts no empty reply.
 EMPTY = "\u200b"
@@ -69,24 +69,17 @@ class Ids:
         return list(self.participants.values())
 
 
-@dataclass(frozen=True)
-class End:
-    """How a conversation ended."""
+def written(end: End) -> str:
+    """``end`` as the reason AG2 closes the channel with."""
+    return json.dumps({"reason": end.reason, "outcome": end.outcome})
 
-    reason: str
-    outcome: Outcome = "success"
 
-    def written(self) -> str:
-        """The end as the reason AG2 closes the channel with."""
-        return json.dumps({"reason": self.reason, "outcome": self.outcome})
-
-    @classmethod
-    def read(cls, close_reason: str) -> "End":
-        """The end AG2 closed the channel with: ours, or its own ``max_turns``."""
-        if not close_reason.startswith("{"):
-            return cls(close_reason)
-        said = cast("dict[str, str]", json.loads(close_reason))
-        return cls(said["reason"], cast("Outcome", said["outcome"]))
+def read_end(close_reason: str) -> End:
+    """The end AG2 closed the channel with: ours, or its own ``max_turns``."""
+    if not close_reason.startswith("{"):
+        return End(close_reason)
+    said = cast("dict[str, str]", json.loads(close_reason))
+    return End(said["reason"], cast("Outcome", said["outcome"]))
 
 
 def turn_text(packet: Envelope) -> str:
@@ -226,7 +219,7 @@ class Ends(TransitionTarget):
     @override
     def resolve(self, state: WorkflowState, envelope: Envelope) -> TransitionDecision:
         """No one speaks next."""
-        return TransitionDecision(None, End(self.reason, self.outcome).written())
+        return TransitionDecision(None, written(End(self.reason, self.outcome)))
 
 
 @dataclass(slots=True)
@@ -347,19 +340,19 @@ __all__ = [
     "Call",
     "Called",
     "ContextAt",
-    "End",
     "Ends",
     "Every",
     "Ids",
     "NextOf",
-    "Outcome",
     "Pick",
     "Says",
     "Setting",
     "Some",
     "Unless",
     "Written",
+    "read_end",
     "taken",
     "target",
     "turn_text",
+    "written",
 ]

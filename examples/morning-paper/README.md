@@ -36,7 +36,7 @@ waldiez edit examples/morning-paper/morning-paper.waldiez
 Export it, and keep a wactorz running with it, which needs an MQTT broker:
 
 ```sh
-waldiez export examples/morning-paper/morning-paper.waldiez -o morning-paper
+waldiez export examples/morning-paper/morning-paper.waldiez --agent -o morning-paper
 PYTHONPATH=$PWD/morning-paper WACTORZ_AGENTS=morning_paper:Agent \
   wactorz --minimal --llm anthropic
 ```

@@ -64,30 +64,66 @@ route, ends the same way, and gives the same output as on the native engine; its
 models are the same, and so is what they cost. What a model is shown of the
 conversation is AG2's own view of it.
 
-`waldiez export --engine ag2` writes the flow out as AG2 code, which runs without waldiez:
-
-```sh
-waldiez export examples/reflection/reflection.waldiez --engine ag2 -o reflection-code
-```
-
-Its agents are in `agents.py`, as plain `ag2.Agent` objects: import them into your own AG2
-code (`await writer.ask("...")`), or change their prompts, models and tools. Its
-conversations are in `flow.py`, each with its AG2 `TransitionGraph`, where an agent of your
-own can speak too; the `workflow` folder has what the flow needs beyond AG2.
-`python run.py "the input"` runs the flow, once its `requirements.txt` is installed and its
-`.env` filled in. Two things need wactorz, and
-are refused: a flow with `agent` participants, which ask wactorz agents, and an MCP server
-named by a deployment.
-
-It runs on wactorz too: `waldiez export --engine ag2 --agent` writes the
-[agent's folder](#deploy-it-export), whose agent runs the flow on AG2 (its
-`requirements.txt` asks for `waldiez[ag2]`), and `waldiez run --wactorz --engine ag2` runs
-it there once. A flow with `agent` participants needs that, as on the native engine.
+`waldiez export --engine ag2` writes the flow out [as AG2 code](#as-code-export), and
+`waldiez export --engine ag2 --agent` as an [agent for wactorz](#deploy-it-export---agent)
+that runs the flow on AG2 (its `requirements.txt` asks for `waldiez[ag2]`).
+`waldiez run --wactorz --engine ag2` runs it there once. A flow with `agent` participants
+needs wactorz, as on the native engine.
 
 A run on AG2 is not held step by step (`--step`), and on wactorz it is neither recorded
 to replay nor resumed: one that was going when its agent stopped is told as stopped when
 the agent starts again, and the questions it asked are closed. Take the native engine for
 a flow whose person may answer days later.
+
+## As code: export
+
+```sh
+waldiez export examples/reflection/reflection.waldiez -o reflection
+```
+
+writes the flow out as Python code of its own, to run as it is or to build on. It needs no
+waldiez. The code is for the flow's engine, or the one `--engine` names: on
+[wactorz](https://pypi.org/project/wactorz/), or with `--engine ag2`
+[AG2](https://docs.ag2.ai)'s. Either way the folder has:
+
+| File | Holds |
+| --- | --- |
+| `agents.py` | the agents: their prompts, models and tools |
+| `flow.py` | the conversations, and who speaks after each turn |
+| `run.py` | a script that runs the flow once |
+| `workflow/` | what the flow needs beyond its framework |
+| `flow.waldiez` | the flow it was made from |
+
+with the Python files of its module tools, `requirements.txt`, `.env.example` (each
+variable the flow needs) and a README. To run it, `pip install -r requirements.txt`, put
+the keys in `.env`, and:
+
+```sh
+python run.py "A short post about bees."
+```
+
+To work with it, import an agent into code of yours (`from agents import writer`, then
+`await writer.ask("...")`), change its prompt, model or tools, or change who speaks next in
+`flow.py`. With AG2 an agent is a plain `ag2.Agent`, and the turns are routed by AG2's
+`TransitionGraph`. On wactorz who speaks next is a Python function:
+
+```python
+def next_in_write(turn: Turn) -> Next:
+    """Who speaks after each turn in write."""
+    if turn.by == "writer":
+        return Call("reviews", message="{last.text}", writes="reviews", then="critic")
+    if turn.by == "critic" and turn.says("APPROVED"):
+        return End("approved")
+    return "writer"
+```
+
+and the folder has `agent.py` too, the flow as an agent of wactorz; the README says how to
+start it. waldiez does not read changed code back, and exporting again with `--force`
+writes over it.
+
+A flow whose `agent` participants ask wactorz agents runs through `agent.py` alone, and is
+refused as AG2 code. An MCP server named by a deployment is refused in both: give the
+tool the server's `url` or `command`, or export the flow with `--agent`.
 
 ## In a notebook
 
@@ -105,7 +141,7 @@ running = waldiez.start("reflection.waldiez", "Write a short post about bees.")
 as it is taken, a person answers in the view, and Stop in the view ends the run. Then:
 
 ```python
-outcome = await running   # how it ended; StoppedError if it was stopped
+outcome = await running  # how it ended; StoppedError if it was stopped
 outcome.output
 ```
 
@@ -144,21 +180,22 @@ TLS settings if it uses TLS), writes none of its files, and keeps its topics und
 namespace of its own. A flow whose `agent` participants ask actors needs those actors
 running on that wactorz.
 
-### Deploy it: export
+### Deploy it: export `--agent`
 
 ```sh
-waldiez export examples/reflection/reflection.waldiez -o reflection-agent
+waldiez export examples/reflection/reflection.waldiez --agent -o reflection-agent
 ```
 
-writes a folder of its own, to share or keep working on: the flow as `flow.waldiez`,
-`run.py`, a Python module holding the flow for wactorz, the modules its module tools
-import, `requirements.txt`, `.env.example` (each variable the flow needs) and a README.
-Unzipped somewhere else, `pip install -r requirements.txt`, the keys in `.env`, and
-`python run.py "the input"` runs it once, as `waldiez run` does, with no wactorz or broker
-(not a flow that asks wactorz agents). The README's other command starts it as one of
-wactorz's agents. To change it, change `flow.waldiez` and export it again into the same
-folder (`waldiez export flow.waldiez -o . --force`). wactorz moves the agent to a node with
-its module, so the flow goes too.
+writes a folder whose agent runs the flow with waldiez: its runs go on after a restart, and
+the dashboard draws them, neither of which [code of its own](#as-code-export) does. It
+holds the flow as `flow.waldiez`, `run.py`, a Python module holding the flow for wactorz,
+the modules its module tools import, `requirements.txt`, `.env.example` (each variable the
+flow needs) and a README. Unzipped somewhere else, `pip install -r requirements.txt`, the
+keys in `.env`, and `python run.py "the input"` runs it once, as `waldiez run` does, with no
+wactorz or broker (not a flow that asks wactorz agents). The README's other command starts
+it as one of wactorz's agents. To change it, change `flow.waldiez` and export it again into
+the same folder (`waldiez export flow.waldiez --agent -o . --force`). wactorz moves the
+agent to a node with its module, so the flow goes too.
 
 ### Send it as data: the flow runner
 

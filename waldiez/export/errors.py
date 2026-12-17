@@ -5,8 +5,8 @@ from pathlib import Path
 
 from waldiez.engine.engines import LABELS, EngineName
 
-#: What to do with a flow that AG2 code alone cannot run.
-AGENT_INSTEAD = "export it with --agent, as a wactorz agent that runs on AG2"
+#: What to do with a flow that its framework's code alone cannot run.
+AGENT_INSTEAD = "export it with --agent, as a wactorz agent that waldiez runs"
 
 
 class ExportError(ValueError):
@@ -51,14 +51,15 @@ class ExportError(ValueError):
     def named_server(cls, tid: str, server: str) -> "ExportError":
         """An MCP server a wactorz deployment names, as code that runs without one."""
         return cls(
-            f"/tools/{tid}/server: {server!r} is a name in a wactorz deployment, which AG2 code"
-            f" alone cannot look up: give the tool the server's url or command, or {AGENT_INSTEAD}"
+            f"/tools/{tid}/server: {server!r} is a name in a wactorz deployment, which code"
+            " without waldiez cannot look up: give the tool the server's url or command, or"
+            f" {AGENT_INSTEAD}"
         )
 
     @classmethod
     def names_no_agent(cls) -> "ExportError":
         """A name for the agent's module, of a folder that has none."""
-        return cls(f"--module names the wactorz agent's module, and there is none: {AGENT_INSTEAD}")
+        return cls("--module names the module of a wactorz agent, and this is code: add --agent")
 
     @classmethod
     def no_tool_module(cls, tid: str, top: str, folder: Path) -> "ExportError":

@@ -46,6 +46,69 @@ def source(value: object, depth: int = 0, taken: int = 0) -> str:
     return f"{opening}\n{''.join(lines)}{INDENT * depth}{closing}"
 
 
+@dataclass(frozen=True)
+class Joined:
+    """Conditions joined by ``and`` or ``or``."""
+
+    word: str
+    parts: tuple["Condition", ...]
+
+
+@dataclass(frozen=True)
+class Negated:
+    """A condition that is not to hold."""
+
+    part: "Condition"
+
+
+#: A condition: a comparison or a call, or others joined.
+Condition = Raw | Made | Joined | Negated
+
+
+def if_line(condition: Condition, depth: int) -> str:
+    """``if condition:`` at ``depth`` indentations, over several lines when one is too few."""
+    flat = f"if {_condition(condition)}:"
+    if len(INDENT) * depth + len(flat) <= WIDTH:
+        return flat
+    if isinstance(condition, Joined):
+        return f"if {_in_lines(condition, depth)}:"
+    return f"if {_wrapped(condition, depth, len('if '))}:"
+
+
+def _condition(condition: Condition) -> str:
+    """``condition`` on one line."""
+    if isinstance(condition, Negated):
+        return f"not {_within(condition.part)}"
+    if isinstance(condition, Joined):
+        return f" {condition.word} ".join(_within(part) for part in condition.parts)
+    return _flat(condition)
+
+
+def _within(part: Condition) -> str:
+    """A part of another condition, on one line."""
+    return f"({_condition(part)})" if isinstance(part, Joined) else _condition(part)
+
+
+def _in_lines(condition: Joined, depth: int) -> str:
+    """In parentheses, a part a line, each after its ``and`` or ``or``."""
+    inner = INDENT * (depth + 1)
+    lines: list[str] = []
+    for part in condition.parts:
+        word = "" if lines == [] else f"{condition.word} "
+        lines.append(f"{inner}{word}{_wrapped(part, depth + 1, len(word))}\n")
+    return f"(\n{''.join(lines)}{INDENT * depth})"
+
+
+def _wrapped(part: Condition, depth: int, taken: int) -> str:
+    """A part on the rest of its line, where ``taken`` characters are, or over more."""
+    flat = _within(part)
+    if len(INDENT) * depth + taken + len(flat) <= WIDTH:
+        return flat
+    if isinstance(part, Negated):
+        return f"not {_wrapped(part.part, depth, taken + len('not '))}"
+    return _in_lines(part, depth) if isinstance(part, Joined) else source(part, depth, taken)
+
+
 def literal(text: str) -> str:
     """A string literal, with any character that is not printed escaped.
 
@@ -86,7 +149,7 @@ def imports(
         if len(line) > WIDTH:
             line = f"from {module} import (\n{''.join(f'{INDENT}{n},{chr(10)}' for n in wanted)})"
         if wanted != []:
-            (installed if module.partition(".")[0] == "ag2" else beside).append(line)
+            (installed if module.partition(".")[0] != "workflow" else beside).append(line)
     return "\n\n".join("\n".join(lines) for lines in (installed, beside) if lines != [])
 
 
@@ -143,4 +206,15 @@ def _words(line: str) -> list[str]:
     return [f"{word} " for word in words[:-1]] + [words[-1]]
 
 
-__all__ = ["Made", "Raw", "calls", "imports", "literal", "source"]
+__all__ = [
+    "Condition",
+    "Joined",
+    "Made",
+    "Negated",
+    "Raw",
+    "calls",
+    "if_line",
+    "imports",
+    "literal",
+    "source",
+]

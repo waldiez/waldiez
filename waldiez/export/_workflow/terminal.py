@@ -5,22 +5,14 @@ import asyncio
 import json
 import sys
 import threading
-from typing import TYPE_CHECKING, NoReturn, cast
+from collections.abc import Awaitable, Callable
+from typing import TYPE_CHECKING, NoReturn, Protocol, cast
 
-from .parts import Flow, JsonObject, schema_problems
-from .picks import Question
-from .runner import Runner
+from .parts import JsonObject, Question
+from .replies import schema_problems
 
 if TYPE_CHECKING:
     from pydantic import JsonValue
-
-
-class InputError(ValueError):
-    """A run's input that does not match the flow's ``input_schema``."""
-
-    def __init__(self, problems: list[str]) -> None:
-        """The error, with what is wrong."""
-        super().__init__("the input does not fit: " + "; ".join(problems))
 
 
 class NoInputError(EOFError):
@@ -92,12 +84,11 @@ async def show(event: JsonObject) -> None:
     _ = sys.stdout.write("".join(f"{indent}{line}\n" for line in lines))
 
 
-def read_input(flow: Flow, given: str | None) -> JsonObject:
-    """A run's input: a JSON object, or text (``{"text": ...}``), held to the flow's schema.
+def read_input(schema: JsonObject | None, given: str | None) -> JsonObject:
+    """A run's input: a JSON object, or text (``{"text": ...}``).
 
-    With none given, ``{}`` when the flow takes it, else text is asked for.
+    With none given, ``{}`` when the flow's ``schema`` takes it, else text is asked for.
     """
-    schema = flow.input_schema
     taken: JsonObject = {}
     if given is None and schema is not None and schema_problems(schema, taken) != []:
         given = input("The run's input: ")
@@ -107,17 +98,34 @@ def read_input(flow: Flow, given: str | None) -> JsonObject:
         except ValueError:
             read = given
         taken = read if isinstance(read, dict) else {"text": given}
-    problems: list[str] = [] if schema is None else schema_problems(schema, taken)
-    if problems != []:
-        raise InputError(problems)
     return taken
 
 
-def main(flow: Flow) -> NoReturn:
+class Runs(Protocol):
+    """A flow, as it is run here (`workflow.runs.Flow`)."""
+
+    @property
+    def name(self) -> str:
+        """What it is called."""
+        ...
+
+    @property
+    def input_schema(self) -> JsonObject | None:
+        """The JSON Schema of a run's input."""
+        ...
+
+    async def run(
+        self, given: JsonObject, listen: Callable[[JsonObject], Awaitable[None]]
+    ) -> JsonObject:
+        """One run: its ``done`` event."""
+        ...
+
+
+def main(flow: Runs) -> NoReturn:
     """Run ``flow`` once on the script's argument, and exit: 0 when it ends in success, else 1."""
     try:
-        given = read_input(flow, sys.argv[1] if len(sys.argv) > 1 else None)
-        done = asyncio.run(Runner(flow, show, Terminal().ask).run(given))
+        given = read_input(flow.input_schema, sys.argv[1] if len(sys.argv) > 1 else None)
+        done = asyncio.run(flow.run(given, show))
     except KeyboardInterrupt:
         sys.exit("\nstopped")
     except Exception as problem:  # noqa: BLE001  # a model or a tool that broke: said, not a traceback
@@ -125,4 +133,4 @@ def main(flow: Flow) -> NoReturn:
     sys.exit(0 if done["outcome"] == "success" else 1)
 
 
-__all__ = ["InputError", "NoInputError", "Terminal", "main", "read_input", "show"]
+__all__ = ["NoInputError", "Terminal", "main", "read_input", "show"]

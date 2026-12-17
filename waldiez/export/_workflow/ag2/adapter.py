@@ -14,6 +14,7 @@ own with a few of its hooks overridden:
 """
 
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, cast
 
@@ -29,9 +30,19 @@ from ag2.tools.tool import Tool
 from pydantic import JsonValue
 from typing_extensions import override
 
-from .graph import CALLED, EMPTY, VALUE, End, Setting, taken, turn_text
-from .parts import TURN, Conversation, JsonObject, Speaker, reply_schema
-from .templates import as_text, render_object
+from waldiez.export._workflow.ag2.graph import (
+    CALLED,
+    EMPTY,
+    VALUE,
+    Setting,
+    taken,
+    turn_text,
+    written,
+)
+from waldiez.export._workflow.ag2.speaking import TURN, Speaker, reply_schema
+from waldiez.export._workflow.parts import Chooser, End, JsonObject, Participant
+from waldiez.export._workflow.runs import FINISHING, handing_off
+from waldiez.export._workflow.templates import as_text, render_object
 
 if TYPE_CHECKING:
     from ag2.agent import AgentReply
@@ -50,18 +61,17 @@ def going_to(agent: str) -> JsonObject:
 
 def ending(end: End) -> JsonObject:
     """AG2's routing to the conversation's end."""
-    return {"kind": "finish", "tool": FINISH_TOOL, "reason": end.written(), "summary": ""}
+    return {"kind": "finish", "tool": FINISH_TOOL, "reason": written(end), "summary": ""}
 
 
 @dataclass
 class Plan:
     """What the adapter knows of the conversation it routes."""
 
-    conversation: Conversation
+    #: Those who take its turns, by id.
+    speaking: Mapping[str, Participant]
     #: What templates see besides the conversation itself.
     base: JsonObject
-    #: The participants' descriptions, as one handing off reads them.
-    about: dict[str, str]
     #: Each participant, by its agent's id; and each id, by the participant.
     participants: dict[str, str] = field(default_factory=dict[str, str])
     ids: dict[str, str] = field(default_factory=dict[str, str])
@@ -73,9 +83,8 @@ class Plan:
 
     def to(self, speaker: str) -> list[str]:
         """Who participant ``speaker`` may hand off to here."""
-        part = self.conversation.participants[speaker]
-        handoffs = getattr(part, "handoffs", ())
-        return [p for p in cast("tuple[str, ...]", handoffs) if p in self.ids]
+        part = self.speaking[speaker]
+        return [p for p in part.handoffs if p in self.ids] if isinstance(part, Chooser) else []
 
 
 class Adapter(WorkflowAdapter):
@@ -96,7 +105,7 @@ class Adapter(WorkflowAdapter):
     ) -> list[Tool]:
         """The speaker's handoff and finish, those it may make here."""
         pid = self.plan.participants[participant_id]
-        part = self.plan.conversation.participants[pid]
+        part = self.plan.speaking[pid]
         to = self.plan.to(pid)
         offered: list[Tool] = []
         if to != []:
@@ -106,7 +115,7 @@ class Adapter(WorkflowAdapter):
         return offered
 
     def _handoff(self, offered: list[str]) -> Tool:
-        listed = "\n".join(f"- {pid}: {self.plan.about[pid]}" for pid in offered)
+        about, schema = handing_off({pid: self.plan.speaking[pid] for pid in offered})
 
         async def handoff(to: str) -> ToolResult:
             if to not in offered:
@@ -116,15 +125,8 @@ class Adapter(WorkflowAdapter):
         return tool(
             handoff,
             name=HANDOFF_TOOL,
-            description=(
-                "Hand the conversation to the participant who should speak next."
-                f" The candidates:\n{listed}"
-            ),
-            schema={
-                "type": "object",
-                "properties": {"to": {"type": "string", "enum": offered}},
-                "required": ["to"],
-            },
+            description=about,
+            schema=schema,
         )
 
     def packet(  # noqa: PLR0913  # each is a part of the packet, given by name
@@ -173,7 +175,7 @@ class Adapter(WorkflowAdapter):
         hub: "HubClient",
     ) -> Envelope:
         """The packet of a speaker's turn: an object, for one with a schema, else its text."""
-        part = self.plan.conversation.participants[self.plan.participants[sender_id]]
+        part = self.plan.speaking[self.plan.participants[sender_id]]
         body = "" if reply.body is None or reply.body == EMPTY else reply.body
         in_json = isinstance(part, Speaker) and reply_schema(part.agent) is not None
         value = body if not in_json else cast("JsonValue", json.loads(body))
@@ -243,9 +245,7 @@ def _finish() -> Tool:
     return tool(
         finish,
         name=FINISH_TOOL,
-        description=(
-            "End this conversation. Call it when the task is done and nobody else needs to speak."
-        ),
+        description=FINISHING,
     )
 
 

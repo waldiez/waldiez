@@ -59,7 +59,7 @@ def literal(node: ast.expr) -> object:
 
 
 def test_a_flow_is_exported_as_a_module_that_wactorz_registers(tmp_path: Path) -> None:
-    done = export(REVIEW, tmp_path / "out")
+    done = export(REVIEW, tmp_path / "out", agent=True)
     assert (done.module, done.written) == (
         "draft_review",
         [
@@ -89,7 +89,7 @@ def test_the_flow_text_reads_back_whatever_it_holds(tmp_path: Path) -> None:
     tricky = 'say """this""", \\n not a newline, a "quote", \\\\ and ünïcode \u2028'
     put(raw, "participants.writer.prompt", tricky)
     put(raw, "name", 'A "quoted" \\ name')
-    done = export(flow_file(tmp_path, raw), tmp_path / "out")
+    done = export(flow_file(tmp_path, raw), tmp_path / "out", agent=True)
     source = (done.folder / "draft_review.py").read_text("utf-8")
     tree = ast.parse(source)  # the module is Python, whatever the flow says
     [flow_value] = [
@@ -119,7 +119,7 @@ def test_requirements_pin_waldiez_and_name_the_providers_extras(tmp_path: Path) 
     )
     put(raw, "participants.writer.tools", ["count"])
     _ = (tmp_path / "tools.py").write_text("def count(t: str) -> int:\n    return 1\n", "utf-8")
-    done = export(flow_file(tmp_path, raw), tmp_path / "out")
+    done = export(flow_file(tmp_path, raw), tmp_path / "out", agent=True)
     lines = (done.folder / "requirements.txt").read_text("utf-8").splitlines()
     assert lines[1:] == [
         f"waldiez=={waldiez.__version__}",
@@ -135,7 +135,7 @@ def test_a_cron_schedule_brings_what_reads_one(tmp_path: Path) -> None:
     raw = read(REVIEW)
     put(raw, "agent.schedule", {"type": "cron", "expr": "0 17 * * *"})
     put(raw, "agent.schedule_input", {"id": "d-1", "text": "a draft"})
-    done = export(flow_file(tmp_path, raw), tmp_path / "out")
+    done = export(flow_file(tmp_path, raw), tmp_path / "out", agent=True)
     needed = f"waldiez[cron]=={waldiez.__version__}"
     assert needed in (done.folder / "requirements.txt").read_text("utf-8").splitlines()
     assert plugin_from(exported_agent(done.folder)).requires == {"packages": [needed]}
@@ -152,7 +152,7 @@ def test_every_extra_named_is_one_wactorz_has() -> None:
 
 
 def test_a_flow_with_the_system_model_says_so_where_it_is_needed(tmp_path: Path) -> None:
-    done = export(REVIEW, tmp_path / "out")
+    done = export(REVIEW, tmp_path / "out", agent=True)
     requirements = (done.folder / "requirements.txt").read_text("utf-8")
     assert "# and the extra of the provider wactorz runs with" in requirements
     env = (done.folder / ".env.example").read_text("utf-8")
@@ -162,7 +162,7 @@ def test_a_flow_with_the_system_model_says_so_where_it_is_needed(tmp_path: Path)
 def test_the_variables_are_listed_with_what_needs_them(tmp_path: Path) -> None:
     raw = read(REVIEW)
     put(raw, "models", {"default": HAIKU})
-    done = export(flow_file(tmp_path, raw), tmp_path / "out")
+    done = export(flow_file(tmp_path, raw), tmp_path / "out", agent=True)
     env = (done.folder / ".env.example").read_text("utf-8")
     assert "LLM_PROVIDER" not in env
     assert "# /models/default/provider (or ANTHROPIC_AUTH_TOKEN)\nANTHROPIC_API_KEY=\n" in env
@@ -172,7 +172,7 @@ def test_mcp_tools_bring_waldiezs_mcp_client_and_a_command_is_warned_of(tmp_path
     raw = read(REVIEW)
     put(raw, "tools", {"local": {"kind": "mcp", "command": ["python", "server.py"]}})
     put(raw, "participants.writer.tools", ["local"])
-    done = export(flow_file(tmp_path, raw), tmp_path / "out")
+    done = export(flow_file(tmp_path, raw), tmp_path / "out", agent=True)
     requirements = (done.folder / "requirements.txt").read_text("utf-8")
     assert f"waldiez[mcp]=={waldiez.__version__}" in requirements
     assert done.warnings == [
@@ -186,7 +186,7 @@ def test_mcp_tools_bring_waldiezs_mcp_client_and_a_command_is_warned_of(tmp_path
 def test_the_loaders_warnings_are_passed_on(tmp_path: Path) -> None:
     raw = read(REVIEW)
     put(raw, "agent.schedule_input", {"text": "never used"})
-    done = export(flow_file(tmp_path, raw), tmp_path / "out")
+    done = export(flow_file(tmp_path, raw), tmp_path / "out", agent=True)
     assert done.warnings == ["warning: /agent/schedule_input: ignored: the agent has no schedule"]
 
 
@@ -213,7 +213,7 @@ def test_module_tools_go_with_it_a_file_or_a_package(tmp_path: Path) -> None:
         "from .case import upper\n\ndef shout(t: str) -> str:\n    return upper(t)\n", "utf-8"
     )
     _ = (package / "__pycache__" / "text.cpython-311.pyc").write_bytes(b"")
-    done = export(flow_file(tmp_path, raw), tmp_path / "out")
+    done = export(flow_file(tmp_path, raw), tmp_path / "out", agent=True)
     assert done.written[-2:] == ["tools.py", "helpers"]
     assert sorted(p.name for p in (done.folder / "helpers").iterdir()) == [
         "__init__.py",
@@ -238,11 +238,11 @@ def test_a_document_is_exported_with_the_module_tools_of_the_folder_it_is_from(
     origin = tmp_path / "flows"
     origin.mkdir()
     _ = (origin / "tools.py").write_text("def count(t: str) -> int:\n    return 1\n", "utf-8")
-    done = export(raw, tmp_path / "out", origin=origin)
+    done = export(raw, tmp_path / "out", origin=origin, agent=True)
     assert done.written[-1] == "tools.py"
     assert "`draft-review.waldiez`" in (done.folder / "README.md").read_text("utf-8")
     monkeypatch.chdir(origin)  # with no origin, the working folder
-    assert export(raw, tmp_path / "again").written[-1] == "tools.py"
+    assert export(raw, tmp_path / "again", agent=True).written[-1] == "tools.py"
 
 
 def test_a_module_tool_that_is_not_there_or_named_as_the_agent_is_refused(
@@ -253,10 +253,10 @@ def test_a_module_tool_that_is_not_there_or_named_as_the_agent_is_refused(
     put(raw, "participants.writer.tools", ["count"])
     path = flow_file(tmp_path, raw)
     with pytest.raises(ExportError, match=r"tool count is Python code in tools\.py, which is not"):
-        _ = export(path, tmp_path / "out")
+        _ = export(path, tmp_path / "out", agent=True)
     _ = (tmp_path / "tools.py").write_text("def count(t: str) -> int:\n    return 1\n", "utf-8")
     with pytest.raises(ExportError, match="its module 'tools' has the agent module's name"):
-        _ = export(path, tmp_path / "out", module="tools")
+        _ = export(path, tmp_path / "out", module="tools", agent=True)
     assert not (tmp_path / "out").exists()  # nothing written
 
 
@@ -272,18 +272,18 @@ def test_a_module_name_that_cannot_be_used_is_refused(
     tmp_path: Path, module: str, said: str
 ) -> None:
     with pytest.raises(ExportError, match=said):
-        _ = export(REVIEW, tmp_path / "out", module=module)
+        _ = export(REVIEW, tmp_path / "out", module=module, agent=True)
 
 
 def test_a_flow_that_cannot_run_here_is_not_exported(tmp_path: Path) -> None:
     raw = read(REVIEW)
     put(raw, "participants.critic", {"kind": "human", "name": "Critic", "options": ["x" * 61]})
     with pytest.raises(FlowError, match="native engine does not run yet"):
-        _ = export(flow_file(tmp_path, raw), tmp_path / "out")
+        _ = export(flow_file(tmp_path, raw), tmp_path / "out", agent=True)
     raw = read(REVIEW)
     put(raw, "conversations.review.max_turns", 0)
     with pytest.raises(FlowError):
-        _ = export(flow_file(tmp_path, raw), tmp_path / "out")
+        _ = export(flow_file(tmp_path, raw), tmp_path / "out", agent=True)
 
 
 def test_a_folder_holding_something_is_written_over_only_when_forced(tmp_path: Path) -> None:
@@ -291,8 +291,8 @@ def test_a_folder_holding_something_is_written_over_only_when_forced(tmp_path: P
     out.mkdir()
     _ = (out / "notes.txt").write_text("mine", "utf-8")
     with pytest.raises(ExportError, match="is not empty: export with --force"):
-        _ = export(REVIEW, out)
-    _ = export(REVIEW, out, force=True)
+        _ = export(REVIEW, out, agent=True)
+    _ = export(REVIEW, out, force=True, agent=True)
     assert (out / "notes.txt").read_text("utf-8") == "mine"  # only its own files are written
     assert (out / "draft_review.py").is_file()
 
@@ -301,7 +301,7 @@ def test_the_folder_is_named_for_the_agent_by_default(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    done = export(REVIEW)
+    done = export(REVIEW, agent=True)
     assert done.folder == Path("draft-review")
     assert (tmp_path / "draft-review" / "draft_review.py").is_file()
 
@@ -310,7 +310,7 @@ def test_waldiez_export_says_what_it_wrote_and_how_to_run_it(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    result = CliRunner().invoke(app, ["export", str(REVIEW)])
+    result = CliRunner().invoke(app, ["export", "--agent", str(REVIEW)])
     assert result.exit_code == 0
     lines = result.output.splitlines()
     assert lines[0] == f"{REVIEW}: exported to draft-review/ as draft_review"
@@ -320,14 +320,14 @@ def test_waldiez_export_says_what_it_wrote_and_how_to_run_it(
     raw = read(REVIEW)
     put(raw, "agent.schedule_input", {"text": "never used"})
     warned = CliRunner().invoke(
-        app, ["export", "-o", "warned", str(flow_file(tmp_path, raw, "warned.waldiez"))]
+        app, ["export", "--agent", "-o", "warned", str(flow_file(tmp_path, raw, "warned.waldiez"))]
     )
     assert "  warning: /agent/schedule_input: ignored" in warned.output
 
 
 def test_waldiez_export_refuses_with_why_and_writes_nothing(tmp_path: Path) -> None:
     result = CliRunner().invoke(
-        app, ["export", "-o", str(tmp_path / "out"), "--module", "json", str(REVIEW)]
+        app, ["export", "--agent", "-o", str(tmp_path / "out"), "--module", "json", str(REVIEW)]
     )
     assert result.exit_code == 1
     assert "not exported: a module named 'json' would hide" in result.output
@@ -338,17 +338,17 @@ def test_an_export_is_for_the_flows_engine_or_the_one_asked_for(tmp_path: Path) 
     raw = read(REVIEW)
     source = flow_file(tmp_path, raw)
     with pytest.raises(ExportError, match=r"^an export for the LangGraph engine is not built yet$"):
-        _ = export(source, tmp_path / "out", engine="langgraph")
+        _ = export(source, tmp_path / "out", engine="langgraph", agent=True)
     engines: tuple[EngineName, ...] = ("ag2", "wactorz")
     for engine in engines:
-        done = export(source, tmp_path / engine, engine=engine)
+        done = export(source, tmp_path / engine, engine=engine, agent=True)
         assert engine_of(load(done.folder / "flow.waldiez").flow) == engine
     raw["engine"] = "langgraph"
     source = flow_file(tmp_path, raw)
     with pytest.raises(ExportError, match="the flow names the LangGraph engine: an export for"):
-        _ = export(source, tmp_path / "out")
+        _ = export(source, tmp_path / "out", agent=True)
     assert not (tmp_path / "out").exists()
-    done = export(source, tmp_path / "native", engine="wactorz")
+    done = export(source, tmp_path / "native", engine="wactorz", agent=True)
     assert load(done.folder / "flow.waldiez").flow.engine == "wactorz"  # it runs natively now
 
 

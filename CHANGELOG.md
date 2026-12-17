@@ -25,7 +25,7 @@ npm install @waldiez/react@0.7
 | In 0.7 | In 0.8 |
 | --- | --- |
 | `waldiez run --file flow.waldiez` | `waldiez run flow.waldiez` |
-| `waldiez convert` to `.py` | `waldiez export --engine ag2`: AG2 code; without it, an agent for wactorz |
+| `waldiez convert` to `.py` | `waldiez export --engine ag2` |
 | `waldiez convert` to `.ipynb` | `waldiez.start("flow.waldiez")` in a notebook of yours |
 | `waldiez check` | `waldiez validate` |
 | Waldiez Studio, `waldiez[studio]` | `waldiez edit` |
@@ -44,11 +44,13 @@ either.
   needs no model or key.
 - **AG2, again, as an engine**: `waldiez run --engine ag2` (or `"engine": "ag2"` in the flow) runs
   a conversation on AG2's own workflow, with `pip install "waldiez[ag2]"`, here or on wactorz:
-  [On AG2](docs/running.md#on-ag2). `waldiez export --engine ag2` writes a flow out as AG2 code
-  that runs without waldiez.
+  [On AG2](docs/running.md#on-ag2).
+- **`waldiez export`**: a flow as Python code that runs without waldiez, its agents and routing
+  there to change, on wactorz or (`--engine ag2`) on AG2:
+  [As code](docs/running.md#as-code-export).
 - **Notebooks**: `waldiez.start` draws a run in the cell as it goes.
-- **wactorz**: an exported flow is an agent that takes its input from a topic, a schedule or
-  another agent. The dashboard gets a tab that draws its flows and their runs.
+- **wactorz**: a flow exported with `--agent` is an agent that takes its input from a topic,
+  a schedule or another agent. The dashboard gets a tab that draws its flows and their runs.
 - **The file**: plain JSON with a published [schema](waldiez/flow/schema), checked before
   anything runs. `waldiez validate` says what is wrong, and where.
 - **Tools**: Python functions, MCP servers, and those registered by a package.

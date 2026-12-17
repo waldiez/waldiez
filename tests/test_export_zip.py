@@ -55,7 +55,7 @@ def test_the_zip_holds_what_export_writes_under_the_agents_name(tmp_path: Path) 
     raw = with_tools(tmp_path)
     made = zipped(raw, origin=tmp_path)
     assert (made.file, made.warnings) == ("draft-review.zip", [])
-    folder = export(raw, tmp_path / "out", origin=tmp_path).folder
+    folder = export(raw, tmp_path / "out", origin=tmp_path, agent=True).folder
     written = {
         f"draft-review/{path.relative_to(folder).as_posix()}": path.read_bytes()
         for path in folder.rglob("*")

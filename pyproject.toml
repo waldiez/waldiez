@@ -250,25 +250,27 @@ layers = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "Inside the export: the folder, the AG2 code, then what its files say, then the agent class"
+name = "Inside the export: the folder, each framework's code, then what its files say"
 type = "layers"
 containers = ["waldiez.export"]
 layers = [
     "folder",
-    "ag2_folder",
-    "ag2_graphs",
-    "ag2_agents",
+    "code_folder",
+    "wactorz_agent | wactorz_routes | ag2_graphs",
+    "code_texts",
+    "flows",
+    "agents",
+    "copied",
     "code",
     "texts",
     "bind | errors",
 ]
 
 [[tool.importlinter.contracts]]
-name = "What is copied into an exported AG2 folder runs without waldiez"
+name = "What is copied into exported code runs without waldiez"
 type = "forbidden"
 source_modules = ["waldiez.export._workflow"]
 forbidden_modules = [
-    "wactorz",
     "waldiez.agent",
     "waldiez.cli",
     "waldiez.command",
@@ -277,6 +279,34 @@ forbidden_modules = [
     "waldiez.flow",
     "waldiez.tools",
 ]
+
+[[tool.importlinter.contracts]]
+name = "What is copied into exported code loads its own framework only"
+type = "layers"
+containers = ["waldiez.export._workflow"]
+layers = [
+    "ag2 | wactorz",
+    "runs",
+    "terminal",
+    "servers | replies | beside",
+    "parts",
+    "templates",
+]
+
+[[tool.importlinter.contracts]]
+name = "Exported AG2 code never loads wactorz"
+type = "forbidden"
+source_modules = [
+    "waldiez.export._workflow.ag2",
+    "waldiez.export._workflow.beside",
+    "waldiez.export._workflow.parts",
+    "waldiez.export._workflow.replies",
+    "waldiez.export._workflow.runs",
+    "waldiez.export._workflow.servers",
+    "waldiez.export._workflow.templates",
+    "waldiez.export._workflow.terminal",
+]
+forbidden_modules = ["wactorz"]
 
 [[tool.importlinter.contracts]]
 name = "Inside the command: the package, its commands, the terminal, then the app"

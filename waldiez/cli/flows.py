@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""``waldiez validate`` and ``waldiez export``: a flow checked, or written out as an agent."""
+"""``waldiez validate`` and ``waldiez export``: a flow checked, or written out as a folder."""
 
 import json
 import os
@@ -71,6 +71,13 @@ def validate(
 #: How each way of loading a flow is said after the result.
 AS_WORDS: dict[DeployPath, str] = {"data": "on the flow runner", "export": "as an export"}
 
+#: How code of each engine's is said.
+CODE_FOR: dict[EngineName, str] = {
+    "wactorz": "code on wactorz",
+    "ag2": "AG2 code",
+    "langgraph": "LangGraph code",
+}
+
 ExportTo = Annotated[
     Path | None,
     typer.Option(
@@ -79,14 +86,17 @@ ExportTo = Annotated[
 ]
 ModuleName = Annotated[
     str | None,
-    typer.Option("--module", help="The agent module's name (default: the agent's, snake case)."),
+    typer.Option(
+        "--module",
+        help="With --agent: its module's name (default: the agent's, snake case).",
+    ),
 ]
 AsAgent = Annotated[
     bool,
     typer.Option(
         "--agent",
-        help="For the AG2 engine: the agent for wactorz, which runs the flow on AG2, rather"
-        " than AG2 code of its own. For the native engine it is always the agent.",
+        help="The agent for wactorz that waldiez runs, on the flow's engine, rather than code"
+        " of its own: its runs go on after a restart, and the dashboard draws them.",
     ),
 ]
 Force = Annotated[bool, typer.Option("--force", help="Write over the folder's files.")]
@@ -96,8 +106,8 @@ Force = Annotated[bool, typer.Option("--force", help="Write over the folder's fi
     name="export",
     epilog=examples(
         "waldiez export review.waldiez",
-        "waldiez export review.waldiez -o agents/review --force",
-        "waldiez export review.waldiez --engine ag2   # AG2 code, no waldiez needed",
+        "waldiez export review.waldiez --engine ag2   # as AG2 code",
+        "waldiez export review.waldiez --agent -o agents/review --force",
     ),
 )
 def export_command(  # noqa: PLR0913, PLR0917  # each is one of the command's options
@@ -108,20 +118,20 @@ def export_command(  # noqa: PLR0913, PLR0917  # each is one of the command's op
     engine: EngineOption = None,
     agent: AsAgent = False,  # noqa: FBT002  # typer reads an option's default here
 ) -> None:
-    """Write a flow out as a folder that runs it here, and as an agent for wactorz.
+    """Write a flow out as code of its own: to run as it is, or to build on.
 
-    The folder holds the flow (flow.waldiez) and run.py, which runs it once in
-    this process; the agent's module (the flow inside it); the modules its
-    module tools import; requirements.txt, .env.example and a README. With
-    --engine ag2 it is AG2 code instead, which needs no waldiez to run. Exits
-    1, writing nothing, when the flow cannot be exported.
+    The folder has the flow's agents (agents.py), who speaks when (flow.py), a
+    script that runs it once (run.py) and a README, in the code of the flow's
+    engine (--engine: another one's). It needs no waldiez. With --agent it is
+    the agent that waldiez runs on wactorz instead. Exits 1, writing nothing,
+    when the flow cannot be exported.
     """
     try:
         done = export(flow, output, module=module, force=force, engine=engine, agent=agent)
     except (FlowError, ExportError) as refused:
         typer.echo(f"{flow}: not exported: {refused}", err=True)
         raise typer.Exit(1) from None
-    what = "AG2 code" if done.module == "" else done.module
+    what = CODE_FOR[done.engine] if done.module == "" else done.module
     typer.echo(f"{flow}: exported to {done.folder}/ as {what}")
     for name in done.written:
         typer.echo(f"  {name}")
