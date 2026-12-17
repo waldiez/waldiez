@@ -21,6 +21,9 @@ RUN bun install --frozen-lockfile && bun run build
 
 FROM docker.io/library/python:3.14-slim@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e
 
+# Debian's fixes since the base was made: a newer base brings them only when it is next built.
+RUN apt-get update && apt-get upgrade --yes && rm -rf /var/lib/apt/lists/*
+
 # The dependencies from the lockfile alone: their layer is most of the image, and is reused
 # until the lockfile changes. Installed as root, so what runs cannot rewrite its own code.
 WORKDIR /build
