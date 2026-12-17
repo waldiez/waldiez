@@ -56,13 +56,15 @@ async def on_both(
     lines: Mapping[str, list[Line]],
     picks: Mapping[str, list[str]] | None = None,
     tools: Mapping[str, Toolset] | None = None,
+    actors: Mapping[str, list[object]] | None = None,
 ) -> tuple[Scripts, FlowOutcome]:
     """``raw`` run on AG2 and natively on the same scripts: the AG2 run, the same as native's."""
-    native = scripted(raw, lines, picks)
+    native = scripted(raw, lines, picks, actors)
     expected = await native.native(tools).run({"text": "bees"})
-    run = scripted(raw, lines, picks)
+    run = scripted(raw, lines, picks, actors)
     outcome = await run.engine(tools).run({"text": "bees"})
     assert run.said() == native.said()
+    assert run.actors.sent == native.actors.sent
     assert (outcome.result, outcome.output, outcome.failure) == (
         expected.result,
         expected.output,
@@ -194,6 +196,7 @@ def picking(by: JsonObject, among: list[str] | None = None) -> JsonObject:
         "participants.fn",
         {"kind": "function", "name": "Fn", "tool": "t", "args": {"q": "say critic"}},
     )
+    put(raw, "participants.desk", {"kind": "agent", "name": "Desk", "actor": "desk"})
     return raw
 
 
@@ -204,13 +207,17 @@ def picking(by: JsonObject, among: list[str] | None = None) -> JsonObject:
         ({"participant": "critic"}, None),
         ({"participant": "pat"}, None),
         ({"participant": "fn"}, None),
+        ({"participant": "desk"}, None),
         ({"random": True}, ["critic"]),
     ],
-    ids=["model", "a-model-participant", "a-person", "a-function", "random"],
+    ids=["model", "a-model-participant", "a-person", "a-function", "an-actor", "random"],
 )
 async def test_a_pick_is_asked_as_natively(by: JsonObject, among: list[str] | None) -> None:
     lines: dict[str, list[Line]] = {"writer": ["v1"], "critic": ["critic", "ok"], "pat": ["Critic"]}
-    run, outcome = await on_both(picking(by, among), lines, {"judge": ["critic"]}, {"t": Lookup()})
+    actors: dict[str, list[object]] = {"desk": [" critic\n"]}
+    run, outcome = await on_both(
+        picking(by, among), lines, {"judge": ["critic"]}, {"t": Lookup()}, actors
+    )
     assert outcome.output != {}
     assert [e["speaker"] for e in run.said() if e["event"] == "turn"] == ["writer", "critic"]
 

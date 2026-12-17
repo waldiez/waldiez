@@ -32,9 +32,7 @@ def test_each_engine_refuses_what_it_does_not_run() -> None:
     put(raw, "participants.helper", {"kind": "agent", "name": "Helper", "actor": "helper"})
     flow = waldiez.load(raw).flow
     assert unsupported_on(flow, "wactorz", other_models=True) == []
-    on_ag2 = [str(p) for p in unsupported_on(flow, "ag2", other_models=True)]
-    actor = "/participants/helper"
-    assert on_ag2 == [f"{actor}: the AG2 engine does not run agent participants yet"]
+    assert unsupported_on(flow, "ag2", other_models=True) == []  # its extra is installed
     on_langgraph = [str(p) for p in unsupported_on(flow, "langgraph", other_models=True)]
     assert on_langgraph == ["/engine: the LangGraph engine is not built yet"]
     assert refusal("ag2") == "this flow needs what the AG2 engine does not run yet"

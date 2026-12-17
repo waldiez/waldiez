@@ -14,18 +14,13 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-import waldiez
 from tests.ag2_scripted import CALL_COST, Scripted, fixture_lines, fixture_picks, scripted
 from tests.conftest import CONFORMANCE, node, obj, read
-from waldiez.engine.ag2 import unsupported
 from waldiez.engine.native.runtime import REPLY_AGAIN, REPLY_AS_JSON
 from waldiez.flow.model import JsonObject
 
 if TYPE_CHECKING:
     from pydantic import JsonValue
-
-#: The fixtures this stage of the engine runs: what it refuses is listed by `unsupported`.
-RUNS = [p for p in CONFORMANCE if unsupported(waldiez.load(obj(read(p)["flow"])).flow) == []]
 
 
 def _list(value: object) -> list[JsonObject]:
@@ -50,11 +45,7 @@ def _stem(path: Path) -> str:
     return path.stem
 
 
-def test_this_stage_runs_some_of_them() -> None:
-    assert [p.stem for p in CONFORMANCE if p not in RUNS] == []
-
-
-@pytest.mark.parametrize("path", RUNS, ids=_stem)
+@pytest.mark.parametrize("path", CONFORMANCE, ids=_stem)
 async def test_fixture_takes_the_same_route_on_ag2(path: Path) -> None:
     fixture = read(path)
     run = scripted(obj(fixture["flow"]), fixture_lines(fixture), fixture_picks(fixture))

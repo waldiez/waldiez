@@ -5,9 +5,9 @@ A flow names its engine (``"engine"``; none is `DEFAULT_ENGINE`), and whoever
 runs it may name another (``--engine``), which wins (`engine_of`). Every engine
 asks people and calls models the same way, so what the native runtime refuses
 of those (options wactorz cannot show, models it was given no way to make) is
-refused on every engine; each then refuses what it does not run itself
-(`unsupported_on`). The AG2 engine is loaded only when a flow asks for it, and
-said to be missing when its extra is not installed.
+refused on every engine; then an engine not built yet (LangGraph) refuses the
+flow (`unsupported_on`). The AG2 engine runs the rest; it is said to be missing
+when its extra is not installed.
 """
 
 import importlib.util
@@ -46,13 +46,8 @@ def unsupported_on(flow: Flow, engine: EngineName, *, other_models: bool = False
     problems = unsupported(flow, other_models=other_models)
     if engine == "langgraph":
         problems.append(Problem("/engine", "the LangGraph engine is not built yet"))
-    elif engine == "ag2":
-        if importlib.util.find_spec("ag2") is None:
-            problems.append(Problem("/engine", f"the AG2 engine needs its extra: {AG2_EXTRA}"))
-        else:
-            from .ag2 import unsupported as on_ag2  # noqa: PLC0415  # only when asked for: an extra
-
-            problems += on_ag2(flow)
+    elif engine == "ag2" and importlib.util.find_spec("ag2") is None:
+        problems.append(Problem("/engine", f"the AG2 engine needs its extra: {AG2_EXTRA}"))
     return problems
 
 

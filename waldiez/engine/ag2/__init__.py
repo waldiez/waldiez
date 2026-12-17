@@ -6,14 +6,13 @@ its conversation passed turn to turn by an ``ag2.network`` workflow in memory,
 the routing as AG2's ``TransitionGraph`` (`graph`), its participants AG2 agents
 whose models are wactorz's (`models`). The run says what the native engine says
 (`waldiez.engine.events`), and takes the same route; what each turn is shown is
-AG2's own. `Ag2Engine` runs it (`engine`); `unsupported` lists what in a flow
-this stage of it does not run yet (`support`).
+AG2's own. `Ag2Engine` runs it (`engine`): all a flow may hold, but debug
+stepping, resume and replay, which a host refuses before the run.
 
 Needs the ``ag2`` extra (``pip install "waldiez[ag2]"``); nothing else in waldiez
 imports this package unless a run asks for it.
 """
 
 from .engine import START, Ag2Engine
-from .support import NOT_YET, unsupported
 
-__all__ = ["NOT_YET", "START", "Ag2Engine", "unsupported"]
+__all__ = ["START", "Ag2Engine"]

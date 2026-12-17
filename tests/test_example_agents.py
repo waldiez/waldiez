@@ -22,6 +22,11 @@ BEDS: dict[str, JsonValue] = {"tomatoes": 18, "lettuce": 55, "basil": 31}
 @pytest.fixture(name="ask")
 def greenhouse_agent(tmp_path: Path) -> Ask:
     """The gardener example's greenhouse, its state kept in ``tmp_path``."""
+    return greenhouse_at(tmp_path)
+
+
+def greenhouse_at(path: Path) -> Ask:
+    """The gardener example's greenhouse, its state kept in ``path``."""
     spec = importlib.util.spec_from_file_location(
         "greenhouse", EXAMPLES / "gardener" / "greenhouse.py"
     )
@@ -33,7 +38,7 @@ def greenhouse_agent(tmp_path: Path) -> Ask:
     declared = wactorz.spec_of(function)
     assert declared is not None
     assert declared.name == "greenhouse"
-    me = declared.build(persistence_dir=str(tmp_path))
+    me = declared.build(persistence_dir=str(path))
     return lambda message: function(message, me)
 
 

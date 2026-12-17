@@ -10,10 +10,6 @@ engine gives each participant one of its own:
   engine reads into its events.
 - `PersonConfig`: a `human` participant, as a model that asks the person
   (an `Operator`) its question and answers with what they said.
-- `FunctionConfig`: a `function` participant, as a model that calls its tool
-  with its arguments and answers with what it returned: its text, and the value
-  itself, with the tool it called, in the reply's metadata (which the engine's
-  adapter puts on the turn's packet).
 
 Both read what the turn sees (`Now`) from the engine, as the run stands when the
 turn begins, and what their participant may do in it from its `Seat`: hand off
@@ -22,9 +18,13 @@ the options), and, for a model, reply with an object matching its schema, asked
 again while it does not (twice at most), as natively. A model's tool calls go
 back to AG2, which calls the tools (`waldiez.engine.ag2.tools`) and asks again;
 a person's handoff or finish is a call of the same tool, made for them.
+
+A `function` or `agent` participant's turn calls its tool or asks its actor
+(`waldiez.engine.ag2.calls`); every config here and there is an `EngineConfig`.
 """
 
 import json
+from abc import ABC, abstractmethod
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, NoReturn, Self, cast
@@ -63,12 +63,12 @@ from waldiez.engine.native.runtime import (
 )
 from waldiez.engine.native.support import FINISH_OPTION, HAND_OFF_TO, own_options, person_options
 from waldiez.engine.runtime import TurnFailedError
-from waldiez.engine.tools import FINISH_TOOL, HANDOFF_TOOL, Toolset, ToolSpec
-from waldiez.flow.model import FunctionParticipant, HumanParticipant, JsonSchema
+from waldiez.engine.tools import FINISH_TOOL, HANDOFF_TOOL, ToolSpec
+from waldiez.flow.model import HumanParticipant, JsonSchema
 from waldiez.flow.replies import NAMED_PROBLEMS, mismatch
-from waldiez.flow.templates import Names, as_text, render, render_object
+from waldiez.flow.templates import Names, as_text, render
 
-from .graph import CALLED, EMPTY, VALUE
+from .graph import EMPTY
 from .tools import Voice
 
 if TYPE_CHECKING:
@@ -114,13 +114,50 @@ class Now:
     names: Names
     #: The last message as a person reads it: who said it, then what.
     said_last: str
+    #: The last message's text alone, as an actor is sent it.
+    text: str
 
 
 #: Reads what the turn about to be taken sees.
 Seeing = Callable[[], Awaitable[Now]]
 
 
-class CompleterConfig(ModelConfig):
+class EngineConfig(ModelConfig, ABC):
+    """An AG2 model config the engine makes: wactorz's model, a person, a tool, an actor.
+
+    None is one of AG2's providers or models, a call changes nothing in it (so
+    a copy is itself), and none has AG2's Files API.
+    """
+
+    @property
+    @override
+    def provider(self) -> ModelProvider:
+        """None of AG2's: wactorz chooses the provider, or it is not a model."""
+        raise NotImplementedError
+
+    @property
+    @override
+    def model(self) -> str | None:
+        """Not AG2's to know: wactorz's model, or not a model."""
+        return None
+
+    @override
+    def copy(self) -> Self:
+        """The same config: it holds nothing a call changes."""
+        return self
+
+    @override
+    def create_files_client(self) -> NoReturn:
+        """None: AG2's Files API is not one wactorz has."""
+        raise FilesAPIUnsupportedError(type(self).__name__)
+
+    @abstractmethod
+    @override
+    def create(self) -> LLMClient:
+        """The client a turn goes through."""
+
+
+class CompleterConfig(EngineConfig):
     """An AG2 model config whose calls go to a wactorz model."""
 
     def __init__(
@@ -137,32 +174,10 @@ class CompleterConfig(ModelConfig):
         self.meter: Meter = meter
         self.seat: Seat = Seat("") if seat is None else seat
 
-    @property
-    @override
-    def provider(self) -> ModelProvider:
-        """None of AG2's: wactorz chooses the provider."""
-        raise NotImplementedError
-
-    @property
-    @override
-    def model(self) -> str | None:
-        """Not AG2's to know: wactorz's model."""
-        return None
-
-    @override
-    def copy(self) -> Self:
-        """The same config: it holds nothing a call changes."""
-        return self
-
     @override
     def create(self) -> LLMClient:
         """The client an agent calls the model through."""
         return CompleterClient(self)
-
-    @override
-    def create_files_client(self) -> NoReturn:
-        """None: AG2's Files API is not one wactorz has."""
-        raise FilesAPIUnsupportedError(type(self).__name__)
 
 
 class CompleterClient(LLMClient):
@@ -249,7 +264,7 @@ class CompleterClient(LLMClient):
         return reply.content, calls
 
 
-class PersonConfig(ModelConfig):
+class PersonConfig(EngineConfig):
     """An AG2 model config whose turns a person takes, through the operator."""
 
     def __init__(
@@ -266,32 +281,10 @@ class PersonConfig(ModelConfig):
         self.seeing: Seeing = seeing
         self.seat: Seat = Seat(part.name) if seat is None else seat
 
-    @property
-    @override
-    def provider(self) -> ModelProvider:
-        """None: a person, not a model."""
-        raise NotImplementedError
-
-    @property
-    @override
-    def model(self) -> str | None:
-        """None: a person, not a model."""
-        return None
-
-    @override
-    def copy(self) -> Self:
-        """The same config: it holds nothing a turn changes."""
-        return self
-
     @override
     def create(self) -> LLMClient:
         """The client a person's turn goes through."""
         return PersonClient(self)
-
-    @override
-    def create_files_client(self) -> NoReturn:
-        """None: AG2's Files API is not one wactorz has."""
-        raise FilesAPIUnsupportedError(type(self).__name__)
 
 
 class PersonClient(LLMClient):
@@ -341,74 +334,6 @@ class PersonClient(LLMClient):
             if answer == FINISH_OPTION and seat.can_finish:
                 return _calls(FINISH_TOOL, {})
         return await _said(answer, context)
-
-
-class FunctionConfig(ModelConfig):
-    """An AG2 model config whose turns call a `function` participant's tool."""
-
-    def __init__(self, part: FunctionParticipant, toolset: Toolset, seeing: Seeing) -> None:
-        """``part``'s turns, each a call of ``toolset`` with its arguments rendered."""
-        super().__init__()
-        self.part: FunctionParticipant = part
-        self.toolset: Toolset = toolset
-        self.seeing: Seeing = seeing
-
-    @property
-    @override
-    def provider(self) -> ModelProvider:
-        """None: a function, not a model."""
-        raise NotImplementedError
-
-    @property
-    @override
-    def model(self) -> str | None:
-        """None: a function, not a model."""
-        return None
-
-    @override
-    def copy(self) -> Self:
-        """The same config: it holds nothing a turn changes."""
-        return self
-
-    @override
-    def create(self) -> LLMClient:
-        """The client a function's turn goes through."""
-        return FunctionClient(self)
-
-    @override
-    def create_files_client(self) -> NoReturn:
-        """None: AG2's Files API is not one wactorz has."""
-        raise FilesAPIUnsupportedError(type(self).__name__)
-
-
-class FunctionClient(LLMClient):
-    """A function's turn: its tool called once, as the native engine calls it."""
-
-    def __init__(self, config: FunctionConfig) -> None:
-        """A client of ``config``'s function."""
-        super().__init__()
-        self.config: FunctionConfig = config
-
-    @override
-    async def __call__(
-        self,
-        messages: Sequence[BaseEvent],  # a function reads its arguments only
-        context: ConversationContext,
-        *,
-        tools: Iterable[ToolSchema],  # AG2's signature
-        response_schema: ResponseProto[object] | None,  # AG2's signature
-        serializer: SerializerProto,  # AG2's signature
-    ) -> ModelResponse:
-        """What the tool returned, as text; the value itself, and the tool, in its metadata."""
-        config = self.config
-        now = await config.seeing()
-        arguments = render_object(config.part.call_args, now.names)
-        value = await config.toolset.call(str(config.toolset.specs[0]["name"]), arguments)
-        text = as_text(value)
-        said: dict[str, object] = {VALUE: value, CALLED: [config.part.tool]}
-        message = ModelMessage(text if text != "" else EMPTY, metadata=said)
-        await context.send(message)
-        return ModelResponse(message, usage=Usage())
 
 
 def chat(messages: Sequence[BaseEvent]) -> list[Message]:
@@ -520,8 +445,7 @@ async def _said(text: str, context: ConversationContext) -> ModelResponse:
 __all__ = [
     "CompleterClient",
     "CompleterConfig",
-    "FunctionClient",
-    "FunctionConfig",
+    "EngineConfig",
     "Meter",
     "Now",
     "PersonClient",

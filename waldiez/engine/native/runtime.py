@@ -209,20 +209,8 @@ class NativeRuntime:
 
     async def _agent(self, part: AgentParticipant, request: SpeakRequest) -> Reply:
         """An `agent` participant's turn: a task to its actor, whose reply is the turn."""
-        value = await self._ask_actor(part, {"text": _last_text(request.history)})
+        value = await ask_actor(self.asker, part, {"text": _last_text(request.history)})
         return Reply(text=as_text(value), value=value)
-
-    async def _ask_actor(self, part: AgentParticipant, payload: JsonValue) -> JsonValue:
-        """``payload`` sent to an `agent` participant's actor; its reply, as JSON."""
-        if self.asker is None:
-            raise UnsupportedTurnError.no_asker()
-        try:
-            got = await self.asker(part.actor, payload, part.timeout_s)
-        except TimeoutError:
-            raise TurnFailedError.actor_silent(part.name, part.actor) from None
-        except (LookupError, RuntimeError) as problem:  # missing, not taking tasks, or failed
-            raise TurnFailedError.actor_failed(part.name, part.actor, problem) from None
-        return _json(got)
 
     def _own_tools(self, part: LlmParticipant) -> dict[str, Toolset]:
         return {tid: self._toolset(tid) for tid in part.tools}
@@ -285,7 +273,7 @@ class NativeRuntime:
         if isinstance(part, FunctionParticipant):
             return Picked(as_text(await self._call_function(part, request.names)).strip())
         payload: JsonValue = {"text": _last_text(request.history), "among": list(request.among)}
-        return Picked(as_text(await self._ask_actor(part, payload)).strip())
+        return Picked(as_text(await ask_actor(self.asker, part, payload)).strip())
 
     async def _model_pick(
         self, model_id: str | None, prompts: list[str], request: ChooseRequest
@@ -335,6 +323,24 @@ class NativeRuntime:
 def _last_text(history: tuple[Entry, ...]) -> str:
     """The text of the last message, or nothing before the first."""
     return history[-1].text if history != () else ""
+
+
+async def ask_actor(asker: Asker | None, part: AgentParticipant, payload: JsonValue) -> JsonValue:
+    """``payload`` sent to an `agent` participant's actor through ``asker``; its reply, as JSON.
+
+    An actor that does not answer in time, is missing, is not taking tasks, or
+    answers with an error fails the turn (`TurnFailedError`); with no ``asker``
+    the turn cannot be made at all (`UnsupportedTurnError`).
+    """
+    if asker is None:
+        raise UnsupportedTurnError.no_asker()
+    try:
+        got = await asker(part.actor, payload, part.timeout_s)
+    except TimeoutError:
+        raise TurnFailedError.actor_silent(part.name, part.actor) from None
+    except (LookupError, RuntimeError) as problem:  # missing, not taking tasks, or failed
+        raise TurnFailedError.actor_failed(part.name, part.actor, problem) from None
+    return _json(got)
 
 
 def _json(value: object) -> JsonValue:
@@ -508,6 +514,7 @@ __all__ = [
     "REPLY_AS_JSON",
     "REPLY_RETRIES",
     "NativeRuntime",
+    "ask_actor",
     "completer_for",
     "describe",
     "model_params",

@@ -15,14 +15,11 @@ says nothing and routes to the one picked.
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from typing import NoReturn, Self
 
 from ag2.config.client import LLMClient
-from ag2.config.config import ModelConfig, ModelProvider
 from ag2.context import ConversationContext
 from ag2.events import BaseEvent, ModelMessage, ModelResponse
 from ag2.events.types import Usage
-from ag2.exceptions import FilesAPIUnsupportedError
 from ag2.response import ResponseProto
 from ag2.tools.schemas import ToolSchema
 from fast_depends.library.serializer import SerializerProto
@@ -41,6 +38,7 @@ from waldiez.flow.model import (
 from waldiez.flow.templates import as_text
 
 from .graph import CHOOSER, EMPTY, VALUE, WRITES
+from .models import EngineConfig
 from .tools import ROUTED
 
 
@@ -54,7 +52,7 @@ class Detoured:
     routing: dict[str, JsonValue]
 
 
-class DetourConfig(ModelConfig):
+class DetourConfig(EngineConfig):
     """An AG2 model config whose turn says what the engine found (`Detoured`)."""
 
     def __init__(self) -> None:
@@ -62,32 +60,10 @@ class DetourConfig(ModelConfig):
         super().__init__()
         self.said: Detoured = Detoured("", None, {})
 
-    @property
-    @override
-    def provider(self) -> ModelProvider:
-        """None: a sub-conversation, not a model."""
-        raise NotImplementedError
-
-    @property
-    @override
-    def model(self) -> str | None:
-        """None: a sub-conversation, not a model."""
-        return None
-
-    @override
-    def copy(self) -> Self:
-        """The same config: the engine gives it what to say."""
-        return self
-
     @override
     def create(self) -> LLMClient:
         """The client a sub-conversation's turn goes through."""
         return DetourClient(self)
-
-    @override
-    def create_files_client(self) -> NoReturn:
-        """None: AG2's Files API is not one wactorz has."""
-        raise FilesAPIUnsupportedError(type(self).__name__)
 
 
 class DetourClient(LLMClient):

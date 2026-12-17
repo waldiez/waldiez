@@ -4,27 +4,28 @@
 A pick is made when the agent that stands for picks in a channel is the next
 speaker (`waldiez.engine.ag2.detours`): by a model (an AG2 agent of its own,
 asked once with the native engine's words, `waldiez.engine.native.picks`), a
-person, or a function; a random pick is the engine's own. The engine checks the
-pick is one of the candidates.
+person, a function, or an actor (sent the last message's text and the
+candidates, as natively); a random pick is the engine's own. The engine checks
+the pick is one of the candidates.
 """
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import cast
+from typing import TYPE_CHECKING
 
 from ag2 import Agent
 
 from waldiez.engine.history import Labels, transcript
-from waldiez.engine.native import Completer, ModelResolver, Operator
+from waldiez.engine.native import Asker, Completer, ModelResolver, Operator
 from waldiez.engine.native.picks import person_question, pick_system, picked
-from waldiez.engine.native.runtime import completer_for
+from waldiez.engine.native.runtime import ask_actor, completer_for
 from waldiez.engine.native.support import UnsupportedTurnError
 from waldiez.engine.runtime import ChooseRequest, TurnFailedError
 from waldiez.engine.tools import Toolset
 from waldiez.flow.model import (
+    AgentParticipant,
     ByModel,
     Flow,
-    FunctionParticipant,
     HumanParticipant,
     LlmParticipant,
 )
@@ -32,6 +33,9 @@ from waldiez.flow.templates import as_text, render_object
 
 from .graph import EMPTY
 from .models import CompleterConfig, Meter
+
+if TYPE_CHECKING:
+    from pydantic import JsonValue
 
 #: The name of the agent a model is asked a pick as.
 PICKER = "picker"
@@ -46,6 +50,7 @@ class Picker:
     resolve: ModelResolver | None
     operator: Operator | None
     tools: Mapping[str, Toolset]
+    asker: Asker | None
 
     async def pick(self, request: ChooseRequest, meter: Meter) -> str:
         """Who ``request.by`` picks among ``request.among`` (checked by the engine)."""
@@ -58,11 +63,14 @@ class Picker:
             return await self._model_pick(part.model, [prompt], request, meter)
         if isinstance(part, HumanParticipant):
             return await self._person_pick(part, request)
-        function = cast("FunctionParticipant", part)  # an actor's is refused
-        toolset = self.tools.get(function.tool)
+        if isinstance(part, AgentParticipant):
+            text = request.history[-1].text if request.history != () else ""
+            payload: JsonValue = {"text": text, "among": list(request.among)}
+            return as_text(await ask_actor(self.asker, part, payload)).strip()
+        toolset = self.tools.get(part.tool)
         if toolset is None:
-            raise UnsupportedTurnError.missing_tool(function.tool)
-        args = render_object(function.call_args, request.names)
+            raise UnsupportedTurnError.missing_tool(part.tool)
+        args = render_object(part.call_args, request.names)
         return as_text(await toolset.call(str(toolset.specs[0]["name"]), args)).strip()
 
     async def _model_pick(

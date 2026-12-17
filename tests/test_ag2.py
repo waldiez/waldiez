@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The AG2 engine: routing as AG2's graph, people, ends, and what it refuses."""
+"""The AG2 engine: routing as AG2's graph, people, ends, and what it runs."""
 
 from typing import TYPE_CHECKING, cast
 
@@ -10,20 +10,25 @@ from ag2.exceptions import FilesAPIUnsupportedError
 import waldiez
 from tests.ag2_scripted import Line, People, Scripted, scripted
 from tests.conftest import put
-from waldiez.engine.ag2 import NOT_YET, unsupported
+from waldiez.engine.ag2.calls import ActorConfig, FunctionConfig
 from waldiez.engine.ag2.detours import DetourConfig
 from waldiez.engine.ag2.graph import EMPTY, ended
 from waldiez.engine.ag2.models import (
     CompleterConfig,
-    FunctionConfig,
     Meter,
     Now,
     PersonConfig,
     chat,
 )
+from waldiez.engine.engines import unsupported_on
 from waldiez.engine.native import Question
 from waldiez.engine.native.support import UnsupportedTurnError
-from waldiez.flow.model import FunctionParticipant, HumanParticipant, JsonObject
+from waldiez.flow.model import (
+    AgentParticipant,
+    FunctionParticipant,
+    HumanParticipant,
+    JsonObject,
+)
 
 if TYPE_CHECKING:
     from pydantic import JsonValue
@@ -229,14 +234,16 @@ def test_messages_reach_the_model_one_per_turn() -> None:
 
 def test_the_configs_are_wactorzs_not_ag2s() -> None:
     async def seeing() -> Now:
-        return Now({}, "")
+        return Now({}, "", "")
 
     model = CompleterConfig(Scripted([""]), {}, Meter())
     pat = HumanParticipant(kind="human", name="Pat")
     person = PersonConfig(pat, People({"pat": ["hi"]}, {}), seeing)
     check = FunctionParticipant(kind="function", name="Check", tool="t")
     function = FunctionConfig(check, cast("Toolset", object()), seeing)
-    for config in (model, person, function, DetourConfig()):
+    desk = AgentParticipant(kind="agent", name="Desk", actor="desk")
+    actor = ActorConfig(desk, None, seeing)
+    for config in (model, person, function, actor, DetourConfig()):
         assert (config.model, config.copy()) == (None, config)
         with pytest.raises(NotImplementedError):
             _ = config.provider
@@ -249,7 +256,7 @@ def test_ag2s_own_turn_cap_is_the_conversations() -> None:
     assert EMPTY == "\u200b"
 
 
-def test_what_this_stage_does_not_run_is_said_where_it_is() -> None:
+def test_all_a_flow_may_hold_runs_on_ag2() -> None:
     raw = doc({"transitions": [], "default": {"kind": "round_robin"}})
     flow_settings: JsonObject = {"name": "x", "entry": "c", "then": ["d"], "max_run_turns": 9}
     raw["agent"] = flow_settings
@@ -283,10 +290,7 @@ def test_what_this_stage_does_not_run_is_said_where_it_is() -> None:
             },
         ],
     )
-    found = {p.pointer: p.message for p in unsupported(waldiez.load(raw).flow)}
-    assert found == {
-        "/participants/fn": NOT_YET.format("agent participants"),
-    }
+    assert unsupported_on(waldiez.load(raw).flow, "ag2", other_models=True) == []
 
 
 async def test_a_named_participant_speaks_next_even_after_itself() -> None:

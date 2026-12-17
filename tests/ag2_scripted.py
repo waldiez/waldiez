@@ -118,6 +118,29 @@ class People:
 
 
 @dataclass
+class Actors:
+    """Each actor answers with its scripted replies in turn (an exception: raised).
+
+    It keeps what each was sent: the actor, the payload and the timeout.
+    """
+
+    replies: dict[str, list[object]]
+    sent: list[tuple[str, "JsonValue", float | None]] = field(
+        default_factory=list[tuple[str, "JsonValue", float | None]]
+    )
+
+    async def __call__(self, actor: str, payload: "JsonValue", timeout_s: float | None) -> object:
+        """The actor's next reply, after its last one."""
+        seen = sum(1 for sent in self.sent if sent[0] == actor)
+        self.sent.append((actor, payload, timeout_s))
+        replies = self.replies[actor]
+        reply = replies[min(seen, len(replies) - 1)]
+        if isinstance(reply, BaseException):
+            raise reply
+        return reply
+
+
+@dataclass
 class Scripts:
     """A flow made to run scripted: its models and its people."""
 
@@ -126,6 +149,7 @@ class Scripts:
     people: People
     #: The models that pick a speaker (``choose``), by their ids.
     pickers: dict[str, Scripted] = field(default_factory=dict[str, Scripted])
+    actors: Actors = field(default_factory=lambda: Actors({}))
     events: list[Event] = field(default_factory=list[Event])
 
     def resolve(self, mid: str, _model: Model) -> Completer:
@@ -139,12 +163,14 @@ class Scripts:
     def engine(self, tools: Mapping[str, Toolset] | None = None) -> Ag2Engine:
         """The AG2 engine on these scripts, with the flow's ``tools``."""
         given: Mapping[str, Toolset] = {} if tools is None else tools
-        return Ag2Engine(self.flow, None, self.resolve, self.people, self.listen, given)
+        return Ag2Engine(
+            self.flow, None, self.resolve, self.people, self.listen, given, asker=self.actors
+        )
 
     def native(self, tools: Mapping[str, Toolset] | None = None) -> Engine:
         """The native engine on these scripts, with the flow's ``tools``: to compare with."""
         given: Mapping[str, Toolset] = {} if tools is None else tools
-        runtime = NativeRuntime(self.flow, None, self.resolve, given, self.people)
+        runtime = NativeRuntime(self.flow, None, self.resolve, given, self.people, self.actors)
         return Engine(self.flow, runtime, self.listen)
 
     def said(self) -> list[JsonObject]:
@@ -160,10 +186,12 @@ def scripted(
     doc: JsonObject,
     lines: Mapping[str, list[Line]],
     picks: Mapping[str, list[str]] | None = None,
+    actors: Mapping[str, list[object]] | None = None,
 ) -> Scripts:
     """``doc``'s flow with a model of its own per `llm` participant, saying ``lines``.
 
-    ``picks``: each model that picks a speaker, by its id, saying its picks.
+    ``picks``: each model that picks a speaker, by its id, saying its picks;
+    ``actors``: each actor, by its name, answering with its replies.
     """
     raw = obj(cast("JsonValue", json.loads(json.dumps(doc))))
     models = obj(raw.setdefault("models", {}))
@@ -184,7 +212,8 @@ def scripted(
     for mid, picked in given.items():
         models[mid] = {"provider": "openai", "model": mid}
         pickers[mid] = Scripted(list[Line](picked))
-    return Scripts(waldiez.load(raw).flow, llms, People(people, names), pickers)
+    replies = Actors({} if actors is None else dict(actors))
+    return Scripts(waldiez.load(raw).flow, llms, People(people, names), pickers, replies)
 
 
 def fixture_picks(fixture: JsonObject) -> dict[str, list[str]]:

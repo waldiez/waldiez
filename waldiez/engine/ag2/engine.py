@@ -3,8 +3,9 @@
 
 Each conversation opens a hub of its own (a `MemoryKnowledgeStore`, a `LocalLink`:
 nothing leaves the process) and registers an AG2 agent per participant, whose
-model is one of wactorz's or a person (`waldiez.engine.ag2.models`), with the
-tools it is offered: the flow's, and its handoff and finish
+model is one of wactorz's or a person (`waldiez.engine.ag2.models`), or a
+tool or another wactorz actor (`waldiez.engine.ag2.calls`), with the tools it
+is offered: the flow's, and its handoff and finish
 (`waldiez.engine.ag2.tools`). The conversation's start is an agent too, the
 channel's creator: it opens the workflow with the routing as AG2's graph
 (`waldiez.engine.ag2.graph`) and posts the opening message. AG2 then passes the
@@ -51,7 +52,7 @@ from waldiez.engine.core import Failure, FlowOutcome
 from waldiez.engine.ends import EndedError
 from waldiez.engine.events import DoneEvent, EndEvent, Event, Listener, SpeakingEvent, TurnEvent
 from waldiez.engine.history import Labels, transcript
-from waldiez.engine.native import Completer, ModelResolver, Operator
+from waldiez.engine.native import Asker, Completer, ModelResolver, Operator
 from waldiez.engine.native.runtime import (
     DEFAULT_SUMMARY_PROMPT,
     REPLY_AS_JSON,
@@ -62,6 +63,7 @@ from waldiez.engine.native.support import UnsupportedTurnError
 from waldiez.engine.runtime import ChooseRequest, Entry, TurnFailedError
 from waldiez.engine.tools import Toolset
 from waldiez.flow.model import (
+    AgentParticipant,
     ByRandom,
     Choose,
     Conversation,
@@ -76,11 +78,12 @@ from waldiez.flow.model import (
 from waldiez.flow.templates import Names, as_text, render, render_object
 
 from .adapter import Adapter, Plan
+from .calls import ActorConfig, FunctionConfig
 from .channel import Closed, Detour, Failed, Feed, Run, bookkeeping, ignored
 from .detours import DetourConfig, Detoured, returning
 from .graph import CHOOSER, EMPTY, VALUE, Setting, ended, graph, turn_text
 from .graph import Detour as GraphDetour
-from .models import CompleterConfig, FunctionConfig, Meter, Now, PersonConfig, Seat
+from .models import CompleterConfig, Meter, Now, PersonConfig, Seat
 from .picks import PICKER, Picker
 from .tools import RoutingTool, flow_tools
 
@@ -100,8 +103,8 @@ class Ag2Engine:
     """Runs a loaded flow's sequence on AG2; what `waldiez.engine.Engine` is natively.
 
     ``system`` and ``resolve`` give the models (`waldiez.engine.native.completer_for`),
-    ``operator`` asks the people. The flow is one `waldiez.engine.ag2.unsupported`
-    finds nothing in.
+    ``operator`` asks the people, ``asker`` the actors. The flow is one
+    `waldiez.engine.engines.unsupported_on` finds nothing in on AG2.
     """
 
     flow: Flow
@@ -111,6 +114,8 @@ class Ag2Engine:
     listener: Listener | None = None
     #: The flow's tools by id, open (`waldiez.tools.load.resolve`, `open_tools`).
     tools: Mapping[str, Toolset] = field(default_factory=dict[str, Toolset])
+    #: Asks an `agent` participant's actor (``me.ask``); None refuses such turns.
+    asker: Asker | None = None
     #: Picks a ``random`` choice's speaker.
     rng: random.Random = field(default_factory=random.Random)
     #: What the run has cost so far: every event's ``cost_usd``.
@@ -266,16 +271,17 @@ class Ag2Engine:
         elif isinstance(part, FunctionParticipant):
             config = FunctionConfig(part, self._toolset(part.tool), seeing)
             agent = Agent(part.name, config=config)
+        elif isinstance(part, AgentParticipant):
+            agent = Agent(part.name, config=ActorConfig(part, self.asker, seeing))
         else:
-            llm = cast("LlmParticipant", part)  # the others are refused
-            for tid in llm.tools:
+            for tid in part.tools:
                 toolset = self._toolset(tid)
                 own |= {str(spec["name"]): tid for spec in toolset.specs}
                 tools += flow_tools([toolset])
-            completer, params = completer_for(self.flow, llm.model, self.system, self.resolve)
+            completer, params = completer_for(self.flow, part.model, self.system, self.resolve)
             agent = Agent(
                 part.name,
-                self._system(run, llm),
+                self._system(run, part),
                 config=CompleterConfig(completer, params, run.meter, seat),
                 tools=tools,
             )
@@ -456,7 +462,9 @@ class Ag2Engine:
                 tuple(run.history),
                 run.names(),
             )
-            picker = Picker(self.flow, self.system, self.resolve, self.operator, self.tools)
+            picker = Picker(
+                self.flow, self.system, self.resolve, self.operator, self.tools, self.asker
+            )
             try:
                 pid = await picker.pick(request, run.meter)
             except TurnFailedError as failed:  # one who picks and cannot, as one who speaks
@@ -494,7 +502,7 @@ class Ag2Engine:
         said = (
             entry.text if entry.kind == "start" else f"{self.labels.speaker(entry)}: {entry.text}"
         )
-        return Now(run.names(), said)
+        return Now(run.names(), said, entry.text)
 
     def _names(self, run: Run, packet: Envelope) -> Names:
         """The names a template renders with once ``packet``'s turn is taken (native's)."""
