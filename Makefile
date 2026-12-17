@@ -1,7 +1,7 @@
 .PHONY: help install-dev hooks lock fmt lint test build docs docs-check docs-serve check md-lint \
 	lint-ci tool-image \
 	py-fmt py-lint py-lines py-imports py-typecheck py-test py-check \
-	e2e-setup e2e try-examples package package-check image image-check image-scan \
+	e2e-setup e2e try-examples export-examples package package-check image image-check image-scan \
 	js-install js-fmt js-lint js-test js-build js-check dev py-dev edit-build site-dev
 
 # ── Windows ───────────────────────────────────────────────────────────────────
@@ -74,6 +74,7 @@ help:
 	@echo "e2e-setup     what e2e needs, once: its extra, and a browser"
 	@echo "e2e           what a person does with waldiez, on the real thing (e2e/README.md)"
 	@echo "try-examples  every example on a real model, judged: it costs (EXAMPLES=, LLM=, MODEL=, ENGINE=, MOST_USD=)"
+	@echo "export-examples  every example as code, into its exported/<engine>/, which git ignores (EXAMPLES=, ENGINE=)"
 	@echo "package       what a release uploads, into dist/; package-check installs and tries it"
 	@echo "image         the container image (CONTAINERS=docker|podman, IMAGE=); image-check tries it too, image-scan"
 	@echo "              looks it up for known vulnerabilities (trivy)"
@@ -205,6 +206,20 @@ image-scan:
 try-examples:
 	$(PY) -m e2e.try_examples $(EXAMPLES) --most-usd $(MOST_USD) \
 		$(if $(LLM),--llm $(LLM)) $(if $(MODEL),--model $(MODEL)) $(if $(ENGINE),--engine $(ENGINE))
+
+# Each example as code, for every engine or ENGINE= alone, all of them or those EXAMPLES= names.
+# What was there is written over. One that asks wactorz agents is code on wactorz only.
+export-examples:
+	@for name in $(if $(EXAMPLES),$(EXAMPLES),$(notdir $(patsubst %/,%,$(wildcard examples/*/)))); do \
+		for engine in $(if $(ENGINE),$(ENGINE),wactorz ag2 langgraph); do \
+			flow=examples/$$name/$$name.waldiez; out=examples/$$name/exported/$$engine; \
+			if [ $$engine != wactorz ] && grep -Eqs '"kind": *"agent"' $$flow; then \
+				echo "$$name: not for $$engine, it asks wactorz agents"; continue; \
+			fi; \
+			$(VENV_BIN)/waldiez export $$flow --engine $$engine -o $$out --force >/dev/null || exit 1; \
+			echo "$$out"; \
+		done; \
+	done
 
 # ── frontend ──────────────────────────────────────────────────────────────────
 

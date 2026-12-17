@@ -20,7 +20,11 @@ To have one as Python code, to read, run or build on, export it:
 cd examples/reflection
 waldiez export reflection.waldiez -o exported/wactorz
 waldiez export reflection.waldiez --engine ag2 -o exported/ag2
+waldiez export reflection.waldiez --engine langgraph -o exported/langgraph
 ```
+
+In a clone, `make export-examples` does it for every example (`EXAMPLES=reflection` for one,
+`ENGINE=langgraph` for one engine).
 
 Each folder is whole, a project of its own: its README says how to run it, use its agents and
 change it. [As code](../docs/running.md#as-code-export) says more. Git ignores `exported/` here:
