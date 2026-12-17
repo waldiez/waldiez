@@ -17,7 +17,10 @@
   "tools": {
     "web_search": {
       "kind": "module",
-      "ref": "tools:web_search"
+      "ref": "tools:web_search",
+      "requires": [
+        "aiohttp>=3.13.3"
+      ]
     }
   },
   "participants": {

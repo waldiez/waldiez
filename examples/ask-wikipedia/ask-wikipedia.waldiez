@@ -17,11 +17,17 @@
   "tools": {
     "search_wikipedia": {
       "kind": "module",
-      "ref": "tools:search_wikipedia"
+      "ref": "tools:search_wikipedia",
+      "requires": [
+        "aiohttp>=3.13.3"
+      ]
     },
     "read_page": {
       "kind": "module",
-      "ref": "tools:read_page"
+      "ref": "tools:read_page",
+      "requires": [
+        "aiohttp>=3.13.3"
+      ]
     }
   },
   "participants": {

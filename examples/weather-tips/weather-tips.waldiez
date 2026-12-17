@@ -16,7 +16,10 @@
   "tools": {
     "get_forecast": {
       "kind": "module",
-      "ref": "tools:get_forecast"
+      "ref": "tools:get_forecast",
+      "requires": [
+        "aiohttp>=3.13.3"
+      ]
     }
   },
   "participants": {

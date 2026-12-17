@@ -18,11 +18,17 @@
   "tools": {
     "rates": {
       "kind": "module",
-      "ref": "tools:exchange_rates"
+      "ref": "tools:exchange_rates",
+      "requires": [
+        "aiohttp>=3.13.3"
+      ]
     },
     "draw": {
       "kind": "module",
-      "ref": "tools:draw"
+      "ref": "tools:draw",
+      "requires": [
+        "aiohttp>=3.13.3"
+      ]
     }
   },
   "participants": {

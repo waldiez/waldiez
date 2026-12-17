@@ -17,7 +17,10 @@
   "tools": {
     "get_news": {
       "kind": "module",
-      "ref": "tools:get_news"
+      "ref": "tools:get_news",
+      "requires": [
+        "aiohttp>=3.13.3"
+      ]
     }
   },
   "participants": {

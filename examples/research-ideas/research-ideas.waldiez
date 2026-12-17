@@ -16,7 +16,10 @@
   "tools": {
     "search_papers": {
       "kind": "module",
-      "ref": "tools:search_papers"
+      "ref": "tools:search_papers",
+      "requires": [
+        "aiohttp>=3.13.3"
+      ]
     }
   },
   "participants": {
