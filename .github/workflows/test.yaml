@@ -4,6 +4,8 @@ on:
   push:
     branches: [main, dev]
   pull_request:
+  # `main` has a merge queue: what it is about to merge is tested as it will be.
+  merge_group:
   # A release runs all of this first (publish.yaml).
   workflow_call:
 
