@@ -8,8 +8,11 @@ import urllib.request
 import uuid
 from pathlib import Path
 
+import pytest
+
 from e2e.looking import Watched
 from e2e.stack import FLOWS, READY_S, answering, copies, free_port, program, settings
+from waldiez.engine.engines import ENGINES
 
 CONTAINERS = os.environ.get("CONTAINERS", "docker")
 IMAGE = os.environ.get("IMAGE", "waldiez:local")
@@ -31,9 +34,10 @@ def environ() -> dict[str, str]:
     return settings() | kept
 
 
-async def test_a_flow_in_the_folder_is_run(tmp_path: Path) -> None:
+@pytest.mark.parametrize("engine", ENGINES)
+async def test_a_flow_in_the_folder_is_run(engine: str, tmp_path: Path) -> None:
     _ = list(copies(FLOWS / "review.waldiez", into=tmp_path))
-    run = ("waldiez", "run", "review.waldiez", "--llm", "fake", "-i", "hi")
+    run = ("waldiez", "run", "review.waldiez", "--engine", engine, "--llm", "fake", "-i", "hi")
     command = [*running(tmp_path, "-e", "LLM_FAKE_SCRIPT"), *run]
     async with asyncio.timeout(120), program(*command, env=environ(), cwd=tmp_path) as process:
         out, _ = await process.communicate()

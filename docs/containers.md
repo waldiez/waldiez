@@ -33,7 +33,8 @@ docker run --rm -it --user "$(id -u):$(id -g)" \
   waldiez run examples/reflection/reflection.waldiez -i "A post about bees."
 ```
 
-`validate` and `export` go the same way. A module tool's own packages are not in the image:
+`validate` and `export` go the same way. Every engine is in the image: a flow runs on its own, or on
+the one `--engine` names. A module tool's own packages are not in the image:
 build one from it that installs them.
 
 ```dockerfile

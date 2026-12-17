@@ -30,7 +30,7 @@ WORKDIR /build
 COPY pyproject.toml uv.lock ./
 RUN --mount=from=uv,source=/uv,target=/bin/uv \
     uv export --quiet --frozen --no-emit-project --extra llm --extra mcp --extra cron \
-        --format requirements.txt --output-file requirements.txt \
+        --extra ag2 --extra langgraph --format requirements.txt --output-file requirements.txt \
     && pip install --no-cache-dir --require-hashes -r requirements.txt
 
 COPY README.md LICENSE NOTICE.md ./
