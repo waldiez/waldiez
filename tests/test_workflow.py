@@ -398,3 +398,14 @@ def test_conditions_are_laid_out_in_lines_of_at_most_100_characters() -> None:
     call = if_line(Made("turn.says", ("word " * 20,)), 1)
     assert call == f"if turn.says(\n        {literal('word ' * 18)}"[:20] + call[20:]
     assert max(len(line) for line in f"{long}\n{call}".splitlines()) <= WIDTH
+
+
+def test_what_a_run_reads_and_writes_is_utf8_on_any_code_page() -> None:
+    piped = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+    console = io.TextIOWrapper(io.BytesIO(), encoding="UTF8")
+    captured = io.StringIO()  # what a test or a notebook gives: left as it is
+    terminal.in_utf8(piped, console, captured)
+    _ = piped.write("── é")
+    piped.flush()
+    assert piped.buffer.getvalue() == "── é".encode()
+    assert console.encoding == "UTF8"

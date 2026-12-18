@@ -2,6 +2,8 @@
 """A run at the terminal: its turns printed, a person asked, its input read."""
 
 import asyncio
+import codecs
+import io
 import json
 import sys
 import threading
@@ -130,8 +132,21 @@ class Runs(Protocol):
         ...
 
 
+def in_utf8(*streams: object) -> None:
+    """``streams`` read and written as UTF-8, whatever the system's code page.
+
+    A pipe or a file on Windows has its code page (cp1252, say), which cannot write a
+    heading's ``──`` or most names: the run would break on its first turn. The console
+    and other systems are UTF-8 already.
+    """
+    for stream in streams:
+        if isinstance(stream, io.TextIOWrapper) and codecs.lookup(stream.encoding).name != "utf-8":
+            stream.reconfigure(encoding="utf-8")
+
+
 def main(flow: Runs) -> NoReturn:
     """Run ``flow`` once on the script's argument, and exit: 0 when it ends in success, else 1."""
+    in_utf8(sys.stdin, sys.stdout, sys.stderr)
     try:
         given = read_input(flow.input_schema, sys.argv[1] if len(sys.argv) > 1 else None)
         done = asyncio.run(flow.run(given, show))
@@ -142,4 +157,4 @@ def main(flow: Runs) -> NoReturn:
     sys.exit(0 if done["outcome"] == "success" else 1)
 
 
-__all__ = ["NoInputError", "Terminal", "main", "read_input", "show"]
+__all__ = ["NoInputError", "Terminal", "in_utf8", "main", "read_input", "show"]
