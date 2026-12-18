@@ -70,6 +70,8 @@ async def drawn(code: str, answer: str = "run") -> dict[str, object]:
 @pytest.fixture(name="docker")
 def _docker(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """The stand-in, first on the path; the charts go to a folder of the test's own."""
+    if sys.platform == "win32":
+        pytest.skip("the stand-in for docker is a shell script")
     program = tmp_path / "bin" / "docker"
     program.parent.mkdir()
     _ = program.write_text(DOCKER.replace("{python}", sys.executable), "utf-8")

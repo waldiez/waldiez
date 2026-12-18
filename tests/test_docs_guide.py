@@ -73,7 +73,9 @@ def test_every_image_a_page_shows_is_there_and_every_one_there_is_shown() -> Non
     # A light screenshot is shown with its dark twin (docs/screenshots.py makes both).
     twins = {path.replace("-light.", "-dark.") for path in shown if "-light." in path}
     assets = ROOT / "docs" / "assets"
-    there = {str(path.relative_to(ROOT / "docs")) for path in assets.rglob("*") if path.is_file()}
+    there = {
+        path.relative_to(ROOT / "docs").as_posix() for path in assets.rglob("*") if path.is_file()
+    }
     assert shown | twins == there
 
 

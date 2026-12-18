@@ -2,6 +2,7 @@
 """The folder `waldiez edit` opened: its flow files by name, and nothing outside it."""
 
 import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -101,6 +102,7 @@ def test_a_name_taken_while_writing_is_not_replaced(
 GROUP_READS = 0o640
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows files have no such modes")
 def test_a_file_keeps_its_permissions_and_a_new_one_gets_a_new_files(tmp_path: Path) -> None:
     folder = Folder(tmp_path)
     shared = tmp_path / "shared.waldiez"

@@ -133,17 +133,21 @@ def written(folder: Path, files: dict[str, str]) -> Path:
     return folder
 
 
+#: What a run needs of the environment to find its programs and its home, on any system.
+HOMES = frozenset({"PATH", "HOME", "SYSTEMROOT", "USERPROFILE", "HOMEDRIVE", "HOMEPATH"})
+
+
 def run_py(
     folder: Path, provider: Provider, *args: str, typed: str = "", engine: str = "ag2"
 ) -> subprocess.CompletedProcess[str]:
     """``folder``'s run.py from elsewhere, with no waldiez, its model ``provider``'s."""
     lines = f"LLM_PROVIDER=openai\nLLM_MODEL=m\nLLM_API_KEY=k\nOPENAI_URL={provider.url}\n"
     _ = (folder / ".env").write_text(lines, "utf-8")
-    kept = {k: v for k, v in os.environ.items() if k in {"PATH", "HOME", "SYSTEMROOT"}}
+    kept = {k: v for k, v in os.environ.items() if k in HOMES}
     return subprocess.run(  # noqa: S603  # this Python, on the folder just written
         [sys.executable, "-c", WITHOUT, MISSING[engine], str(folder / "run.py"), *args],
         capture_output=True,
-        text=True,
+        encoding="utf-8",  # what run.py writes, wherever it writes to
         input=typed,
         env=kept,
         cwd=folder.parent,
