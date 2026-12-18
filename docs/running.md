@@ -30,9 +30,15 @@ A flow's `system` model is the one wactorz's settings name:
 | `LLM_API_KEY` | its key (Ollama takes none) |
 
 They are read from the environment, or a `.env` file, whose values the environment's own
-win over. `--llm` and `--model` name them for one run. The `fake` provider answers every
-turn itself, so a flow can be tried with no model and no key, here or on wactorz. A
-flow's other models read their provider's own key (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`…).
+win over. `--llm` and `--model` name them for one run. A flow's other models read their
+provider's own key (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`…).
+
+The `fake` provider answers every turn itself, for every model the flow names, so a flow can
+be tried with no model and no key, here or on wactorz: nothing is called, whatever keys are
+set. It answers a pick of who speaks next with each candidate in turn, and a reply that must
+match a JSON Schema with the simplest object it takes. The costs it reports are made up, so
+that a run's total can be seen to move. Its tools still run, so a flow whose tool reads the
+network or a key does that.
 
 ## In the terminal
 
@@ -74,9 +80,9 @@ waldiez run examples/standup-comedians/standup-comedians.waldiez --engine ag2 --
 `--engine ag2` runs the flow on [AG2](https://docs.ag2.ai)'s own workflow, its turns
 routed by AG2's transition graph; a flow whose `engine` is `"ag2"` runs there without
 it, and `--engine wactorz` runs such a flow on the native engine. It takes the same
-route, ends the same way, and gives the same output as on the native engine; its
-models are the same, and so is what they cost. What a model is shown of the
-conversation is AG2's own view of it.
+route, ends the same way, and gives the same output as on the native engine, with the same
+models. What a model is shown of the conversation is AG2's own view of it: each turn under
+its speaker's name (`[critic]: …`), so a run costs a little more or less than natively.
 
 `waldiez export --engine ag2` writes the flow out [as AG2 code](#as-code-export), and
 `waldiez export --engine ag2 --agent` as an [agent for wactorz](#deploy-it-export---agent)
@@ -156,7 +162,8 @@ def next_in_write(turn: Turn) -> Next:
 
 On wactorz the folder has `agent.py` too, the flow as an agent of wactorz; the README says
 how to start it. waldiez does not read changed code back, and exporting again with
-`--force` writes over it.
+`--force` writes over it. A file of an earlier export that this one does not write (another
+engine's) is left, and named, for you to remove.
 
 On LangGraph the agents are LangChain's (`create_agent`, so asked with
 `await writer.ainvoke({"messages": [...]})`), and the flow is a compiled graph too, `GRAPH`
@@ -192,8 +199,9 @@ outcome.output
 
 `running.stop()` stops it from code. `waldiez.run(...)` is the plain version: it prints
 each turn in the cell, asks a person in the notebook's input box, and returns the outcome
-when awaited. Both take `llm=` and `model=`, and `ask=`, a function answering a person's
-questions in their place (for a notebook run by no one, as in CI).
+when awaited. Both take `llm=` and `model=`, `engine=` (`"ag2"` or `"langgraph"`, as
+`--engine`), and `ask=`, a function answering a person's questions in their place (for a
+notebook run by no one, as in CI).
 
 Both take `step=True` too, to go through a run [step by step](#step-by-step). With
 `waldiez.start` the view shows where the run is paused, with Step, Go on and Pause beside

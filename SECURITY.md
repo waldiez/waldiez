@@ -29,6 +29,10 @@ environment, under `waldiez run`, `waldiez edit`'s Run, a notebook and an export
 Exporting a flow can import its tools too. Run or export a flow from someone else only after
 reading it and the files beside it. Opening, editing or validating one runs none of its code.
 
+**A `.env` is read where you run.** `waldiez run` reads the `.env` in the working folder, and
+it can name where a model is called (`OPENAI_URL`, `OLLAMA_URL`): with your key, from your
+environment. Before running in a folder you were given, read its `.env` too, hidden as it is.
+
 **Models act on what they read.** A web page, a message or a tool's result can tell a model
 what to do, and nothing here can separate that from your instructions. Give a participant only
 the tools it needs, and put what must not happen behind a person's approval or a check in a
