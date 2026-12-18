@@ -17,6 +17,7 @@ from langchain_core.tracers.schemas import Run as Traced
 from typing_extensions import override
 
 import waldiez
+from tests.clock import on_a_jumping_clock
 from tests.conftest import obj, put, read
 from tests.scripted import Scripted
 from tests.test_agent import REVIEW
@@ -115,6 +116,7 @@ async def test_a_conversation_ends_at_its_turn_cap_not_at_langgraphs(cap: int) -
     assert runtime.events[-1].to_json()["reason"] == "max_turns"
 
 
+@on_a_jumping_clock
 async def test_a_deadline_ends_the_graph_and_the_one_it_is_running() -> None:
     raw = one("a", timeout_s=SHORT)
     put(raw, "participants.d", {"kind": "llm", "name": "d", "prompt": "Speak."})

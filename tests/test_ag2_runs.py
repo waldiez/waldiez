@@ -14,6 +14,7 @@ import pytest
 from ag2.network.client import AgentClient
 
 from tests.ag2_scripted import Line, Scripts, scripted
+from tests.clock import on_a_jumping_clock
 from tests.conftest import put
 from tests.test_ag2 import PERSON, doc
 from tests.test_ag2_turns import TOOL, Lookup
@@ -28,7 +29,9 @@ if TYPE_CHECKING:
 
 #: The writer's turns call the sub-conversation; the critic's go round.
 CALLS = "call"
-#: What a slow model takes, past every deadline here.
+#: What a slow model takes, past every deadline here. The tests with deadlines run on a
+#: jumping clock (`tests.clock`): no time passes while a quick turn runs, however busy the
+#: machine, and a slow wait takes none of the wall clock's.
 SLOW = 5.0
 #: A deadline that runs out while a slow model answers.
 SHORT = 0.2
@@ -133,6 +136,7 @@ async def test_a_sequence_and_the_runs_turn_cap_across_it() -> None:
     assert [e["conversation"] for e in run.said() if e["event"] == "end"] == ["d", "d", "c"]
 
 
+@on_a_jumping_clock
 async def test_a_deadline_ends_its_conversation_and_the_sub_conversation_it_runs() -> None:
     raw = calling({"kind": "conversation", "conversation": "d"}, timeout_s=SHORT * 2)
     put(raw, "conversations.c.timeout_s", SHORT)
@@ -141,6 +145,7 @@ async def test_a_deadline_ends_its_conversation_and_the_sub_conversation_it_runs
     assert ends == [("d", "timeout"), ("c", "timeout")]
 
 
+@on_a_jumping_clock
 async def test_a_summary_has_a_deadline_of_its_own() -> None:
     raw = calling({"kind": "terminate", "reason": "done"}, timeout_s=SHORT)
     summary: JsonObject = {"from": "summary", "summary": {"model": "critic"}}
@@ -283,6 +288,7 @@ def losing_its_deadline(monkeypatch: pytest.MonkeyPatch) -> JsonObject:
     return raw
 
 
+@on_a_jumping_clock
 async def test_a_deadline_ag2_loses_still_ends_its_conversation(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

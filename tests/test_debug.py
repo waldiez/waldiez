@@ -9,6 +9,7 @@ import pytest
 from pydantic import JsonValue
 
 import waldiez
+from tests.clock import on_a_jumping_clock
 from tests.conftest import HERE, put, read
 from tests.scripted import Scripted
 from tests.test_engine import conv, flow_of
@@ -202,6 +203,7 @@ async def test_pause_stops_at_the_next_stop() -> None:
     assert (await running).result == "v2"
 
 
+@on_a_jumping_clock
 async def test_time_held_is_not_counted_against_a_conversations_timeout() -> None:
     flow = review({"conversations.review.timeout_s": 0.2})
     stepper = Stepper()

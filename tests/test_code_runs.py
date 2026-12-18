@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, cast
 import pytest
 
 from tests.ag2_scripted import Line, scripted
+from tests.clock import on_a_jumping_clock
 from tests.conftest import obj, put
 from tests.flow_code import CODE, Code
 from tests.test_ag2 import PERSON, doc, turns
@@ -118,6 +119,7 @@ async def test_a_sequence_and_the_runs_turn_cap_across_it(code: Code, tmp_path: 
     assert events[-1]["reason"] == "max_run_turns"
 
 
+@on_a_jumping_clock
 async def test_a_deadline_ends_its_conversation_and_the_one_it_runs(
     code: Code, tmp_path: Path
 ) -> None:
@@ -129,6 +131,7 @@ async def test_a_deadline_ends_its_conversation_and_the_one_it_runs(
     assert ends == [("d", "timeout"), ("c", "timeout")]
 
 
+@on_a_jumping_clock
 async def test_a_summary_is_written_and_has_a_deadline_of_its_own(
     code: Code, tmp_path: Path
 ) -> None:
@@ -355,6 +358,7 @@ async def test_a_model_hands_off_only_to_whom_it_may(code: Code, tmp_path: Path)
     assert "nobody" not in told.replace("'nobody' is not one of", "")
 
 
+@on_a_jumping_clock
 async def test_a_deadline_ag2_loses_still_ends_its_conversation(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

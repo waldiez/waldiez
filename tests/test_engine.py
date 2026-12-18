@@ -10,6 +10,7 @@ from pydantic import JsonValue
 from typing_extensions import override
 
 import waldiez
+from tests.clock import on_a_jumping_clock
 from tests.conftest import put
 from tests.scripted import Scripted
 from waldiez.engine import (
@@ -98,6 +99,7 @@ class Slow(Scripted):
         return await super().speak(request)
 
 
+@on_a_jumping_clock
 async def test_timeout_ends_a_conversation_as_a_success() -> None:
     flow = flow_of({"c": conv(["a"], {"default": {"kind": "stay"}}, timeout_s=0.01)})
     outcome, events = await run(flow, Slow({"a": [R("a")]}))
@@ -119,6 +121,7 @@ class SlowSummary(Scripted):
         return await super().summarize(request)
 
 
+@on_a_jumping_clock
 async def test_a_summary_is_bounded_by_its_conversations_timeout() -> None:
     summed: JsonValue = {"from": "summary", "summary": {}}
     flow = flow_of({"c": conv(["a"], max_turns=1, timeout_s=0.05, result=summed)})
@@ -143,6 +146,7 @@ class SlowFor(Scripted):
         return await super().speak(request)
 
 
+@on_a_jumping_clock
 async def test_a_callers_timeout_ends_the_sub_conversations_it_cut_off() -> None:
     flow = flow_of(
         {
