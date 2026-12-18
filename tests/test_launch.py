@@ -71,11 +71,16 @@ raise SystemExit(1)
 """
 
 
+#: What a program needs of the environment on any system: Windows' sockets need its root.
+SYSTEM = {name: os.environ[name] for name in ("SYSTEMROOT",) if name in os.environ}
+
+
 def stand_in(*code: str, agent: str = AGENT, broker: str = "up") -> Launch:
     """A launch of ``code`` (the stand-in by default), given the port and the agent."""
     script = STAND_IN if code == () else "\n".join(code)
+    given = {"PATH": "", "API_KEY": "k", "WACTORZ_EXTENSIONS": "other", "BROKER": broker}
     return Launch(
-        environ={"PATH": "", "API_KEY": "k", "WACTORZ_EXTENSIONS": "other", "BROKER": broker},
+        environ={**SYSTEM, **given},
         command=lambda port: [sys.executable, "-c", script, str(port), agent],
         ready_s=10,
     )
