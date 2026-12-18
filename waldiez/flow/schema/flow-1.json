@@ -100,6 +100,11 @@
     }
   },
   "$defs": {
+    "package": {
+      "type": "string",
+      "pattern": "^(?![\\s\\S]*[\\r\\n])[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?\\s*(\\[[A-Za-z0-9._,\\s-]*\\])?\\s*([~=!<>@;(][^\\r\\n]*)?$",
+      "description": "A package requirement (PEP 508), such as requests>=2: written into the requirements a flow is installed from, so never a pip option or a second line."
+    },
     "id": {
       "type": "string",
       "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
@@ -265,7 +270,7 @@
             "requires": {
               "type": "array",
               "items": {
-                "type": "string"
+                "$ref": "#/$defs/package"
               }
             }
           },
@@ -1043,7 +1048,7 @@
             "packages": {
               "type": "array",
               "items": {
-                "type": "string"
+                "$ref": "#/$defs/package"
               },
               "description": "Export: installed with the agent. Data path: only checked as importable, never installed."
             },

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from typing import Annotated, ClassVar, Literal
 
+from packaging.requirements import InvalidRequirement, Requirement
 from pydantic import (
     AfterValidator,
     BaseModel,
@@ -61,6 +62,26 @@ def _object_schema(schema: JsonSchema) -> JsonSchema:
         raise NotAnObjectSchemaError
     return schema
 
+
+class NotARequirementError(ValueError):
+    """A package a flow requires that is not a requirement: a pip option, or a line of its own."""
+
+    def __init__(self, spec: str) -> None:
+        """The error naming ``spec``, with what a requirement looks like."""
+        super().__init__(f"{spec!r} is not a package requirement (PEP 508), such as 'requests>=2'")
+
+
+def _requirement(spec: str) -> str:
+    """``spec`` as one line of a requirements file writes it."""
+    try:
+        return str(Requirement(spec))
+    except InvalidRequirement:
+        raise NotARequirementError(spec) from None
+
+
+#: A package a flow requires, written into the requirements it is installed from: so a
+#: requirement alone, never a pip option (an index to install everything from) or a second line.
+PackageRequirement = Annotated[str, AfterValidator(_requirement)]
 
 #: The JSON Schema a structured reply matches: always one describing an object,
 #: so its fields can be read and routed on.
@@ -141,8 +162,10 @@ __all__ = [
     "MissingFieldError",
     "ModuleRef",
     "NonEmpty",
+    "NotARequirementError",
     "NotAnObjectSchemaError",
     "Outcome",
+    "PackageRequirement",
     "ProviderName",
     "ResponseSchema",
     "Strict",

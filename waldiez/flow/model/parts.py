@@ -16,6 +16,7 @@ from .base import (
     JsonObject,
     ModuleRef,
     NonEmpty,
+    PackageRequirement,
     ProviderName,
     ResponseSchema,
     Strict,
@@ -53,7 +54,7 @@ class ModuleTool(Strict):
     kind: Literal["module"]
     ref: ModuleRef
     description: str | None = None
-    requires: list[str] = Field(default_factory=list)
+    requires: list[PackageRequirement] = Field(default_factory=list)
 
 
 class McpTool(Strict):

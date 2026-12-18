@@ -23,7 +23,7 @@ it lives in.
 from collections.abc import Callable, Iterator
 from importlib import metadata
 
-from packaging.requirements import InvalidRequirement, Requirement
+from packaging.requirements import Requirement
 
 from .errors import Problem, pointer
 from .model import (
@@ -261,12 +261,7 @@ def _package_refusals(flow: Flow, is_installed: Installed) -> Iterator[Problem]:
     requires = flow.agent.requires
     for i, spec in enumerate([] if requires is None else requires.packages):
         at = f"/agent/requires/packages/{i}"
-        try:
-            requirement = Requirement(spec)
-        except InvalidRequirement:
-            yield Problem(at, f"{spec!r} is not a package requirement")
-            continue
-        if not is_installed(requirement):
+        if not is_installed(Requirement(spec)):  # one, as the loader checked
             yield Problem(at, f"{spec!r} is not installed; the flow runner never installs packages")
 
 

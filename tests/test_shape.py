@@ -74,6 +74,14 @@ BAD_SHAPES: dict[str, Change] = {
     "empty topic subscribed": setting("agent.subscribes", ""),
     "empty topic in the list subscribed": setting("agent.subscribes", ["a", ""]),
     "empty topic published": setting("agent.publishes", ""),
+    "pip option required by a tool": setting(
+        "tools", {"t": {"kind": "module", "ref": "tools:t", "requires": ["--extra-index-url=x"]}}
+    ),
+    "second line required by a tool": setting(
+        "tools",
+        {"t": {"kind": "module", "ref": "tools:t", "requires": ["requests\n--index-url x"]}},
+    ),
+    "pip option among the agent's packages": setting("agent.requires", {"packages": ["-e ."]}),
 }
 
 #: An empty name, address or topic, and where the loader says it is.
@@ -98,6 +106,26 @@ def test_schema_and_model_both_refuse(review: JsonObject, change: Change) -> Non
         _ = Flow.model_validate(review)
     with pytest.raises(FlowError):
         _ = waldiez.load(review)
+
+
+def test_a_package_required_is_a_requirement_and_written_as_one(review: JsonObject) -> None:
+    put(review, "tools", {"t": {"kind": "module", "ref": "tools:t", "requires": ["requests >= 2"]}})
+    put(review, "agent.requires", {"packages": ["pkg[extra] ; python_version > '3.10'"]})
+    flow = waldiez.load(review).flow
+    tool, requires = flow.tools["t"], flow.agent.requires
+    assert getattr(tool, "requires", None) == ["requests>=2"]
+    assert requires is not None
+    assert requires.packages == ['pkg[extra]; python_version > "3.10"']
+    for wrong in ("not a req!", "requests\n", "requests # c"):
+        put(review, "agent.requires", {"packages": [wrong]})
+        with pytest.raises(FlowError) as caught:
+            _ = waldiez.load(review)
+        assert [p.pointer for p in caught.value.problems] == ["/agent/requires/packages/0"]
+    # What the schema's pattern lets by, the model's own reading refuses.
+    with pytest.raises(ValidationError, match="is not a package requirement"):
+        _ = Flow.model_validate(
+            {**review, "agent": {"name": "a", "requires": {"packages": ["a >"]}}}
+        )
 
 
 def test_extensions_are_kept_everywhere(review: JsonObject) -> None:

@@ -23,6 +23,7 @@ from .base import (
     JsonSchema,
     MissingFieldError,
     NonEmpty,
+    PackageRequirement,
     Strict,
 )
 from .parts import (
@@ -122,7 +123,7 @@ class Conversation(Strict):
 class Requires(Closed):
     """What the flow agent needs from the machine it runs on."""
 
-    packages: list[str] = Field(default_factory=list)
+    packages: list[PackageRequirement] = Field(default_factory=list)
     ram_mb: int | None = Field(default=None, ge=1)
 
 

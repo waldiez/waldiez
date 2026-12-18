@@ -110,14 +110,13 @@ def test_packages_are_checked_never_installed(review: JsonObject) -> None:
     put(
         review,
         "agent.requires",
-        {"packages": ["pydantic>=2", "surely-not-installed-pkg", "not a req!"]},
+        {"packages": ["pydantic>=2", "surely-not-installed-pkg"]},
     )
     assert data_problems(review) == [
         (
             "/agent/requires/packages/1: 'surely-not-installed-pkg' is not installed;"
             " the flow runner never installs packages"
         ),
-        "/agent/requires/packages/2: 'not a req!' is not a package requirement",
     ]
     put(review, "agent.requires", {"packages": ["anything"]})
     assert data_problems(review, is_installed=lambda _r: True) == []
