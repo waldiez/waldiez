@@ -3,7 +3,8 @@
 
 One the flow names has its provider's key; one it leaves to where it runs is wactorz's own
 (``LLM_PROVIDER``, ``LLM_MODEL``, ``LLM_API_KEY``). In a run on wactorz each is asked
-through the agent the run is for, so what it costs is counted on that agent.
+through the agent the run is for, so what it costs is counted on that agent. When that own
+model is the fake (``LLM_PROVIDER=fake``), it answers for every model: nothing is called.
 """
 
 import asyncio
@@ -59,15 +60,15 @@ class Model:
         provider = self._provider()
         asked = [*messages]
         # wactorz's fake provider answers with no model or key, and calls no tool.
-        fake = isinstance(getattr(provider, "provider", provider), FakeProvider)
-        if len(tools) == 0 or fake:
+        if len(tools) == 0 or _fake(provider):
             text, usage = await provider.complete(asked, system, **params)
             return ToolCompletion(text, usage)
         return await provider.complete_with_tools(asked, [*tools], system, **params)
 
     def _provider(self) -> LLMProvider:
         host = HOST.get()
-        if self.provider is None:
+        # A run tried on the fake calls no model at all: it answers for every one named.
+        if self.provider is None or _on_fake(host):
             if host is None:
                 return _made(CONFIG.llm_provider, CONFIG.llm_model)
             own = cast("LLMProvider | None", host.llm)
@@ -78,6 +79,18 @@ class Model:
         if host is None:
             return _made(self.provider, name)
         return cast("LLMProvider", cast("object", host.llm_for(self.provider, name)))
+
+
+def _fake(provider: object) -> bool:
+    """Whether ``provider`` is wactorz's fake one, as it is or as an agent meters it."""
+    return isinstance(getattr(provider, "provider", provider), FakeProvider)
+
+
+def _on_fake(host: "FunctionAgent | None") -> bool:
+    """Whether the run's own model, ``host``'s or wactorz's settings', is the fake."""
+    if host is None:
+        return CONFIG.llm_provider.strip().lower() == "fake"
+    return _fake(cast("object", host.llm))
 
 
 def _made(provider: str, name: str) -> LLMProvider:

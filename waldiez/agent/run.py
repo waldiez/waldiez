@@ -33,7 +33,7 @@ from .binding import redacted
 from .debug import DebugRun
 from .questions import Asks, RunOperator, close_questions
 from .runs import RunBook, whole
-from .scripted import answering_tools
+from .scripted import answering_tools, scripted
 
 if TYPE_CHECKING:
     from waldiez.engine.ag2 import Ag2Engine
@@ -174,7 +174,7 @@ class AgentRun:
 
     def _resolve(self, model_id: str, _model: Model) -> Completer:
         """The provider of the flow's model ``model_id``, built with the agent."""
-        return self.agent.models[model_id]
+        return scripted(self.agent.models[model_id])
 
     # ── its record ────────────────────────────────────────────────────────────
 

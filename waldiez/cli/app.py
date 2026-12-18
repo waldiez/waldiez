@@ -67,8 +67,8 @@ Provider = Annotated[
         "--llm",
         help=(
             "The system model's provider (default: LLM_PROVIDER): anthropic, openai, ollama,"
-            " nim, gemini, or fake, which answers each turn itself, to try a flow with no"
-            " model or key."
+            " nim, gemini, or fake, which answers for every model the flow names, to try it"
+            " with no model or key."
         ),
     ),
 ]

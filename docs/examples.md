@@ -29,7 +29,7 @@ itself, and a notebook that runs it. In the repository, each is a folder of
 
 Each is checked on every change: it loads with nothing to say, exports, runs on canned
 replies, and its notebook is current. The `fake` model takes most of them to their end, but
-not those that need a reply with fields, a choice or the network: those need a real model.
+not those whose tools need the network (currency-chart, morning-paper, react-search).
 
 ```sh
 waldiez run examples/standup-comedians/standup-comedians.waldiez --llm fake

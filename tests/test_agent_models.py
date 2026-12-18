@@ -5,6 +5,7 @@ from typing import cast
 
 import pytest
 from pydantic import JsonValue
+from typing_extensions import override
 from wactorz.agents import function_agent
 from wactorz.agents.llm.base import LLMProvider
 from wactorz.agents.llm.providers.fake import FakeProvider
@@ -44,6 +45,25 @@ class Providers:
         return self.provider
 
 
+class NotFake(LLMProvider):
+    """A scripted model that is not wactorz's fake: an agent on it makes the flow's other models."""
+
+    def __init__(self, script: dict[str, str] | None = None) -> None:
+        """Answer as the fake would, with ``script``."""
+        self.fake: FakeProvider = FakeProvider(script=script)
+
+    @property
+    def calls(self) -> list[tuple[str, list[dict[str, object]]]]:
+        """Every request it was asked."""
+        return cast("list[tuple[str, list[dict[str, object]]]]", self.fake.calls)
+
+    @override
+    async def complete(
+        self, messages: list[dict[str, object]], system: str = "", **kwargs: object
+    ) -> tuple[str, dict[str, object]]:
+        return await self.fake.complete(messages, system, **kwargs)
+
+
 def given(monkeypatch: pytest.MonkeyPatch, provider: LLMProvider | None = None) -> Providers:
     providers = Providers(provider)
     monkeypatch.setattr(function_agent, "agent_provider", providers)
@@ -66,7 +86,7 @@ def review_with_fast_critic() -> JsonObject:
 async def test_a_participant_talks_to_its_own_model(monkeypatch: pytest.MonkeyPatch) -> None:
     critic = FakeProvider(script={"writer: v1": "too long", "writer: v2": "APPROVED"})
     providers = given(monkeypatch, critic)
-    system = FakeProvider(script={"Improve": "v1", "critic: too long": "v2"})
+    system = NotFake(script={"Improve": "v1", "critic: too long": "v2"})
     agent = built(review_with_fast_critic(), system)
     output = cast("JsonValue", await agent.call({"id": "d-1", "text": "a draft"}))
     assert output == {"id": "d-1", "text": "v2"}
@@ -92,7 +112,7 @@ def test_a_model_that_cannot_be_made_here_refuses_the_agent(
     put(raw, "models.local", {"provider": "ollama", "model": "qwen2.5:7b"})
     put(raw, "participants.writer.model", "local")
     with pytest.raises(FlowError, match="this flow's models cannot be made here") as caught:
-        _ = built(raw, FakeProvider())
+        _ = built(raw, NotFake())
     assert [str(p) for p in caught.value.problems] == [
         "/models/local: No key for provider 'ollama': set OLLAMA_API_KEY",
         "/models/fast: No key for provider 'anthropic': set ANTHROPIC_API_KEY",
@@ -106,7 +126,17 @@ def test_a_default_of_another_provider_is_made_once_for_all(
     providers = given(monkeypatch, FakeProvider())
     raw = read(REVIEW)
     put(raw, "models.default", FAST)
-    agent = built(raw, FakeProvider())
+    agent = built(raw, NotFake())
     assert providers.asked == [("anthropic", "claude-haiku-5-5")]
     assert list(agent.models) == ["default"]
     assert not agent.needs_model
+
+
+async def test_on_the_fake_every_model_is_the_agent_s_own(monkeypatch: pytest.MonkeyPatch) -> None:
+    providers = given(monkeypatch)  # refuses every model: none is asked for
+    system = FakeProvider(script={"Improve": "v1", "writer: v1": "APPROVED"})
+    agent = built(review_with_fast_critic(), system)
+    assert agent.models == {"fast": agent.completer}
+    assert providers.asked == []
+    output = cast("JsonValue", await agent.call({"id": "d-1", "text": "a draft"}))
+    assert output == {"id": "d-1", "text": "v1"}

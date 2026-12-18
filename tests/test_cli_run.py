@@ -113,7 +113,13 @@ def test_input_that_breaks_the_schema_runs_nothing() -> None:
 
 def test_a_failed_run_exits_1(tmp_path: Path) -> None:
     raw = read(REVIEW)
-    put(raw, "participants.critic.response_schema", {"type": "object", "required": ["ok"]})
+    # A reply the fake makes no object for: its own words, which match no schema.
+    digits: JsonObject = {
+        "type": "object",
+        "required": ["ok"],
+        "properties": {"ok": {"pattern": "^[0-9]+$"}},
+    }
+    put(raw, "participants.critic.response_schema", digits)
     code, out, _err = run(str(written(tmp_path, raw)), "--llm", "fake", "-i", "hi")
     assert code == 1
     assert "done: failure" in out
@@ -275,14 +281,14 @@ def test_the_flows_other_models_are_made_or_said(
     put(raw, "models.other", {"provider": "ollama", "model": "small"})
     put(raw, "participants.critic.model", "other")
     path = written(tmp_path, raw)
-    assert list(prepare(path, llm="fake").models) == ["other"]
+    assert list(prepare(path, llm="ollama").models) == ["other"]
 
     def refused(provider: str, _model: str) -> object:
         raise ProviderUnavailableError.unknown(provider)
 
     monkeypatch.setattr(waldiez.local, "agent_provider", refused)
     with pytest.raises(FlowError) as caught:
-        _ = prepare(path, llm="fake")
+        _ = prepare(path, llm="ollama")
     assert [p.pointer for p in caught.value.problems] == ["/models/other"]
 
 
@@ -298,7 +304,7 @@ def test_the_models_a_run_may_call_are_said_first(tmp_path: Path) -> None:
     put(raw, "participants.critic.model", "other")
     path = written(tmp_path, raw)
     assert prepare(path, llm=" Ollama ", model="big").calls == ["ollama big", "ollama small"]
-    assert prepare(path, llm="fake", model="big").calls == ["fake", "ollama small"]
+    assert prepare(path, llm="fake", model="big").calls == ["fake"]
     # Said before anything is called: the input here is refused.
     _code, _out, err = run(str(REVIEW), "--llm", "ollama", "--model", "big", "-i", '{"id": "d1"}')
     assert err.startswith("model: ollama big\n")

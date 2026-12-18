@@ -155,15 +155,20 @@ async def test_a_model_is_wactorzs_provider_made_once(monkeypatch: pytest.Monkey
     agent = Agent("Writer", "Count.", Model(), [tool(count)])  # the fake calls no tool
     assert "fake LLM provider" in (await agent.ask("a")).text
     _ = await agent.ask("b")
+    # Tried on the fake, a model the flow names is the fake too: nothing is called.
     _ = await Agent("Other", "Count.", Model("openai", "gpt-5")).ask("c")
+    assert made == [("fake", "some-model")]
+    monkeypatch.setattr(models, "CONFIG", _Config("ollama"))
+    _ = await Agent("Other", "Count.", Model("openai", "gpt-5")).ask("d")
     assert made == [("fake", "some-model"), ("openai", "gpt-5")]
 
 
 class _Config:
     """wactorz's settings, those read here."""
 
-    llm_provider: str = "fake"
-    llm_model: str = "some-model"
+    def __init__(self, provider: str = "fake") -> None:
+        self.llm_provider: str = provider
+        self.llm_model: str = "some-model"
 
 
 def test_a_reply_with_no_cost_costs_nothing() -> None:

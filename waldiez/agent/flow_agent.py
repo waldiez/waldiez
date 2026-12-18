@@ -106,6 +106,7 @@ from .errors import (
 from .questions import close_questions, run_of
 from .run import AgentRun
 from .runs import RunBook, fingerprint, flow_input
+from .scripted import is_fake
 from .timer import RunTimer, schedule_refusals
 
 if TYPE_CHECKING:
@@ -239,11 +240,17 @@ class FlowAgent(FunctionAgent):
         """Every model other than the system's a run of ``flow`` can call, built here.
 
         One that cannot be built (no key, no SDK, on a node) is a problem at
-        the model; all of them are raised together, as `FlowError`.
+        the model; all of them are raised together, as `FlowError`. On the fake
+        provider each is the agent's own: nothing is built.
         """
+        others = {mid: model for _at, mid, model in other_models_used(flow)}
+        own = self.completer
+        if own is not None and is_fake(own):
+            # An agent on the fake calls no model at all: it answers for every one the flow names.
+            return dict.fromkeys(others, own)
         models: dict[str, Completer] = {}
         problems: list[Problem] = []
-        for mid, model in {mid: model for _at, mid, model in other_models_used(flow)}.items():
+        for mid, model in others.items():
             try:
                 models[mid] = self._model(model)
             except ProviderUnavailableError as why:

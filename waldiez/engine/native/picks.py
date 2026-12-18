@@ -16,6 +16,10 @@ from .ports import Question
 
 #: What a person who picks is asked, when the choice says nothing of its own.
 WHO_NEXT = "Who speaks next?"
+#: What a model that picks is told before the candidates, one a line (`candidates`).
+PICK_CANDIDATES = "You pick who speaks next in this conversation. The candidates:\n"
+#: What a model that picks is told after the candidates.
+PICK_ONE = "\n\nReply with the id of one candidate and nothing else."
 
 
 def candidates(request: ChooseRequest, labels: Labels, *, by_name: bool = False) -> str:
@@ -34,10 +38,8 @@ def pick_system(prompts: list[str], request: ChooseRequest, labels: Labels) -> s
     """
     own: list[str] = [] if request.prompt is None else [request.prompt]
     instructions = [as_text(render(p, request.names)) for p in [*prompts, *own]]
-    return "".join(f"{text}\n\n" for text in instructions) + (
-        "You pick who speaks next in this conversation. The candidates:\n"
-        f"{candidates(request, labels)}\n\nReply with the id of one candidate and nothing else."
-    )
+    listed = f"{PICK_CANDIDATES}{candidates(request, labels)}{PICK_ONE}"
+    return "".join(f"{text}\n\n" for text in instructions) + listed
 
 
 def picked(text: str, among: tuple[str, ...]) -> str:
@@ -71,4 +73,13 @@ def person_question(
     return question, ids
 
 
-__all__ = ["WHO_NEXT", "candidates", "person_question", "pick_system", "picked", "said_last"]
+__all__ = [
+    "PICK_CANDIDATES",
+    "PICK_ONE",
+    "WHO_NEXT",
+    "candidates",
+    "person_question",
+    "pick_system",
+    "picked",
+    "said_last",
+]

@@ -31,7 +31,7 @@ from wactorz.llm_factory import (
 )
 
 from waldiez.agent import InvalidInputError
-from waldiez.agent.scripted import answering_tools
+from waldiez.agent.scripted import answering_tools, scripted
 from waldiez.engine import FlowOutcome
 from waldiez.engine.debug import Debugger
 from waldiez.engine.engines import (
@@ -101,6 +101,9 @@ class LocalRunError(ValueError):
 #: call, not saying why. The others' refuse to be built, or need none.
 BUILT_WITHOUT_A_KEY = "anthropic"
 
+#: The provider that answers every turn itself: a run on it calls no model, for any model named.
+FAKE = "fake"
+
 #: How the system's model is chosen, said with every refusal for want of one.
 CHOOSING_A_MODEL = (
     "Choose it with --llm and --model, or LLM_PROVIDER and LLM_MODEL (in the environment or"
@@ -162,12 +165,20 @@ def prepare(  # noqa: PLR0913  # each is one of the run's settings, given by nam
     if folder is None:
         folder = source.resolve().parent if isinstance(source, Path) else Path.cwd()
     run = LocalRun(flow, folder, None, warnings=loaded.warnings, engine=chosen)
+    provider = CONFIG.llm_provider if llm is None else llm
+    others = {mid: used for _at, mid, used in other_models_used(flow)}
+    if _called(provider, None) == FAKE:
+        # A run tried on the fake calls no model at all: it answers for every one the flow names.
+        fake = _system_model(provider, model)
+        run.system = fake if uses_system_model(flow) else None
+        run.models = dict.fromkeys(others, fake)
+        run.calls.append(FAKE)
+        return run
     if uses_system_model(flow):
-        provider = CONFIG.llm_provider if llm is None else llm
         run.system = _system_model(provider, model)
         run.calls.append(_called(provider, run.system))
     problems: list[Problem] = []
-    for mid, used in {mid: used for _at, mid, used in other_models_used(flow)}.items():
+    for mid, used in others.items():
         try:
             made = agent_provider(used.provider, "" if used.model is None else used.model)
         except ProviderUnavailableError as why:
@@ -200,7 +211,8 @@ async def run_local(
     try:
         return await _run(run, given, listener, operator, debugger)
     finally:
-        for provider in (run.system, *run.models.values()):
+        made = {id(p): p for p in (run.system, *run.models.values()) if p is not None}
+        for provider in made.values():  # the fake can be every model at once: closed once
             await close_provider(provider)
 
 
@@ -215,8 +227,10 @@ async def _run(
     check_input(run, given)
     tools = resolve(flow, folder=run.folder)
 
+    models = {mid: scripted(made) for mid, made in run.models.items()}
+
     def resolved(mid: str, _model: Model) -> Completer:
-        return run.models[mid]
+        return models[mid]
 
     system = answering_tools(run.system)
     await open_tools(flow, tools)
@@ -242,14 +256,14 @@ def check_input(run: LocalRun, given: JsonObject) -> None:
             raise InvalidInputError(errors)
 
 
-def _called(provider: str, made: LLMProvider) -> str:
-    """``made`` as a person knows it: its provider and its model.
+def _called(provider: str, made: LLMProvider | None) -> str:
+    """``made`` as a person knows it: its provider and its model (none: the provider alone).
 
     The fake calls none: the model it holds is only what the settings name.
     """
     name = provider.strip().lower()
     model = cast("object", getattr(made, "model", ""))  # each provider's own, not the base's
-    return name if name == "fake" else f"{name} {model}".rstrip()
+    return name if name == FAKE else f"{name} {model}".rstrip()
 
 
 def _system_model(provider: str, model: str | None) -> LLMProvider:

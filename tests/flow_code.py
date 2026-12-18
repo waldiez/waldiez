@@ -141,6 +141,8 @@ class _Host:
 
     scripts: Scripts
     made: Callable[[str, str], Scripted]
+    #: Its own model: none, as every model a flow names here is scripted.
+    llm: object = None
 
     async def ask(self, actor: str, task: JsonValue, *, timeout: float) -> object:  # noqa: ASYNC109  # wactorz's own parameter
         """The scripted actor's answer."""

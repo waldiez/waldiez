@@ -57,7 +57,7 @@ and `other_models_used` lists the other models it can call, for a resolver.
 from waldiez.engine.history import Message
 from waldiez.engine.tools import ToolSpec
 
-from .picks import WHO_NEXT
+from .picks import PICK_CANDIDATES, PICK_ONE, WHO_NEXT
 from .ports import (
     Asker,
     Completer,
@@ -102,6 +102,8 @@ __all__ = [
     "MAX_OPTIONS",
     "MAX_OPTION_CHARS",
     "MAX_TOOL_ROUNDS",
+    "PICK_CANDIDATES",
+    "PICK_ONE",
     "REPLY_AGAIN",
     "REPLY_AS_JSON",
     "REPLY_RETRIES",
