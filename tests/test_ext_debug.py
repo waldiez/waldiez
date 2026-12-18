@@ -13,7 +13,7 @@ from pydantic import JsonValue
 from wactorz.core import contract
 
 import waldiez
-from tests.conftest import obj, put, read
+from tests.conftest import PATIENCE, obj, put, read
 from tests.test_agent import REVIEW, built, call
 from tests.test_ext import Registry
 from waldiez.agent import DebugRun, FlowAgent
@@ -51,7 +51,7 @@ BASE = "/api/waldiez/flows/draft-review"
 
 
 async def until_paused(client: Client, run: str, kind: str) -> JsonValue:
-    async with asyncio.timeout(1):
+    async with asyncio.timeout(PATIENCE):
         while True:
             found = await body_of(await client.get(f"{BASE}/debug/{run}"))
             paused = found["paused"]
@@ -78,7 +78,7 @@ async def test_a_debug_run_is_started_stepped_and_let_go(client: Client, agent: 
     _ = await client.post(f"{BASE}/debug/{run}/pause")
     _ = await client.post(f"{BASE}/debug/{run}/step")
     _ = await client.post(f"{BASE}/debug/{run}/stop")
-    async with asyncio.timeout(1):
+    async with asyncio.timeout(PATIENCE):
         while run in agent.debug_runs:  # noqa: ASYNC110  # the stop ends it
             await asyncio.sleep(0.005)
     gone = await client.get(f"{BASE}/debug/{run}")
@@ -186,7 +186,7 @@ async def test_the_debug_runs_going_are_listed(client: Client, agent: FlowAgent)
     assert obj(obj(going)["paused_at"])["kind"] == "start"
     assert set(obj(going)) == {"run", "replaying", "stepping", "paused_at"}  # not what it holds
     _ = await client.post(f"{BASE}/debug/{run}/go")
-    async with asyncio.timeout(1):
+    async with asyncio.timeout(PATIENCE):
         while run in agent.debug_runs:  # noqa: ASYNC110  # it runs to its end
             await asyncio.sleep(0.005)
     assert (await body_of(await client.get(f"{BASE}/debug")))["runs"] == []

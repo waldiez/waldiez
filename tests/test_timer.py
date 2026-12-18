@@ -12,7 +12,7 @@ import pytest
 
 import waldiez
 import waldiez.agent.timer as timer_module
-from tests.conftest import Published, drop, obj, put, read
+from tests.conftest import PATIENCE, Published, drop, obj, put, read
 from tests.test_agent import REVIEW, built
 from waldiez.agent import RUNS_KEY, FlowAgent, FlowRunner
 from waldiez.agent.timer import TICK_KEY
@@ -70,7 +70,7 @@ def outputs() -> list["JsonValue"]:
 
 
 async def until(holds: Callable[[], bool]) -> None:
-    async with asyncio.timeout(3):
+    async with asyncio.timeout(PATIENCE):
         while not holds():  # noqa: ASYNC110  # the agent under test changes what is checked
             await asyncio.sleep(0.005)
 

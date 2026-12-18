@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, ClassVar
 import pytest
 
 import waldiez
-from tests.conftest import Published, obj, put, read
+from tests.conftest import PATIENCE, Published, obj, put, read
 from tests.test_agent import REVIEW, Down, built, call
 from waldiez.agent import RECORDS_KEY, FlowAgent, InvalidInputError, RecordingError
 from waldiez.engine.debug import BreakpointError
@@ -26,7 +26,7 @@ def events(of: str | None = None) -> list[JsonObject]:
 
 async def paused(run: str, count: int) -> list[JsonObject]:
     """The run's ``paused`` events, once there are ``count`` of them."""
-    async with asyncio.timeout(1):
+    async with asyncio.timeout(PATIENCE):
         while True:
             found = [e for e in events(run) if e["event"] == "paused"]
             if len(found) >= count:
@@ -35,7 +35,7 @@ async def paused(run: str, count: int) -> list[JsonObject]:
 
 
 async def finished(agent: FlowAgent, run: str) -> None:
-    async with asyncio.timeout(1):
+    async with asyncio.timeout(PATIENCE):
         while run in agent.debug_runs:  # noqa: ASYNC110  # the run under test ends itself
             await asyncio.sleep(0.005)
 

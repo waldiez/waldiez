@@ -11,7 +11,7 @@ from wactorz.agents.llm.providers.fake import FakeProvider
 
 import waldiez
 import waldiez.widget
-from tests.conftest import read
+from tests.conftest import PATIENCE, read
 from tests.test_agent import REVIEW
 from tests.test_cli_run import SCRIPT, with_editor
 from waldiez.agent import InvalidInputError
@@ -48,7 +48,7 @@ def said(widget: FlowWidget, content: object) -> None:
 
 
 async def until(done: "asyncio.Future[object] | Running") -> None:
-    async with asyncio.timeout(2):
+    async with asyncio.timeout(PATIENCE):
         while not (done.done if isinstance(done, Running) else done.done()):  # noqa: ASYNC110  # nothing else says it ended
             await asyncio.sleep(0.005)
 
@@ -72,7 +72,7 @@ async def test_a_run_is_drawn_and_its_outcome_awaited(capsys: pytest.CaptureFixt
 async def test_a_person_answers_in_the_view(tmp_path: Path) -> None:
     running = waldiez.start(with_editor(tmp_path), "hi", llm="fake")
     widget = running.widget
-    async with asyncio.timeout(2):
+    async with asyncio.timeout(PATIENCE):
         while widget.questions == []:  # noqa: ASYNC110  # nothing else says it asked
             await asyncio.sleep(0.005)
     asked: JsonObject = widget.questions[0]
@@ -187,7 +187,7 @@ async def test_a_question_that_times_out_leaves_the_view() -> None:
 
 async def held(running: Running, pauses: int) -> None:
     """Until the run has been held ``pauses`` times."""
-    async with asyncio.timeout(2):
+    async with asyncio.timeout(PATIENCE):
         while paused_in(running) < pauses:  # noqa: ASYNC110  # nothing else says it is held
             await asyncio.sleep(0.005)
 

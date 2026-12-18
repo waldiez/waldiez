@@ -5,7 +5,7 @@ import asyncio
 from http import HTTPStatus
 from typing import TYPE_CHECKING, cast
 
-from tests.conftest import Published, obj
+from tests.conftest import PATIENCE, Published, obj
 from tests.test_ext_debug import BASE, DRAFT, Client, body_of
 from waldiez.agent import BusyError, FlowAgent
 
@@ -16,7 +16,7 @@ pytest_plugins = ["tests.test_ext_debug"]  # its agent and client fixtures
 
 
 async def until_done(agent: FlowAgent) -> None:
-    async with asyncio.timeout(1):
+    async with asyncio.timeout(PATIENCE):
         while agent.detached != ():  # noqa: ASYNC110  # nothing else says it ended
             await asyncio.sleep(0.005)
 

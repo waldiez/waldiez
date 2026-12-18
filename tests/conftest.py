@@ -20,6 +20,11 @@ HERE = Path(__file__).parent
 FLOWS = sorted((HERE / "flows").glob("*.waldiez"))
 CONFORMANCE = sorted((HERE / "conformance").glob("*.json"))
 
+#: How long a test waits for something to hold before it fails: what it waits on
+#: usually holds at once, so this is only how long a slow machine may take (a CI
+#: runner), under pytest-timeout's limit.
+PATIENCE = 30.0
+
 
 class Published:
     """Put in front of an agent's class: records what it publishes instead of sending it."""
