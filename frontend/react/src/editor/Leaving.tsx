@@ -16,7 +16,7 @@ import type { ReactElement } from "react";
 import type { Id, JsonObject, JsonValue } from "../flow";
 import { getIn, isObject } from "./doc";
 import { wordsFor } from "./names";
-import { fieldOf, kindOf, sayCondition, sayTarget, triedOrder } from "./routing";
+import { fieldOf, kindOf, sayCondition, sayTarget, triedOrder } from "./routes";
 import type { Selection } from "./selection";
 
 /** A transition that leaves from a participant, and what its line says. */

@@ -13,7 +13,7 @@ import {
     triedOrder,
     valueOfText,
     type Scope,
-} from "./routing";
+} from "./routes";
 import { asIs } from "./names";
 
 const byId = { participant: asIs, conversation: asIs };

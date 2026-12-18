@@ -21,7 +21,7 @@ import {
     textOfValue,
     valueOfText,
     type Scope,
-} from "./routing";
+} from "./routes";
 
 export interface RuleProps {
     readonly value: JsonValue | undefined;

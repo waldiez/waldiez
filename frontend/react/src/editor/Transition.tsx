@@ -15,7 +15,7 @@ import { setIn, type Path } from "./doc";
 import { NumberField, TextField, type Put } from "./fields";
 import { SaidOf } from "./marks";
 import { wordsFor } from "./names";
-import { fieldOf } from "./routing";
+import { fieldOf } from "./routes";
 import { scopeOf, transitionsAt } from "./Routing";
 import type { Selection } from "./selection";
 import { TargetEditor } from "./Target";

@@ -14,7 +14,7 @@ import type { Changed } from "./changes";
 import { getIn, isObject, setIn, type Path } from "./doc";
 import { Select, TextField, type Put } from "./fields";
 import { choicesOf, wordsFor } from "./names";
-import { fieldOf, newTransition, sayCondition, sayTarget, triedOrder, type Scope } from "./routing";
+import { fieldOf, newTransition, sayCondition, sayTarget, triedOrder, type Scope } from "./routes";
 import type { Selection } from "./selection";
 import { TargetEditor } from "./Target";
 

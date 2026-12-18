@@ -15,7 +15,7 @@ import { isObject, type Path } from "./doc";
 import { Check, Select, TextField } from "./fields";
 import { Said, useProblemsAt } from "./marks";
 import { choicesOf, type Words } from "./names";
-import { fieldOf, kindOf, TARGET_KINDS, targetOf } from "./routing";
+import { fieldOf, kindOf, TARGET_KINDS, targetOf } from "./routes";
 
 export interface TargetProps extends RuleProps {
     readonly label: string;
