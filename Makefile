@@ -183,8 +183,9 @@ package: js-build
 	mkdir -p dist/npm
 	cd frontend/react && npm pack --silent --pack-destination ../../dist/npm
 
+# Not e2e/conftest.py: the packages' checks take no browser, so no `e2e` extra.
 package-check: package
-	$(PY) -m pytest -c e2e/pytest.ini --rootdir . e2e/package
+	$(PY) -m pytest -c e2e/pytest.ini --rootdir . --noconftest e2e/package
 
 # With docker or podman (CONTAINERS=podman); `image-check` goes through what people do with it.
 image:

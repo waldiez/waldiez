@@ -144,7 +144,16 @@ pattern = '(src|srcset)="(?!https?://)([^"]+)"'
 replacement = '\1="https://raw.githubusercontent.com/waldiez/waldiez/v$HFPR_VERSION/\2"'
 
 [tool.hatch.build.targets.sdist]
-include = ["waldiez", "tests", "scripts", "docs", "LICENSE", "NOTICE.md", "README.md", "CHANGELOG.md"]
+include = [
+  "/waldiez",
+  "/tests",
+  "/scripts",
+  "/docs",
+  "/LICENSE",
+  "/NOTICE.md",
+  "/README.md",
+  "/CHANGELOG.md",
+]
 # The built files below: `uv build` makes the wheel from the sdist, so they must be in both.
 artifacts = ["waldiez/ext/panel.js", "waldiez/widget.js", "waldiez/edit/static/**"]
 

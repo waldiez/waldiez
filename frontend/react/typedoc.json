@@ -7,5 +7,6 @@
   "readme": "README.md",
   "excludePrivate": true,
   "excludeInternal": true,
-  "treatWarningsAsErrors": true
+  "treatWarningsAsErrors": true,
+  "sourceLinkTemplate": "https://github.com/waldiez/waldiez/blob/{gitRevision}/{path}#L{line}"
 }
