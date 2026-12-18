@@ -5,6 +5,20 @@ the same flow and the same engine each time: what differs is who answers a perso
 questions, and how long the flow stays. It may also run on [AG2](#on-ag2) or on
 [LangGraph](#on-langgraph).
 
+| | native | [AG2](#on-ag2) | [LangGraph](#on-langgraph) |
+| --- | --- | --- | --- |
+| Install | `waldiez` | `waldiez[ag2]` | `waldiez[langgraph]` |
+| In the terminal, a notebook or the editor | yes | yes | yes |
+| [Step by step](#step-by-step) | yes | no | yes |
+| [On wactorz](#on-wactorz) | yes | yes | yes |
+| On wactorz, recorded and resumed after a restart | yes | no | yes |
+| [As code](#as-code-export), with no waldiez | wactorz's | AG2's | LangGraph's |
+| `agent` participants | on wactorz | on wactorz, not as code | on wactorz, not as code |
+| Traced in LangSmith | no | no | with `LANGSMITH_TRACING` |
+
+The native engine is wactorz's own, and the one a flow that names none runs on. Each takes the
+same route through a flow, and gives the same output.
+
 ## The model
 
 A flow's `system` model is the one wactorz's settings name:

@@ -72,6 +72,9 @@ waldiez run support-desk.waldiez
   [notebook's cell](docs/running.md#in-a-notebook).
 - [Stay up on wactorz](docs/running.md), taking its input from a topic, a schedule or another
   agent.
+- Run on wactorz's own engine, on [AG2](docs/running.md#on-ag2) or on
+  [LangGraph](docs/running.md#on-langgraph), and be [exported](docs/running.md#as-code-export)
+  as code for any of them.
 
 The [examples](examples/README.md) show each of these, every one with a notebook.
 
