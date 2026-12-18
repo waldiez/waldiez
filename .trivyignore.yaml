@@ -1,4 +1,4 @@
-# Findings `make image-scan` accepts, each with the reason and the date it fails the scan again.
+# Findings `make image-scan` and `make deps-scan` accept, each with the reason and the date it fails the scan again.
 vulnerabilities:
   # A copy inside pip, which stays in the image: wactorz's agents install packages with it.
   - id: CVE-2025-47273
@@ -7,4 +7,24 @@ vulnerabilities:
     statement: >-
       pip's own copy of setuptools. The flaw is in PackageIndex, the easy_install
       downloader, which pip does not use.
+    expired_at: 2027-03-31
+  # soupsieve's denial of service, in a copy no supported install gets but on an old 3.11.
+  - id: CVE-2026-126190
+    purls:
+      - pkg:pypi/soupsieve@2.10
+    statement: >-
+      Locked only for Python 3.11.0 to 3.11.4, where soupsieve 3 and 4 do not
+      install, and only through the e2e extra (jupyterlab, nbconvert,
+      beautifulsoup4). Every other Python locks 4.1.4. Gone if the floor
+      becomes 3.11.5.
+    expired_at: 2027-03-31
+  # soupsieve's denial of service, in a copy no supported install gets but on an old 3.11.
+  - id: CVE-2026-126191
+    purls:
+      - pkg:pypi/soupsieve@2.10
+    statement: >-
+      Locked only for Python 3.11.0 to 3.11.4, where soupsieve 3 and 4 do not
+      install, and only through the e2e extra (jupyterlab, nbconvert,
+      beautifulsoup4). Every other Python locks 4.1.4. Gone if the floor
+      becomes 3.11.5.
     expired_at: 2027-03-31

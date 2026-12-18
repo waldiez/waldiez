@@ -1,7 +1,7 @@
 .PHONY: help install-dev hooks lock fmt lint test build docs docs-check docs-serve check md-lint \
 	lint-ci tool-image \
 	py-fmt py-lint py-lines py-imports py-typecheck py-test py-check \
-	e2e-setup e2e try-examples export-examples package package-check image image-check image-scan \
+	e2e-setup e2e try-examples export-examples package package-check image image-check image-scan deps-scan \
 	js-install js-fmt js-lint js-test js-build js-check dev py-dev edit-build site-dev
 
 # ── Windows ───────────────────────────────────────────────────────────────────
@@ -78,6 +78,7 @@ help:
 	@echo "package       what a release uploads, into dist/; package-check installs and tries it"
 	@echo "image         the container image (CONTAINERS=docker|podman, IMAGE=); image-check tries it too, image-scan"
 	@echo "              looks it up for known vulnerabilities (trivy)"
+	@echo "deps-scan     the lock files (uv.lock, frontend/bun.lock) looked up for known vulnerabilities (trivy)"
 	@echo "lint-ci       the workflows (zizmor), the Containerfile (hadolint) and the committed tree's secrets (gitleaks), with docker"
 	@echo "tool-image    print a CI tool's pinned image, NAME=zizmor|trivy|hadolint|gitleaks (ci/tools/Dockerfile)"
 	@echo ""
@@ -201,6 +202,17 @@ image-scan:
 		-v "$(CURDIR)/.trivyignore.yaml:/trivyignore.yaml:ro" \
 		$(call tool-image,trivy) image --quiet --scanners vuln --severity CRITICAL,HIGH \
 		--ignore-unfixed --ignorefile /trivyignore.yaml --exit-code 1 $(IMAGE)
+
+# Known vulnerabilities in the locked packages, Python's and the frontend's, that an update would
+# fix. Dependabot alerts cover only the default branch: this covers the branch it runs on.
+deps-scan: export MSYS_NO_PATHCONV := 1
+deps-scan: export MSYS2_ARG_CONV_EXCL := *
+deps-scan:
+	docker run --rm -v waldiez-trivy:/root/.cache -w /src \
+		-v "$(CURDIR)/uv.lock:/src/uv.lock:ro" -v "$(CURDIR)/frontend/bun.lock:/src/frontend/bun.lock:ro" \
+		-v "$(CURDIR)/.trivyignore.yaml:/trivyignore.yaml:ro" \
+		$(call tool-image,trivy) fs --quiet --scanners vuln --severity CRITICAL,HIGH \
+		--ignore-unfixed --ignorefile /trivyignore.yaml --exit-code 1 .
 
 # On the settings file's model, or LLM= and MODEL=; EXAMPLES= names some instead of all;
 # ENGINE=ag2 runs them on AG2, ENGINE=langgraph on LangGraph.

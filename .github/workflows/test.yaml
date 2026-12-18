@@ -169,7 +169,8 @@ jobs:
     # The workflows (zizmor, online: each pinned sha belongs to its action, no
     # pinned release has an advisory) and the committed tree's secrets
     # (gitleaks, as the commit hook reads them: .gitleaks.toml), through the
-    # tool images pinned in ci/tools/Dockerfile.
+    # tool images pinned in ci/tools/Dockerfile; and the lock files' known
+    # vulnerabilities (trivy).
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -178,6 +179,9 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: make lint-ci
+      # Known vulnerabilities in the lock files: Dependabot's alerts cover only
+      # the default branch.
+      - run: make deps-scan
 
   coverage:
     # Both halves are in: Coveralls can add them up.
