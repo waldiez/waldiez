@@ -28,12 +28,10 @@ Routes:
 """
 
 import hmac
-import json
 import os
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
 from urllib.parse import urlsplit
 
 from aiohttp import web
@@ -41,6 +39,7 @@ from aiohttp import web
 from waldiez.export import ExportError, zipped
 from waldiez.flow import FlowError
 from waldiez.flow.policy import policy_state
+from waldiez.flow.values import strict_json
 from waldiez.launch import Launch
 from waldiez.tools.catalog import CachedCatalog, catalog
 
@@ -53,9 +52,6 @@ from .files import (
     version_of,
 )
 from .runs import run_socket
-
-if TYPE_CHECKING:
-    from pydantic import JsonValue
 
 #: The page, as ``make build`` writes it into the package.
 STATIC = Path(__file__).parent / "static"
@@ -196,8 +192,8 @@ async def _tools(request: web.Request) -> web.Response:
 
 async def _export(request: web.Request) -> web.Response:
     try:
-        document = cast("JsonValue", json.loads(await request.text()))
-    except (ValueError, RecursionError):  # nested past what Python reads
+        document = strict_json(await request.text())
+    except ValueError:
         raise web.HTTPBadRequest(text="the body is a flow, as JSON") from None
     if not isinstance(document, dict):
         raise web.HTTPBadRequest(text="the body is a flow, as JSON")

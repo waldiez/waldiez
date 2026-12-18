@@ -15,6 +15,7 @@ from tests.conftest import drop, messages, put
 from waldiez.flow import Flow, LegacyFlowError, UnsupportedSchemaError, json_schema, loader
 from waldiez.flow.errors import FlowError
 from waldiez.flow.model import JsonObject
+from waldiez.flow.values import MOST_NESTING, TooDeepError, strict_json
 
 LEGACY_07: JsonObject = {
     "type": "flow",
@@ -276,3 +277,13 @@ def test_there_is_no_openai_compatible_provider(review: JsonObject) -> None:
     put(review, "models.default", {"provider": "openai_compatible", "model": "m"})
     with pytest.raises(FlowError, match="provider"):
         _ = waldiez.load(review)
+
+
+def test_json_is_nested_at_most_so_deep_on_every_python() -> None:
+    deepest = "[" * MOST_NESTING + "]" * MOST_NESTING
+    assert isinstance(strict_json(deepest), list)
+    with pytest.raises(TooDeepError, match=f"at most {MOST_NESTING} levels"):
+        _ = strict_json(f"[{deepest}]")
+    # Brackets in a string nest nothing, escaped quotes and all.
+    said = '{"a": "\\"[[[" , "b": "' + "{" * 1000 + '"}'
+    assert strict_json(said) == {"a": '"[[[', "b": "{" * 1000}
