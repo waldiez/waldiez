@@ -7,8 +7,10 @@ real thing is run by hand (``waldiez run --wactorz``). `test_follow` follows a r
 
 import argparse
 import asyncio
+import os
 import re
 import signal
+import subprocess
 import sys
 from dataclasses import replace
 from pathlib import Path
@@ -26,6 +28,7 @@ from waldiez.launch import (
     WACTORZ_WITH,
     Launch,
     LaunchError,
+    Started,
     broker_answers,
     free_port,
     launched,
@@ -120,7 +123,7 @@ def test_wactorz_gets_the_agent_and_no_key(tmp_path: Path) -> None:
         "API_KEY_FILE": "",
         "MQTT_BROKER_DIR": "",
         "KEEP": "1",
-        "PYTHONPATH": f"{tmp_path / 'agent'}{':'}lib",
+        "PYTHONPATH": f"{tmp_path / 'agent'}{os.pathsep}lib",
         "WACTORZ_AGENTS": "draft_review:Agent",
         "WACTORZ_EXTENSIONS": "waldiez",
         "WACTORZ_NAMESPACE": tmp_path.name,
@@ -221,14 +224,20 @@ async def test_wactorz_that_will_not_stop_is_killed(monkeypatch: pytest.MonkeyPa
         assert running.agent == AGENT
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows' terminate stops it: nothing to kill")
 async def test_wactorz_told_to_stop_again_while_stopping_is_killed() -> None:
     deaf = "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN)"
     deaf += "; print(flush=True); time.sleep(30)"
-    process = await asyncio.create_subprocess_exec(
-        sys.executable, "-c", deaf, stdout=asyncio.subprocess.PIPE
+    process = await asyncio.to_thread(
+        Started.start, [sys.executable, "-c", deaf], out=subprocess.PIPE
     )
-    assert process.stdout is not None
-    _ = await process.stdout.readline()  # it ignores SIGTERM from here on
+    said = process.popen.stdout
+    assert said is not None
+
+    def first_line() -> bytes:
+        return cast("bytes", said.readline())  # typeshed: a pipe of Any
+
+    assert await asyncio.to_thread(first_line) == b"\n"  # it ignores SIGTERM from here on
     stop = waldiez.launch._stop  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
     stopping = asyncio.create_task(stop(process))
     await asyncio.sleep(0.2)  # told to stop, and still running
@@ -236,6 +245,7 @@ async def test_wactorz_told_to_stop_again_while_stopping_is_killed() -> None:
     with pytest.raises(asyncio.CancelledError):
         await stopping
     assert await asyncio.wait_for(process.wait(), 5) == -signal.SIGKILL
+    said.close()
 
 
 async def test_with_no_broker_listening_wactorz_is_not_started_to_wait_for_one() -> None:

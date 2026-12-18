@@ -30,13 +30,14 @@ import contextlib
 import logging
 import os
 import socket
+import subprocess
 import sys
 import tempfile
 import time
 from collections.abc import AsyncGenerator, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import cast
+from typing import IO, cast
 
 from wactorz.client import Client, ClientError, Frame
 from wactorz.core.mqtt_tls import tls_enabled
@@ -276,14 +277,7 @@ async def launched(
         if how.command is None:  # wactorz itself: it would wait on a broker that is not there
             await broker_answers(how.environ)
         with log.open("wb") as out:
-            process = await asyncio.create_subprocess_exec(
-                *command,
-                env=env,
-                cwd=how.cwd,
-                stdin=asyncio.subprocess.DEVNULL,
-                stdout=out,
-                stderr=asyncio.subprocess.STDOUT,
-            )
+            process = await asyncio.to_thread(Started.start, command, env, how.cwd, out)
             try:
                 url = f"http://127.0.0.1:{port}"
                 await _ready(url, agent, process, log, how.ready_s)
@@ -333,9 +327,56 @@ def _port(environ: Mapping[str, str], name: str, default: int) -> int:
         return default
 
 
-async def _ready(
-    url: str, agent: str, process: asyncio.subprocess.Process, log: Path, ready_s: float
-) -> None:
+@dataclass
+class Started:
+    """A started program, waited on from any event loop.
+
+    Not asyncio's own subprocesses: on Windows those need the proactor loop, and wactorz
+    sets the selector loop there at import, for its broker's client. Nothing is read from
+    the program (its output goes to a file): waiting is the only thing done in a thread.
+    """
+
+    popen: subprocess.Popen[bytes]
+
+    @classmethod
+    def start(
+        cls,
+        command: Sequence[str],
+        env: Mapping[str, str] | None = None,
+        cwd: Path | None = None,
+        out: IO[bytes] | int | None = None,
+    ) -> "Started":
+        """``command`` started, reading nothing, writing to ``out`` (its errors too)."""
+        return cls(
+            subprocess.Popen(  # noqa: S603  # wactorz, or the command the caller gave
+                list(command),
+                env=env,
+                cwd=cwd,
+                stdin=subprocess.DEVNULL,
+                stdout=out,
+                stderr=subprocess.STDOUT,
+            )
+        )
+
+    @property
+    def returncode(self) -> int | None:
+        """Its exit code once it has exited, else ``None``."""
+        return self.popen.poll()
+
+    def terminate(self) -> None:
+        """Asked to stop: SIGTERM, or on Windows, stopped."""
+        self.popen.terminate()
+
+    def kill(self) -> None:
+        """Stopped, whatever it is doing."""
+        self.popen.kill()
+
+    async def wait(self) -> int:
+        """Its exit code, once it has exited (a wait cancelled ends in its thread then)."""
+        return await asyncio.to_thread(self.popen.wait)
+
+
+async def _ready(url: str, agent: str, process: Started, log: Path, ready_s: float) -> None:
     """Wait until the dashboard lists ``agent`` among its flows, then for the broker."""
     waiting = _Waiting(process, log, ready_s, time.monotonic() + ready_s)
     async with Client(url) as client:
@@ -347,7 +388,7 @@ async def _ready(
 class _Waiting:
     """What `_ready`'s waits share: the process, its log, and how long they have."""
 
-    process: asyncio.subprocess.Process
+    process: Started
     log: Path
     ready_s: float
     #: When the wait ends, on `time.monotonic`.
@@ -405,7 +446,7 @@ async def _broker(client: Client, waiting: _Waiting) -> None:
     raise LaunchError.no_broker(waiting.ready_s, waiting.log)
 
 
-async def _stop(process: asyncio.subprocess.Process) -> None:
+async def _stop(process: Started) -> None:
     if process.returncode is not None:
         return
     process.terminate()
@@ -426,6 +467,7 @@ __all__ = [
     "Launch",
     "LaunchError",
     "Launched",
+    "Started",
     "broker_answers",
     "free_port",
     "launched",
