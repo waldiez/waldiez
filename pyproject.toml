@@ -225,13 +225,6 @@ exclude-newer = "7 days"
 [tool.uv.exclude-newer-package]
 # wactorz is ours, released by us: no wait. Its own dependencies still wait.
 wactorz = "0 days"
-# The releases that replace orjson after its December 2026 advisories, as wactorz locks them.
-# Remove these once they are older than the window.
-langgraph = "2026-12-11T00:00:00Z"
-langchain-core = "2026-12-11T00:00:00Z"
-langgraph-sdk = "2026-12-11T00:00:00Z"
-langsmith = "2026-12-11T00:00:00Z"
-meteorjson = "2026-12-10T00:00:00Z"
 
 [tool.importlinter]
 root_package = "waldiez"
