@@ -6,9 +6,11 @@ quick turns before it against a busy machine. Here no time passes while anything
 when nothing can, the clock jumps to the next timer: deadlines run out in their order, whatever
 the machine is doing, and a test's ``SLOW`` wait takes no real time.
 
-While work the loop handed to a thread (``run_in_executor``, ``asyncio.to_thread``) is
-going on, the clock stands still and the loop waits for it as any loop would. Only work the
-loop knows nothing of (a socket of its own, a thread it did not start) would be jumped past.
+While work the loop handed to a thread is going on (``run_in_executor``,
+``asyncio.to_thread``), the clock stands still and the loop waits for it as any loop would.
+Only work the loop knows nothing of (a socket of its own, a thread it did not start) would
+be jumped past. Once the test is over, the clock stops jumping: closing the loop runs as it
+would on any loop.
 """
 
 import asyncio
@@ -16,7 +18,7 @@ import functools
 import selectors
 from collections.abc import Callable, Coroutine
 from concurrent.futures import Executor
-from typing import ParamSpec, TypeVar
+from typing import ParamSpec, TypeVar, cast
 
 from typing_extensions import TypeVarTuple, override
 
@@ -73,6 +75,14 @@ class JumpingLoop(asyncio.SelectorEventLoop):
     def _done(self, _handed: asyncio.Future[R]) -> None:
         self._jumping.working -= 1
 
+    def stop_jumping(self) -> None:
+        """The clock as still as a thread's work holds it, for good: for closing the loop.
+
+        Closing joins the executor's threads in a thread the loop did not start, and from
+        Python 3.12 against a ``timeout`` that a jump would run out at once.
+        """
+        self._jumping.working += 1
+
 
 def on_a_jumping_clock(test: Callable[P, Coroutine[object, object, None]]) -> Callable[P, None]:
     """``test``, an async test, run on a `JumpingLoop` (its fixtures as they were)."""
@@ -80,7 +90,10 @@ def on_a_jumping_clock(test: Callable[P, Coroutine[object, object, None]]) -> Ca
     @functools.wraps(test)
     def jumping(*args: P.args, **kwargs: P.kwargs) -> None:
         with asyncio.Runner(loop_factory=JumpingLoop) as runner:
-            runner.run(test(*args, **kwargs))
+            try:
+                runner.run(test(*args, **kwargs))
+            finally:
+                cast("JumpingLoop", runner.get_loop()).stop_jumping()
 
     return jumping
 
