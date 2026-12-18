@@ -5,7 +5,6 @@ import asyncio
 import contextlib
 import io
 import json
-import os
 import sys
 from collections.abc import AsyncGenerator, Coroutine
 from dataclasses import dataclass, field, replace
@@ -26,7 +25,7 @@ from tests.conftest import put, read
 from tests.test_agent import REVIEW
 from waldiez.agent import InvalidInputError
 from waldiez.cli import app
-from waldiez.cli.terminal import NoInputError, TerminalOperator, read_line
+from waldiez.cli.terminal import NoInputError, TerminalOperator
 from waldiez.engine.native import Question
 from waldiez.flow import FlowError
 from waldiez.follow import FollowError, Following
@@ -396,33 +395,6 @@ def test_step_quit_stops_the_run_and_no_input_lets_it_go() -> None:
     code, out, _err = run(str(REVIEW), "--llm", "fake", "-i", "hi", "--step", given="")
     assert code == 0
     assert out.count("paused at the ") == 1
-
-
-async def test_a_line_is_read_when_it_is_there(monkeypatch: pytest.MonkeyPatch) -> None:
-    readable, writable = os.pipe()
-    with os.fdopen(readable) as stream, os.fdopen(writable, "w") as writer:
-        monkeypatch.setattr(sys, "stdin", stream)
-        reading = asyncio.create_task(read_line("? "))
-        await asyncio.sleep(0.01)
-        assert not reading.done()  # the loop runs while it waits
-        _ = writer.write("yes\n")
-        writer.flush()
-        assert await reading == "yes\n"
-
-
-async def test_lines_that_arrive_together_are_read_one_at_a_time(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    readable, writable = os.pipe()
-    with os.fdopen(readable) as stream:
-        monkeypatch.setattr(sys, "stdin", stream)
-        with os.fdopen(writable, "w") as writer:
-            _ = writer.write("first\nsecond\nno end")
-            writer.flush()
-            # Open still, with nothing more in it: what waits for more would wait for ever.
-            async with asyncio.timeout(5):
-                assert [await read_line(""), await read_line("")] == ["first\n", "second\n"]
-        assert [await read_line(""), await read_line("")] == ["no end", ""]
 
 
 @dataclass

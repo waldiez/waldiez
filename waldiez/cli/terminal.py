@@ -55,11 +55,13 @@ class NoInputError(EOFError):
 async def read_line(prompt: str) -> str:
     """One line from standard input, read when it is there, so the loop runs meanwhile.
 
-    A stream with no file behind it (a test's), or a loop that cannot watch one
-    (Windows), is read in a thread instead.
+    A stream with no file behind it (a test's), or one on Windows, whose loops watch
+    sockets only (a pipe may be taken, then block the loop), is read in a thread instead.
     """
     typer.echo(prompt, nl=False)
     stream = sys.stdin
+    if sys.platform == "win32":
+        return await asyncio.to_thread(stream.readline)
     unread = _UNREAD.setdefault(stream, bytearray())
     while b"\n" not in unread:
         try:
