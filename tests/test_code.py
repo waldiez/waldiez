@@ -443,6 +443,9 @@ def test_requirements_name_the_extras_and_the_flows_packages(tmp_path: Path) -> 
     done = export(doc(ONE_TURN), tmp_path / "system", engine="ag2")
     assert f"ag2[anthropic]{AG2_VERSION}" in (done.folder / "requirements.txt").read_text("utf-8")
     assert "LLM_MODEL=\n" in (done.folder / ".env.example").read_text("utf-8")
+    assert "LANGSMITH" not in (done.folder / ".env.example").read_text("utf-8")
+    graph = export(doc(ONE_TURN), tmp_path / "graph", engine="langgraph").folder
+    assert "\nLANGSMITH_TRACING=false\n" in (graph / ".env.example").read_text("utf-8")
     assert "It does not need waldiez." in (done.folder / "README.md").read_text("utf-8")
 
 

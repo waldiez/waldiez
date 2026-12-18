@@ -416,3 +416,26 @@ def test_a_package_a_tool_imports_and_nothing_asks_for_is_warned_of(
     unknown = "the package it is from"
     wanted = [("PIL", '"pillow"'), *((n, unknown) for n in ("inside", "not_for_types", "tried"))]
     assert done.warnings == [says.format(*each) for each in wanted]
+
+
+def test_files_of_an_earlier_export_are_left_and_said(tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    _ = export(REVIEW, out, engine="langgraph")
+    _ = (out / "workflow" / "__pycache__").mkdir(exist_ok=True)
+    _ = (out / "workflow" / "__pycache__" / "x.pyc").write_bytes(b"")
+    again = export(REVIEW, out, force=True, engine="ag2")
+    left = [w for w in again.warnings if "from an earlier export" in w]
+    assert "warning: langgraph.json is from an earlier export, unused by this one" in left
+    assert "warning: workflow/states.py is from an earlier export, unused by this one" in left
+    assert all(" workflow/" in w or "langgraph.json" in w for w in left)  # not its cache
+    assert (out / "langgraph.json").is_file()  # left as it is: it may be the user's now
+    assert export(REVIEW, out, force=True, engine="ag2").warnings == again.warnings
+
+
+def test_the_readme_says_what_each_file_is_and_the_name_once(tmp_path: Path) -> None:
+    raw = read(REVIEW)
+    put(raw, "agent.description", raw["name"])
+    readme = (export(raw, tmp_path / "out", agent=True).folder / "README.md").read_text("utf-8")
+    assert readme.count(str(raw["name"])) == 1
+    assert "- `draft_review.py`: the flow as a wactorz agent\n" in readme
+    assert "- `README.md`: this page\n" in readme

@@ -33,8 +33,17 @@ class Terminal:
 
     def _read(self, loop: asyncio.AbstractEventLoop) -> None:
         for line in sys.stdin:
+            if not self._give(loop, line):
+                return
+        _ = self._give(loop, "")
+
+    def _give(self, loop: asyncio.AbstractEventLoop, line: str) -> bool:
+        """Hand ``line`` to the run; False once its loop is closed: the run is over."""
+        try:
             _ = loop.call_soon_threadsafe(self._lines.put_nowait, line)
-        _ = loop.call_soon_threadsafe(self._lines.put_nowait, "")
+        except RuntimeError:
+            return False
+        return True
 
     async def line(self, prompt: str) -> str:
         """The next line; "" at the end of the input."""

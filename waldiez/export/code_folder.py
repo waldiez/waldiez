@@ -146,7 +146,7 @@ def code_files(
     files["requirements.txt"] = _requirements(
         folder, framework, registered, uses_waldiez=uses_waldiez
     )
-    files[".env.example"] = _env_example(folder)
+    files[".env.example"] = _env_example(folder, engine)
     start = start_command(folder) if engine == "wactorz" else ""
     files["README.md"] = code_readme(
         folder, functions, [c.name for c in copied], About(engine, start, uses_waldiez)
@@ -223,7 +223,7 @@ def _requirements(
     return "\n".join(dict.fromkeys([*lines, *packages(flow)])) + "\n"
 
 
-def _env_example(folder: Folder) -> str:
+def _env_example(folder: Folder, engine: EngineName) -> str:
     """``.env.example``: every variable the flow needs, with what needs it."""
     lines = [
         "# The variables this flow needs (made by waldiez export): copy to .env, in this",
@@ -237,6 +237,13 @@ def _env_example(folder: Folder) -> str:
             "LLM_PROVIDER=anthropic",
             "LLM_MODEL=",
             "LLM_API_KEY=",
+        ]
+    if engine == "langgraph":
+        lines += [
+            "",
+            "# Under `langgraph dev`, whether its runs are traced in LangSmith, which is sent",
+            "# all that is said in them.",
+            "LANGSMITH_TRACING=false",
         ]
     return "\n".join(lines + need_lines(folder.needs)) + "\n"
 

@@ -45,7 +45,8 @@ from waldiez.flow.model import JsonObject, McpTool, ModuleTool
 from waldiez.needs import env_needs
 from waldiez.tools.beside import imports_package, module_beside, packages_needed, with_imported
 
-from .code_folder import FRAMEWORKS, code_files, refused, start_command
+from .code_folder import FRAMEWORKS, SERVER_FILE, code_files, refused, start_command
+from .copied import WORKFLOW
 from .errors import ExportError
 from .texts import (
     FLOW_FILE,
@@ -62,6 +63,12 @@ from .texts import (
 
 #: The names of an agent folder's own modules, besides the agent's.
 AGENT_FOLDERS_OWN = ("run",)
+#: The files an export of any engine, as code or as an agent, writes at the top of its folder
+#: (but an agent's module, named as asked); and all of the ``workflow`` package.
+EXPORTED = frozenset(
+    {FLOW_FILE, RUN_SCRIPT, SERVER_FILE, "agents.py", "flow.py", "agent.py"}
+    | {"requirements.txt", ".env.example", "README.md"}
+)
 #: Packages that every framework brings, and waldiez: no tool has to ask for them.
 BROUGHT = {"pydantic", "typing-extensions"}
 #: What is never copied with a module tool's package.
@@ -144,6 +151,7 @@ def export(  # noqa: PLR0913  # each is one of the export's settings, given by n
         folder = Path(flow.agent.name)
     if folder.exists() and any(folder.iterdir()) and not force:
         raise ExportError.not_empty(folder)
+    left = _left_over(folder, files) if folder.exists() else []
     folder.mkdir(parents=True, exist_ok=True)
     for copied in copies:
         _copy(copied, folder / copied.name)
@@ -152,6 +160,7 @@ def export(  # noqa: PLR0913  # each is one of the export's settings, given by n
         _ = (folder / file).write_text(text, "utf-8")
     written = [*dict.fromkeys(file.partition("/")[0] for file in files)]
     warnings = [f"{p.severity}: {p}" for p in loaded.warnings] + _not_copied(flow)
+    warnings += [f"warning: {name} is from an earlier export, unused by this one" for name in left]
     if as_code:
         warnings += [
             f"warning: {c.name} imports waldiez, so requirements.txt asks for it"
@@ -166,6 +175,17 @@ def export(  # noqa: PLR0913  # each is one of the export's settings, given by n
     if as_code:
         start = start_command(made) if chosen == "wactorz" else ""
     return Exported(folder, name, chosen, written, warnings, start, here)
+
+
+def _left_over(folder: Path, files: dict[str, str]) -> list[str]:
+    """What an earlier export wrote in ``folder`` that ``files`` do not: left as it is, and said."""
+    found = [
+        path.relative_to(folder).as_posix()
+        for path in folder.rglob("*")
+        if path.is_file() and "__pycache__" not in path.parts
+    ]
+    own = [name for name in found if name in EXPORTED or name.startswith(f"{WORKFLOW}/")]
+    return sorted(name for name in own if name not in files)
 
 
 def _agents_files(made: Folder, copies: list[Path]) -> dict[str, str]:

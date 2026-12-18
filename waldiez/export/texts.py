@@ -174,14 +174,21 @@ def need_lines(needs: list[Need]) -> list[str]:
 def readme(folder: Folder, files: list[str], copied: list[str]) -> str:
     """``README.md``: what the folder is, what is in it, and how to run it."""
     flow = folder.flow
-    about = flow.name if flow.agent.description is None else flow.agent.description
-    listed = "\n".join(f"- `{name}`" for name in files)
+    said = flow.agent.description
+    about = "" if said is None or said.strip() == flow.name.strip() else f"{said}\n\n"
+    what = {
+        FLOW_FILE: "the flow",
+        RUN_SCRIPT: "runs it once, here",
+        f"{folder.module}.py": "the flow as a wactorz agent",
+        "requirements.txt": "what it needs installed",
+        ".env.example": "the variables it needs, to copy to `.env`",
+        "README.md": "this page",
+    }
+    listed = "\n".join(f"- `{name}`: {what[name]}" for name in files)
     tools = "" if copied == [] else f"\nCopied with it, for its module tools: {_names(copied)}.\n"
     return f"""# {flow.name}
 
-{about}
-
-The waldiez flow `{folder.source}`, exported by waldiez {folder.version}: to run here,
+{about}The waldiez flow `{folder.source}`, exported by waldiez {folder.version}: to run here,
 and as a wactorz agent named `{flow.agent.name}`.
 
 {listed}

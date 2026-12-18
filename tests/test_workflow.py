@@ -5,6 +5,7 @@ import asyncio
 import importlib
 import io
 import sys
+import threading
 import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, Self, cast
@@ -274,6 +275,32 @@ async def test_a_persons_time_runs_out_while_nothing_is_typed(
     with pytest.raises(TimeoutError):
         _ = await Terminal().ask(Question("Say?", (), "", timeout_s=0.05))
     await asyncio.sleep(0.4)  # the reader ends on this loop
+
+
+def test_lines_typed_after_the_run_has_ended_are_dropped(monkeypatch: pytest.MonkeyPatch) -> None:
+    class Late:
+        """A line now, then one after the run's loop is closed."""
+
+        def __init__(self) -> None:
+            self.lines: list[str] = ["a\n", "b\n"]
+
+        def __iter__(self) -> "Late":
+            return self
+
+        def __next__(self) -> str:
+            if self.lines == []:
+                raise StopIteration
+            if len(self.lines) == 1:
+                time.sleep(0.2)
+            return self.lines.pop(0)
+
+    broke: list[threading.ExceptHookArgs] = []
+    monkeypatch.setattr(threading, "excepthook", broke.append)
+    late = Late()
+    monkeypatch.setattr(sys, "stdin", late)
+    assert asyncio.run(Terminal().ask(Question("Say?", (), ""))) == "a"
+    time.sleep(0.4)  # the reader reads the late line, and ends
+    assert (late.lines, broke) == ([], [])
 
 
 async def test_events_are_shown(capsys: pytest.CaptureFixture[str]) -> None:
