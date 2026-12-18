@@ -128,8 +128,9 @@ class Talk(Generic[M]):
 
     def names(self) -> Names:
         """What a template sees now."""
-        names: JsonObject = {**self.base, "context": self.context}
-        return names if self.last is None else {**names, "last": self.last}
+        # Before the first turn there is none to read: ``{last.text}`` is empty, never None.
+        last: JsonObject = {"text": "", "speaker": ""} if self.last is None else self.last
+        return {**self.base, "context": self.context, "last": last}
 
     def transcript(self) -> str:
         """The whole conversation, as someone outside it reads it."""

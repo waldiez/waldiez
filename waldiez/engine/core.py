@@ -155,10 +155,9 @@ class Run:
 
     def names(self) -> Names:
         """The names in reach of a template rendered in this conversation now."""
-        names: JsonObject = {**self.base, "context": self.context}
-        if self.last is not None:
-            names["last"] = {"text": self.last.reply.text, "speaker": self.last.speaker}
-        return names
+        # Before the first turn there is none to read: ``{last.text}`` is empty, never None.
+        last = ("", "") if self.last is None else (self.last.reply.text, self.last.speaker)
+        return {**self.base, "context": self.context, "last": {"text": last[0], "speaker": last[1]}}
 
 
 @dataclass

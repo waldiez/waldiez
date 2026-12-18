@@ -142,10 +142,8 @@ class Run:
 
     def names(self) -> Names:
         """The names in reach of a template rendered in this conversation now (native's)."""
-        names: JsonObject = {**self.base, "context": self.context}
-        if self.last is not None:
-            names["last"] = {"text": self.last[1], "speaker": self.last[0]}
-        return names
+        speaker, text = ("", "") if self.last is None else self.last
+        return {**self.base, "context": self.context, "last": {"text": text, "speaker": speaker}}
 
     async def close(self) -> None:
         """Its turns not taken, stopped."""
