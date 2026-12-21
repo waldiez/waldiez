@@ -24,8 +24,22 @@ export default defineConfig({
         outDir: "dist",
         emptyOutDir: true,
         sourcemap: true,
-        rolldownOptions: { onLog },
-        // React and the canvas library are most of the one script; it is loaded once.
-        chunkSizeWarningLimit: 700,
+        rolldownOptions: {
+            onLog,
+            // The libraries in chunks of their own, apart from the page's code: each within
+            // the size Vite warns past, and the same file from one deploy to the next while
+            // they do not change, so a browser keeps them.
+            output: {
+                codeSplitting: {
+                    groups: [
+                        { name: "react", test: /[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
+                        {
+                            name: "canvas",
+                            test: /[\\/]node_modules[\\/](@xyflow|d3-[^\\/]+|classcat|zustand)[\\/]/,
+                        },
+                    ],
+                },
+            },
+        },
     },
 });
