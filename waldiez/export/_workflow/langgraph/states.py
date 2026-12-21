@@ -6,11 +6,12 @@ state into it and ends by saying what is new: so a run taken up from a checkpoin
 another process too, goes on from there.
 """
 
+import json
 import operator
 from collections.abc import Callable
 from typing import Annotated, cast
 
-from pydantic import JsonValue
+from pydantic import JsonValue, WithJsonSchema
 from typing_extensions import TypedDict  # pydantic takes no other before Python 3.12
 
 from waldiez.export._workflow.parts import End, JsonObject, M, Outcome
@@ -51,6 +52,25 @@ class Gives(TypedDict):
     outcome: str
     conversation: str
     reason: str
+
+
+def given_as(schema: JsonObject | None) -> type[object]:
+    """`Given`, with ``input`` the flow's ``input_schema``: what a server shows of it.
+
+    LangGraph's server tells it, and Studio draws its form from it. Left as an object a
+    schema whose ``$ref`` would point elsewhere under ``input``, and when there is none.
+    """
+    if schema is None or '"$ref"' in json.dumps(schema):
+        return Given
+
+    class Given_(TypedDict):  # noqa: N801  # as LangGraph names it: Given
+        """What a run of the flow is given."""
+
+        #: The run's input.
+        input: Annotated[JsonObject, WithJsonSchema(schema)]
+
+    Given_.__name__ = "Given"
+    return Given_
 
 
 class Whole(Given, Gives, total=False):
@@ -142,6 +162,7 @@ __all__ = [
     "after",
     "changes",
     "end_of",
+    "given_as",
     "noted",
     "pending",
     "read",

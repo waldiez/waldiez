@@ -222,13 +222,36 @@ async def test_what_happens_is_told_on_the_custom_stream(tmp_path: Path) -> None
 
 
 def test_its_server_can_tell_what_it_takes_and_gives(tmp_path: Path) -> None:
-    """Studio draws its form from this, on each Python."""
-    with exported(scripted(doc(DONE), {}), tmp_path / "out") as flow:
+    """Studio draws its form from this, on each Python: the input as the flow's schema has it."""
+    raw = doc(DONE)
+    text: JsonObject = {"type": "string", "description": "What to write about."}
+    schema: JsonObject = {"type": "object", "required": ["text"], "properties": {"text": text}}
+    put(raw, "agent.input_schema", schema)
+    with exported(scripted(raw, {}), tmp_path / "out") as flow:
         graph = flow.graph()
         takes, gives = graph.get_input_jsonschema(), graph.get_output_jsonschema()
-    assert [*cast("JsonObject", takes["properties"])] == ["input"]
+    assert takes["title"] == "Given"
+    assert cast("JsonObject", takes["properties"])["input"] == {**schema, "title": "Input"}
     told = cast("JsonObject", gives["properties"])
     assert [*told] == ["output", "outcome", "conversation", "reason"]
+
+
+@pytest.mark.parametrize(
+    "schema",
+    [None, {"$defs": {"t": {"type": "string"}}, "properties": {"text": {"$ref": "#/$defs/t"}}}],
+    ids=["none", "with refs"],
+)
+def test_an_input_its_server_cannot_show_as_it_is_is_an_object(
+    tmp_path: Path, schema: JsonObject | None
+) -> None:
+    raw = doc(DONE)  # with no input_schema
+    if schema is not None:
+        put(raw, "agent.input_schema", schema)
+    with exported(scripted(raw, {}), tmp_path / "out") as flow:
+        takes = flow.graph().get_input_jsonschema()
+    told = cast("JsonObject", cast("JsonObject", takes["properties"])["input"])
+    assert told["type"] == "object"
+    assert "properties" not in told
 
 
 async def test_a_server_s_context_of_its_own_is_no_listener(tmp_path: Path) -> None:

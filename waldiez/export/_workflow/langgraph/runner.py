@@ -29,6 +29,7 @@ from waldiez.export._workflow.langgraph.states import (
     after,
     changes,
     end_of,
+    given_as,
     noted,
     pending,
     read,
@@ -129,7 +130,8 @@ class Flow(runs.Flow[Model]):
             to = names[n + 1] if n + 1 < len(names) else None
             goes = (END,) if to is None else (to, END)
             nodes[name] = (self._node(cid, to, first=n == 0), goes)
-        return Graph(Whole, nodes, names[0], self.name, given=Given, gives=Gives)
+        given = given_as(self.input_schema)
+        return Graph(Whole, nodes, names[0], self.name, given=given, gives=Gives)
 
     def _node(self, cid: str, following: str | None, *, first: bool) -> Node[Whole, Heard]:
         """Conversation ``cid`` of the sequence, then the node ``following`` or the run's end."""
