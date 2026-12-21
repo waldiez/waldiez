@@ -14,7 +14,9 @@
  * (`flow/references.ts`), the templates reading a conversation's result
  * (`{results.<id>}`), and its look and places on the canvas (`ui`). Those
  * are many, so they are found in the flow the document is, and a document
- * that is not one yet is not renamed in.
+ * that is not one yet is not renamed in, unless nothing in it names the entry
+ * (a participant added before any conversation, in a flow cleared to start
+ * over): then there is nothing to follow, and only the entry and its places move.
  *
  * The model `default` is also what every choice that names no model uses, so
  * renaming it names the new id in each of those: nothing runs another model
@@ -60,7 +62,7 @@ export function renameProblem(doc: JsonObject, section: Section, id: Id, next: s
     if (next !== id && isObject(entries) && Object.hasOwn(entries, next)) {
         return `There is a ${ONE[section]} ${next} already.`;
     }
-    if (next !== id && isPart(section) && !parseFlow(doc).ok) {
+    if (next !== id && isPart(section) && !parseFlow(doc).ok && !unnamed(doc, section, id)) {
         return "The flow has problems in its shape (below): an id is renamed once those are fixed.";
     }
     return undefined;
@@ -197,7 +199,11 @@ export function renameEntry(doc: JsonObject, section: Section, id: Id, next: Id)
     const selection = { kind: ONE[section], id: next } satisfies Selection;
     if (isPart(section)) {
         const parsed = parseFlow(doc);
-        return { doc: parsed.ok ? renamePart(doc, parsed.flow, section, id, next) : doc, selection };
+        if (parsed.ok) {
+            return { doc: renamePart(doc, parsed.flow, section, id, next), selection };
+        }
+        const moved = movePlaces(moveKey(doc, [section], id, next), section, id, next);
+        return { doc: unnamed(doc, section, id) ? moved : doc, selection };
     }
     const references =
         section === "models"
@@ -227,17 +233,39 @@ function renamePart(
     for (const at of isParticipant ? participantReferences(flow, id) : conversationReferences(flow, id)) {
         renamed = setIn(renamed, pathOf(at), next);
     }
-    if (isParticipant) {
-        renamed = moveKey(renamed, ["ui", "participants"], id, next);
-        for (const [cid] of entriesOf(renamed, ["ui", "conversations"])) {
-            renamed = moveKey(renamed, ["ui", "conversations", cid, "nodes"], id, next);
+    if (!isParticipant) {
+        for (const [at, text] of resultReaders(flow, id)) {
+            renamed = setIn(renamed, pathOf(at), readingResultsOf(text, id, next));
         }
-        return renamed;
     }
-    for (const [at, text] of resultReaders(flow, id)) {
-        renamed = setIn(renamed, pathOf(at), readingResultsOf(text, id, next));
+    return movePlaces(renamed, section, id, next);
+}
+
+/** ``doc`` with the look and places on the canvas of ``id`` (in ``section``) under ``next``. */
+function movePlaces(
+    doc: JsonObject,
+    section: "participants" | "conversations",
+    id: Id,
+    next: Id,
+): JsonObject {
+    if (section === "conversations") {
+        return moveKey(doc, ["ui", "conversations"], id, next);
     }
-    return moveKey(renamed, ["ui", "conversations"], id, next);
+    let moved = moveKey(doc, ["ui", "participants"], id, next);
+    for (const [cid] of entriesOf(moved, ["ui", "conversations"])) {
+        moved = moveKey(moved, ["ui", "conversations", cid, "nodes"], id, next);
+    }
+    return moved;
+}
+
+/**
+ * Whether nothing in ``doc`` names ``id`` of ``section`` but its own entry and its places on
+ * the canvas: no text anywhere else is the id. A document that is not a flow yet is read as
+ * JSON, so any text that is the id counts, a reference or not: when in doubt, it is named.
+ */
+function unnamed(doc: JsonObject, section: "participants" | "conversations", id: Id): boolean {
+    const others = setIn(setIn(doc, [section, id], undefined), ["ui"], undefined);
+    return !JSON.stringify(others).includes(JSON.stringify(id));
 }
 
 /** ``doc`` with the key ``id`` of the object at ``path`` named ``next``, in its place; as it was when there is none. */

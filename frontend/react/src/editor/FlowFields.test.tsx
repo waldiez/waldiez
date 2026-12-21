@@ -141,6 +141,18 @@ test("a list of topics with one taken out is a string", async () => {
     expect(puts).toEqual([[["agent", "subscribes"], "b"]]);
 });
 
+test("tags: listed, the last removed", async () => {
+    const { puts } = show(doc("chat.waldiez"));
+    await userEvent.type(screen.getByLabelText("Tags"), "support{Enter}");
+    expect(puts).toEqual([[["tags"], ["example", "chat", "human", "support"]]]);
+    const again = show(doc("chat.waldiez", ["tags", ["example"]]));
+    // The first one shown is still there, with its own "example": this is the second's.
+    await userEvent.click(
+        screen.getAllByRole("button", { name: "Take example out" }).at(-1) ?? document.body,
+    );
+    expect(again.puts).toEqual([[["tags"], undefined]]);
+});
+
 test("needs: packages listed, the last removed; memory", async () => {
     const { puts } = show(doc("chat.waldiez"));
     await userEvent.type(screen.getByLabelText("Python packages"), "httpx{Enter}");

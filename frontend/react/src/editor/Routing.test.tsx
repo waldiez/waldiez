@@ -94,6 +94,14 @@ test("who starts, and with what: offered what is in reach before any turn", asyn
     expect(offers.queryByRole("button", { name: "{last.text}" })).toBeNull();
 });
 
+test("the context a conversation starts with: an object, or nothing", async () => {
+    const { puts } = show(doc("review.waldiez"), "review");
+    const box = screen.getByLabelText<HTMLTextAreaElement>("Starting context");
+    expect(box.value).toBe("");
+    await userEvent.type(box, '{{"status": "open"}');
+    expect(puts.at(-1)).toEqual([["conversations", "review", "context"], { status: "open" }]);
+});
+
 test("a start that is not there shows empty: no speaker is claimed", () => {
     show(doc("review.waldiez", ["conversations.review.start", {}]), "review");
     expect(screen.getByLabelText<HTMLSelectElement>("Who speaks first").value).toBe("");

@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 /**
- * The flow, and the wactorz agent it runs as (`agent`): its name and look,
+ * The flow (its name, description and tags), and the wactorz agent it runs as (`agent`): its name and look,
  * how many runs at once and how long, which conversations a run goes through,
  * the topics it listens and answers on, when it runs by itself, the shape of
  * what comes in and goes out, and what it needs from the machine.
@@ -65,6 +65,17 @@ export function FlowFields({ doc, put, settle, select, change }: FlowFieldsProps
                 path={["description"]}
                 value={text(doc, ["description"])}
                 lines={2}
+            />
+            <ListField
+                label="Tags"
+                path={["tags"]}
+                values={stringsAt(doc, ["tags"])}
+                placeholder="example"
+                hint="Words to find the flow by."
+                onChange={next => {
+                    put(["tags"], next.length === 0 ? undefined : next);
+                    settle();
+                }}
             />
             <Select
                 label="Engine"

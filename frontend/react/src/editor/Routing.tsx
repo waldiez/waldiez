@@ -3,7 +3,7 @@
  */
 /**
  * A conversation's routing, as its inspector shows it: who starts and with
- * what; its transitions, a row each in the order they are tried, each opened
+ * what, and the context it starts with; its transitions, a row each in the order they are tried, each opened
  * on its own to edit (as picking its edge on the canvas does); and what
  * happens when none holds.
  */
@@ -17,6 +17,7 @@ import { choicesOf, wordsFor } from "./names";
 import { fieldOf, newTransition, sayCondition, sayTarget, triedOrder, type Scope } from "./routes";
 import type { Selection } from "./selection";
 import { TargetEditor } from "./Target";
+import { JsonField } from "./values";
 
 export interface RoutingProps {
     readonly doc: JsonObject;
@@ -90,6 +91,15 @@ export function RoutingFields({ doc, flow, id, put, settle, select, change }: Ro
                     required
                 />
             </div>
+            <JsonField
+                label="Starting context"
+                path={[...conv, "context"]}
+                value={getIn(doc, [...conv, "context"])}
+                put={put}
+                settle={settle}
+                placeholder='{"status": "open"}'
+                hint="The context when the conversation starts: a name each, its value. Turns read them as {context.name}; a transition's Sets and a participant's Keeps change them. Empty: it starts empty."
+            />
             <div className="wz-field">
                 <span className="wz-field-label">After each turn, the first that holds</span>
                 {transitions.length === 0 ? <p className="wz-field-hint">No transitions yet.</p> : null}

@@ -72,8 +72,16 @@ test("the id stays: one the file came with, one named already, a name with no le
     expect(followName(fresh, same, "participants", "llm-1")).toBeUndefined();
     const cleared = setIn(fresh, ["participants", "llm-1", "name"], 3);
     expect(followName(fresh, cleared, "participants", "llm-1")).toBeUndefined();
-    const broken = setIn(setIn(fresh, ["participants", "llm-1", "name"], "Editor"), ["schema"], 2);
-    expect(followName(fresh, broken, "participants", "llm-1")).toBeUndefined();
+    // A flow that does not load: its references cannot be found, so one in a conversation stays.
+    const { doc: joined } = addParticipant(doc, "llm", "review");
+    const broken = setIn(setIn(joined, ["participants", "llm-1", "name"], "Editor"), ["schema"], 2);
+    expect(followName(joined, broken, "participants", "llm-1")).toBeUndefined();
+    // One in none is named nowhere else: it follows its name all the same.
+    const alone = setIn(setIn(fresh, ["participants", "llm-1", "name"], "Editor"), ["schema"], 2);
+    expect(followName(fresh, alone, "participants", "llm-1")?.selection).toEqual({
+        kind: "participant",
+        id: "editor",
+    });
 });
 
 test("a numbered id that is long keeps within 64", () => {

@@ -256,3 +256,37 @@ test("a participant or conversation is not renamed in a document that is not a f
     expect(renameProblem(broken, "models", "fast", "quick")).toBeUndefined();
     expect(renameEntry(broken, "participants", "billing", "accounts").doc).toBe(broken);
 });
+
+test("in a document that is not a flow yet, what nothing names is renamed: the entry and its places", () => {
+    // Cleared to start over: no conversation yet, a participant added, and its place on the canvas.
+    const cleared: JsonObject = {
+        schema: 1,
+        id: "fresh",
+        participants: { "llm-1": { kind: "llm", name: "writer", prompt: "" } },
+        conversations: {},
+        agent: { name: "fresh", entry: "chat" },
+        ui: {
+            participants: { "llm-1": { avatar: "robot" } },
+            conversations: { chat: { nodes: { "llm-1": { x: 1, y: 2 } } } },
+        },
+    };
+    expect(parseFlow(cleared).ok).toBe(false);
+    expect(renameProblem(cleared, "participants", "llm-1", "writer")).toBeUndefined();
+    const { doc, selection } = renameEntry(cleared, "participants", "llm-1", "writer");
+    expect(getIn(doc, ["participants"])).toEqual({ writer: { kind: "llm", name: "writer", prompt: "" } });
+    expect(getIn(doc, ["ui", "participants"])).toEqual({ writer: { avatar: "robot" } });
+    expect(getIn(doc, ["ui", "conversations", "chat", "nodes"])).toEqual({ writer: { x: 1, y: 2 } });
+    expect(selection).toEqual({ kind: "participant", id: "writer" });
+    // Named anywhere else, it may be a reference: not renamed until the document is a flow.
+    const named = { ...cleared, conversations: { chat: { participants: ["llm-1"] } } };
+    expect(renameProblem(named, "participants", "llm-1", "writer")).toMatch(/^The flow has problems/u);
+    expect(renameEntry(named, "participants", "llm-1", "writer").doc).toBe(named);
+    // A conversation's places move too.
+    const lone: JsonObject = {
+        ...cleared,
+        agent: { name: "fresh" },
+        ui: { conversations: { chat: { x: 0 } } },
+    };
+    const renamed = renameEntry({ ...lone, conversations: { chat: {} } }, "conversations", "chat", "talk");
+    expect(getIn(renamed.doc, ["ui", "conversations"])).toEqual({ talk: { x: 0 } });
+});

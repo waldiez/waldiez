@@ -36,7 +36,7 @@ import { SaidOf } from "./marks";
 import { followName } from "./following";
 import { AgentFields, FunctionFields } from "./Calling";
 import { LeavingFields } from "./Leaving";
-import { ListField } from "./values";
+import { JsonField, ListField } from "./values";
 import { Members } from "./Members";
 import { wordsFor } from "./names";
 import { chosenModel, defaultModelWords, modelOptions } from "./models";
@@ -332,6 +332,15 @@ function LlmFields({ doc, offers, id, put, settle }: KindProps): ReactElement {
                     put(at("model"), chosen === "" ? undefined : chosen);
                     settle();
                 }}
+            />
+            <JsonField
+                label="Reply schema"
+                path={at("response_schema")}
+                value={getIn(doc, at("response_schema"))}
+                put={put}
+                settle={settle}
+                placeholder='{"type": "object", "properties": {"answer": {"type": "string"}}}'
+                hint="A JSON Schema its reply must match: it replies with an object, whose fields later turns and transitions read when its answer is kept. Asked again, twice at most, when it does not match. Empty: it replies in text."
             />
         </>
     );

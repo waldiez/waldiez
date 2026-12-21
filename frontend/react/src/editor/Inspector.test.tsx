@@ -116,6 +116,18 @@ test("an llm's model: the default is one choice, kept unset; a model not defined
     ]);
 });
 
+test("an llm's reply schema: an object, shown as JSON, or none", async () => {
+    const schema = { type: "object", properties: { answer: { type: "string" } } };
+    const shown = show(doc("review.waldiez", ["participants.writer.response_schema", schema]), {
+        kind: "participant",
+        id: "writer",
+    });
+    const box = screen.getByLabelText<HTMLTextAreaElement>("Reply schema");
+    expect(JSON.parse(box.value)).toEqual(schema);
+    await userEvent.clear(box);
+    expect(shown.puts.at(-1)).toEqual([["participants", "writer", "response_schema"], undefined]);
+});
+
 test("a model named default shows as the default choice", () => {
     show(doc("review.waldiez", ["participants.writer.model", "default"]), {
         kind: "participant",
