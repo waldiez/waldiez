@@ -4,8 +4,11 @@
 ``python -m scripts.release v0.8.0a0`` prints the changelog's section for the
 tag, as a GitHub release shows it, or says what does not fit and exits 1: the
 tag, ``waldiez/_version.py`` and ``@waldiez/react``'s ``package.json`` must be
-the same version, and the section must have its date. With no tag it is a
-rehearsal: the version is the checkout's own, and may have no date yet.
+the same version, and the changelog must have the version's section, dated, and
+its link at the end (``## [0.8.0a0] - 2027-01-31``, ``[0.8.0a0]: <address>``,
+as Keep a Changelog has them). With no tag it is a rehearsal: the version is
+the checkout's own, and its notes are what ``## [Unreleased]`` has until the
+version has a section of its own.
 """
 
 import json
@@ -21,8 +24,12 @@ REPOSITORY = "https://github.com/waldiez/waldiez"
 #: How npm writes what Python writes as a suffix: ``0.8.0a1`` is ``0.8.0-alpha.1`` there.
 STAGES = {"a": "alpha", "b": "beta", "rc": "rc"}
 VERSION = re.compile(r"(\d+\.\d+\.\d+)(?:(a|b|rc)(\d+))?")
-#: A section's heading: its version, then its date, or what stands there until it has one.
-HEADING = re.compile(r"^## (\S+) \((.+)\)$", re.MULTILINE)
+#: A section's heading: its version (or ``Unreleased``) in brackets, then `` - `` and its date.
+HEADING = re.compile(r"^## \[([^\]\n]+)\](?: - (.+))?$", re.MULTILINE)
+#: A link's address, as the changelog ends with one for each version: ``[0.8.0a0]: https://…``.
+LINK = re.compile(r"^\[([^\]\n]+)\]: \S+$", re.MULTILINE)
+#: The section of what is not released yet.
+UNRELEASED = "Unreleased"
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 #: A Markdown link to a file of the repository, which a release's page has none of beside it.
 BESIDE = re.compile(r"\]\((?!https?://|#)([^)\s]+)\)")
@@ -38,14 +45,20 @@ def npm_version(version: str) -> str:
     return release if stage is None else f"{release}-{STAGES[stage]}.{number}"
 
 
-def section(changelog: str, version: str) -> tuple[str, str] | None:
-    """What the changelog's heading for ``version`` has for a date, and the text under it."""
+def section(changelog: str, version: str) -> tuple[str | None, str] | None:
+    """The date the changelog's heading for ``version`` gives (None: none), and the text under it.
+
+    The text goes up to the next heading, or to the links the changelog ends with.
+    """
     headings = list(HEADING.finditer(changelog))
     for index, heading in enumerate(headings):
         if heading.group(1) == version:
             following = headings[index + 1 :]
             end = following[0].start() if following != [] else len(changelog)
-            return cast("str", heading.group(2)), changelog[heading.end() : end].strip()
+            lines = changelog[heading.end() : end].strip().split("\n")
+            while lines != [] and (LINK.fullmatch(lines[-1]) is not None or lines[-1] == ""):
+                _ = lines.pop()
+            return cast("str | None", heading.group(2)), "\n".join(lines)
     return None
 
 
@@ -57,16 +70,32 @@ def problems(tag: str | None, version: str, package: str, changelog: str) -> lis
     if package != npm_version(version):
         found.append(f"package.json says {package}: it should be {npm_version(version)}")
     about = section(changelog, version)
+    if tag is None:
+        if about is None and section(changelog, UNRELEASED) is None:
+            found.append(f"CHANGELOG.md has no section '## [{UNRELEASED}]' nor '## [{version}]'")
+        return found
     if about is None:
-        found.append(f"CHANGELOG.md has no section '## {version} (date)'")
-    elif tag is not None and DATE.fullmatch(about[0]) is None:
-        found.append(f"CHANGELOG.md gives {version} no date, as in '## {version} (2027-01-31)'")
+        found.append(
+            f"CHANGELOG.md has no section '## [{version}] - <date>': name [{UNRELEASED}] so"
+        )
+    elif about[0] is None or DATE.fullmatch(about[0]) is None:
+        found.append(f"CHANGELOG.md gives {version} no date, as in '## [{version}] - 2027-01-31'")
+    if version not in {link.group(1) for link in LINK.finditer(changelog)}:
+        found.append(
+            f"CHANGELOG.md ends with no link for [{version}], as in "
+            f"'[{version}]: {REPOSITORY}/releases/tag/v{version}'"
+        )
     return found
 
 
 def notes(changelog: str, version: str) -> str:
-    """The release's text: its section, each link to a file here made an address at its tag."""
+    """The release's text: its section, each link to a file here made an address at its tag.
+
+    Until the version has a section of its own (a rehearsal), Unreleased's.
+    """
     about = section(changelog, version)
+    if about is None:
+        about = section(changelog, UNRELEASED)
     text = "" if about is None else about[1]
     return BESIDE.sub(rf"]({REPOSITORY}/blob/v{version}/\1)", text)
 

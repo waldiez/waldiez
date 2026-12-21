@@ -11,17 +11,26 @@ from waldiez import __version__
 
 CHANGELOG = """# Changelog
 
-## 0.8.0 (2027-02-01)
+## [Unreleased]
+
+### Added
+
+- What comes next, in [the guide](docs/next.md).
+
+## [0.8.0] - 2027-02-01
 
 Done.
 
-## 0.8.0rc1 (not released yet)
+## [0.8.0rc1]
 
 See [the guide](docs/flows.md), [above](#top) and [npm](https://npmjs.com).
 
 ### Fixed
 
 - A thing.
+
+[Unreleased]: https://github.com/waldiez/waldiez/compare/v0.8.0...dev
+[0.8.0]: https://github.com/waldiez/waldiez/compare/v0.8.0rc1...v0.8.0
 """
 
 
@@ -43,12 +52,14 @@ def test_a_version_npm_has_no_way_to_write_is_refused() -> None:
         _ = npm_version("0.8.0.dev1")
 
 
-def test_a_section_goes_up_to_the_next_version() -> None:
+def test_a_section_goes_up_to_the_next_version_or_the_links_at_the_end() -> None:
     assert section(CHANGELOG, "0.8.0") == ("2027-02-01", "Done.")
     about = section(CHANGELOG, "0.8.0rc1")
     assert about is not None
+    assert about[0] is None
     assert about[1].endswith("- A thing.")
     assert section(CHANGELOG, "0.8") is None
+    assert section("## [0.9.0] - 2027-03-01\n", "0.9.0") == ("2027-03-01", "")
 
 
 def test_a_release_that_fits() -> None:
@@ -59,22 +70,40 @@ def test_what_does_not_fit_is_said() -> None:
     assert problems("v0.8.1", "0.8.0rc1", "0.8.0", CHANGELOG) == [
         "the tag is v0.8.1, and waldiez/_version.py says 0.8.0rc1",
         "package.json says 0.8.0: it should be 0.8.0-rc.1",
-        "CHANGELOG.md gives 0.8.0rc1 no date, as in '## 0.8.0rc1 (2027-01-31)'",
+        "CHANGELOG.md gives 0.8.0rc1 no date, as in '## [0.8.0rc1] - 2027-01-31'",
+        (
+            "CHANGELOG.md ends with no link for [0.8.0rc1], as in "
+            "'[0.8.0rc1]: https://github.com/waldiez/waldiez/releases/tag/v0.8.0rc1'"
+        ),
     ]
-    assert problems(None, "0.9.0", "0.9.0", CHANGELOG) == [
-        "CHANGELOG.md has no section '## 0.9.0 (date)'"
+    assert problems("v0.9.0", "0.9.0", "0.9.0", CHANGELOG) == [
+        "CHANGELOG.md has no section '## [0.9.0] - <date>': name [Unreleased] so",
+        (
+            "CHANGELOG.md ends with no link for [0.9.0], as in "
+            "'[0.9.0]: https://github.com/waldiez/waldiez/releases/tag/v0.9.0'"
+        ),
+    ]
+    assert problems("v0.8.0", "0.8.0", "0.8.0", "## [0.8.0] - soon\n\n[0.8.0]: x") == [
+        "CHANGELOG.md gives 0.8.0 no date, as in '## [0.8.0] - 2027-01-31'"
+    ]
+    assert problems(None, "0.9.0", "0.9.0", "# Changelog\n") == [
+        "CHANGELOG.md has no section '## [Unreleased]' nor '## [0.9.0]'"
     ]
 
 
-def test_a_rehearsal_needs_no_date() -> None:
+def test_a_rehearsal_needs_no_date_nor_a_section_of_its_own() -> None:
     assert problems(None, "0.8.0rc1", "0.8.0-rc.1", CHANGELOG) == []
+    assert problems(None, "0.9.0", "0.9.0", CHANGELOG) == []  # Unreleased's
 
 
 def test_the_notes_link_to_the_files_at_the_tag() -> None:
     text = notes(CHANGELOG, "0.8.0rc1")
     assert "(https://github.com/waldiez/waldiez/blob/v0.8.0rc1/docs/flows.md)" in text
     assert "[above](#top) and [npm](https://npmjs.com)" in text
-    assert notes(CHANGELOG, "0.9.0") == ""
+    assert "[0.8.0]:" not in notes(CHANGELOG, "0.8.0")
+    unreleased = notes(CHANGELOG, "0.9.0")  # no section yet: Unreleased's, links at its tag
+    assert "(https://github.com/waldiez/waldiez/blob/v0.9.0/docs/next.md)" in unreleased
+    assert notes("# Changelog\n", "0.9.0") == ""
 
 
 def test_this_checkout_could_be_released(capsys: pytest.CaptureFixture[str]) -> None:

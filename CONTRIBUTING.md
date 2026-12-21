@@ -49,7 +49,9 @@ the first lines of the output: `pytest --randomly-seed=<seed>` runs that order a
   checks it. The format and the engine never load wactorz.
 - The frontend has its own [layers and rules](frontend/README.md).
 - `tests/conformance/` holds how a flow must route. A change to routing adds a case there.
-- A change a user can see changes `docs/` too.
+- A change a user can see changes `docs/` too, and says what it changed in the
+  [changelog](CHANGELOG.md), under `## [Unreleased]`: Added, Changed, Deprecated, Removed, Fixed
+  or Security.
 - A change to a view, or to how a run starts, is tried as a person would: `make e2e`
   ([what it needs](e2e/README.md)).
 
@@ -69,9 +71,13 @@ model.
 For maintainers. The Python package and `@waldiez/react` are released together, from one tag.
 
 1. Set the version in `waldiez/_version.py`, and as npm writes it in
-   `frontend/react/package.json` (`0.8.0a1` is `0.8.0-alpha.1`). Give the version's heading in
-   the [changelog](CHANGELOG.md) its date. `python -m scripts.release v0.8.0a1` says what is
-   missing, or shows the release's notes.
+   `frontend/react/package.json` (`0.8.0a1` is `0.8.0-alpha.1`). In the
+   [changelog](CHANGELOG.md), name `## [Unreleased]` after the version and the day
+   (`## [0.8.0a1] - 2027-01-31`), start a new empty `## [Unreleased]` above it, and at the end
+   give the version its link and move Unreleased's on:
+   `[0.8.0a1]: https://github.com/waldiez/waldiez/compare/v0.8.0a0...v0.8.0a1`,
+   `[Unreleased]: https://github.com/waldiez/waldiez/compare/v0.8.0a1...dev`.
+   `python -m scripts.release v0.8.0a1` says what is missing, or shows the release's notes.
 2. Once that is on GitHub, run the `publish` workflow by hand on it: a rehearsal, which does
    everything but publish.
 3. Tag that commit `v0.8.0a1` and push the tag. npm gets a pre-release under `next`. If a step

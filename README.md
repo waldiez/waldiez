@@ -19,8 +19,8 @@ A flow is one `.waldiez` file, plain JSON: who takes part (models, people, tools
 agents), what each is told, who speaks next, and when it is done.
 
 > **0.8 is a pre-release, and a rewrite.** It does not open flows made with 0.7, which stays
-> what `pip install waldiez` gives you. Coming from 0.7? Read the
-> [changelog](CHANGELOG.md#coming-from-07) first.
+> what `pip install waldiez` gives you. Coming from 0.7? Read what changed, in the
+> [changelog](CHANGELOG.md), first.
 
 ## Install
 
