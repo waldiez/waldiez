@@ -48,9 +48,9 @@ def test_any_other_provider_is_left_as_it_is() -> None:
     assert answering_tools(None) is None
 
 
-async def told(system: str, said: int = 1) -> str:
+async def told(system: str, said: int = 1, script: dict[str, str] | None = None) -> str:
     """What the fake, as a flow's run asks it, says to ``system`` after ``said`` messages."""
-    fake = scripted(FakeProvider())
+    fake = scripted(FakeProvider(script=script))
     text, _usage = await fake.complete([{"role": "user", "content": "x"}] * said, system)
     return text
 
@@ -111,6 +111,16 @@ async def test_a_structured_reply_is_the_simplest_its_schema_takes(
 )
 async def test_a_schema_with_no_simplest_object_is_answered_as_ever(schema: object) -> None:
     assert await told(as_json(schema)) == DEFAULT_REPLY
+
+
+async def test_what_its_script_says_is_kept_when_the_flow_takes_it() -> None:
+    listed = f"{PICK_CANDIDATES}- writer: writes\n- critic: reads{PICK_ONE}"
+    assert await told(listed, 2, {"": " critic "}) == "critic"
+    assert await told(listed, 2, {"": "nobody"}) == "writer"  # not a candidate: in turn
+    schema = {"type": "object", "required": ["n"], "properties": {"n": {"type": "integer"}}}
+    assert await told(as_json(schema), script={"": '{"n": 7}'}) == '{"n": 7}'
+    assert json.loads(await told(as_json(schema), script={"": '{"n": "7"}'})) == {"n": 0}
+    assert json.loads(await told(as_json(schema), script={"": "seven"})) == {"n": 0}
 
 
 async def test_a_schema_that_is_not_an_object_is_answered_as_ever() -> None:

@@ -8,7 +8,8 @@ which a model is offered as one). Here it answers each as the flow asked, by the
 every engine asks them with (`waldiez.engine.native.picks`, ``REPLY_AS_JSON``): a pick is
 one of the candidates, in turn as the conversation grows; a structured reply is the
 simplest object its schema takes, its words the fake's own; a turn offered tools calls
-none. Every other provider is left as it is.
+none. What its script (``LLM_FAKE_SCRIPT``) says is kept when it already is such an
+answer: a candidate's name, or JSON its schema takes. Every other provider is left as it is.
 """
 
 import json
@@ -74,6 +75,8 @@ def _answer(system: str, said: int, text: str) -> str:
     if PICK_CANDIDATES in system and PICK_ONE in system:
         listed = system.rsplit(PICK_CANDIDATES, maxsplit=1)[-1].split(PICK_ONE, maxsplit=1)[0]
         among = [line[2:].split(": ")[0] for line in listed.splitlines() if line.startswith("- ")]
+        if text.strip() in among:  # its script's pick
+            return text.strip()
         return among[said % len(among)] if among != [] else text
     if REPLY_AS_JSON in system:
         try:
@@ -91,9 +94,18 @@ def _structured(schema: JsonSchema, text: str) -> str:
         made = _instance(schema, schema, 0)
     except _NoInstanceError:
         return text
-    if any(True for _ in validator(schema).iter_errors(made)):
-        return text
+    if _taken(schema, text) or not _taken(schema, json.dumps(made, ensure_ascii=False)):
+        return text  # its script's own answer, or no better one
     return json.dumps(made, ensure_ascii=False)
+
+
+def _taken(schema: JsonSchema, text: str) -> bool:
+    """Whether ``text`` is JSON that ``schema`` takes."""
+    try:
+        given = cast("JsonValue", json.loads(text))
+    except json.JSONDecodeError:
+        return False
+    return not any(True for _ in validator(schema).iter_errors(given))
 
 
 class _NoInstanceError(Exception):
