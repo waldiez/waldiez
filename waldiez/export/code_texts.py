@@ -120,7 +120,8 @@ def code_readme(
     """``README.md``: what the folder is, how to run it, use its agents, and change it."""
     flow = folder.flow
     words = WORDS[about.engine]
-    says = flow.name if flow.agent.description is None else flow.agent.description
+    # What the agent is said to do, else what the flow is: never the title again.
+    said = [d for d in (flow.agent.description, flow.description) if d is not None and d != ""]
     needs = (
         "The tools' code imports waldiez, so `requirements.txt` asks for it; nothing else does."
         if about.uses_waldiez
@@ -139,7 +140,7 @@ def code_readme(
     files.append(f"- `{FLOW_FILE}`: the flow it was made from.")
     sections = [
         f"# {flow.name}",
-        says,
+        *said[:1],
         f"""The waldiez flow `{folder.source}` as {words.framework} code, exported by waldiez
 {folder.version}: run it as it is, or build on it. {needs}""",
         "\n".join(files),

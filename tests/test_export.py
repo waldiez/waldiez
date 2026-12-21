@@ -17,7 +17,7 @@ from typer.testing import CliRunner
 from wactorz.plugins import plugin_from
 
 import waldiez
-from tests.conftest import obj, put, read
+from tests.conftest import drop, obj, put, read
 from tests.test_agent import REVIEW
 from waldiez.agent import FlowAgent
 from waldiez.cli import app
@@ -416,6 +416,22 @@ def test_a_package_a_tool_imports_and_nothing_asks_for_is_warned_of(
     unknown = "the package it is from"
     wanted = [("PIL", '"pillow"'), *((n, unknown) for n in ("inside", "not_for_types", "tried"))]
     assert done.warnings == [says.format(*each) for each in wanted]
+
+
+def test_the_code_s_readme_says_what_the_agent_or_else_the_flow_does(tmp_path: Path) -> None:
+    def head(raw: JsonObject, out: str) -> list[str]:
+        readme = export(raw, tmp_path / out, engine="langgraph").folder / "README.md"
+        return readme.read_text("utf-8").split("\n\n")[:2]
+
+    raw = read(REVIEW)
+    assert head(raw, "agent") == [
+        "# Draft review",
+        "Improves a draft in a writer-critic conversation.",
+    ]
+    drop(raw, "agent.description")
+    assert head(raw, "flow")[1].startswith("A writer improves a draft and a critic reviews it")
+    put(raw, "description", "")
+    assert head(raw, "none")[1].startswith("The waldiez flow `")
 
 
 def test_files_of_an_earlier_export_are_left_and_said(tmp_path: Path) -> None:
