@@ -135,8 +135,8 @@ class Flow(runs.Flow[Model]):
         """Conversation ``cid`` of the sequence, then the node ``following`` or the run's end."""
 
         async def converse(state: Whole, runtime: Told[Heard]) -> Command[str]:
-            heard = cast("Heard | None", runtime.context)
-            if heard is None:
+            heard = cast("object", runtime.context)
+            if not isinstance(heard, Heard):  # none, or a server's own: LangGraph's, the run's ids
                 heard = Heard(_told_by(runtime.stream_writer), by_interrupt)
             done = SoFar(state["input"]) if first else so_far(state)
             if first:

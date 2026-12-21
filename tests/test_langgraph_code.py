@@ -51,7 +51,9 @@ TURNS: JsonObject = {"transitions": [], "default": {"kind": "round_robin"}}
 class Graph(Protocol):
     """What is used of an exported flow's graph."""
 
-    async def ainvoke(self, given: object, config: object = None) -> dict[str, object]:
+    async def ainvoke(
+        self, given: object, config: object = None, *, context: object = None
+    ) -> dict[str, object]:
         """What it gives back, or where it stopped."""
         ...
 
@@ -227,6 +229,17 @@ def test_its_server_can_tell_what_it_takes_and_gives(tmp_path: Path) -> None:
     assert [*cast("JsonObject", takes["properties"])] == ["input"]
     told = cast("JsonObject", gives["properties"])
     assert [*told] == ["output", "outcome", "conversation", "reason"]
+
+
+async def test_a_server_s_context_of_its_own_is_no_listener(tmp_path: Path) -> None:
+    """``langgraph dev`` gives each run a context of its own: the run's ids, a dict."""
+    run = scripted(doc(DONE), {"writer": ["v1"]})
+    with exported(run, tmp_path / "out") as flow:
+        graph = graph_of(flow, InMemorySaver())
+        gives = await graph.ainvoke(
+            {"input": {"text": "bees"}}, thread(), context={"thread_id": "1", "graph_id": "x"}
+        )
+    assert gives["outcome"] == "success"
 
 
 async def test_its_input_is_held_to_the_schema(tmp_path: Path) -> None:
