@@ -108,8 +108,34 @@ participants and routing, which edit like the rest.
 
 Save (or Ctrl+S) writes `support-desk.waldiez` into the folder.
 
-Every [example](examples.md)'s page ends with how to build it in the editor, step by step,
-from a new flow: [Reflection](../examples/reflection/README.md#build-it-in-the-editor) is one.
+## Learn by building
+
+Every [example](examples.md)'s page ends with how to build it here, step by step, from a new
+flow, with a picture of the editor along the way; each is checked to build exactly the
+example. Taken in this order, each adds a little to the ones before:
+
+1. [Standup comedians](../examples/standup-comedians/README.md#build-it-in-the-editor): two models
+   in one conversation, and a transition that ends it on what is said.
+2. [Ask Wikipedia](../examples/ask-wikipedia/README.md#build-it-in-the-editor): the new flow's chat
+   kept and changed, a model with tools, and a person asked again until they say bye.
+3. [Customer on-boarding](../examples/onboarding/README.md#build-it-in-the-editor): conversations
+   one after another, each starting from what the one before gave.
+4. [Weather travel tips](../examples/weather-tips/README.md#build-it-in-the-editor): a tool as a
+   participant, what it returns kept in the context, and routing on it.
+5. [Ask a specialist](../examples/specialists/README.md#build-it-in-the-editor): a reply with
+   fields, routing on them, and a transition that sets what a person is asked.
+6. [Reflection](../examples/reflection/README.md#build-it-in-the-editor): a conversation called by
+   another on each draft, and its result kept.
+7. [Planning a report](../examples/planning/README.md#build-it-in-the-editor): a person picking an
+   option, priorities, and a model choosing who speaks when no transition holds.
+8. [Order desk](../examples/order-desk/README.md#build-it-in-the-editor): handoffs, models passing
+   the turn themselves.
+9. [A report by two teams](../examples/team-report/README.md#build-it-in-the-editor): one call after
+   another, and a section sent back once.
+10. [The gardener and the greenhouse](../examples/gardener/README.md#build-it-in-the-editor), [The
+    morning paper](../examples/morning-paper/README.md#build-it-in-the-editor) and [Purchase
+    requests](../examples/purchases/README.md#build-it-in-the-editor): a flow as an agent, with a
+    wactorz actor in it, on a schedule, or taking requests from a topic, several at once.
 
 ## Editing
 

@@ -180,6 +180,30 @@ routed on:
 }
 ```
 
+### Where a context key comes from
+
+A key is in a conversation's context when one of these puts it there, and the flow is
+checked for it: a template or a condition that reads a key nothing puts there is an error
+when the flow loads, and so is a field that what puts it there does not have.
+
+| What | When | Holds |
+| --- | --- | --- |
+| the conversation's `context` | as it starts | the value written |
+| a participant's `writes` | after each of its turns, before the turn is routed | its turn: a structured reply or what its tool returned, else the text |
+| a transition's `set` | when the transition is taken, before its `then` | each value, a template rendered then |
+| a conversation target's `writes` | when the called conversation ends | that conversation's result |
+
+`writes` and `set` name keys at the top of the context (no dots); a later one replaces the
+key's value. Reading goes deeper: `{context.route.to}`, or `"key": "route.to"` in a
+`context_equals`, which does not hold while the key is not there. Write the keys a
+conversation routes on into its `context` with a first value, so that the first turns can be
+routed too, and their fields are known before anything is written.
+
+Each conversation has a context of its own. A called conversation starts from its own
+`context`, not its caller's: what it needs goes in the `message` it is given, which is
+rendered in the caller. A conversation in a sequence also starts afresh; it reads what the
+one before ended with as `{previous.result}`, or any earlier one's as `{results.<id>}`.
+
 Prompts, messages and outputs are templates. A `{name}` is replaced by its value; anything
 else in braces is left as it is, so JSON in a prompt is safe:
 
