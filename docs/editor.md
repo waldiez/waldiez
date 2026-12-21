@@ -149,7 +149,7 @@ example. Taken in this order, each adds a little to the ones before:
   each needs set and whether it is.
 - **Undo and Redo** take back and redo each change; typing in one box is one change.
 - **Download** gives the `.waldiez` file.
-- **Export** gives the folder [`waldiez export --agent`](running.md#deploy-it-export---agent)
+- **Export** gives the folder [`waldiez export --agent`](running.md#deploy-it-as-an-agent)
   makes of the flow as it is in the editor, zipped: what wactorz starts as an agent. The static page
   has no Export, and the dashboard tab refuses a flow whose tools are Python files beside
   it, which it does not have.

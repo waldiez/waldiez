@@ -85,7 +85,7 @@ models. What a model is shown of the conversation is AG2's own view of it: each 
 its speaker's name (`[critic]: …`), so a run costs a little more or less than natively.
 
 `waldiez export --engine ag2` writes the flow out [as AG2 code](#as-code-export), and
-`waldiez export --engine ag2 --agent` as an [agent for wactorz](#deploy-it-export---agent)
+`waldiez export --engine ag2 --agent` as an [agent for wactorz](#deploy-it-as-an-agent)
 that runs the flow on AG2 (its `requirements.txt` asks for `waldiez[ag2]`).
 `waldiez run --wactorz --engine ag2` runs it there once. A flow with `agent` participants
 needs wactorz, as on the native engine.
@@ -114,7 +114,7 @@ What it adds is LangGraph's own tools. With `LANGSMITH_TRACING=true` and a
 all that was said in it. Nothing is sent without them.
 
 `waldiez export --engine langgraph --agent` writes an
-[agent for wactorz](#deploy-it-export---agent) that runs the flow on LangGraph; without
+[agent for wactorz](#deploy-it-as-an-agent) that runs the flow on LangGraph; without
 `--agent` it writes [LangGraph code](#as-code-export), which needs no waldiez.
 
 ## As code: export
@@ -233,7 +233,7 @@ TLS settings if it uses TLS), writes none of its files, and keeps its topics und
 namespace of its own. A flow whose `agent` participants ask actors needs those actors
 running on that wactorz.
 
-### Deploy it: export `--agent`
+### Deploy it as an agent
 
 ```sh
 waldiez export examples/reflection/reflection.waldiez --agent -o reflection-agent
