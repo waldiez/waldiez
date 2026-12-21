@@ -67,7 +67,10 @@ What 0.7 had, and what 0.8 has in its place:
 ### Removed
 
 - **Python 3.10**: 0.8 needs Python 3.11 or newer.
-- **`waldiez[jupyter]` and the VS Code extension**: not ported yet. They need 0.7.
+- **`waldiez[jupyter]`, `waldiez[runner]` and the VS Code extension**: not ported yet. They
+  need 0.7.
+- **The extras `redis`, `websockets`, `mqtt`, `reload` and `ag2_extras`**: 0.8 has none of
+  them. Asked for, pip installs waldiez without them, and warns.
 - **Code execution by an agent, and the RAG agent**: no counterpart in 0.8. A tool of your own
   can do either: the [currency chart](examples/currency-chart/) runs code a model wrote, in a
   container.
