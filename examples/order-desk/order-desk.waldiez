@@ -48,7 +48,7 @@
       "description": "The customer.",
       "prompt": "{last.text}"
     },
-    "sign_in": {
+    "sign-in": {
       "kind": "function",
       "name": "Sign-in",
       "description": "Looks the username up.",
@@ -89,7 +89,7 @@
       "participants": [
         "triage",
         "identity",
-        "sign_in",
+        "sign-in",
         "orders",
         "returns",
         "customer"
@@ -148,7 +148,7 @@
             },
             "then": {
               "kind": "participant",
-              "participant": "sign_in"
+              "participant": "sign-in"
             }
           },
           {
@@ -158,7 +158,7 @@
               "of": [
                 {
                   "kind": "from",
-                  "participant": "sign_in"
+                  "participant": "sign-in"
                 },
                 {
                   "kind": "context_equals",
@@ -176,7 +176,7 @@
             "id": "not-found",
             "when": {
               "kind": "from",
-              "participant": "sign_in"
+              "participant": "sign-in"
             },
             "then": {
               "kind": "participant",

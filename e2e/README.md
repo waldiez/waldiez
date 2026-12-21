@@ -22,6 +22,7 @@ ones, and flows are copied to a throwaway folder.
 | `test_03_dashboard` | the tab on wactorz's dashboard: a run started, stepped and stopped |
 | `test_04_notebook` | JupyterLab: an example's notebook from top to bottom, then a run stepped |
 | `test_05_static_page` | the static page: an example, a file, a change, a download |
+| `test_06_walkthroughs` | each example built in `waldiez edit` from nothing, as its README's walkthrough says; held to its flow |
 
 Each one fails on an error on the page's console too. Where it shows something new, the journey
 calls `look`: it takes a picture in light and in dark (`out/`), and fails on what

@@ -1,0 +1,189 @@
+# Redundant, built in the editor. The README's "Build it in the editor" is written from this
+# file (python -m scripts.walkthroughs); e2e/walkthroughs.py does each step in the editor and
+# holds what it built to redundant.waldiez.
+
+[[step]]
+title = "Start a flow"
+say = """
+The name typed here names the file, `redundant.waldiez`, and is the flow's id. The name
+people read is set in the inspector, where the new flow is selected, with what it does, and
+tags to find it by.
+"""
+do = [
+    { new = "redundant" },
+    { fill = "Name", text = "Redundant: three approaches, the best kept" },
+    { fill = "Description", text = "A task is solved three times, each in its own conversation and with its own approach; an evaluator compares the three and keeps the best." },
+    { add = "example", to = "Tags" },
+    { add = "nested", to = "Tags" },
+    { add = "redundant", to = "Tags" },
+]
+
+[[step]]
+title = "Clear what a new flow has"
+say = """
+A new flow is a chat between a person and an assistant. This one has neither, so take out
+both, and their conversation, to start from nothing.
+"""
+do = [
+    { select = "you" },
+    { press = "Delete participant" },
+    { select = "assistant" },
+    { press = "Delete participant" },
+    { select = "chat" },
+    { press = "Delete conversation" },
+]
+
+[[step]]
+title = "The taskmaster and the evaluator"
+say = """
+The main conversation has two participants: the taskmaster, who states the task, and the
+evaluator, who keeps the best solution. A new conversation comes with a model to start it,
+the taskmaster; a new participant joins the conversation selected. The evaluator's prompt
+reads three solutions from the context, which nothing writes yet: the editor says so, until
+a later step does.
+"""
+do = [
+    { press = "+ Conversation" },
+    { fill = "Name", text = "Solve" },
+    { fill = "Start message", text = "{input.text}" },
+    { select = "llm-1" },
+    { fill = "Name", text = "taskmaster" },
+    { fill = "Description", text = "States the task." },
+    { fill = "Prompt", text = "Restate the task below clearly, with what a good solution must do. Do not solve it." },
+    { select = "Solve" },
+    { press = "+ llm" },
+    { fill = "Name", text = "evaluator" },
+    { fill = "Description", text = "Compares the solutions and keeps the best." },
+    { fill = "Prompt", text = """
+Three solutions to the task:
+
+A (analytical):
+{context.a}
+
+B (creative):
+{context.b}
+
+C (thorough):
+{context.c}
+
+Score each from 1 to 10 against the task, in one line each, then give the best one in full.""" },
+]
+shot = "page"
+
+[[step]]
+title = "Three approaches, each a conversation"
+say = """
+Each approach is a conversation of one model and one turn, which the main conversation
+calls. A conversation added after the first is also added to what a run goes through; these
+run only when called, so take each out of that sequence in the flow's settings. With one
+participant and one turn, each needs no routing: *the conversation ends (no route)*. Each
+gives back its one turn, what a conversation gives unless it says otherwise.
+"""
+do = [
+    { press = "+ Conversation" },
+    { fill = "Name", text = "Approach A" },
+    { fill = "Start message", text = "{input.text}" },
+    { pick = "Kind", option = "the conversation ends (no route)", in = "Otherwise" },
+    { fill = "Most turns", text = "1" },
+    { select = "llm-1" },
+    { fill = "Name", text = "analytical" },
+    { fill = "Description", text = "Be analytical and precise, step by step." },
+    { fill = "Prompt", text = "Solve the task given. Your approach: Be analytical and precise, step by step. Reply with your solution only." },
+    { press = "+ Conversation" },
+    { fill = "Name", text = "Approach B" },
+    { fill = "Start message", text = "{input.text}" },
+    { pick = "Kind", option = "the conversation ends (no route)", in = "Otherwise" },
+    { fill = "Most turns", text = "1" },
+    { select = "llm-1" },
+    { fill = "Name", text = "creative" },
+    { fill = "Description", text = "Be creative: look for an unusual angle." },
+    { fill = "Prompt", text = "Solve the task given. Your approach: Be creative: look for an unusual angle. Reply with your solution only." },
+    { press = "+ Conversation" },
+    { fill = "Name", text = "Approach C" },
+    { fill = "Start message", text = "{input.text}" },
+    { pick = "Kind", option = "the conversation ends (no route)", in = "Otherwise" },
+    { fill = "Most turns", text = "1" },
+    { select = "llm-1" },
+    { fill = "Name", text = "thorough" },
+    { fill = "Description", text = "Be comprehensive: cover the edge cases." },
+    { fill = "Prompt", text = "Solve the task given. Your approach: Be comprehensive: cover the edge cases. Reply with your solution only." },
+    { select = "Flow settings" },
+    { press = "Take Approach A out" },
+    { press = "Take Approach B out" },
+    { press = "Take Approach C out" },
+]
+shot = "page"
+
+[[step]]
+title = "The task, three ways, one after another"
+say = """
+After the taskmaster's turn, one transition calls the three in turn, each given the task as
+the taskmaster put it (`{last.text}`). Each result is kept in the context, as `a`, `b` and
+`c`, which the evaluator's prompt reads; then the next is called, as *Afterwards* says, and
+after the third, the evaluator speaks.
+"""
+do = [
+    { select = "Solve" },
+    { press = "+ transition" },
+    { fill = "Id", text = "three-ways" },
+    { pick = "Kind", option = "by", in = "When" },
+    { pick = "Participant", option = "taskmaster", in = "When" },
+    { pick = "Kind", option = "conversation", in = "Then" },
+    { pick = "Conversation", option = "Approach A", in = "Then" },
+    { fill = "Message", text = "{last.text}", in = "Then" },
+    { fill = "Result kept as", text = "a", in = "Then" },
+    { pick = "Kind", option = "conversation", in = ["Then", "Afterwards"] },
+    { pick = "Conversation", option = "Approach B", in = ["Then", "Afterwards"] },
+    { fill = "Message", text = "{last.text}", in = ["Then", "Afterwards"] },
+    { fill = "Result kept as", text = "b", in = ["Then", "Afterwards"] },
+    { pick = "Kind", option = "conversation", in = ["Then", "Afterwards", "Afterwards"] },
+    { pick = "Conversation", option = "Approach C", in = ["Then", "Afterwards", "Afterwards"] },
+    { fill = "Message", text = "{last.text}", in = ["Then", "Afterwards", "Afterwards"] },
+    { fill = "Result kept as", text = "c", in = ["Then", "Afterwards", "Afterwards"] },
+    { pick = "Kind", option = "speaker", in = ["Then", "Afterwards", "Afterwards", "Afterwards"] },
+    { pick = "Participant", option = "evaluator", in = ["Then", "Afterwards", "Afterwards", "Afterwards"] },
+]
+shot = "page"
+
+[[step]]
+title = "The best one kept"
+say = """
+After the evaluator's turn, the conversation ends; nothing else routes it, so *Otherwise*,
+it ends too. Two turns, the taskmaster's and the evaluator's, and the result is the
+evaluator's.
+"""
+do = [
+    { select = "Solve" },
+    { press = "+ transition" },
+    { fill = "Id", text = "kept" },
+    { pick = "Kind", option = "by", in = "When" },
+    { pick = "Participant", option = "evaluator", in = "When" },
+    { pick = "Kind", option = "end", in = "Then" },
+    { fill = "Reason", text = "the best was kept", in = "Then" },
+    { select = "Solve" },
+    { pick = "Kind", option = "the conversation ends (no route)", in = "Otherwise" },
+    { pick = "Result", option = "a participant's last turn" },
+    { pick = "Whose last turn", option = "evaluator" },
+    { fill = "Most turns", text = "2" },
+]
+
+[[step]]
+title = "What a run takes and gives"
+say = """
+A run's input is the task, as `text`; its output, the best solution.
+"""
+do = [
+    { select = "Flow settings" },
+    { fill = "Input schema", text = """
+{
+  "type": "object",
+  "required": ["text"],
+  "properties": {
+    "text": { "type": "string", "description": "The task to solve three ways." }
+  },
+  "examples": [
+    { "text": "Suggest a name and a one-line slogan for a neighbourhood tool-lending library." }
+  ]
+}""" },
+    { fill = "Output", text = '{"text": "{result}"}' },
+]

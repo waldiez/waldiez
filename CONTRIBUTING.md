@@ -58,7 +58,9 @@ Keep a pull request to one change, and give it a title as
 `fix(edit): keep the folder's order`.
 
 An example is a folder in `examples/`: [how to add one](examples/README.md#add-an-example).
-After a change to a flow there, `python -m scripts.notebooks` writes its notebook again.
+After a change to a flow there, `python -m scripts.notebooks` writes its notebook again, and
+its walkthrough's steps (`walkthrough/steps.toml`) change with it: `make e2e` builds each
+example in the editor from them and fails on any difference.
 `tests/test_example_folders.py` runs each on canned replies, and `make try-examples` on a real
 model.
 

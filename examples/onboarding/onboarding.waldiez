@@ -15,19 +15,19 @@
     }
   },
   "participants": {
-    "personal": {
+    "personal-information-agent": {
       "kind": "llm",
       "name": "personal information agent",
       "prompt": "You are onboarding a new customer. Ask only for their name and location, in one friendly sentence. Do not ask for anything else.",
       "description": "Asks the customer's name and location."
     },
-    "topics": {
+    "topic-preference-agent": {
       "kind": "llm",
       "name": "topic preference agent",
       "prompt": "You are onboarding a new customer. Ask which topics they like to read about, in one friendly sentence.",
       "description": "Asks the customer's interests."
     },
-    "engagement": {
+    "customer-engagement-agent": {
       "kind": "llm",
       "name": "customer engagement agent",
       "prompt": "You keep a new customer entertained with a fun fact, a joke or a short story on the topics they like, addressed to them by name. When they say bye, thank them in one line.",
@@ -44,11 +44,11 @@
     "about-you": {
       "name": "About you",
       "participants": [
-        "personal",
+        "personal-information-agent",
         "customer"
       ],
       "start": {
-        "speaker": "personal",
+        "speaker": "personal-information-agent",
         "message": "{input.text}"
       },
       "routing": {
@@ -67,11 +67,11 @@
     "interests": {
       "name": "Interests",
       "participants": [
-        "topics",
+        "topic-preference-agent",
         "customer"
       ],
       "start": {
-        "speaker": "topics",
+        "speaker": "topic-preference-agent",
         "message": "The customer: {previous.result}."
       },
       "routing": {
@@ -88,11 +88,11 @@
     "engage": {
       "name": "Engage",
       "participants": [
-        "engagement",
+        "customer-engagement-agent",
         "customer"
       ],
       "start": {
-        "speaker": "engagement",
+        "speaker": "customer-engagement-agent",
         "message": "The customer: {results.about-you}. What they like: {previous.result}."
       },
       "routing": {

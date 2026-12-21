@@ -108,6 +108,9 @@ participants and routing, which edit like the rest.
 
 Save (or Ctrl+S) writes `support-desk.waldiez` into the folder.
 
+Every [example](examples.md)'s page ends with how to build it in the editor, step by step,
+from a new flow: [Reflection](../examples/reflection/README.md#build-it-in-the-editor) is one.
+
 ## Editing
 
 - **The Library** places a participant, or a whole [pattern](patterns.md), on the canvas:

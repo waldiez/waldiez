@@ -1,0 +1,186 @@
+# Weather travel tips, built in the editor. The README's "Build it in the editor" is written
+# from this file (python -m scripts.walkthroughs); e2e/walkthroughs.py does each step in the
+# editor and holds what it built to weather-tips.waldiez.
+
+files = ["tools.py"]
+
+[[step]]
+title = "Start a flow"
+say = """
+The folder has the forecast tool's code, [tools.py](tools.py), beside the flow. The name
+typed here names the file, `weather-tips.waldiez`, and is the flow's id. The name people
+read is set in the inspector, where the new flow is selected, with what it does, and tags.
+"""
+do = [
+    { new = "weather-tips" },
+    { fill = "Name", text = "Weather travel tips" },
+    { fill = "Description", text = "A place's forecast, fetched before anyone speaks; a safety advisor only when the weather calls for one; and a guide who plans the days around it." },
+    { add = "example", to = "Tags" },
+    { add = "tools", to = "Tags" },
+]
+
+[[step]]
+title = "What a run takes: three fields"
+say = """
+A run is given where, for how many days, and what for, as the input schema says; each field
+is read as `{input.place}`, `{input.days}` and `{input.plans}`. Setting it first lets the
+editor offer those names, and check them, in the steps that follow.
+"""
+do = [
+    { fill = "Input schema", text = """
+{
+  "type": "object",
+  "required": ["place", "days", "plans"],
+  "properties": {
+    "place": {
+      "type": "string",
+      "description": "Where to: a town, with its country after a comma when there are several."
+    },
+    "days": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 7,
+      "description": "How many days, from today."
+    },
+    "plans": { "type": "string", "description": "What the trip is for." }
+  },
+  "examples": [
+    { "place": "Athens, Greece", "days": 3, "plans": "the Acropolis and a day at the sea" }
+  ]
+}""" },
+    { fill = "Output", text = '{"text": "{result}"}' },
+]
+
+[[step]]
+title = "Clear what a new flow has"
+say = """
+A new flow is a chat between a person and an assistant. This one has neither, so take out
+both, and their conversation, to start from nothing.
+"""
+do = [
+    { select = "you" },
+    { press = "Delete participant" },
+    { select = "assistant" },
+    { press = "Delete participant" },
+    { select = "chat" },
+    { press = "Delete conversation" },
+]
+
+[[step]]
+title = "The forecast, a tool that speaks first"
+say = """
+The tool is `tools.py`'s `get_forecast`, as `module:function`. The weather is a `function`
+participant: its turn calls the tool, with the run's place and days as arguments, and what
+the tool returns is kept as `forecast` in the context. Added with no conversation selected,
+it joins none yet.
+"""
+do = [
+    { press = "+ Python function" },
+    { fill = "Id", text = "get_forecast" },
+    { fill = "Function", text = "tools:get_forecast" },
+    { add = "aiohttp>=3.13.3", to = "Packages it needs" },
+    { press = "+ function" },
+    { fill = "Name", text = "Weather" },
+    { fill = "Description", text = "Fetches the forecast." },
+    { fill = "With", text = '{"place": "{input.place}", "days": "{input.days}"}' },
+    { fill = "Keeps its answer as", text = "forecast" },
+]
+shot = "page"
+
+[[step]]
+title = "The conversation, started by the weather"
+say = """
+A new conversation takes a participant that is in none as its first speaker: the weather.
+Its context starts with an empty forecast, which says what the forecast's fields are, for
+the prompts and transitions to read.
+"""
+do = [
+    { press = "+ Conversation" },
+    { fill = "Name", text = "Tips" },
+    { fill = "Start message", text = "{input.plans}" },
+    { fill = "Starting context", text = """
+{
+  "forecast": { "place": "", "careful": false, "days": [] }
+}""" },
+]
+
+[[step]]
+title = "The safety advisor and the guide"
+say = """
+Two models, each told where the trip is and what for, and given the forecast as the turn
+before theirs.
+"""
+do = [
+    { select = "Tips" },
+    { press = "+ llm" },
+    { fill = "Name", text = "Safety" },
+    { fill = "Description", text = "Says what to be careful of." },
+    { fill = "Prompt", text = "You advise travellers on dangerous weather. Someone goes to {context.forecast.place}, for: {input.plans}. From the forecast given, take the days that have warnings, and for each say in one or two sentences what the danger is for these plans, and what to do: avoid it, move it to other hours, or prepare. Use only the forecast's numbers." },
+    { select = "Tips" },
+    { press = "+ llm" },
+    { fill = "Name", text = "Guide" },
+    { fill = "Description", text = "Plans the days around the weather." },
+    { fill = "Prompt", text = """
+You are a travel guide. Someone goes to {context.forecast.place}, for: {input.plans}. From the forecast given, write them a short plan: one line for each day, with its weather and what suits it best, then what to pack, in one line. Temperatures are in Celsius. When a safety advisor has spoken, follow the advice, and put what matters most of it first.
+
+When the forecast says there is a problem, say only what it is and what to try instead: give no weather.""" },
+]
+shot = "page"
+
+[[step]]
+title = "The advisor only when it is needed"
+say = """
+After the weather's turn, the forecast decides: when it says to be careful, the safety
+advisor speaks, then the guide; otherwise straight to the guide. After the guide, the
+conversation ends. Transitions are tried in their order, so `careful` comes before `calm`.
+"""
+do = [
+    { select = "Tips" },
+    { press = "+ transition" },
+    { fill = "Id", text = "careful" },
+    { pick = "Kind", option = "all of", in = "When" },
+    { pick = "Kind", option = "by", in = "Condition 1" },
+    { pick = "Participant", option = "Weather", in = "Condition 1" },
+    { press = "+ condition", in = "When" },
+    { pick = "Kind", option = "context", in = "Condition 2" },
+    { fill = "Key", text = "forecast.careful", in = "Condition 2" },
+    { fill = "Value", text = "true", in = "Condition 2" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "Safety", in = "Then" },
+    { select = "Tips" },
+    { press = "+ transition" },
+    { fill = "Id", text = "calm" },
+    { pick = "Kind", option = "by", in = "When" },
+    { pick = "Participant", option = "Weather", in = "When" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "Guide", in = "Then" },
+    { select = "Tips" },
+    { press = "+ transition" },
+    { fill = "Id", text = "advised" },
+    { pick = "Kind", option = "by", in = "When" },
+    { pick = "Participant", option = "Safety", in = "When" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "Guide", in = "Then" },
+    { select = "Tips" },
+    { press = "+ transition" },
+    { fill = "Id", text = "planned" },
+    { pick = "Kind", option = "by", in = "When" },
+    { pick = "Participant", option = "Guide", in = "When" },
+    { pick = "Kind", option = "end", in = "Then" },
+    { fill = "Reason", text = "the plan is ready", in = "Then" },
+]
+shot = "page"
+
+[[step]]
+title = "Four turns at most, the guide's plan the answer"
+say = """
+Every turn is routed by a transition, so *otherwise* the conversation ends. The result is
+the guide's plan.
+"""
+do = [
+    { select = "Tips" },
+    { pick = "Kind", option = "the conversation ends (no route)", in = "Otherwise" },
+    { pick = "Result", option = "a participant's last turn" },
+    { pick = "Whose last turn", option = "Guide" },
+    { fill = "Most turns", text = "4" },
+]

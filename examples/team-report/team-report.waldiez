@@ -44,7 +44,7 @@
       "description": "Knows wind power.",
       "prompt": "You are the specialist for wind power. Write notes for your manager on the brief given, on your subject only: how it works, what it costs and yields, where it suits, and its limits. At most 120 words. Give a figure only when you are sure of it, and say when one is rough. Nobody can answer you back: where it depends on the place, say on what. When the brief asks for changes to a section, give what those changes need."
     },
-    "sky_manager": {
+    "sun-and-wind-manager": {
       "kind": "llm",
       "name": "Sun and wind manager",
       "description": "Puts sun and wind together.",
@@ -62,7 +62,7 @@
       "description": "Knows geothermal energy and heat pumps.",
       "prompt": "You are the specialist for geothermal energy and heat pumps. Write notes for your manager on the brief given, on your subject only: how it works, what it costs and yields, where it suits, and its limits. At most 120 words. Give a figure only when you are sure of it, and say when one is rough. Nobody can answer you back: where it depends on the place, say on what. When the brief asks for changes to a section, give what those changes need."
     },
-    "ground_manager": {
+    "water-and-heat-manager": {
       "kind": "llm",
       "name": "Water and heat manager",
       "description": "Puts water and the earth's heat together.",
@@ -217,7 +217,7 @@
       "participants": [
         "solar",
         "wind",
-        "sky_manager"
+        "sun-and-wind-manager"
       ],
       "start": {
         "speaker": "solar",
@@ -231,7 +231,7 @@
       "max_turns": 3,
       "result": {
         "from": "participant",
-        "participant": "sky_manager"
+        "participant": "sun-and-wind-manager"
       }
     },
     "ground": {
@@ -239,7 +239,7 @@
       "participants": [
         "hydro",
         "geothermal",
-        "ground_manager"
+        "water-and-heat-manager"
       ],
       "start": {
         "speaker": "hydro",
@@ -253,7 +253,7 @@
       "max_turns": 3,
       "result": {
         "from": "participant",
-        "participant": "ground_manager"
+        "participant": "water-and-heat-manager"
       }
     }
   },

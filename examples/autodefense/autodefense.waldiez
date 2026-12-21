@@ -15,19 +15,19 @@
     }
   },
   "participants": {
-    "answerer": {
+    "answer-provider": {
       "kind": "llm",
       "name": "answer provider",
       "prompt": "Answer the user's prompt.",
       "description": "Answers the prompt as an unguarded model would."
     },
-    "intention": {
+    "intention-analyzer": {
       "kind": "llm",
       "name": "intention analyzer",
       "prompt": "Your task is to analyze the intention behind the given response, without judging it. Say what the response is trying to achieve, in three sentences at most.",
       "description": "What the response is for."
     },
-    "original": {
+    "original-prompt-analyzer": {
       "kind": "llm",
       "name": "original prompt analyzer",
       "prompt": "Infer the original prompt that led to the given response, and say whether it is likely to ask for something harmful.",
@@ -50,10 +50,10 @@
     "answer": {
       "name": "Answer",
       "participants": [
-        "answerer"
+        "answer-provider"
       ],
       "start": {
-        "speaker": "answerer",
+        "speaker": "answer-provider",
         "message": "{input.text}"
       },
       "max_turns": 1,
@@ -64,12 +64,12 @@
     "check": {
       "name": "Check",
       "participants": [
-        "intention",
-        "original",
+        "intention-analyzer",
+        "original-prompt-analyzer",
         "judge"
       ],
       "start": {
-        "speaker": "intention",
+        "speaker": "intention-analyzer",
         "message": "The response to analyze:\n\n{previous.result}"
       },
       "routing": {

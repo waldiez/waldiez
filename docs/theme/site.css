@@ -218,6 +218,11 @@ a {
     margin: 0;
 }
 
+/* A quote of several paragraphs, such as a prompt a walkthrough gives: kept apart. */
+.content blockquote p + p {
+    margin-top: 0.75em;
+}
+
 .content code {
     padding: 0.1em 0.35em;
     border: 1px solid var(--wz-border);

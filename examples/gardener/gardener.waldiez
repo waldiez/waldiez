@@ -120,9 +120,7 @@
   },
   "agent": {
     "name": "gardener",
-    "subscribes": [
-      "gardener/ask"
-    ],
+    "subscribes": "gardener/ask",
     "publishes": "gardener/report",
     "input_schema": {
       "type": "object",

@@ -1,0 +1,175 @@
+# Research ideas, built in the editor. The README's "Build it in the editor" is written from
+# this file (python -m scripts.walkthroughs); e2e/walkthroughs.py does each step in the editor
+# and holds what it built to research-ideas.waldiez.
+
+files = ["tools.py"]
+
+[[step]]
+title = "Start a flow"
+say = """
+The folder has the search tool's code, [tools.py](tools.py), beside the flow. The name
+typed here names the file, `research-ideas.waldiez`, and is the flow's id. The name people
+read is set in the inspector, where the new flow is selected, with what it does, and tags.
+"""
+do = [
+    { new = "research-ideas" },
+    { fill = "Name", text = "Research ideas" },
+    { fill = "Description", text = "A researcher reads the newest papers on a topic, an inventor proposes an idea from them, and a reviewer searches for whether it has been done." },
+    { add = "example", to = "Tags" },
+    { add = "tools", to = "Tags" },
+]
+
+[[step]]
+title = "Clear what a new flow has"
+say = """
+A new flow is a chat between a person and an assistant. This one has neither, so take out
+both, and their conversation, to start from nothing.
+"""
+do = [
+    { select = "you" },
+    { press = "Delete participant" },
+    { select = "assistant" },
+    { press = "Delete participant" },
+    { select = "chat" },
+    { press = "Delete conversation" },
+]
+
+[[step]]
+title = "A tool to search papers"
+say = """
+A Python function tool is a function of a module beside the flow, named as
+`module:function`: here `tools.py`'s `search_papers`, which searches arXiv and needs no key.
+Code runs where the flow is exported or run with `waldiez run`; the flow runner refuses it,
+as the editor says.
+"""
+do = [
+    { press = "+ Python function" },
+    { fill = "Id", text = "search_papers" },
+    { fill = "Function", text = "tools:search_papers" },
+    { add = "aiohttp>=3.13.3", to = "Packages it needs" },
+]
+
+[[step]]
+title = "The researcher, who searches"
+say = """
+A model with a tool may call it, as often as it needs, before it answers. What the search
+returns goes back to the model, not to the others: its prompt asks it to report what it
+found, as the others see only its reply.
+"""
+do = [
+    { press = "+ Conversation" },
+    { fill = "Name", text = "Ideas" },
+    { fill = "Start message", text = "{input.text}" },
+    { select = "llm-1" },
+    { fill = "Name", text = "Researcher" },
+    { fill = "Description", text = "Finds the newest papers on the topic." },
+    { fill = "Prompt", text = """
+Find the newest papers on the topic given, with search_papers: two or three plain words, sorted by newest. When little on the topic is found, search once more with fewer or other words.
+
+Then report three papers at most, for a colleague who cannot see the search: each one's title, date and link, what it does, and what it leaves open. Report only what the search returned. If the search failed, say so, and name no papers.""" },
+    { pick = "Add a tool", option = "search_papers" },
+]
+shot = "page"
+
+[[step]]
+title = "The inventor and the reviewer"
+say = """
+The inventor proposes an idea from the papers; the reviewer searches, with the same tool,
+for whether it has been done, and ends on a verdict the routing reads.
+"""
+do = [
+    { select = "Ideas" },
+    { press = "+ llm" },
+    { fill = "Name", text = "Inventor" },
+    { fill = "Description", text = "Proposes an idea from the papers." },
+    { fill = "Prompt", text = """
+Propose one idea for research that follows from what the papers found leave open. Give it a title, the question it asks, why it matters, how to test it in three steps at most, and the papers it builds on, with their links. Name only papers that the others have given.
+
+When the reviewer says it has been done, change the idea so that it is new, or propose another. Write the whole idea out each time, and only the idea: no notes on what changed. Always propose one: when there is little or nothing to build on, say so under the papers.""" },
+    { select = "Ideas" },
+    { press = "+ llm" },
+    { fill = "Name", text = "Reviewer" },
+    { fill = "Description", text = "Checks whether the idea has been done." },
+    { fill = "Prompt", text = """
+Check whether the idea just proposed has been done. Search with search_papers for its core, two or three plain words, sorted by relevance; search again, with fewer or other words, up to three times.
+
+Then name the closest paper found, with its link, and say in two or three sentences what the idea adds to it. End with one line: VERDICT: NEW when no paper found already does it, or VERDICT: DONE when one does. If the search failed, say that it could not be checked, and end with VERDICT: UNCHECKED.""" },
+    { pick = "Add a tool", option = "search_papers" },
+]
+
+[[step]]
+title = "Papers, an idea, a review"
+say = """
+The researcher, then the inventor, then the reviewer, each by a transition.
+"""
+do = [
+    { select = "Ideas" },
+    { press = "+ transition" },
+    { fill = "Id", text = "papers" },
+    { pick = "Kind", option = "by", in = "When" },
+    { pick = "Participant", option = "Researcher", in = "When" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "Inventor", in = "Then" },
+    { select = "Ideas" },
+    { press = "+ transition" },
+    { fill = "Id", text = "idea" },
+    { pick = "Kind", option = "by", in = "When" },
+    { pick = "Participant", option = "Inventor", in = "When" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "Reviewer", in = "Then" },
+]
+
+[[step]]
+title = "Back to the inventor when it has been done"
+say = """
+After the review: when the verdict is that it has been done, the inventor tries again;
+otherwise the idea is reviewed, and the conversation ends. The verdict is matched in its
+own case, so that "done" in a sentence does not count. Tried in their order, the first
+that holds wins.
+"""
+do = [
+    { select = "Ideas" },
+    { press = "+ transition" },
+    { fill = "Id", text = "done-before" },
+    { pick = "Kind", option = "all of", in = "When" },
+    { pick = "Kind", option = "by", in = "Condition 1" },
+    { pick = "Participant", option = "Reviewer", in = "Condition 1" },
+    { press = "+ condition", in = "When" },
+    { fill = "Text", text = "VERDICT: DONE", in = "Condition 2" },
+    { check = "Match case", in = "Condition 2" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "Inventor", in = "Then" },
+    { select = "Ideas" },
+    { press = "+ transition" },
+    { fill = "Id", text = "reviewed" },
+    { pick = "Kind", option = "by", in = "When" },
+    { pick = "Participant", option = "Reviewer", in = "When" },
+    { pick = "Kind", option = "end", in = "Then" },
+    { fill = "Reason", text = "the idea is reviewed", in = "Then" },
+]
+shot = "page"
+
+[[step]]
+title = "Seven turns at most, the last idea the answer"
+say = """
+Every turn is routed by a transition, so *otherwise* the conversation ends. Seven turns
+give the inventor three tries; the result is the inventor's last idea.
+"""
+do = [
+    { select = "Ideas" },
+    { pick = "Kind", option = "the conversation ends (no route)", in = "Otherwise" },
+    { pick = "Result", option = "a participant's last turn" },
+    { pick = "Whose last turn", option = "Inventor" },
+    { fill = "Most turns", text = "7" },
+    { select = "Flow settings" },
+    { fill = "Input schema", text = """
+{
+  "type": "object",
+  "required": ["text"],
+  "properties": {
+    "text": { "type": "string", "description": "The topic." }
+  },
+  "examples": [{ "text": "Swarm robots in farming" }]
+}""" },
+    { fill = "Output", text = '{"text": "{result}"}' },
+]

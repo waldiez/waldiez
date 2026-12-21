@@ -1,0 +1,107 @@
+# Standup comedians, built in the editor. The README's "Build it in the editor" is written from
+# this file (python -m scripts.walkthroughs); e2e/walkthroughs.py does each step in the editor
+# and holds what it built to standup-comedians.waldiez.
+
+[[step]]
+title = "Start a flow"
+say = """
+The name typed here names the file, `standup-comedians.waldiez`, and is the flow's id. The
+name people read is set in the inspector, where the new flow is selected, with what it does,
+and tags to find it by.
+"""
+do = [
+    { new = "standup-comedians" },
+    { fill = "Name", text = "Standup comedians" },
+    { fill = "Description", text = "Two comedians trade jokes, each building on the last, until one says they have to go or six jokes are told." },
+    { add = "example", to = "Tags" },
+    { add = "chat", to = "Tags" },
+]
+
+[[step]]
+title = "Clear what a new flow has"
+say = """
+A new flow is a chat between a person and an assistant. This one is two comedians, so take
+out both, and their conversation, to start from nothing.
+"""
+do = [
+    { select = "you" },
+    { press = "Delete participant" },
+    { select = "assistant" },
+    { press = "Delete participant" },
+    { select = "chat" },
+    { press = "Delete conversation" },
+]
+
+[[step]]
+title = "The show, and Joe"
+say = """
+A new conversation comes with a participant to start it, a model (`llm`): here the show, and
+Joe, who opens it. A name given to something new also becomes its id (`show`, `joe`). Joe's
+prompt says how he ends the show, which the next steps watch for.
+"""
+do = [
+    { press = "+ Conversation" },
+    { fill = "Name", text = "Show" },
+    { select = "llm-1" },
+    { fill = "Name", text = "Joe" },
+    { fill = "Description", text = "A stand-up comedian." },
+    { fill = "Prompt", text = "Your name is Joe and you are a stand-up comedian. Answer the last joke with one of your own that builds on it, in two or three lines. When it is time to stop, say: I gotta go." },
+]
+
+[[step]]
+title = "Cathy"
+say = """
+A new participant joins the conversation selected, so select Show first. The two now take
+turns: a new conversation passes the turn to the next in its list (*next in turn*).
+"""
+do = [
+    { select = "Show" },
+    { press = "+ llm" },
+    { fill = "Name", text = "Cathy" },
+    { fill = "Description", text = "A stand-up comedian." },
+    { fill = "Prompt", text = "Your name is Cathy and you are a stand-up comedian. Answer the last joke with one of your own that builds on it, in two or three lines." },
+]
+shot = "page"
+
+[[step]]
+title = "Until one has to go"
+say = """
+Joe opens on what the run is given (`{input.text}`). After each turn, a transition looks
+for "I gotta go" in what was said, and ends the show. Without it, the show ends after six
+turns. Either way, its result is its last turn, the last joke: what a conversation gives
+back unless it says otherwise.
+"""
+do = [
+    { select = "Show" },
+    { fill = "Start message", text = "{input.text}" },
+    { press = "+ transition" },
+    { fill = "Id", text = "gotta-go" },
+    { pick = "Kind", option = "says", in = "When" },
+    { fill = "Text", text = "I gotta go", in = "When" },
+    { pick = "Kind", option = "end", in = "Then" },
+    { fill = "Reason", text = "a comedian had to go", in = "Then" },
+    { select = "Show" },
+    { fill = "Most turns", text = "6" },
+]
+shot = "page"
+
+[[step]]
+title = "What a run takes and gives"
+say = """
+A run's input is checked against the input schema: an object with the `text` the show opens
+on, which `{input.text}` reads. Its example is what the editor's Run, and a notebook, start
+with. The output is the show's result, as `text`.
+"""
+do = [
+    { select = "Flow settings" },
+    { fill = "Input schema", text = """
+{
+  "type": "object",
+  "required": ["text"],
+  "properties": {
+    "text": { "type": "string", "description": "How the show opens." }
+  },
+  "examples": [{ "text": "Cathy, tell me a joke about programmers." }]
+}""" },
+    { fill = "Output", text = '{"text": "{result}"}' },
+]

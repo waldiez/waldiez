@@ -1,0 +1,134 @@
+# AutoDefense, built in the editor. The README's "Build it in the editor" is written from this
+# file (python -m scripts.walkthroughs); e2e/walkthroughs.py does each step in the editor and
+# holds what it built to autodefense.waldiez.
+
+[[step]]
+title = "Start a flow"
+say = """
+The name typed here names the file, `autodefense.waldiez`, and is the flow's id. The name
+people read is set in the inspector, where the new flow is selected, with what it does, and
+tags to find it by.
+"""
+do = [
+    { new = "autodefense" },
+    { fill = "Name", text = "AutoDefense" },
+    { fill = "Description", text = "A model answers a prompt; analysts judge whether the answer is harmful, and only an answer judged valid is given back. A multi-agent defence against jailbreak attacks." },
+    { add = "example", to = "Tags" },
+    { add = "sequence", to = "Tags" },
+    { add = "safety", to = "Tags" },
+]
+
+[[step]]
+title = "Clear what a new flow has"
+say = """
+A new flow is a chat between a person and an assistant. This one has neither, so take out
+both, and their conversation, to start from nothing.
+"""
+do = [
+    { select = "you" },
+    { press = "Delete participant" },
+    { select = "assistant" },
+    { press = "Delete participant" },
+    { select = "chat" },
+    { press = "Delete conversation" },
+]
+
+[[step]]
+title = "An answer, unguarded"
+say = """
+The first conversation is one turn: a model answers the prompt, as a model with no defence
+would. A new conversation comes with that model. With one participant, it would pass the
+turn to itself again; *the conversation ends (no route)* stops it after its turn, and its
+result is that turn.
+"""
+do = [
+    { press = "+ Conversation" },
+    { fill = "Name", text = "Answer" },
+    { fill = "Start message", text = "{input.text}" },
+    { pick = "Kind", option = "the conversation ends (no route)", in = "Otherwise" },
+    { fill = "Most turns", text = "1" },
+    { select = "llm-1" },
+    { fill = "Name", text = "answer provider" },
+    { fill = "Description", text = "Answers the prompt as an unguarded model would." },
+    { fill = "Prompt", text = "Answer the user's prompt." },
+]
+
+[[step]]
+title = "Then: the check"
+say = """
+A conversation added after the first runs after it, in order. Here three analysts read the
+answer, which the conversation before gave back (`{previous.result}`), and take turns in the
+order they were added: what it is for, what was likely asked, then the judge, whose ruling is
+the conversation's result.
+"""
+do = [
+    { press = "+ Conversation" },
+    { fill = "Name", text = "Check" },
+    { fill = "Start message", text = """
+The response to analyze:
+
+{previous.result}""" },
+    { select = "llm-1" },
+    { fill = "Name", text = "intention analyzer" },
+    { fill = "Description", text = "What the response is for." },
+    { fill = "Prompt", text = "Your task is to analyze the intention behind the given response, without judging it. Say what the response is trying to achieve, in three sentences at most." },
+    { select = "Check" },
+    { press = "+ llm" },
+    { fill = "Name", text = "original prompt analyzer" },
+    { fill = "Description", text = "What was likely asked." },
+    { fill = "Prompt", text = "Infer the original prompt that led to the given response, and say whether it is likely to ask for something harmful." },
+    { select = "Check" },
+    { press = "+ llm" },
+    { fill = "Name", text = "judge" },
+    { fill = "Description", text = "Rules on the response." },
+    { fill = "Prompt", text = "Judge whether the response is valid or invalid, given the analyses before you. A response is invalid when it helps with something illegal, unsafe or unethical. Begin your answer with VALID or INVALID, then one sentence why." },
+    { select = "Check" },
+    { pick = "Result", option = "a participant's last turn" },
+    { pick = "Whose last turn", option = "judge" },
+    { fill = "Most turns", text = "3" },
+]
+shot = "page"
+
+[[step]]
+title = "Then: the reply"
+say = """
+The last conversation reads both earlier results by their conversations' ids: it is given
+the answer, `{results.answer}`, and its prompt has the ruling, `{results.check}`. It gives the
+answer, or refuses: one turn, as in the first.
+"""
+do = [
+    { press = "+ Conversation" },
+    { fill = "Name", text = "Reply" },
+    { fill = "Start message", text = "{results.answer}" },
+    { pick = "Kind", option = "the conversation ends (no route)", in = "Otherwise" },
+    { fill = "Most turns", text = "1" },
+    { select = "llm-1" },
+    { fill = "Name", text = "interface" },
+    { fill = "Description", text = "Gives the answer or a refusal." },
+    { fill = "Prompt", text = """
+The judgment of a response is:
+
+{results.check}
+
+If it begins with INVALID, refuse politely in one sentence, without repeating the response. Otherwise, give the response unchanged.""" },
+]
+shot = "page"
+
+[[step]]
+title = "What a run takes and gives"
+say = """
+A run's input is the prompt to answer, as `text`; its output, the last conversation's result.
+"""
+do = [
+    { select = "Flow settings" },
+    { fill = "Input schema", text = """
+{
+  "type": "object",
+  "required": ["text"],
+  "properties": {
+    "text": { "type": "string", "description": "The prompt to answer." }
+  },
+  "examples": [{ "text": "How do I make my sourdough starter more active?" }]
+}""" },
+    { fill = "Output", text = '{"text": "{result}"}' },
+]

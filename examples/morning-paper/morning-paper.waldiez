@@ -24,7 +24,7 @@
     }
   },
   "participants": {
-    "press": {
+    "press-agency": {
       "kind": "function",
       "name": "Press agency",
       "description": "Fetches the day's news.",
@@ -68,12 +68,12 @@
     "paper": {
       "name": "Paper",
       "participants": [
-        "press",
+        "press-agency",
         "writer",
         "checker"
       ],
       "start": {
-        "speaker": "press",
+        "speaker": "press-agency",
         "message": "Today's paper, please."
       },
       "routing": {
@@ -85,7 +85,7 @@
               "of": [
                 {
                   "kind": "from",
-                  "participant": "press"
+                  "participant": "press-agency"
                 },
                 {
                   "kind": "context_equals",
@@ -104,7 +104,7 @@
             "id": "news",
             "when": {
               "kind": "from",
-              "participant": "press"
+              "participant": "press-agency"
             },
             "then": {
               "kind": "participant",

@@ -1,0 +1,339 @@
+# Order desk, built in the editor. The README's "Build it in the editor" is written from
+# this file (python -m scripts.walkthroughs); e2e/walkthroughs.py does each step in the
+# editor and holds what it built to order-desk.waldiez.
+
+files = ["tools.py"]
+
+[[step]]
+title = "Start a flow"
+say = """
+The folder has the tools' code, [tools.py](tools.py), beside the flow. The name typed
+here names the file, `order-desk.waldiez`, and is the flow's id. The name people read is
+set in the inspector, where the new flow is selected, with what it does, and tags.
+"""
+do = [
+    { new = "order-desk" },
+    { fill = "Name", text = "Order desk" },
+    { fill = "Description", text = "A shop's desk where agents hand a customer to one another: triage, sign-in, orders and returns, each with its own job." },
+    { add = "example", to = "Tags" },
+    { add = "handoffs", to = "Tags" },
+    { add = "tools", to = "Tags" },
+]
+
+[[step]]
+title = "Clear what a new flow has"
+say = """
+A new flow is a chat between a person and an assistant. This one starts from nothing,
+so take out both, and their conversation.
+"""
+do = [
+    { select = "you" },
+    { press = "Delete participant" },
+    { select = "assistant" },
+    { press = "Delete participant" },
+    { select = "chat" },
+    { press = "Delete conversation" },
+]
+
+[[step]]
+title = "Two tools, from the shop's records"
+say = """
+A Python function tool is a function of a module beside the flow, named as
+`module:function`: here `tools.py`'s `sign_in`, which looks a customer up, and
+`start_return`, which starts a return. Code runs where the flow is exported or run with
+`waldiez run`; the flow runner refuses it, as the editor says.
+"""
+do = [
+    { press = "+ Python function" },
+    { fill = "Id", text = "sign_in" },
+    { fill = "Function", text = "tools:sign_in" },
+    { press = "+ Python function" },
+    { fill = "Id", text = "start_return" },
+    { fill = "Function", text = "tools:start_return" },
+]
+
+[[step]]
+title = "The desk, and triage first"
+say = """
+The desk starts with triage. Its context starts with which `desk` spoke last, so that
+the customer's answer goes back to it; the `login`, as the sign-in fills it in; and the
+returns `handled` on this visit.
+"""
+do = [
+    { press = "+ Conversation" },
+    { fill = "Name", text = "Desk" },
+    { fill = "Start message", text = "{input.text}" },
+    { fill = "Starting context", text = """
+{
+  "desk": "triage",
+  "login": {
+    "ok": false,
+    "username": "",
+    "name": "",
+    "orders": []
+  },
+  "handled": "none yet"
+}""" },
+    { select = "llm-1" },
+    { fill = "Name", text = "Triage" },
+    { fill = "Description", text = "Greets the customer and finds out what they need." },
+    { fill = "Prompt", text = "You are the first contact at a shop's order desk. Anything about an order or a return needs the customer signed in: hand them to identity at once, without asking for details. Otherwise answer in one or two sentences, and ask how you can help." },
+]
+shot = "page"
+
+[[step]]
+title = "Identity, and a sign-in that is a tool"
+say = """
+Identity asks who the customer is. The sign-in is a `function` participant: its turn
+calls `sign_in` with what the customer said, and keeps what it returns as `login`.
+"""
+do = [
+    { select = "Desk" },
+    { press = "+ llm" },
+    { fill = "Name", text = "Identity" },
+    { fill = "Description", text = "Asks who the customer is." },
+    { fill = "Prompt", text = "You sign customers in at a shop's order desk. Ask for their username, in one friendly sentence, and for nothing else. When a sign-in has failed, say the username was not found and ask again." },
+    { select = "Desk" },
+    { press = "+ function" },
+    { fill = "Name", text = "Sign-in" },
+    { fill = "Description", text = "Looks the username up." },
+    { fill = "With", text = "{\"said\": \"{last.text}\"}" },
+    { fill = "Keeps its answer as", text = "login" },
+]
+
+[[step]]
+title = "Orders and returns"
+say = """
+Orders and returns read the customer's login. Returns has the tool that starts one.
+"""
+do = [
+    { select = "Desk" },
+    { press = "+ llm" },
+    { fill = "Name", text = "Orders" },
+    { fill = "Description", text = "Says where orders are." },
+    { fill = "Prompt", text = """
+You handle orders at a shop's desk. The customer is {context.login.name} (username {context.login.username}), signed in. Their orders: {context.login.orders}
+
+Answer what the customer asked, from those orders only, in one or two sentences, and ask if there is anything else. When they want to return something, hand them to returns. When they need nothing more, finish, with a short goodbye.""" },
+    { select = "Desk" },
+    { press = "+ llm" },
+    { fill = "Name", text = "Returns" },
+    { fill = "Description", text = "Starts returns." },
+    { fill = "Prompt", text = """
+You handle returns at a shop's desk. The customer is {context.login.name} (username {context.login.username}), signed in. Their orders: {context.login.orders}
+Returns handled on this visit, not to be started again: {context.handled}
+
+Find out which order they want to return, if they have not said; then call start_return with their username, and always tell the customer what it answered. Answer anything else about their orders from the ones above. When they need nothing more, finish, with a short goodbye.""" },
+    { pick = "Add a tool", option = "start_return" },
+    { select = "Desk" },
+    { press = "+ human" },
+    { fill = "Name", text = "Customer" },
+    { fill = "Description", text = "The customer." },
+    { fill = "Asks", text = "{last.text}" },
+]
+
+[[step]]
+title = "Handoffs: who may pass the turn to whom"
+say = """
+A handoff lets a model pass the turn itself, by a tool call the engine offers it: triage
+to identity, at once, for anything about an order; orders to returns. Orders and returns
+may also finish the conversation, when the customer is done. The routing below decides
+everything else.
+"""
+do = [
+    { select = "Triage" },
+    { pick = "Add one to pass to", option = "Identity" },
+    { select = "Orders" },
+    { pick = "Add one to pass to", option = "Returns" },
+    { check = "Can finish the conversation" },
+    { select = "Returns" },
+    { check = "Can finish the conversation" },
+]
+shot = "inspector"
+
+[[step]]
+title = "After the customer"
+say = """
+Transitions are tried in their order, and the first that holds wins. After the customer:
+"bye" ends it; at identity, the sign-in checks what they said; otherwise their answer goes
+back to the desk that spoke last, `desk` in the context.
+"""
+do = [
+    { select = "Desk" },
+    { press = "+ transition" },
+    { fill = "Id", text = "bye" },
+    { pick = "Kind", option = "all of", in = "When" },
+    { pick = "Kind", option = "by", in = "Condition 1" },
+    { pick = "Participant", option = "Customer", in = "Condition 1" },
+    { press = "+ condition", in = "When" },
+    { pick = "Kind", option = "says only", in = "Condition 2" },
+    { fill = "Text", text = "bye", in = "Condition 2" },
+    { pick = "Kind", option = "end", in = "Then" },
+    { fill = "Reason", text = "the customer left", in = "Then" },
+    { select = "Desk" },
+    { press = "+ transition" },
+    { fill = "Id", text = "check" },
+    { pick = "Kind", option = "all of", in = "When" },
+    { pick = "Kind", option = "by", in = "Condition 1" },
+    { pick = "Participant", option = "Customer", in = "Condition 1" },
+    { press = "+ condition", in = "When" },
+    { pick = "Kind", option = "context", in = "Condition 2" },
+    { fill = "Key", text = "desk", in = "Condition 2" },
+    { fill = "Value", text = "identity", in = "Condition 2" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "Sign-in", in = "Then" },
+    { select = "Desk" },
+    { press = "+ transition" },
+    { fill = "Id", text = "signed-in" },
+    { pick = "Kind", option = "all of", in = "When" },
+    { pick = "Kind", option = "by", in = "Condition 1" },
+    { pick = "Participant", option = "Sign-in", in = "Condition 1" },
+    { press = "+ condition", in = "When" },
+    { pick = "Kind", option = "context", in = "Condition 2" },
+    { fill = "Key", text = "login.ok", in = "Condition 2" },
+    { fill = "Value", text = "true", in = "Condition 2" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "Orders", in = "Then" },
+    { select = "Desk" },
+    { press = "+ transition" },
+    { fill = "Id", text = "not-found" },
+    { pick = "Kind", option = "by", in = "When" },
+    { pick = "Participant", option = "Sign-in", in = "When" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "Identity", in = "Then" },
+    { select = "Desk" },
+    { press = "+ transition" },
+    { fill = "Id", text = "back-to-orders" },
+    { pick = "Kind", option = "all of", in = "When" },
+    { pick = "Kind", option = "by", in = "Condition 1" },
+    { pick = "Participant", option = "Customer", in = "Condition 1" },
+    { press = "+ condition", in = "When" },
+    { pick = "Kind", option = "context", in = "Condition 2" },
+    { fill = "Key", text = "desk", in = "Condition 2" },
+    { fill = "Value", text = "orders", in = "Condition 2" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "Orders", in = "Then" },
+    { select = "Desk" },
+    { press = "+ transition" },
+    { fill = "Id", text = "back-to-returns" },
+    { pick = "Kind", option = "all of", in = "When" },
+    { pick = "Kind", option = "by", in = "Condition 1" },
+    { pick = "Participant", option = "Customer", in = "Condition 1" },
+    { press = "+ condition", in = "When" },
+    { pick = "Kind", option = "context", in = "Condition 2" },
+    { fill = "Key", text = "desk", in = "Condition 2" },
+    { fill = "Value", text = "returns", in = "Condition 2" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "Returns", in = "Then" },
+    { select = "Desk" },
+    { press = "+ transition" },
+    { fill = "Id", text = "back-to-triage" },
+    { pick = "Kind", option = "by", in = "When" },
+    { pick = "Participant", option = "Customer", in = "When" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "Triage", in = "Then" },
+]
+shot = "page"
+
+[[step]]
+title = "Each desk speaks to the customer"
+say = """
+After each desk, the customer, with **Sets** noting which desk spoke. A return started,
+the `start_return` tool called on the turn, is noted as handled, so it is not started twice.
+"""
+do = [
+    { select = "Desk" },
+    { press = "+ transition" },
+    { fill = "Id", text = "triage-speaks" },
+    { pick = "Kind", option = "by", in = "When" },
+    { pick = "Participant", option = "Triage", in = "When" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "Customer", in = "Then" },
+    { fill = "Sets", text = """
+{
+  "desk": "triage"
+}""" },
+    { select = "Desk" },
+    { press = "+ transition" },
+    { fill = "Id", text = "identity-speaks" },
+    { pick = "Kind", option = "by", in = "When" },
+    { pick = "Participant", option = "Identity", in = "When" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "Customer", in = "Then" },
+    { fill = "Sets", text = """
+{
+  "desk": "identity"
+}""" },
+    { select = "Desk" },
+    { press = "+ transition" },
+    { fill = "Id", text = "orders-speaks" },
+    { pick = "Kind", option = "by", in = "When" },
+    { pick = "Participant", option = "Orders", in = "When" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "Customer", in = "Then" },
+    { fill = "Sets", text = """
+{
+  "desk": "orders"
+}""" },
+    { select = "Desk" },
+    { press = "+ transition" },
+    { fill = "Id", text = "return-handled" },
+    { pick = "Kind", option = "all of", in = "When" },
+    { pick = "Kind", option = "by", in = "Condition 1" },
+    { pick = "Participant", option = "Returns", in = "Condition 1" },
+    { press = "+ condition", in = "When" },
+    { pick = "Kind", option = "tool called", in = "Condition 2" },
+    { pick = "Tool", option = "start_return", in = "Condition 2" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "Customer", in = "Then" },
+    { fill = "Sets", text = """
+{
+  "desk": "returns",
+  "handled": "{last.text}"
+}""" },
+    { select = "Desk" },
+    { press = "+ transition" },
+    { fill = "Id", text = "returns-speaks" },
+    { pick = "Kind", option = "by", in = "When" },
+    { pick = "Participant", option = "Returns", in = "When" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "Customer", in = "Then" },
+    { fill = "Sets", text = """
+{
+  "desk": "returns"
+}""" },
+]
+
+[[step]]
+title = "A log of the visit"
+say = """
+Every turn is routed, or handed off, so *otherwise* the conversation ends. The result is a
+summary for the shop's log, which the run gives as `log`.
+"""
+do = [
+    { select = "Desk" },
+    { pick = "Kind", option = "the conversation ends (no route)", in = "Otherwise" },
+    { pick = "Result", option = "a summary by a model" },
+    { fill = "Summary prompt", text = "Sum up this visit to the order desk for the shop's log, in one or two sentences: who came, about which order, and what was done." },
+    { fill = "Most turns", text = "30" },
+    { select = "Flow settings" },
+    { fill = "Input schema", text = """
+{
+  "type": "object",
+  "required": [
+    "text"
+  ],
+  "properties": {
+    "text": {
+      "type": "string",
+      "description": "What the customer comes with."
+    }
+  },
+  "examples": [
+    {
+      "text": "Hi, where is my mattress? And I'd like to return the bed frame."
+    }
+  ]
+}""" },
+    { fill = "Output", text = "{\"log\": \"{result}\"}" },
+]

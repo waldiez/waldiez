@@ -328,7 +328,7 @@
       },
       "examples": [
         {
-          "text": "Show how far each currency has moved since the first day, in percent, and mark each one's highest day.",
+          "text": "Each currency's change since the first day, in percent, with its highest day marked.",
           "base": "EUR",
           "currencies": [
             "USD",

@@ -29,7 +29,7 @@
     }
   },
   "participants": {
-    "stock": {
+    "catalogue": {
       "kind": "function",
       "name": "Catalogue",
       "description": "Says what can be ordered.",
@@ -135,7 +135,7 @@
     "purchase": {
       "name": "Purchase",
       "participants": [
-        "stock",
+        "catalogue",
         "clerk",
         "till",
         "manager",
@@ -157,7 +157,7 @@
         }
       },
       "start": {
-        "speaker": "stock",
+        "speaker": "catalogue",
         "message": "{input.text}"
       },
       "routing": {
@@ -166,7 +166,7 @@
             "id": "listed",
             "when": {
               "kind": "from",
-              "participant": "stock"
+              "participant": "catalogue"
             },
             "then": {
               "kind": "participant",
@@ -346,9 +346,7 @@
   },
   "agent": {
     "name": "purchases",
-    "subscribes": [
-      "purchases/new"
-    ],
+    "subscribes": "purchases/new",
     "publishes": "purchases/done",
     "concurrency": 10,
     "input_schema": {

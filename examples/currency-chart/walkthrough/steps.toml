@@ -1,0 +1,336 @@
+# Currency chart, built in the editor. The README's "Build it in the editor" is written from
+# this file (python -m scripts.walkthroughs); e2e/walkthroughs.py does each step in the
+# editor and holds what it built to currency-chart.waldiez.
+
+files = ["tools.py"]
+
+[[step]]
+title = "Start a flow"
+say = """
+The folder has the tools' code, [tools.py](tools.py), beside the flow. The name typed
+here names the file, `currency-chart.waldiez`, and is the flow's id. The name people read
+is set in the inspector, where the new flow is selected, with what it does, and tags.
+"""
+do = [
+    { new = "currency-chart" },
+    { fill = "Name", text = "Currency chart" },
+    { fill = "Description", text = "A model writes a program that draws a chart, a person approves it, and it runs in a container of its own." },
+    { add = "example", to = "Tags" },
+    { add = "tools", to = "Tags" },
+    { add = "human", to = "Tags" },
+    { add = "code", to = "Tags" },
+]
+
+[[step]]
+title = "Clear what a new flow has"
+say = """
+A new flow is a chat between a person and an assistant. This one starts from nothing,
+so take out both, and their conversation.
+"""
+do = [
+    { select = "you" },
+    { press = "Delete participant" },
+    { select = "assistant" },
+    { press = "Delete participant" },
+    { select = "chat" },
+    { press = "Delete conversation" },
+]
+
+[[step]]
+title = "What a run takes: four fields"
+say = """
+A run is given what to draw, a base currency, the currencies to compare with it, and
+how many days back, as the input schema says. Setting it first lets the editor offer
+`{input.base}` and the others, and check them, in the steps that follow. The output is
+the chart, a field of the result.
+"""
+do = [
+    { fill = "Input schema", text = """
+{
+  "type": "object",
+  "required": ["text", "base", "currencies", "days"],
+  "properties": {
+    "text": { "type": "string", "description": "What to draw." },
+    "base": { "type": "string", "description": "The currency to compare with, by its code." },
+    "currencies": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "The currencies to compare, by their codes."
+    },
+    "days": {
+      "type": "integer",
+      "minimum": 7,
+      "maximum": 1000,
+      "description": "How many days back."
+    }
+  },
+  "examples": [{
+    "text": "Each currency's change since the first day, in percent, with its highest day marked.",
+    "base": "EUR",
+    "currencies": ["USD", "GBP", "JPY"],
+    "days": 90
+  }]
+}""" },
+    { fill = "Output", text = "{\"chart\": \"{result.chart}\"}" },
+]
+
+[[step]]
+title = "Two tools: the rates, and a sandbox"
+say = """
+A tool's id need not be its function's name: `rates` is `tools.py`'s `exchange_rates`,
+which fetches the rates as a CSV; `draw` runs a program in a container of its own, with
+no network, and gives back the picture. Code runs where the flow is exported or run with
+`waldiez run`; the flow runner refuses it, as the editor says.
+"""
+do = [
+    { press = "+ Python function" },
+    { fill = "Id", text = "rates" },
+    { fill = "Function", text = "tools:exchange_rates" },
+    { add = "aiohttp>=3.13.3", to = "Packages it needs" },
+    { press = "+ Python function" },
+    { fill = "Id", text = "draw" },
+    { fill = "Function", text = "tools:draw" },
+    { add = "aiohttp>=3.13.3", to = "Packages it needs" },
+]
+
+[[step]]
+title = "The rates first"
+say = """
+The rates are a `function` participant: its turn calls `rates` with the run's input, and
+keeps what it returns as `rates`. Added with no conversation selected, it joins none; the
+new conversation then takes it as its first speaker. The context starts with every field
+the routing and the others read.
+"""
+do = [
+    { press = "+ function" },
+    { fill = "Name", text = "Rates" },
+    { fill = "Description", text = "Fetches the exchange rates." },
+    { fill = "With", text = "{\"base\": \"{input.base}\", \"currencies\": \"{input.currencies}\", \"days\": \"{input.days}\"}" },
+    { fill = "Keeps its answer as", text = "rates" },
+    { press = "+ Conversation" },
+    { fill = "Name", text = "Chart" },
+    { fill = "Start message", text = "{input.text}" },
+    { fill = "Starting context", text = """
+{
+  "answer": "",
+  "draft": {
+    "code": "",
+    "say": ""
+  },
+  "drawn": {
+    "problem": "",
+    "chart": ""
+  },
+  "rates": {
+    "problem": "",
+    "csv": ""
+  }
+}""" },
+]
+shot = "page"
+
+[[step]]
+title = "A coder whose reply is a program"
+say = """
+The coder's reply is an object, as its reply schema says: the whole program, as `code`,
+and what it shows, as `say`. It is kept as `draft`.
+"""
+do = [
+    { select = "Chart" },
+    { press = "+ llm" },
+    { fill = "Name", text = "Coder" },
+    { fill = "Description", text = "Writes the program that draws the chart." },
+    { fill = "Prompt", text = """
+You write a short Python program that draws one chart. What is asked for:
+
+{input.text}
+
+The rates are in rates.csv, beside the program: a date column, then one column per currency, each what one {input.base} was worth that day. Read them from the file, not from what you were shown.
+
+The program may use the standard library, pandas and matplotlib, and has no network. It saves one picture, chart.png, with a title, labelled axes and a legend.
+
+When the program fails, or its reader asks for a change, write the whole program again with that put right, and nothing else changed.
+
+Fill in:
+- code: the whole program, with no Markdown around it;
+- say: what the chart shows, or what you changed, in a sentence.""" },
+    { fill = "Reply schema", text = """
+{
+  "type": "object",
+  "required": [
+    "code",
+    "say"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "code": {
+      "type": "string",
+      "description": "The whole program, in Python."
+    },
+    "say": {
+      "type": "string",
+      "description": "What the chart shows, or what changed, in a sentence."
+    }
+  }
+}""" },
+    { fill = "Keeps its answer as", text = "draft" },
+]
+shot = "page"
+
+[[step]]
+title = "A reader, who approves the program"
+say = """
+Nothing runs that a person has not read: the reader is shown the program and picks run,
+change or stop, kept as `answer`. What to change is asked as a turn of its own, of a
+second participant; its id is set under Advanced.
+"""
+do = [
+    { select = "Chart" },
+    { press = "+ human" },
+    { fill = "Name", text = "Reader" },
+    { fill = "Description", text = "Reads the program before it runs." },
+    { fill = "Asks", text = """
+{context.draft.say}
+
+{context.draft.code}
+
+Run it, have it changed, or stop?""" },
+    { add = "run", to = "Options" },
+    { add = "change", to = "Options" },
+    { add = "stop", to = "Options" },
+    { fill = "Keeps its answer as", text = "answer" },
+    { select = "Chart" },
+    { press = "+ human" },
+    { fill = "Name", text = "Reader's change" },
+    { fill = "Description", text = "Says what to change." },
+    { fill = "Asks", text = "What should change?" },
+    { expand = "Advanced" },
+    { fill = "Id", text = "changes" },
+]
+
+[[step]]
+title = "The sandbox"
+say = """
+The sandbox calls `draw` with the program, the rates, and the reader's answer, which
+the tool checks again before it runs anything. What it gives back is kept as `drawn`: the
+chart, or the problem.
+"""
+do = [
+    { select = "Chart" },
+    { press = "+ function" },
+    { fill = "Name", text = "Sandbox" },
+    { fill = "Description", text = "Runs the program in a container." },
+    { pick = "Calls", option = "draw" },
+    { fill = "With", text = "{\"code\": \"{context.draft.code}\", \"csv\": \"{context.rates.csv}\", \"answer\": \"{context.answer}\"}" },
+    { fill = "Keeps its answer as", text = "drawn" },
+]
+shot = "page"
+
+[[step]]
+title = "Rates, a program, a reading"
+say = """
+Transitions are tried in their order, and the first that holds wins. With rates, the
+coder writes; without, the run fails. The reader reads each program: "run" runs it,
+"change" asks what to change and goes back to the coder, anything else stops it.
+"""
+do = [
+    { select = "Chart" },
+    { press = "+ transition" },
+    { fill = "Id", text = "fetched" },
+    { pick = "Kind", option = "all of", in = "When" },
+    { pick = "Kind", option = "by", in = "Condition 1" },
+    { pick = "Participant", option = "Rates", in = "Condition 1" },
+    { press = "+ condition", in = "When" },
+    { pick = "Kind", option = "context", in = "Condition 2" },
+    { fill = "Key", text = "rates.problem", in = "Condition 2" },
+    { fill = "Value", text = "\"\"", in = "Condition 2" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "Coder", in = "Then" },
+    { select = "Chart" },
+    { press = "+ transition" },
+    { fill = "Id", text = "no-rates" },
+    { pick = "Kind", option = "by", in = "When" },
+    { pick = "Participant", option = "Rates", in = "When" },
+    { pick = "Kind", option = "end", in = "Then" },
+    { fill = "Reason", text = "there are no exchange rates to draw", in = "Then" },
+    { pick = "Outcome", option = "failure", in = "Then" },
+    { select = "Chart" },
+    { press = "+ transition" },
+    { fill = "Id", text = "written" },
+    { pick = "Kind", option = "by", in = "When" },
+    { pick = "Participant", option = "Coder", in = "When" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "Reader", in = "Then" },
+    { select = "Chart" },
+    { press = "+ transition" },
+    { fill = "Id", text = "run" },
+    { pick = "Kind", option = "all of", in = "When" },
+    { pick = "Kind", option = "by", in = "Condition 1" },
+    { pick = "Participant", option = "Reader", in = "Condition 1" },
+    { press = "+ condition", in = "When" },
+    { pick = "Kind", option = "says only", in = "Condition 2" },
+    { fill = "Text", text = "run", in = "Condition 2" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "Sandbox", in = "Then" },
+    { select = "Chart" },
+    { press = "+ transition" },
+    { fill = "Id", text = "change" },
+    { pick = "Kind", option = "all of", in = "When" },
+    { pick = "Kind", option = "by", in = "Condition 1" },
+    { pick = "Participant", option = "Reader", in = "Condition 1" },
+    { press = "+ condition", in = "When" },
+    { pick = "Kind", option = "says only", in = "Condition 2" },
+    { fill = "Text", text = "change", in = "Condition 2" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "Reader's change", in = "Then" },
+    { select = "Chart" },
+    { press = "+ transition" },
+    { fill = "Id", text = "stop" },
+    { pick = "Kind", option = "by", in = "When" },
+    { pick = "Participant", option = "Reader", in = "When" },
+    { pick = "Kind", option = "end", in = "Then" },
+    { fill = "Reason", text = "its reader stopped it", in = "Then" },
+    { pick = "Outcome", option = "failure", in = "Then" },
+    { select = "Chart" },
+    { press = "+ transition" },
+    { fill = "Id", text = "changed" },
+    { pick = "Kind", option = "by", in = "When" },
+    { pick = "Participant", option = "Reader's change", in = "When" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "Coder", in = "Then" },
+]
+shot = "page"
+
+[[step]]
+title = "Drawn, or back to the coder"
+say = """
+A program that drew the chart ends the run; one that failed goes back to the coder, with
+what went wrong as the turn it reads. Every turn is routed, so *otherwise* the
+conversation ends. Twenty turns at most; the result is what the sandbox gave back.
+"""
+do = [
+    { select = "Chart" },
+    { press = "+ transition" },
+    { fill = "Id", text = "drawn" },
+    { pick = "Kind", option = "all of", in = "When" },
+    { pick = "Kind", option = "by", in = "Condition 1" },
+    { pick = "Participant", option = "Sandbox", in = "Condition 1" },
+    { press = "+ condition", in = "When" },
+    { pick = "Kind", option = "context", in = "Condition 2" },
+    { fill = "Key", text = "drawn.problem", in = "Condition 2" },
+    { fill = "Value", text = "\"\"", in = "Condition 2" },
+    { pick = "Kind", option = "end", in = "Then" },
+    { fill = "Reason", text = "the chart is drawn", in = "Then" },
+    { select = "Chart" },
+    { press = "+ transition" },
+    { fill = "Id", text = "failed" },
+    { pick = "Kind", option = "by", in = "When" },
+    { pick = "Participant", option = "Sandbox", in = "When" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "Coder", in = "Then" },
+    { select = "Chart" },
+    { pick = "Kind", option = "the conversation ends (no route)", in = "Otherwise" },
+    { pick = "Result", option = "a participant's last turn" },
+    { pick = "Whose last turn", option = "Sandbox" },
+    { fill = "Most turns", text = "20" },
+]

@@ -1,0 +1,178 @@
+# The gardener and the greenhouse, built in the editor. The README's "Build it in the editor" is written from
+# this file (python -m scripts.walkthroughs); e2e/walkthroughs.py does each step in the
+# editor and holds what it built to gardener.waldiez.
+
+files = ["greenhouse.py"]
+
+[[step]]
+title = "Start a flow"
+say = """
+The folder has the greenhouse agent's code, [greenhouse.py](greenhouse.py), which the
+flow does not hold: a run names it, as Run it says. The name typed here names the file,
+`gardener.waldiez`, and is the flow's id. The name people read is set in the inspector,
+where the new flow is selected, with what it does, and tags.
+"""
+do = [
+    { new = "gardener" },
+    { fill = "Name", text = "The gardener and the greenhouse" },
+    { fill = "Description", text = "A gardener asks a wactorz agent how its beds are, has it water the dry ones, and looks again." },
+    { add = "example", to = "Tags" },
+    { add = "wactorz", to = "Tags" },
+    { add = "agent", to = "Tags" },
+]
+
+[[step]]
+title = "Clear what a new flow has"
+say = """
+A new flow is a chat between a person and an assistant. This one starts from nothing,
+so take out both, and their conversation.
+"""
+do = [
+    { select = "you" },
+    { press = "Delete participant" },
+    { select = "assistant" },
+    { press = "Delete participant" },
+    { select = "chat" },
+    { press = "Delete conversation" },
+]
+
+[[step]]
+title = "The greenhouse, a wactorz agent"
+say = """
+An `agent` participant asks a wactorz actor, by its name, and its answer is its turn:
+here `greenhouse`, waited for 30 seconds at most. Added with no conversation selected, it
+joins none; the new conversation then takes it as its first speaker, told the request.
+"""
+do = [
+    { press = "+ wactorz agent" },
+    { fill = "Name", text = "Greenhouse" },
+    { fill = "Description", text = "Says how wet the beds are, and waters one." },
+    { fill = "Asks the actor", text = "greenhouse" },
+    { fill = "Waits (seconds)", text = "30" },
+    { press = "+ Conversation" },
+    { fill = "Name", text = "Round" },
+    { fill = "Start message", text = "{input.text}" },
+]
+shot = "page"
+
+[[step]]
+title = "A gardener whose reply is an order"
+say = """
+The gardener's reply is an object, as its reply schema says: the bed to `water`, how
+many `litres`, and what to `say`. It is kept as `order`, and its text is what the
+greenhouse is asked next.
+"""
+do = [
+    { select = "Round" },
+    { press = "+ llm" },
+    { fill = "Name", text = "Gardener" },
+    { fill = "Description", text = "Decides what to water." },
+    { fill = "Prompt", text = """
+You look after a greenhouse. You are told how wet each bed's soil is, in percent. Tomatoes want 40 to 60, lettuce 50 to 70, basil 35 to 55. The request was: {input.text}
+
+If the request only asks something, water nothing: answer it, and say which beds are too dry, if any. Only if it asks you to water or to do your round: at each turn, water one bed that is too dry, the driest first: a litre adds about 4 percent, and 10 litres is the most at once. Then you are told how the beds are after it. When no bed is too dry, water nothing more and say in a sentence or two how the beds are and what was watered.
+
+Fill in:
+- water: the bed to water, or an empty string for none;
+- litres: how many, or 0;
+- say: what you do and why, in a sentence, or how it all stands at the end.""" },
+    { fill = "Reply schema", text = """
+{
+  "type": "object",
+  "required": [
+    "water",
+    "litres",
+    "say"
+  ],
+  "properties": {
+    "water": {
+      "type": "string",
+      "description": "The bed to water, or empty."
+    },
+    "litres": {
+      "type": "integer",
+      "description": "How many litres, or 0."
+    },
+    "say": {
+      "type": "string",
+      "description": "What you do and why, or how it all stands."
+    }
+  },
+  "additionalProperties": false
+}""" },
+    { fill = "Keeps its answer as", text = "order" },
+]
+shot = "page"
+
+[[step]]
+title = "Round and round, until nothing is dry"
+say = """
+After the greenhouse, the gardener. After the gardener: with no bed to water, the round
+ends; otherwise the greenhouse waters it, and says how the beds are now.
+"""
+do = [
+    { select = "Round" },
+    { press = "+ transition" },
+    { fill = "Id", text = "told" },
+    { pick = "Kind", option = "by", in = "When" },
+    { pick = "Participant", option = "Greenhouse", in = "When" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "Gardener", in = "Then" },
+    { select = "Round" },
+    { press = "+ transition" },
+    { fill = "Id", text = "all-well" },
+    { pick = "Kind", option = "all of", in = "When" },
+    { pick = "Kind", option = "by", in = "Condition 1" },
+    { pick = "Participant", option = "Gardener", in = "Condition 1" },
+    { press = "+ condition", in = "When" },
+    { pick = "Kind", option = "context", in = "Condition 2" },
+    { fill = "Key", text = "order.water", in = "Condition 2" },
+    { fill = "Value", text = "\"\"", in = "Condition 2" },
+    { pick = "Kind", option = "end", in = "Then" },
+    { fill = "Reason", text = "nothing more to water", in = "Then" },
+    { select = "Round" },
+    { press = "+ transition" },
+    { fill = "Id", text = "water" },
+    { pick = "Kind", option = "by", in = "When" },
+    { pick = "Participant", option = "Gardener", in = "When" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "Greenhouse", in = "Then" },
+]
+shot = "page"
+
+[[step]]
+title = "Asked on a topic, answering on another"
+say = """
+Every turn is routed, so *otherwise* the conversation ends. The result is the gardener's
+last order, and the run's output its `say`. Kept running as an agent, the flow runs for
+each message on `gardener/ask`, and publishes each output on `gardener/report`.
+"""
+do = [
+    { select = "Round" },
+    { pick = "Kind", option = "the conversation ends (no route)", in = "Otherwise" },
+    { pick = "Result", option = "a participant's last turn" },
+    { pick = "Whose last turn", option = "Gardener" },
+    { fill = "Most turns", text = "12" },
+    { select = "Flow settings" },
+    { add = "gardener/ask", to = "Listens on" },
+    { fill = "Answers on", text = "gardener/report" },
+    { fill = "Input schema", text = """
+{
+  "type": "object",
+  "required": [
+    "text"
+  ],
+  "properties": {
+    "text": {
+      "type": "string",
+      "description": "What to do, or a question about the beds."
+    }
+  },
+  "examples": [
+    {
+      "text": "Do your round: water what is dry."
+    }
+  ]
+}""" },
+    { fill = "Output", text = "{\"text\": \"{result.say}\"}" },
+]

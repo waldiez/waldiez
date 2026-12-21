@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from string import Template
 
+from scripts.walkthroughs.steps import FOLDER
 from waldiez import __version__
 
 from .api import Runner, Theme, build_python, build_react, run_command
@@ -105,9 +106,14 @@ def _guide(sources: Sources, nav: Nav, into: Path) -> list[str]:
         problems.extend(rendered.problems)
         _write(into / page.target, rendered.html)
         if source.name == "README.md":  # its folder's page: the folder's files beside it
+            beside = (into / page.target).parent
             for kept in source.parent.iterdir():
                 if kept.is_file() and kept != source:
-                    _ = shutil.copyfile(kept, (into / page.target).parent / kept.name)
+                    _ = shutil.copyfile(kept, beside / kept.name)
+            pictures = source.parent / FOLDER  # an example's walkthrough's, not its steps
+            if pictures.is_dir():
+                ignored = shutil.ignore_patterns("*.toml")
+                _ = shutil.copytree(pictures, beside / FOLDER, ignore=ignored, dirs_exist_ok=True)
     for section in nav.sections:
         first = section.pages[0] if section.pages != () else None
         folder = into / first.folder if first is not None else into

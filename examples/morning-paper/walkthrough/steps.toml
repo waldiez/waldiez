@@ -1,0 +1,225 @@
+# The morning paper, built in the editor. The README's "Build it in the editor" is written from
+# this file (python -m scripts.walkthroughs); e2e/walkthroughs.py does each step in the
+# editor and holds what it built to morning-paper.waldiez.
+
+files = ["tools.py"]
+
+[[step]]
+title = "Start a flow"
+say = """
+The folder has the news tool's code, [tools.py](tools.py), beside the flow. The name
+typed here names the file, `morning-paper.waldiez`, and is the flow's id. The name people
+read is set in the inspector, where the new flow is selected, with what it does, and tags.
+"""
+do = [
+    { new = "morning-paper" },
+    { fill = "Name", text = "The morning paper" },
+    { fill = "Description", text = "Every morning: the day's news fetched, written up, checked against its source, and published." },
+    { add = "example", to = "Tags" },
+    { add = "schedule", to = "Tags" },
+    { add = "news", to = "Tags" },
+]
+
+[[step]]
+title = "Clear what a new flow has"
+say = """
+A new flow is a chat between a person and an assistant. This one starts from nothing,
+so take out both, and their conversation.
+"""
+do = [
+    { select = "you" },
+    { press = "Delete participant" },
+    { select = "assistant" },
+    { press = "Delete participant" },
+    { select = "chat" },
+    { press = "Delete conversation" },
+]
+
+[[step]]
+title = "The press agency, a tool that speaks first"
+say = """
+The tool is `tools.py`'s `get_news`, as `module:function`. The press agency is a
+`function` participant: its turn calls the tool, with no arguments (`{}`), and what it
+returns is kept as `news`. Added with no conversation selected, it joins none; the new
+conversation then takes it as its first speaker. Its context starts with `sent_back`, for
+the routing.
+"""
+do = [
+    { press = "+ Python function" },
+    { fill = "Id", text = "get_news" },
+    { fill = "Function", text = "tools:get_news" },
+    { add = "aiohttp>=3.13.3", to = "Packages it needs" },
+    { press = "+ function" },
+    { fill = "Name", text = "Press agency" },
+    { fill = "Description", text = "Fetches the day's news." },
+    { fill = "With", text = "{}" },
+    { fill = "Keeps its answer as", text = "news" },
+    { press = "+ Conversation" },
+    { fill = "Name", text = "Paper" },
+    { fill = "Start message", text = "Today's paper, please." },
+    { fill = "Starting context", text = """
+{
+  "sent_back": false
+}""" },
+]
+shot = "page"
+
+[[step]]
+title = "A writer and a checker"
+say = """
+The writer reads the news, and the reader's interests from the run's input; the checker
+compares the paper with the news, and ends on a verdict the routing reads.
+"""
+do = [
+    { select = "Paper" },
+    { press = "+ llm" },
+    { fill = "Name", text = "Writer" },
+    { fill = "Description", text = "Writes the paper." },
+    { fill = "Prompt", text = """
+You write a short morning paper from the press agency's news, for a reader interested in: {input.interests}.
+
+- Start with the day, as a heading.
+- When no story is about what this reader is interested in, say so in one line.
+- Then the new stories (`new` is true), what this reader cares about first: two or three sentences each, and the story's link.
+- Then, in one line each, the stories that are still in the news (`new` is false).
+- Then one or two things that happened on this day, with the year.
+
+Write only what the agency says, in plain words: no detail, reason or opinion of your own, and no pronoun for a person that it does not give. Leave out a heading with nothing under it. At most 250 words, as Markdown, and nothing before or after the paper.
+
+When the checker sends it back, write the whole paper again with those things put right.""" },
+    { select = "Paper" },
+    { press = "+ llm" },
+    { fill = "Name", text = "Checker" },
+    { fill = "Description", text = "Compares the paper with the news it is made from." },
+    { fill = "Prompt", text = """
+You check a morning paper before it goes out; nobody reads it between you and its readers. Compare the writer's last paper with the press agency's news, one statement at a time: names, numbers, dates, who did what, links, and which stories are new.
+
+Send it back only for what is wrong or is not in the news, or for words that are not the paper, such as a note from the writer (a line saying that no story is about the reader's interests belongs there); not for style, or for a story or a link left out.
+
+If all is right, answer only: VERDICT: PRINT
+Otherwise list what to put right, then, on a line of its own: VERDICT: FIX""" },
+]
+
+[[step]]
+title = "News, a paper, a check"
+say = """
+Transitions are tried in their order, and the first that holds wins. With no news, the
+run fails; otherwise the writer writes, and the checker checks. A paper that passes is
+done; one that does not goes back to the writer once, noted by **Sets**, and the second
+time the run fails rather than publish it.
+"""
+do = [
+    { select = "Paper" },
+    { press = "+ transition" },
+    { fill = "Id", text = "no-news" },
+    { pick = "Kind", option = "all of", in = "When" },
+    { pick = "Kind", option = "by", in = "Condition 1" },
+    { pick = "Participant", option = "Press agency", in = "Condition 1" },
+    { press = "+ condition", in = "When" },
+    { pick = "Kind", option = "context", in = "Condition 2" },
+    { fill = "Key", text = "news.ready", in = "Condition 2" },
+    { fill = "Value", text = "false", in = "Condition 2" },
+    { pick = "Kind", option = "end", in = "Then" },
+    { fill = "Reason", text = "there is no news to write from", in = "Then" },
+    { pick = "Outcome", option = "failure", in = "Then" },
+    { select = "Paper" },
+    { press = "+ transition" },
+    { fill = "Id", text = "news" },
+    { pick = "Kind", option = "by", in = "When" },
+    { pick = "Participant", option = "Press agency", in = "When" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "Writer", in = "Then" },
+    { select = "Paper" },
+    { press = "+ transition" },
+    { fill = "Id", text = "written" },
+    { pick = "Kind", option = "by", in = "When" },
+    { pick = "Participant", option = "Writer", in = "When" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "Checker", in = "Then" },
+    { select = "Paper" },
+    { press = "+ transition" },
+    { fill = "Id", text = "print" },
+    { pick = "Kind", option = "all of", in = "When" },
+    { pick = "Kind", option = "by", in = "Condition 1" },
+    { pick = "Participant", option = "Checker", in = "Condition 1" },
+    { press = "+ condition", in = "When" },
+    { fill = "Text", text = "VERDICT: PRINT", in = "Condition 2" },
+    { check = "Match case", in = "Condition 2" },
+    { pick = "Kind", option = "end", in = "Then" },
+    { fill = "Reason", text = "the paper is checked", in = "Then" },
+    { select = "Paper" },
+    { press = "+ transition" },
+    { fill = "Id", text = "fix" },
+    { pick = "Kind", option = "all of", in = "When" },
+    { pick = "Kind", option = "by", in = "Condition 1" },
+    { pick = "Participant", option = "Checker", in = "Condition 1" },
+    { press = "+ condition", in = "When" },
+    { pick = "Kind", option = "context", in = "Condition 2" },
+    { fill = "Key", text = "sent_back", in = "Condition 2" },
+    { fill = "Value", text = "false", in = "Condition 2" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "Writer", in = "Then" },
+    { fill = "Sets", text = """
+{
+  "sent_back": true
+}""" },
+    { select = "Paper" },
+    { press = "+ transition" },
+    { fill = "Id", text = "not-right" },
+    { pick = "Kind", option = "by", in = "When" },
+    { pick = "Participant", option = "Checker", in = "When" },
+    { pick = "Kind", option = "end", in = "Then" },
+    { fill = "Reason", text = "the checker did not pass the paper", in = "Then" },
+    { pick = "Outcome", option = "failure", in = "Then" },
+]
+shot = "page"
+
+[[step]]
+title = "The paper is the answer"
+say = """
+Every turn is routed, so *otherwise* the conversation ends. The result is the writer's
+last paper.
+"""
+do = [
+    { select = "Paper" },
+    { pick = "Kind", option = "the conversation ends (no route)", in = "Otherwise" },
+    { pick = "Result", option = "a participant's last turn" },
+    { pick = "Whose last turn", option = "Writer" },
+    { fill = "Most turns", text = "8" },
+    { select = "Flow settings" },
+    { fill = "Input schema", text = """
+{
+  "type": "object",
+  "required": [
+    "interests"
+  ],
+  "properties": {
+    "interests": {
+      "type": "string",
+      "description": "What the reader cares about most."
+    }
+  },
+  "examples": [
+    {
+      "interests": "science, nature and sport"
+    }
+  ]
+}""" },
+    { fill = "Output", text = "{\"text\": \"{result}\"}" },
+]
+
+[[step]]
+title = "Every morning at half past seven"
+say = """
+Kept running as an agent, the flow runs by itself: every day at 07:30, with the input
+given here, checked against the input schema. Each paper is published on
+`morning-paper/today`.
+"""
+do = [
+    { select = "Flow settings" },
+    { fill = "Answers on", text = "morning-paper/today" },
+    { pick = "Runs by itself", option = "every day" },
+    { fill = "At (HH:MM)", text = "07:30" },
+    { fill = "Input of a scheduled run", text = "{\"interests\": \"science, nature and sport\"}" },
+]
+shot = "inspector"

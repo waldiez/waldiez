@@ -27,25 +27,25 @@
       "prompt": "You are a critic. The reviewers' notes on the latest draft:\n\n{context.reviews}\n\nReviewers always find something more to suggest. Pass on only what matters, as a short list of changes for the writer: what is wrong, misleading, or not what was asked for, and never what you asked for before. When nothing of that kind is left, reply only APPROVED.",
       "description": "Sends the reviewers' notes to the writer, or approves."
     },
-    "seo": {
+    "seo-reviewer": {
       "kind": "llm",
       "name": "SEO reviewer",
       "prompt": "You are an SEO reviewer. Give at most three concrete, concise suggestions to make the post rank better. Begin with: As an SEO reviewer,",
       "description": "Search engine optimisation."
     },
-    "legal": {
+    "legal-reviewer": {
       "kind": "llm",
       "name": "legal reviewer",
       "prompt": "You are a legal reviewer. Give at most three concrete, concise suggestions so the post is legally compliant. Begin with: As a legal reviewer,",
       "description": "Legal compliance."
     },
-    "ethics": {
+    "ethics-reviewer": {
       "kind": "llm",
       "name": "ethics reviewer",
       "prompt": "You are an ethics reviewer. Give at most three concrete, concise suggestions so the post is ethically sound. Begin with: As an ethics reviewer,",
       "description": "Ethics."
     },
-    "meta": {
+    "meta-reviewer": {
       "kind": "llm",
       "name": "meta reviewer",
       "prompt": "You are a meta reviewer. Aggregate the other reviewers' notes into one final list of suggestions.",
@@ -117,13 +117,13 @@
     "reviews": {
       "name": "Reviews",
       "participants": [
-        "seo",
-        "legal",
-        "ethics",
-        "meta"
+        "seo-reviewer",
+        "legal-reviewer",
+        "ethics-reviewer",
+        "meta-reviewer"
       ],
       "start": {
-        "speaker": "seo",
+        "speaker": "seo-reviewer",
         "message": "Review this draft:\n\n{input.text}"
       },
       "routing": {
@@ -134,7 +134,7 @@
       "max_turns": 4,
       "result": {
         "from": "participant",
-        "participant": "meta"
+        "participant": "meta-reviewer"
       }
     }
   },

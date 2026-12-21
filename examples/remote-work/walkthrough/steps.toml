@@ -1,0 +1,360 @@
+# Remote work request, built in the editor. The README's "Build it in the editor" is written from
+# this file (python -m scripts.walkthroughs); e2e/walkthroughs.py does each step in the
+# editor and holds what it built to remote-work.waldiez.
+
+files = ["tools.py"]
+
+[[step]]
+title = "Start a flow"
+say = """
+The folder has the tools' code, [tools.py](tools.py), beside the flow. The name typed
+here names the file, `remote-work.waldiez`, and is the flow's id. The name people read is
+set in the inspector, where the new flow is selected, with what it does, and tags.
+"""
+do = [
+    { new = "remote-work" },
+    { fill = "Name", text = "Remote work request" },
+    { fill = "Description", text = "An employee asks to work remotely: the request is checked against their department's policy, and they approve the email to their manager." },
+    { add = "example", to = "Tags" },
+    { add = "tools", to = "Tags" },
+    { add = "human", to = "Tags" },
+]
+
+[[step]]
+title = "Clear what a new flow has"
+say = """
+A new flow is a chat between a person and an assistant. This one starts from nothing,
+so take out both, and their conversation.
+"""
+do = [
+    { select = "you" },
+    { press = "Delete participant" },
+    { select = "assistant" },
+    { press = "Delete participant" },
+    { select = "chat" },
+    { press = "Delete conversation" },
+]
+
+[[step]]
+title = "Two tools, from the company's records"
+say = """
+A Python function tool is a function of a module beside the flow, named as
+`module:function`: here `tools.py`'s `check_request`, which looks the employee up and checks
+the days against their department's limit, and `make_email`, which makes the email to
+their manager on record. Code runs where the flow is exported or run with `waldiez run`;
+the flow runner refuses it, as the editor says.
+"""
+do = [
+    { press = "+ Python function" },
+    { fill = "Id", text = "check_request" },
+    { fill = "Function", text = "tools:check_request" },
+    { press = "+ Python function" },
+    { fill = "Id", text = "make_email" },
+    { fill = "Function", text = "tools:make_email" },
+]
+
+[[step]]
+title = "A clerk who fills in a form"
+say = """
+The request starts with the clerk. Its reply is the form, as its reply schema says: the
+username, the days, and what to ask when something is missing. It is kept as `form`. The
+context starts with every field the routing and the others read: the `question` the
+employee is shown, where the request is `at`, the form, the checked `request`, and the
+`email`.
+"""
+do = [
+    { press = "+ Conversation" },
+    { fill = "Name", text = "Request" },
+    { fill = "Start message", text = "{input.text}" },
+    { fill = "Starting context", text = """
+{
+  "question": "",
+  "at": "form",
+  "form": {
+    "username": "",
+    "days": 0,
+    "ask": ""
+  },
+  "request": {
+    "ok": false,
+    "answer": "",
+    "username": "",
+    "name": "",
+    "department": "",
+    "manager": "",
+    "days": 0
+  },
+  "email": {
+    "subject": "",
+    "body": ""
+  }
+}""" },
+    { select = "llm-1" },
+    { fill = "Name", text = "Clerk" },
+    { fill = "Description", text = "Fills in the request, asking for what is missing." },
+    { fill = "Prompt", text = """
+You take requests to work remotely at a company's HR desk. A request needs the employee's username and a number of days. At each turn fill in the form from what the employee has said:
+- username: theirs, or an empty string when they have not said it;
+- days: how many days they want, or 0 when they have not said;
+- ask: one short, friendly question for what is missing; an empty string once both are known.
+
+Never guess a username or a number. The policy is checked after you, not by you. When the check has just refused the request, tell the employee why in ask, and ask for what would put it right.""" },
+    { fill = "Reply schema", text = """
+{
+  "type": "object",
+  "required": [
+    "username",
+    "days",
+    "ask"
+  ],
+  "properties": {
+    "username": {
+      "type": "string",
+      "description": "The employee's username, or empty."
+    },
+    "days": {
+      "type": "integer",
+      "description": "How many days, or 0."
+    },
+    "ask": {
+      "type": "string",
+      "description": "What to ask the employee, or empty."
+    }
+  },
+  "additionalProperties": false
+}""" },
+    { fill = "Keeps its answer as", text = "form" },
+]
+shot = "page"
+
+[[step]]
+title = "The policy, a tool that takes a turn"
+say = """
+A `function` participant takes its turn by calling a tool, with arguments that are
+templates: here the form's username and days. What the tool returns is kept as `request`:
+whether it is allowed, and the employee's name, department and manager.
+"""
+do = [
+    { select = "Request" },
+    { press = "+ function" },
+    { fill = "Name", text = "Policy" },
+    { fill = "Description", text = "Checks the request against the department's limit." },
+    { fill = "With", text = "{\"username\": \"{context.form.username}\", \"days\": \"{context.form.days}\"}" },
+    { fill = "Keeps its answer as", text = "request" },
+]
+
+[[step]]
+title = "A writer, the employee, and the mail"
+say = """
+The writer's reply is the email, a subject and a body, kept as `email`. The employee is
+shown `{context.question}`, which the routing sets. The mail is the second tool, called with
+the email.
+"""
+do = [
+    { select = "Request" },
+    { press = "+ llm" },
+    { fill = "Name", text = "Writer" },
+    { fill = "Description", text = "Writes the email to the manager." },
+    { fill = "Prompt", text = """
+Write a short, formal email from an employee to their manager, saying that they will work remotely. Only these facts are known; add no dates, reasons or promises that the employee has not given:
+- from: {context.request.name}, {context.request.department}
+- to: {context.request.manager}
+- days: {context.request.days}, allowed by the department's policy
+
+When the employee has asked for a change to the email, make it. The number of days and the manager stay as they are: leave such a change out, and write nothing about it in the email.""" },
+    { fill = "Reply schema", text = """
+{
+  "type": "object",
+  "required": [
+    "subject",
+    "body"
+  ],
+  "properties": {
+    "subject": {
+      "type": "string",
+      "description": "The email's subject."
+    },
+    "body": {
+      "type": "string",
+      "description": "The email's text, greeting and signature included."
+    }
+  },
+  "additionalProperties": false
+}""" },
+    { fill = "Keeps its answer as", text = "email" },
+    { select = "Request" },
+    { press = "+ human" },
+    { fill = "Name", text = "Employee" },
+    { fill = "Description", text = "Asks, and approves the email." },
+    { fill = "Asks", text = "{context.question}" },
+    { select = "Request" },
+    { press = "+ function" },
+    { fill = "Name", text = "Mail" },
+    { fill = "Description", text = "Makes the email, to the manager on record." },
+    { pick = "Calls", option = "make_email" },
+    { fill = "With", text = "{\"username\": \"{context.request.username}\", \"subject\": \"{context.email.subject}\", \"body\": \"{context.email.body}\"}" },
+]
+shot = "page"
+
+[[step]]
+title = "After the employee"
+say = """
+Transitions are tried in their order, and the first that holds wins, so the order says
+what comes first. After the employee: "stop" ends it; at the email, "approve" makes it,
+anything else goes back to the writer; otherwise it is an answer for the clerk.
+"""
+do = [
+    { select = "Request" },
+    { press = "+ transition" },
+    { fill = "Id", text = "stopped" },
+    { pick = "Kind", option = "all of", in = "When" },
+    { pick = "Kind", option = "by", in = "Condition 1" },
+    { pick = "Participant", option = "Employee", in = "Condition 1" },
+    { press = "+ condition", in = "When" },
+    { pick = "Kind", option = "says only", in = "Condition 2" },
+    { fill = "Text", text = "stop", in = "Condition 2" },
+    { pick = "Kind", option = "end", in = "Then" },
+    { fill = "Reason", text = "the employee stopped", in = "Then" },
+    { select = "Request" },
+    { press = "+ transition" },
+    { fill = "Id", text = "approved" },
+    { pick = "Kind", option = "all of", in = "When" },
+    { pick = "Kind", option = "by", in = "Condition 1" },
+    { pick = "Participant", option = "Employee", in = "Condition 1" },
+    { press = "+ condition", in = "When" },
+    { pick = "Kind", option = "context", in = "Condition 2" },
+    { fill = "Key", text = "at", in = "Condition 2" },
+    { fill = "Value", text = "email", in = "Condition 2" },
+    { press = "+ condition", in = "When" },
+    { pick = "Kind", option = "says only", in = "Condition 3" },
+    { fill = "Text", text = "approve", in = "Condition 3" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "Mail", in = "Then" },
+    { select = "Request" },
+    { press = "+ transition" },
+    { fill = "Id", text = "change" },
+    { pick = "Kind", option = "all of", in = "When" },
+    { pick = "Kind", option = "by", in = "Condition 1" },
+    { pick = "Participant", option = "Employee", in = "Condition 1" },
+    { press = "+ condition", in = "When" },
+    { pick = "Kind", option = "context", in = "Condition 2" },
+    { fill = "Key", text = "at", in = "Condition 2" },
+    { fill = "Value", text = "email", in = "Condition 2" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "Writer", in = "Then" },
+    { select = "Request" },
+    { press = "+ transition" },
+    { fill = "Id", text = "answered" },
+    { pick = "Kind", option = "by", in = "When" },
+    { pick = "Participant", option = "Employee", in = "When" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "Clerk", in = "Then" },
+]
+shot = "page"
+
+[[step]]
+title = "After the clerk, the policy and the writer"
+say = """
+When the clerk asks nothing, the form is filled in, and the policy checks it; else the
+employee is asked, as **Sets** puts the clerk's question in `question`. An allowed request
+goes to the writer, a refused one back to the clerk, who says why. The writer's email is
+shown to the employee for approval; once the mail is made, the request ends.
+"""
+do = [
+    { select = "Request" },
+    { press = "+ transition" },
+    { fill = "Id", text = "filled-in" },
+    { pick = "Kind", option = "all of", in = "When" },
+    { pick = "Kind", option = "by", in = "Condition 1" },
+    { pick = "Participant", option = "Clerk", in = "Condition 1" },
+    { press = "+ condition", in = "When" },
+    { pick = "Kind", option = "context", in = "Condition 2" },
+    { fill = "Key", text = "form.ask", in = "Condition 2" },
+    { fill = "Value", text = "\"\"", in = "Condition 2" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "Policy", in = "Then" },
+    { select = "Request" },
+    { press = "+ transition" },
+    { fill = "Id", text = "asks" },
+    { pick = "Kind", option = "by", in = "When" },
+    { pick = "Participant", option = "Clerk", in = "When" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "Employee", in = "Then" },
+    { fill = "Sets", text = """
+{
+  "at": "form",
+  "question": "{context.form.ask}"
+}""" },
+    { select = "Request" },
+    { press = "+ transition" },
+    { fill = "Id", text = "allowed" },
+    { pick = "Kind", option = "all of", in = "When" },
+    { pick = "Kind", option = "by", in = "Condition 1" },
+    { pick = "Participant", option = "Policy", in = "Condition 1" },
+    { press = "+ condition", in = "When" },
+    { pick = "Kind", option = "context", in = "Condition 2" },
+    { fill = "Key", text = "request.ok", in = "Condition 2" },
+    { fill = "Value", text = "true", in = "Condition 2" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "Writer", in = "Then" },
+    { select = "Request" },
+    { press = "+ transition" },
+    { fill = "Id", text = "refused" },
+    { pick = "Kind", option = "by", in = "When" },
+    { pick = "Participant", option = "Policy", in = "When" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "Clerk", in = "Then" },
+    { select = "Request" },
+    { press = "+ transition" },
+    { fill = "Id", text = "shows" },
+    { pick = "Kind", option = "by", in = "When" },
+    { pick = "Participant", option = "Writer", in = "When" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "Employee", in = "Then" },
+    { fill = "Sets", text = '''
+{
+  "at": "email",
+  "question": "The email to {context.request.manager}:\n\nSubject: {context.email.subject}\n\n{context.email.body}\n\nSay \"approve\", or what to change. \"stop\" ends it here."
+}''' },
+    { select = "Request" },
+    { press = "+ transition" },
+    { fill = "Id", text = "made" },
+    { pick = "Kind", option = "by", in = "When" },
+    { pick = "Participant", option = "Mail", in = "When" },
+    { pick = "Kind", option = "end", in = "Then" },
+    { fill = "Reason", text = "the email is ready", in = "Then" },
+]
+
+[[step]]
+title = "A record for HR"
+say = """
+Every turn is routed by a transition, so *otherwise* the conversation ends. The result
+is a summary for HR's records, which the run gives as `record`.
+"""
+do = [
+    { select = "Request" },
+    { pick = "Kind", option = "the conversation ends (no route)", in = "Otherwise" },
+    { pick = "Result", option = "a summary by a model" },
+    { fill = "Summary prompt", text = "Sum up this request for HR's records, in one or two sentences, calling the employee by name or \"they\": who asked, for how many remote days, whether the policy allowed it, and whether they approved the email to their manager. The email was made ready, not sent." },
+    { fill = "Most turns", text = "24" },
+    { select = "Flow settings" },
+    { fill = "Input schema", text = """
+{
+  "type": "object",
+  "required": [
+    "text"
+  ],
+  "properties": {
+    "text": {
+      "type": "string",
+      "description": "What the employee asks."
+    }
+  },
+  "examples": [
+    {
+      "text": "I would like to work remotely for a few days."
+    }
+  ]
+}""" },
+    { fill = "Output", text = "{\"record\": \"{result}\"}" },
+]

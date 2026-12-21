@@ -67,17 +67,17 @@
             },
             "then": {
               "kind": "conversation",
-              "conversation": "a",
+              "conversation": "approach-a",
               "message": "{last.text}",
               "writes": "a",
               "return_to": {
                 "kind": "conversation",
-                "conversation": "b",
+                "conversation": "approach-b",
                 "message": "{last.text}",
                 "writes": "b",
                 "return_to": {
                   "kind": "conversation",
-                  "conversation": "c",
+                  "conversation": "approach-c",
                   "message": "{last.text}",
                   "writes": "c",
                   "return_to": {
@@ -107,7 +107,7 @@
         "participant": "evaluator"
       }
     },
-    "a": {
+    "approach-a": {
       "name": "Approach A",
       "participants": [
         "analytical"
@@ -121,7 +121,7 @@
         "from": "last"
       }
     },
-    "b": {
+    "approach-b": {
       "name": "Approach B",
       "participants": [
         "creative"
@@ -135,7 +135,7 @@
         "from": "last"
       }
     },
-    "c": {
+    "approach-c": {
       "name": "Approach C",
       "participants": [
         "thorough"

@@ -63,5 +63,13 @@ export to a folder outside the repository to keep your changes.
 4. `python -m scripts.notebooks` writes its notebook. Run it again after each change to the flow.
 5. Take its pictures for the README (`canvas-light.webp`, `canvas-dark.webp`) with
    `docs/screenshots.py <name>`, as the top of that file says.
-6. `make py-test` says what is missing. `make try-examples EXAMPLES=<name>` runs it on a real
+6. Say how to build it in the editor, step by step, in `<name>/walkthrough/steps.toml` (see
+   [reflection's](reflection/walkthrough/steps.toml)): each step's title, why it is done, what to
+   do by the labels the editor shows, and whether to show the page after it.
+   `python -m scripts.walkthroughs` writes the README's "Build it in the editor" from it;
+   `uv run --with pillow python -m e2e.walkthroughs <name>` does the steps in the editor, takes
+   the pictures (in light; rewriting only those that show something new, so retaking them all
+   after a change to the editor commits only what moved), and fails unless what it built is the
+   example's flow. `make e2e` builds them too, without pictures.
+7. `make py-test` says what is missing. `make try-examples EXAMPLES=<name>` runs it on a real
    model, which costs; a person in the flow needs their answers in `e2e/try_examples.py`.

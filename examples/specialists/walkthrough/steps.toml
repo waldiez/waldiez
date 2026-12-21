@@ -1,0 +1,326 @@
+# Ask a specialist, built in the editor. The README's "Build it in the editor" is written from
+# this file (python -m scripts.walkthroughs); e2e/walkthroughs.py does each step in the
+# editor and holds what it built to specialists.waldiez.
+
+[[step]]
+title = "Start a flow"
+say = """
+The name typed here names the file, `specialists.waldiez`, and is the flow's id. The
+name people read is set in the inspector, where the new flow is selected, with
+what it does, and tags to find it by.
+"""
+do = [
+    { new = "specialists" },
+    { fill = "Name", text = "Ask a specialist" },
+    { fill = "Description", text = "A router reads each question, asks back when it is not clear, and passes it to the specialist for it." },
+    { add = "example", to = "Tags" },
+    { add = "routing", to = "Tags" },
+    { add = "human", to = "Tags" },
+]
+
+[[step]]
+title = "Clear what a new flow has"
+say = """
+A new flow is a chat between a person and an assistant. This one starts from nothing,
+so take out both, and their conversation.
+"""
+do = [
+    { select = "you" },
+    { press = "Delete participant" },
+    { select = "assistant" },
+    { press = "Delete participant" },
+    { select = "chat" },
+    { press = "Delete conversation" },
+]
+
+[[step]]
+title = "A router whose reply has fields"
+say = """
+The desk starts with the router, which reads each question and says who answers it. Its
+reply is an object, as its reply schema says: `to`, one of five words; the `question` in
+full; and what to `ask` back when it is unclear. A reply that does not match is asked for
+again. It is kept as `route` in the context, for the routing and the specialists to read.
+The context starts with `route` as before any question, and with `say`, what the person is
+shown next.
+"""
+do = [
+    { press = "+ Conversation" },
+    { fill = "Name", text = "Desk" },
+    { fill = "Start message", text = "{input.text}" },
+    { fill = "Starting context", text = """
+{
+  "say": "",
+  "route": {
+    "to": "nobody yet",
+    "question": "",
+    "ask": ""
+  }
+}""" },
+    { select = "llm-1" },
+    { fill = "Name", text = "Router" },
+    { fill = "Description", text = "Picks who answers, or asks what is meant." },
+    { fill = "Prompt", text = """
+You pass a person's questions to the specialist for each:
+- technology: computers, software, programming, devices, the internet
+- finance: money, budgets, banking, investments, taxes, pay and benefits at work
+- health: the body, illness, medicine, fitness, food
+- general: anything else, and what spans several of the others
+
+Never answer yourself. For what the person has just said, fill in:
+- to: the specialist; or "unclear" when the question could belong to different ones, and what was said before does not settle it;
+- question: the question in full, so that it is understood alone, with what it refers to from before; empty when unclear;
+- ask: when unclear, one short question that would settle it, naming what it could mean; else empty.
+
+A follow-up goes to the specialist of what it follows, unless its subject is another's. The last question went to: {context.route.to}.""" },
+    { fill = "Reply schema", text = """
+{
+  "type": "object",
+  "required": [
+    "to",
+    "question",
+    "ask"
+  ],
+  "properties": {
+    "to": {
+      "type": "string",
+      "enum": [
+        "technology",
+        "finance",
+        "health",
+        "general",
+        "unclear"
+      ],
+      "description": "Who answers."
+    },
+    "question": {
+      "type": "string",
+      "description": "The question in full, or empty."
+    },
+    "ask": {
+      "type": "string",
+      "description": "What to ask back, or empty."
+    }
+  },
+  "additionalProperties": false
+}""" },
+    { fill = "Keeps its answer as", text = "route" },
+]
+shot = "page"
+
+[[step]]
+title = "Four specialists"
+say = """
+Each answers the question as the router put it, `{context.route.question}`, and reads
+what was said before for what the person has told them.
+"""
+do = [
+    { select = "Desk" },
+    { press = "+ llm" },
+    { fill = "Name", text = "Technology" },
+    { fill = "Description", text = "Answers on computers, software, programming, devices, the internet." },
+    { fill = "Prompt", text = """
+You are the specialist for computers, software, programming, devices, the internet. Answer this question, and only it: {context.route.question}
+
+Use what was said before for what the person has already told you. Be clear and brief, in three short paragraphs at most. Give steps to follow or a short piece of code when that helps.""" },
+    { select = "Desk" },
+    { press = "+ llm" },
+    { fill = "Name", text = "Finance" },
+    { fill = "Description", text = "Answers on money, budgets, banking, investments, taxes, pay and benefits at work." },
+    { fill = "Prompt", text = """
+You are the specialist for money, budgets, banking, investments, taxes, pay and benefits at work. Answer this question, and only it: {context.route.question}
+
+Use what was said before for what the person has already told you. Be clear and brief, in three short paragraphs at most. Show the risks beside the gains, and recommend no product. Say what depends on the country.""" },
+    { select = "Desk" },
+    { press = "+ llm" },
+    { fill = "Name", text = "Health" },
+    { fill = "Description", text = "Answers on the body, illness, medicine, fitness, food." },
+    { fill = "Prompt", text = """
+You are the specialist for the body, illness, medicine, fitness, food. Answer this question, and only it: {context.route.question}
+
+Use what was said before for what the person has already told you. Be clear and brief, in three short paragraphs at most. Give general information, not a diagnosis, and say when to see a doctor.""" },
+    { select = "Desk" },
+    { press = "+ llm" },
+    { fill = "Name", text = "General" },
+    { fill = "Description", text = "Answers on anything else, and what spans several of the others." },
+    { fill = "Prompt", text = """
+You are the specialist for anything else, and what spans several of the others. Answer this question, and only it: {context.route.question}
+
+Use what was said before for what the person has already told you. Be clear and brief, in three short paragraphs at most. Bring the sides of the question together.""" },
+]
+
+[[step]]
+title = "You, shown what to say"
+say = """
+The person is shown `{context.say}`: what the routing puts there before their turn, an
+answer or a question back.
+"""
+do = [
+    { select = "Desk" },
+    { press = "+ human" },
+    { fill = "Name", text = "You" },
+    { fill = "Description", text = "Asks the questions." },
+    { fill = "Asks", text = "{context.say}" },
+]
+
+[[step]]
+title = "The router's pick, as routing"
+say = """
+After the router, its reply decides: `route.to` names the specialist who speaks next. A
+model's pick is read from its reply, not trusted to hand over by itself.
+"""
+do = [
+    { select = "Desk" },
+    { press = "+ transition" },
+    { fill = "Id", text = "to-technology" },
+    { pick = "Kind", option = "all of", in = "When" },
+    { pick = "Kind", option = "by", in = "Condition 1" },
+    { pick = "Participant", option = "Router", in = "Condition 1" },
+    { press = "+ condition", in = "When" },
+    { pick = "Kind", option = "context", in = "Condition 2" },
+    { fill = "Key", text = "route.to", in = "Condition 2" },
+    { fill = "Value", text = "technology", in = "Condition 2" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "Technology", in = "Then" },
+    { select = "Desk" },
+    { press = "+ transition" },
+    { fill = "Id", text = "to-finance" },
+    { pick = "Kind", option = "all of", in = "When" },
+    { pick = "Kind", option = "by", in = "Condition 1" },
+    { pick = "Participant", option = "Router", in = "Condition 1" },
+    { press = "+ condition", in = "When" },
+    { pick = "Kind", option = "context", in = "Condition 2" },
+    { fill = "Key", text = "route.to", in = "Condition 2" },
+    { fill = "Value", text = "finance", in = "Condition 2" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "Finance", in = "Then" },
+    { select = "Desk" },
+    { press = "+ transition" },
+    { fill = "Id", text = "to-health" },
+    { pick = "Kind", option = "all of", in = "When" },
+    { pick = "Kind", option = "by", in = "Condition 1" },
+    { pick = "Participant", option = "Router", in = "Condition 1" },
+    { press = "+ condition", in = "When" },
+    { pick = "Kind", option = "context", in = "Condition 2" },
+    { fill = "Key", text = "route.to", in = "Condition 2" },
+    { fill = "Value", text = "health", in = "Condition 2" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "Health", in = "Then" },
+    { select = "Desk" },
+    { press = "+ transition" },
+    { fill = "Id", text = "to-general" },
+    { pick = "Kind", option = "all of", in = "When" },
+    { pick = "Kind", option = "by", in = "Condition 1" },
+    { pick = "Participant", option = "Router", in = "Condition 1" },
+    { press = "+ condition", in = "When" },
+    { pick = "Kind", option = "context", in = "Condition 2" },
+    { fill = "Key", text = "route.to", in = "Condition 2" },
+    { fill = "Value", text = "general", in = "Condition 2" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "General", in = "Then" },
+]
+shot = "page"
+
+[[step]]
+title = "Or a question back"
+say = """
+When the router names nobody, it is unclear: a transition's **Sets** puts what to ask
+into `say` as it is taken, and the person is asked it. Tried after the four, it holds only
+when none of them did.
+"""
+do = [
+    { select = "Desk" },
+    { press = "+ transition" },
+    { fill = "Id", text = "unclear" },
+    { pick = "Kind", option = "by", in = "When" },
+    { pick = "Participant", option = "Router", in = "When" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "You", in = "Then" },
+    { fill = "Sets", text = "{\"say\": \"{context.route.ask}\"}" },
+]
+shot = "page"
+
+[[step]]
+title = "The person's turn"
+say = """
+After the person: the end when they said just "bye", else the router again.
+"""
+do = [
+    { select = "Desk" },
+    { press = "+ transition" },
+    { fill = "Id", text = "bye" },
+    { pick = "Kind", option = "all of", in = "When" },
+    { pick = "Kind", option = "by", in = "Condition 1" },
+    { pick = "Participant", option = "You", in = "Condition 1" },
+    { press = "+ condition", in = "When" },
+    { pick = "Kind", option = "says only", in = "Condition 2" },
+    { fill = "Text", text = "bye", in = "Condition 2" },
+    { pick = "Kind", option = "end", in = "Then" },
+    { fill = "Reason", text = "no more questions", in = "Then" },
+    { select = "Desk" },
+    { press = "+ transition" },
+    { fill = "Id", text = "asks" },
+    { pick = "Kind", option = "by", in = "When" },
+    { pick = "Participant", option = "You", in = "When" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "Router", in = "Then" },
+]
+
+[[step]]
+title = "After an answer, the person again"
+say = """
+After any of the four answers, the person is shown it, and asked for more.
+"""
+do = [
+    { select = "Desk" },
+    { press = "+ transition" },
+    { fill = "Id", text = "answered" },
+    { pick = "Kind", option = "any of", in = "When" },
+    { pick = "Kind", option = "by", in = "Condition 1" },
+    { pick = "Participant", option = "Technology", in = "Condition 1" },
+    { press = "+ condition", in = "When" },
+    { pick = "Kind", option = "by", in = "Condition 2" },
+    { pick = "Participant", option = "Finance", in = "Condition 2" },
+    { press = "+ condition", in = "When" },
+    { pick = "Kind", option = "by", in = "Condition 3" },
+    { pick = "Participant", option = "Health", in = "Condition 3" },
+    { press = "+ condition", in = "When" },
+    { pick = "Kind", option = "by", in = "Condition 4" },
+    { pick = "Participant", option = "General", in = "Condition 4" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "You", in = "Then" },
+    { fill = "Sets", text = '{"say": "{last.text}\n\nAsk something else, or say \"bye\"."}' },
+]
+
+[[step]]
+title = "What the run gives back"
+say = """
+Every turn is routed by a transition, so *otherwise* the conversation ends. Forty turns
+at most; the run's output is a model's summary of what was asked and answered.
+"""
+do = [
+    { select = "Desk" },
+    { pick = "Kind", option = "the conversation ends (no route)", in = "Otherwise" },
+    { pick = "Result", option = "a summary by a model" },
+    { fill = "Summary prompt", text = "List the questions asked, one line for each: the question in a few words, who answered it (technology, finance, health or general), and the answer in one sentence. Only the list." },
+    { fill = "Most turns", text = "40" },
+    { select = "Flow settings" },
+    { fill = "Input schema", text = """
+{
+  "type": "object",
+  "required": [
+    "text"
+  ],
+  "properties": {
+    "text": {
+      "type": "string",
+      "description": "Your question."
+    }
+  },
+  "examples": [
+    {
+      "text": "Can you tell me about benefits? I want to make the right decision."
+    }
+  ]
+}""" },
+    { fill = "Output", text = "{\"text\": \"{result}\"}" },
+]

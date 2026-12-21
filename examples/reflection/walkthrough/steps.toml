@@ -1,0 +1,220 @@
+# Reflection, built in the editor. The README's "Build it in the editor" is written from
+# this file (python -m scripts.walkthroughs); e2e/walkthroughs.py does each step in the editor
+# and holds what it built to reflection.waldiez.
+
+[[step]]
+title = "Start a flow"
+say = """
+The name typed here names the file, `reflection.waldiez`, and is the flow's id. The name
+people read can be longer: it is set in the inspector, where the new flow is selected,
+with what it does, and tags to find it by.
+"""
+do = [
+    { new = "reflection" },
+    { fill = "Name", text = "Reflection: a blog post" },
+    { fill = "Description", text = "A writer drafts a blog post; each draft is reviewed by an SEO, a legal and an ethics reviewer, whose notes a meta reviewer sums up for the critic, who sends changes back or approves." },
+    { add = "example", to = "Tags" },
+    { add = "reflection", to = "Tags" },
+    { add = "nested", to = "Tags" },
+]
+
+[[step]]
+title = "Clear what a new flow has"
+say = """
+A new flow is a chat between a person and an assistant. This one has neither, so take out
+both, and their conversation, to start from nothing.
+"""
+do = [
+    { select = "you" },
+    { press = "Delete participant" },
+    { select = "assistant" },
+    { press = "Delete participant" },
+    { select = "chat" },
+    { press = "Delete conversation" },
+]
+
+[[step]]
+title = "The writer, in a conversation"
+say = """
+A new conversation comes with a participant to start it, a model (`llm`). Here the
+conversation is the writing, and its participant the writer. As the first conversation,
+it is the one a run starts with. A name given to something new also becomes its id
+(`write`, `writer`), which templates and routing use.
+"""
+do = [
+    { press = "+ Conversation" },
+    { fill = "Name", text = "Write" },
+    { select = "llm-1" },
+    { fill = "Name", text = "writer" },
+    { fill = "Description", text = "Writes and revises the post." },
+    { fill = "Prompt", text = "You are a writer. You write engaging and concise blog posts, with a title. Revise your work when given feedback. Leave nothing for someone else to fill in: what you do not know, such as today's date, leave out. Reply with the post only." },
+]
+shot = "page"
+
+[[step]]
+title = "The critic"
+say = """
+A new participant joins the conversation selected, so select Write first. The critic's
+prompt reads the reviewers' notes from the conversation's context, `{context.reviews}`.
+Nothing stores them there yet, so the editor says so: a later step does.
+"""
+do = [
+    { select = "Write" },
+    { press = "+ llm" },
+    { fill = "Name", text = "critic" },
+    { fill = "Description", text = "Sends the reviewers' notes to the writer, or approves." },
+    { fill = "Prompt", text = """
+You are a critic. The reviewers' notes on the latest draft:
+
+{context.reviews}
+
+Reviewers always find something more to suggest. Pass on only what matters, as a short list of changes for the writer: what is wrong, misleading, or not what was asked for, and never what you asked for before. When nothing of that kind is left, reply only APPROVED.""" },
+]
+shot = "page"
+
+[[step]]
+title = "The reviewers' conversation"
+say = """
+The reviews are a conversation of their own, which `write` calls on each draft. A
+conversation added after the first is also added to what a run goes through, in order;
+this one runs only when it is called, so take it out of that sequence in the flow's
+settings. Its new participant is the first reviewer. The editor now warns that Reviews never
+runs: nothing calls it yet.
+"""
+do = [
+    { press = "+ Conversation" },
+    { fill = "Name", text = "Reviews" },
+    { select = "Flow settings" },
+    { press = "Take Reviews out" },
+    { select = "llm-1" },
+    { fill = "Name", text = "SEO reviewer" },
+    { fill = "Description", text = "Search engine optimisation." },
+    { fill = "Prompt", text = "You are an SEO reviewer. Give at most three concrete, concise suggestions to make the post rank better. Begin with: As an SEO reviewer," },
+]
+
+[[step]]
+title = "The other reviewers"
+say = """
+Three more, each added with Reviews selected, in the order they speak: the legal and
+ethics reviewers, then the meta reviewer, who sums up the others.
+"""
+do = [
+    { select = "Reviews" },
+    { press = "+ llm" },
+    { fill = "Name", text = "legal reviewer" },
+    { fill = "Description", text = "Legal compliance." },
+    { fill = "Prompt", text = "You are a legal reviewer. Give at most three concrete, concise suggestions so the post is legally compliant. Begin with: As a legal reviewer," },
+    { select = "Reviews" },
+    { press = "+ llm" },
+    { fill = "Name", text = "ethics reviewer" },
+    { fill = "Description", text = "Ethics." },
+    { fill = "Prompt", text = "You are an ethics reviewer. Give at most three concrete, concise suggestions so the post is ethically sound. Begin with: As an ethics reviewer," },
+    { select = "Reviews" },
+    { press = "+ llm" },
+    { fill = "Name", text = "meta reviewer" },
+    { fill = "Description", text = "Sums up the reviews." },
+    { fill = "Prompt", text = "You are a meta reviewer. Aggregate the other reviewers' notes into one final list of suggestions." },
+]
+
+[[step]]
+title = "How the reviewers take turns"
+say = """
+A new conversation already passes the turn to the next in its list (*next in turn*), so
+the reviewers speak in the order they were added. Four turns, one each, and the meta
+reviewer's is what the conversation gives back. Its start message is used only when a run
+starts with it: when `write` calls it, what `write` sends takes its place.
+"""
+do = [
+    { select = "Reviews" },
+    { fill = "Start message", text = """
+Review this draft:
+
+{input.text}""" },
+    { pick = "Result", option = "a participant's last turn" },
+    { pick = "Whose last turn", option = "meta reviewer" },
+    { fill = "Most turns", text = "4" },
+]
+shot = "page"
+
+[[step]]
+title = "Each draft goes to the reviewers"
+say = """
+After each of the writer's turns, a transition calls Reviews with the draft
+(`{last.text}`). What Reviews gives back is kept in `write`'s context as `reviews`, which
+is what the critic's prompt reads, so the error is gone. Then the critic speaks.
+"""
+do = [
+    { select = "Write" },
+    { fill = "Start message", text = "{input.text}" },
+    { press = "+ transition" },
+    { fill = "Id", text = "review" },
+    { pick = "Kind", option = "by", in = "When" },
+    { pick = "Participant", option = "writer", in = "When" },
+    { pick = "Kind", option = "conversation", in = "Then" },
+    { pick = "Conversation", option = "Reviews", in = "Then" },
+    { fill = "Message", text = "{last.text}", in = "Then" },
+    { fill = "Result kept as", text = "reviews", in = "Then" },
+    { pick = "Kind", option = "speaker", in = "Afterwards" },
+    { pick = "Participant", option = "critic", in = "Afterwards" },
+]
+shot = "page"
+
+[[step]]
+title = "The critic approves"
+say = """
+When the critic says APPROVED, the conversation ends. The transition checks who spoke as
+well as what was said, so that a post that happens to say "approved" does not end it.
+"""
+do = [
+    { select = "Write" },
+    { press = "+ transition" },
+    { fill = "Id", text = "approved" },
+    { pick = "Kind", option = "all of", in = "When" },
+    { pick = "Kind", option = "by", in = "Condition 1" },
+    { pick = "Participant", option = "critic", in = "Condition 1" },
+    { press = "+ condition", in = "When" },
+    { fill = "Text", text = "APPROVED", in = "Condition 2" },
+    { fill = "Reason", text = "approved", in = "Then" },
+]
+shot = "page"
+
+[[step]]
+title = "Or the writer revises"
+say = """
+After any other turn, no transition holds, and what happens *otherwise* gives the turn to
+the writer: after the critic's changes, a new draft. Six turns at most, the writer's and
+the critic's (the reviewers' are their own conversation's), so three drafts at most; the
+result is the writer's last.
+"""
+do = [
+    { select = "Write" },
+    { pick = "Kind", option = "speaker", in = "Otherwise" },
+    { pick = "Participant", option = "writer", in = "Otherwise" },
+    { pick = "Result", option = "a participant's last turn" },
+    { pick = "Whose last turn", option = "writer" },
+    { fill = "Most turns", text = "6" },
+]
+shot = "page"
+
+[[step]]
+title = "What a run takes and gives"
+say = """
+A run's input is checked against the input schema: here, an object with the `text` to
+write about, which `{input.text}` reads. Its example is what the editor's Run, and a
+notebook, start with. The output is the result of the last conversation, as `text`.
+"""
+do = [
+    { select = "Flow settings" },
+    { fill = "Input schema", text = """
+{
+  "type": "object",
+  "required": ["text"],
+  "properties": {
+    "text": { "type": "string", "description": "What to write about." }
+  },
+  "examples": [
+    { "text": "Write a concise but engaging blog post about DeepLearning.AI, within 100 words." }
+  ]
+}""" },
+    { fill = "Output", text = '{"text": "{result}"}' },
+]

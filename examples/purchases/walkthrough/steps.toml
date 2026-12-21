@@ -1,0 +1,400 @@
+# Purchase requests, built in the editor. The README's "Build it in the editor" is written from
+# this file (python -m scripts.walkthroughs); e2e/walkthroughs.py does each step in the
+# editor and holds what it built to purchases.waldiez.
+
+files = ["tools.py"]
+
+[[step]]
+title = "Start a flow"
+say = """
+The folder has the tools' code, [tools.py](tools.py), beside the flow. The name typed
+here names the file, `purchases.waldiez`, and is the flow's id. The name people read is
+set in the inspector, where the new flow is selected, with what it does, and tags.
+"""
+do = [
+    { new = "purchases" },
+    { fill = "Name", text = "Purchase requests" },
+    { fill = "Description", text = "A request becomes an order: placed at once when it is small, and only with a person's approval when it is not." },
+    { add = "example", to = "Tags" },
+    { add = "human", to = "Tags" },
+    { add = "approval", to = "Tags" },
+]
+
+[[step]]
+title = "Clear what a new flow has"
+say = """
+A new flow is a chat between a person and an assistant. This one starts from nothing,
+so take out both, and their conversation.
+"""
+do = [
+    { select = "you" },
+    { press = "Delete participant" },
+    { select = "assistant" },
+    { press = "Delete participant" },
+    { select = "chat" },
+    { press = "Delete conversation" },
+]
+
+[[step]]
+title = "Three tools: the catalogue, a quote, an order"
+say = """
+A Python function tool is a function of a module beside the flow, named as
+`module:function`: here `tools.py`'s `catalogue`, which lists what can be ordered; `quote`,
+which prices an order and says whether it is costly; and `settle`, which places it, or
+not, as the manager answered. Code runs where the flow is exported or run with `waldiez
+run`; the flow runner refuses it, as the editor says.
+"""
+do = [
+    { press = "+ Python function" },
+    { fill = "Id", text = "catalogue" },
+    { fill = "Function", text = "tools:catalogue" },
+    { press = "+ Python function" },
+    { fill = "Id", text = "quote" },
+    { fill = "Function", text = "tools:quote" },
+    { press = "+ Python function" },
+    { fill = "Id", text = "settle" },
+    { fill = "Function", text = "tools:settle" },
+]
+
+[[step]]
+title = "The catalogue first"
+say = """
+A `function` participant takes its turn by calling a tool: the catalogue, with no
+arguments, `{}`. Added with no conversation selected, it joins none; the new conversation
+then takes it as its first speaker. The context starts with every field the routing
+reads.
+"""
+do = [
+    { press = "+ function" },
+    { fill = "Name", text = "Catalogue" },
+    { fill = "Description", text = "Says what can be ordered." },
+    { fill = "With", text = "{}" },
+    { press = "+ Conversation" },
+    { fill = "Name", text = "Purchase" },
+    { fill = "Start message", text = "{input.text}" },
+    { fill = "Starting context", text = """
+{
+  "answer": "",
+  "asked_again": false,
+  "request": {
+    "items": [],
+    "say": ""
+  },
+  "quote": {
+    "problem": "",
+    "lines": "",
+    "total": 0,
+    "costly": false
+  }
+}""" },
+]
+
+[[step]]
+title = "A clerk who makes the order"
+say = """
+The clerk reads the catalogue and the request, and replies with the order, as its reply
+schema says: the items, each with its id and quantity, and what to tell the manager. It
+is kept as `request`.
+"""
+do = [
+    { select = "Purchase" },
+    { press = "+ llm" },
+    { fill = "Name", text = "Clerk" },
+    { fill = "Description", text = "Turns a request into an order." },
+    { fill = "Prompt", text = """
+You turn a request for office supplies into an order from the catalogue. {input.who} asks:
+
+{input.text}
+
+Order only what is asked for, and one of each unless the request says how many. When more than one item would do, take the cheapest that does. Leave out what the catalogue does not have. If the till finds a problem, or the manager asks for a change, make the order again with that put right.
+
+Fill in:
+- items: each with its id in the catalogue and the quantity; none, if nothing in the catalogue will do;
+- say: for the manager, in a sentence or two, what each item is for, and what was asked for and is left out, if anything is. Do not give prices, or a reason that was not given.""" },
+    { fill = "Reply schema", text = """
+{
+  "type": "object",
+  "required": [
+    "items",
+    "say"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "items": {
+      "type": "array",
+      "description": "What to order.",
+      "items": {
+        "type": "object",
+        "required": [
+          "item",
+          "quantity"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "item": {
+            "type": "string",
+            "description": "Its id in the catalogue."
+          },
+          "quantity": {
+            "type": "integer",
+            "description": "How many."
+          }
+        }
+      }
+    },
+    "say": {
+      "type": "string",
+      "description": "What each is for, and what is left out."
+    }
+  }
+}""" },
+    { fill = "Keeps its answer as", text = "request" },
+]
+shot = "page"
+
+[[step]]
+title = "The till prices it"
+say = """
+The till calls `quote` with the clerk's items, and keeps the quote: its lines, total,
+any problem, and whether it is costly, over 100 euros.
+"""
+do = [
+    { select = "Purchase" },
+    { press = "+ function" },
+    { fill = "Name", text = "Till" },
+    { fill = "Description", text = "Prices the order." },
+    { pick = "Calls", option = "quote" },
+    { fill = "With", text = "{\"items\": \"{context.request.items}\"}" },
+    { fill = "Keeps its answer as", text = "quote" },
+]
+
+[[step]]
+title = "The manager, who may take a day"
+say = """
+A person, asked to pick one of three options, and waited for a day at most (86400
+seconds). The answer is kept as `answer`, for the order. What to change is asked as a turn
+of its own, of a second participant; its id is set under Advanced.
+"""
+do = [
+    { select = "Purchase" },
+    { press = "+ human" },
+    { fill = "Name", text = "Manager" },
+    { fill = "Description", text = "Approves what costs more than 100 euros." },
+    { fill = "Asks", text = """
+{input.who} asks: {input.text}
+
+{context.request.say}
+
+{context.quote.lines}
+Total: {context.quote.total} euros
+
+Approve it, decline it, or have it changed?""" },
+    { add = "approve", to = "Options" },
+    { add = "decline", to = "Options" },
+    { add = "change", to = "Options" },
+    { fill = "Waits (seconds)", text = "86400" },
+    { fill = "Keeps its answer as", text = "answer" },
+    { select = "Purchase" },
+    { press = "+ human" },
+    { fill = "Name", text = "Manager's change" },
+    { fill = "Description", text = "Says what to change." },
+    { fill = "Asks", text = "What should change in the order?" },
+    { fill = "Waits (seconds)", text = "86400" },
+    { expand = "Advanced" },
+    { fill = "Id", text = "changes" },
+]
+shot = "page"
+
+[[step]]
+title = "Orders, which settles it"
+say = """
+The last calls `settle` with the items, the manager's answer, and the note.
+"""
+do = [
+    { select = "Purchase" },
+    { press = "+ function" },
+    { fill = "Name", text = "Orders" },
+    { fill = "Description", text = "Places the order, if it may." },
+    { pick = "Calls", option = "settle" },
+    { fill = "With", text = "{\"items\": \"{context.request.items}\", \"answer\": \"{context.answer}\", \"note\": \"{context.request.say}\"}" },
+]
+
+[[step]]
+title = "From the catalogue to the till"
+say = """
+Transitions are tried in their order, and the first that holds wins. The catalogue goes
+to the clerk, the clerk to the till. After the till: a costly order goes to the manager;
+one with no problem is placed; a problem goes back to the clerk once, noted in the context
+by **Sets**, and the second time the run ends as a failure.
+"""
+do = [
+    { select = "Purchase" },
+    { press = "+ transition" },
+    { fill = "Id", text = "listed" },
+    { pick = "Kind", option = "by", in = "When" },
+    { pick = "Participant", option = "Catalogue", in = "When" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "Clerk", in = "Then" },
+    { select = "Purchase" },
+    { press = "+ transition" },
+    { fill = "Id", text = "order" },
+    { pick = "Kind", option = "by", in = "When" },
+    { pick = "Participant", option = "Clerk", in = "When" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "Till", in = "Then" },
+    { select = "Purchase" },
+    { press = "+ transition" },
+    { fill = "Id", text = "costly" },
+    { pick = "Kind", option = "all of", in = "When" },
+    { pick = "Kind", option = "by", in = "Condition 1" },
+    { pick = "Participant", option = "Till", in = "Condition 1" },
+    { press = "+ condition", in = "When" },
+    { pick = "Kind", option = "context", in = "Condition 2" },
+    { fill = "Key", text = "quote.costly", in = "Condition 2" },
+    { fill = "Value", text = "true", in = "Condition 2" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "Manager", in = "Then" },
+    { select = "Purchase" },
+    { press = "+ transition" },
+    { fill = "Id", text = "priced" },
+    { pick = "Kind", option = "all of", in = "When" },
+    { pick = "Kind", option = "by", in = "Condition 1" },
+    { pick = "Participant", option = "Till", in = "Condition 1" },
+    { press = "+ condition", in = "When" },
+    { pick = "Kind", option = "context", in = "Condition 2" },
+    { fill = "Key", text = "quote.problem", in = "Condition 2" },
+    { fill = "Value", text = "\"\"", in = "Condition 2" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "Orders", in = "Then" },
+    { select = "Purchase" },
+    { press = "+ transition" },
+    { fill = "Id", text = "problem" },
+    { pick = "Kind", option = "all of", in = "When" },
+    { pick = "Kind", option = "by", in = "Condition 1" },
+    { pick = "Participant", option = "Till", in = "Condition 1" },
+    { press = "+ condition", in = "When" },
+    { pick = "Kind", option = "context", in = "Condition 2" },
+    { fill = "Key", text = "asked_again", in = "Condition 2" },
+    { fill = "Value", text = "false", in = "Condition 2" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "Clerk", in = "Then" },
+    { fill = "Sets", text = """
+{
+  "asked_again": true
+}""" },
+    { select = "Purchase" },
+    { press = "+ transition" },
+    { fill = "Id", text = "no-order" },
+    { pick = "Kind", option = "by", in = "When" },
+    { pick = "Participant", option = "Till", in = "When" },
+    { pick = "Kind", option = "end", in = "Then" },
+    { fill = "Reason", text = "the clerk made no order that can be priced", in = "Then" },
+    { pick = "Outcome", option = "failure", in = "Then" },
+]
+shot = "page"
+
+[[step]]
+title = "The manager's answer"
+say = """
+Approved or declined, the order is settled, placed or not; anything else is a change,
+asked for, then back to the clerk. Once settled, the request ends.
+"""
+do = [
+    { select = "Purchase" },
+    { press = "+ transition" },
+    { fill = "Id", text = "approve" },
+    { pick = "Kind", option = "all of", in = "When" },
+    { pick = "Kind", option = "by", in = "Condition 1" },
+    { pick = "Participant", option = "Manager", in = "Condition 1" },
+    { press = "+ condition", in = "When" },
+    { pick = "Kind", option = "says only", in = "Condition 2" },
+    { fill = "Text", text = "approve", in = "Condition 2" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "Orders", in = "Then" },
+    { select = "Purchase" },
+    { press = "+ transition" },
+    { fill = "Id", text = "decline" },
+    { pick = "Kind", option = "all of", in = "When" },
+    { pick = "Kind", option = "by", in = "Condition 1" },
+    { pick = "Participant", option = "Manager", in = "Condition 1" },
+    { press = "+ condition", in = "When" },
+    { pick = "Kind", option = "says only", in = "Condition 2" },
+    { fill = "Text", text = "decline", in = "Condition 2" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "Orders", in = "Then" },
+    { select = "Purchase" },
+    { press = "+ transition" },
+    { fill = "Id", text = "change" },
+    { pick = "Kind", option = "by", in = "When" },
+    { pick = "Participant", option = "Manager", in = "When" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "Manager's change", in = "Then" },
+    { select = "Purchase" },
+    { press = "+ transition" },
+    { fill = "Id", text = "changed" },
+    { pick = "Kind", option = "by", in = "When" },
+    { pick = "Participant", option = "Manager's change", in = "When" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "Clerk", in = "Then" },
+    { select = "Purchase" },
+    { press = "+ transition" },
+    { fill = "Id", text = "settled" },
+    { pick = "Kind", option = "by", in = "When" },
+    { pick = "Participant", option = "Orders", in = "When" },
+    { pick = "Kind", option = "end", in = "Then" },
+    { fill = "Reason", text = "the request is settled", in = "Then" },
+]
+
+[[step]]
+title = "Requests from a topic, ten at once"
+say = """
+Every turn is routed, so *otherwise* the conversation ends; the result is what `settle`
+returned. A run starts for each message on `purchases/new`, its input the message; ten run
+at once, as many people ask, and the manager may take a day. Each run's output is
+published on `purchases/done`.
+"""
+do = [
+    { select = "Purchase" },
+    { pick = "Kind", option = "the conversation ends (no route)", in = "Otherwise" },
+    { pick = "Result", option = "a participant's last turn" },
+    { pick = "Whose last turn", option = "Orders" },
+    { fill = "Most turns", text = "30" },
+    { select = "Flow settings" },
+    { fill = "Runs at once", text = "10" },
+    { add = "purchases/new", to = "Listens on" },
+    { fill = "Answers on", text = "purchases/done" },
+    { fill = "Input schema", text = """
+{
+  "type": "object",
+  "required": [
+    "who",
+    "text"
+  ],
+  "properties": {
+    "who": {
+      "type": "string",
+      "description": "Who asks."
+    },
+    "text": {
+      "type": "string",
+      "description": "What they need."
+    }
+  },
+  "examples": [
+    {
+      "who": "Jane Doe",
+      "text": "We are out of printer paper, and I need a bigger monitor."
+    }
+  ]
+}""" },
+    { fill = "Output", text = """
+{
+  "who": "{input.who}",
+  "status": "{result.status}",
+  "order": "{result.order}",
+  "items": "{result.lines}",
+  "total": "{result.total}",
+  "note": "{result.note}"
+}""" },
+]
+shot = "inspector"

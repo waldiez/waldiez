@@ -1,0 +1,160 @@
+# Ask Wikipedia, built in the editor. The README's "Build it in the editor" is written from this
+# file (python -m scripts.walkthroughs); e2e/walkthroughs.py does each step in the editor and
+# holds what it built to ask-wikipedia.waldiez.
+
+files = ["tools.py"]
+
+[[step]]
+title = "Start a flow"
+say = """
+The folder has the tools' code, [tools.py](tools.py), beside the flow. The name typed here
+names the file, `ask-wikipedia.waldiez`, and is the flow's id. The name people read is set
+in the inspector, where the new flow is selected, with what it does, and tags.
+"""
+do = [
+    { new = "ask-wikipedia" },
+    { fill = "Name", text = "Ask Wikipedia" },
+    { fill = "Description", text = "An assistant that looks things up on Wikipedia before it answers, and takes follow-up questions." },
+    { add = "example", to = "Tags" },
+    { add = "tools", to = "Tags" },
+    { add = "human", to = "Tags" },
+]
+shot = "page"
+
+[[step]]
+title = "Two tools: search, then read"
+say = """
+A Python function tool is a function of a module beside the flow, named as
+`module:function`: here `tools.py`'s `search_wikipedia`, which finds pages, and
+`read_page`, which reads one, section by section. Code runs where the flow is exported or
+run with `waldiez run`; the flow runner refuses it, as the editor says.
+"""
+do = [
+    { press = "+ Python function" },
+    { fill = "Id", text = "search_wikipedia" },
+    { fill = "Function", text = "tools:search_wikipedia" },
+    { add = "aiohttp>=3.13.3", to = "Packages it needs" },
+    { press = "+ Python function" },
+    { fill = "Id", text = "read_page" },
+    { fill = "Function", text = "tools:read_page" },
+    { add = "aiohttp>=3.13.3", to = "Packages it needs" },
+]
+
+[[step]]
+title = "The chat becomes the questions"
+say = """
+A new flow is already a chat between a person, `you`, and an `assistant`: this flow is one
+too, so it keeps them. Its conversation is renamed; a name does not change an id the flow
+already had, so the id is set under Advanced. The assistant speaks first here, on the
+question the run is given: taken out of the conversation and added again, the person comes
+after it in turn.
+"""
+do = [
+    { select = "chat" },
+    { fill = "Name", text = "Questions" },
+    { expand = "Advanced" },
+    { fill = "Id", text = "questions" },
+    { press = "Take you out" },
+    { pick = "Add a participant", option = "you" },
+    { pick = "Who speaks first", option = "assistant" },
+    { fill = "Start message", text = "{input.text}" },
+]
+
+[[step]]
+title = "An assistant that looks things up"
+say = """
+A model with tools may call them, as often as it needs, before it answers: here, a search,
+then the page that should have the answer.
+"""
+do = [
+    { select = "assistant" },
+    { fill = "Name", text = "Assistant" },
+    { fill = "Description", text = "Looks things up, then answers." },
+    { fill = "Prompt", text = """
+You answer questions from Wikipedia. Search it before you answer anything about the world, even when you think you know, then read the page that should have the answer: a search gives only how pages start, and a long page is read by section. When it does not have it, read another, or search again with other words. Search in the language where the subject is best covered, and answer in the language of the question.
+
+Answer in a few sentences, from what you found only, and end with the address of each page you used. When they do not have the answer, say so.
+
+You do not see again what you looked up for your earlier answers. They came from the pages they name: do not take them back, and look things up again when you need more from them.""" },
+    { pick = "Add a tool", option = "search_wikipedia" },
+    { pick = "Add a tool", option = "read_page" },
+]
+shot = "page"
+
+[[step]]
+title = "You, asked again"
+say = """
+A person is asked what their participant **Asks**: here, the answer, and whether there is
+more.
+"""
+do = [
+    { select = "you" },
+    { fill = "Name", text = "You" },
+    { fill = "Description", text = "Asks, and asks again." },
+    { fill = "Asks", text = """
+{last.text}
+
+Ask something else, or say "bye".""" },
+]
+
+[[step]]
+title = "Answers and questions, until bye"
+say = """
+The new flow's chat ended when the person said bye, quit or exit; this one ends on bye
+alone, after an answer. Take its transition out, and route each turn: after an answer, the
+person; after the person, the end when they said just "bye" (*says only* leaves out the
+spaces and punctuation around it), else the assistant again. Tried in their order, the
+first that holds wins.
+"""
+do = [
+    { select = "Questions" },
+    { press = "Transition bye" },
+    { press = "Delete transition" },
+    { select = "Questions" },
+    { press = "+ transition" },
+    { fill = "Id", text = "answered" },
+    { pick = "Kind", option = "by", in = "When" },
+    { pick = "Participant", option = "Assistant", in = "When" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "You", in = "Then" },
+    { select = "Questions" },
+    { press = "+ transition" },
+    { fill = "Id", text = "bye" },
+    { pick = "Kind", option = "all of", in = "When" },
+    { pick = "Kind", option = "by", in = "Condition 1" },
+    { pick = "Participant", option = "You", in = "Condition 1" },
+    { press = "+ condition", in = "When" },
+    { pick = "Kind", option = "says only", in = "Condition 2" },
+    { fill = "Text", text = "bye", in = "Condition 2" },
+    { fill = "Reason", text = "no more questions", in = "Then" },
+    { select = "Questions" },
+    { press = "+ transition" },
+    { fill = "Id", text = "asks" },
+    { pick = "Kind", option = "by", in = "When" },
+    { pick = "Participant", option = "You", in = "When" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "Assistant", in = "Then" },
+    { select = "Questions" },
+    { pick = "Kind", option = "the conversation ends (no route)", in = "Otherwise" },
+]
+shot = "page"
+
+[[step]]
+title = "What a run takes and gives"
+say = """
+The chat already gave the assistant's last answer, in twenty turns at most. A run's input
+is the first question, as `text`; its output, the last answer.
+"""
+do = [
+    { select = "Flow settings" },
+    { fill = "Input schema", text = """
+{
+  "type": "object",
+  "required": ["text"],
+  "properties": {
+    "text": { "type": "string", "description": "Your question." }
+  },
+  "examples": [{ "text": "Why is the sky blue?" }]
+}""" },
+    { fill = "Output", text = '{"text": "{result}"}' },
+]

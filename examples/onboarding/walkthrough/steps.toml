@@ -1,0 +1,169 @@
+# Customer on-boarding, built in the editor. The README's "Build it in the editor" is written
+# from this file (python -m scripts.walkthroughs); e2e/walkthroughs.py does each step in the
+# editor and holds what it built to onboarding.waldiez.
+
+[[step]]
+title = "Start a flow"
+say = """
+The name typed here names the file, `onboarding.waldiez`, and is the flow's id. The name
+people read is set in the inspector, where the new flow is selected, with what it does, and
+tags to find it by.
+"""
+do = [
+    { new = "onboarding" },
+    { fill = "Name", text = "Customer on-boarding" },
+    { fill = "Description", text = "Three conversations in turn: one asks a new customer's name and location, one their interests, and one engages them with something they will like, using both answers." },
+    { add = "example", to = "Tags" },
+    { add = "sequence", to = "Tags" },
+    { add = "human", to = "Tags" },
+]
+
+[[step]]
+title = "Clear what a new flow has"
+say = """
+A new flow is a chat between a person and an assistant. This one has three agents and a
+customer, so take out both, and their conversation, to start from nothing.
+"""
+do = [
+    { select = "you" },
+    { press = "Delete participant" },
+    { select = "assistant" },
+    { press = "Delete participant" },
+    { select = "chat" },
+    { press = "Delete conversation" },
+]
+
+[[step]]
+title = "The first conversation: who the customer is"
+say = """
+A new conversation comes with a participant to start it, a model (`llm`): here, the agent
+that asks the customer's name and location. A name given to something new also becomes its
+id (`about-you`, `personal-information-agent`).
+"""
+do = [
+    { press = "+ Conversation" },
+    { fill = "Name", text = "About you" },
+    { select = "llm-1" },
+    { fill = "Name", text = "personal information agent" },
+    { fill = "Description", text = "Asks the customer's name and location." },
+    { fill = "Prompt", text = "You are onboarding a new customer. Ask only for their name and location, in one friendly sentence. Do not ask for anything else." },
+]
+
+[[step]]
+title = "The customer, a person"
+say = """
+A `human` participant is a person, asked in the terminal, the editor's page, a notebook, or
+wactorz's dashboard, wherever the flow runs. A new one joins the conversation selected. What
+it **Asks** is what the person is shown: here, what the agent just said (`{last.text}`).
+"""
+do = [
+    { select = "About you" },
+    { press = "+ human" },
+    { fill = "Name", text = "customer" },
+    { fill = "Description", text = "The new customer." },
+    { fill = "Asks", text = "{last.text}" },
+]
+shot = "page"
+
+[[step]]
+title = "One question, one answer, kept short"
+say = """
+The agent asks on what the run is given, the customer answers, and the conversation ends at
+two turns. What it gives back is not the answer as typed: a model sums it up, as the
+summary prompt asks, so that the next conversations read a plain "name, location".
+"""
+do = [
+    { select = "About you" },
+    { fill = "Start message", text = "{input.text}" },
+    { pick = "Result", option = "a summary by a model" },
+    { fill = "Summary prompt", text = "Return the customer's name and location as: name, location. Nothing else." },
+    { fill = "Most turns", text = "2" },
+]
+shot = "page"
+
+[[step]]
+title = "Then: their interests"
+say = """
+A conversation added after the first runs after it, in order (the flow's settings list the
+sequence). Its new participant asks about interests. The customer, already in the flow, is
+added to it from the conversation's list. It starts from what the conversation before gave
+back, `{previous.result}`, and its result is the customer's answer.
+"""
+do = [
+    { press = "+ Conversation" },
+    { fill = "Name", text = "Interests" },
+    { pick = "Add a participant", option = "customer" },
+    { fill = "Start message", text = "The customer: {previous.result}." },
+    { pick = "Result", option = "a participant's last turn" },
+    { pick = "Whose last turn", option = "customer" },
+    { fill = "Most turns", text = "2" },
+    { select = "llm-1" },
+    { fill = "Name", text = "topic preference agent" },
+    { fill = "Description", text = "Asks the customer's interests." },
+    { fill = "Prompt", text = "You are onboarding a new customer. Ask which topics they like to read about, in one friendly sentence." },
+]
+shot = "page"
+
+[[step]]
+title = "Then: something they will like"
+say = """
+The last conversation reads both answers: the first conversation's by its id,
+`{results.about-you}`, and the one just before as `{previous.result}`.
+"""
+do = [
+    { press = "+ Conversation" },
+    { fill = "Name", text = "Engage" },
+    { pick = "Add a participant", option = "customer" },
+    { fill = "Start message", text = "The customer: {results.about-you}. What they like: {previous.result}." },
+    { select = "llm-1" },
+    { fill = "Name", text = "customer engagement agent" },
+    { fill = "Description", text = "Engages the customer." },
+    { fill = "Prompt", text = "You keep a new customer entertained with a fun fact, a joke or a short story on the topics they like, addressed to them by name. When they say bye, thank them in one line." },
+]
+
+[[step]]
+title = "Until the customer says bye"
+say = """
+The agent and the customer take turns, six at most, until the customer says bye or exit. The
+transition checks who said it as well as what was said, so that an agent's goodbye does not
+end it. A condition of conditions: *all of* the customer speaking, and *any of* the two words.
+"""
+do = [
+    { select = "Engage" },
+    { press = "+ transition" },
+    { fill = "Id", text = "bye" },
+    { pick = "Kind", option = "all of", in = "When" },
+    { pick = "Kind", option = "by", in = "Condition 1" },
+    { pick = "Participant", option = "customer", in = "Condition 1" },
+    { press = "+ condition", in = "When" },
+    { pick = "Kind", option = "any of", in = "Condition 2" },
+    { fill = "Text", text = "bye", in = ["Condition 2", "Condition 1"] },
+    { press = "+ condition", in = "Condition 2" },
+    { fill = "Text", text = "exit", in = ["Condition 2", "Condition 2"] },
+    { fill = "Reason", text = "the customer said bye", in = "Then" },
+]
+shot = "page"
+
+[[step]]
+title = "What the run gives back"
+say = """
+The last conversation's result is the run's output: a model's summary of who the customer
+is, what they like, and what they were told.
+"""
+do = [
+    { select = "Engage" },
+    { pick = "Result", option = "a summary by a model" },
+    { fill = "Summary prompt", text = "In one paragraph: who the customer is, what they like, and what they were told." },
+    { fill = "Most turns", text = "6" },
+    { select = "Flow settings" },
+    { fill = "Input schema", text = """
+{
+  "type": "object",
+  "required": ["text"],
+  "properties": {
+    "text": { "type": "string", "description": "What the first agent is told." }
+  },
+  "examples": [{ "text": "A new customer has signed up." }]
+}""" },
+    { fill = "Output", text = '{"text": "{result}"}' },
+]
