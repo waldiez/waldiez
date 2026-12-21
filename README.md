@@ -76,7 +76,9 @@ waldiez run support-desk.waldiez
   [LangGraph](docs/running.md#on-langgraph), and be [exported](docs/running.md#as-code-export)
   as code for any of them.
 
-The [examples](examples/README.md) show each of these, every one with a notebook.
+The [examples](examples/README.md) put most of these to work, each with a notebook and how to
+build it in the editor, step by step; the pages linked above show the rest (MCP servers, stepping,
+and the other engines).
 
 ## Read more
 

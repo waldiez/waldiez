@@ -56,13 +56,13 @@ id of its run, on `extensions/waldiez/<agent>/turns` (`eventsTopic(agent)`). Rea
 `follow`:
 
 ```tsx
-import { eventsTopic, FlowView, follow, NO_RUNS, readEvent, sequence, type Runs } from "@waldiez/react";
+import { eventsTopic, FlowView, follow, NO_RUNS, readEvent, type Runs } from "@waldiez/react";
 
 let runs: Runs = NO_RUNS;
 broker.on(eventsTopic("draft-review"), payload => {
   const event = readEvent(payload);
   if (event !== undefined) {
-    runs = follow(runs, event, sequence(flow.agent));
+    runs = follow(runs, event);
     root.render(<FlowView flow={flow} runs={runs} />);
   }
 });
