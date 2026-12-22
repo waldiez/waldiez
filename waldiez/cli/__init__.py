@@ -9,7 +9,8 @@ A module per command, on the one app (`app`):
 - ``waldiez run`` (`run`): the flow run once, here (`waldiez.local`), at the terminal
   (`terminal`);
 - ``waldiez edit`` (`edit`): the editor on this machine, for one folder's flows
-  (`waldiez.edit`).
+  (`waldiez.edit`);
+- ``waldiez stdio`` (`stdio`): the same for an editor that starts it, as VS Code's extension does.
 
 Another package adds commands of its own through the entry-point group
 ``waldiez.cli``: each names a function that is given the app
@@ -28,7 +29,7 @@ from wactorz import installed
 
 from waldiez.tools.load import EntryPoints
 
-from . import edit, flows, run, tools
+from . import edit, flows, run, stdio, tools
 from .app import app
 from .flows import validation
 from .tools import render
@@ -76,6 +77,7 @@ __all__ = [
     "main",
     "render",
     "run",
+    "stdio",
     "tools",
     "validation",
 ]

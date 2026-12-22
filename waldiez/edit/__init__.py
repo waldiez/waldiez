@@ -2,8 +2,8 @@
 """``waldiez edit``: the editor on this machine, for the flows in one folder.
 
 `server` is the web server (the page and the folder's files, behind a token),
-`files` the folder itself. `start` serves a folder on a loopback address and
-says where.
+`files` the folder itself, `stdio` the same for an editor with files of its own.
+`start` serves a folder on a loopback address and says where.
 """
 
 import secrets
