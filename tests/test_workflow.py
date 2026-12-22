@@ -448,3 +448,16 @@ def test_what_a_run_reads_and_writes_is_utf8_on_any_code_page() -> None:
     piped.flush()
     assert piped.buffer.getvalue() == "── é".encode()
     assert console.encoding == "UTF8"
+
+
+def test_half_an_emoji_is_written_as_its_escape_and_the_input_is_read_as_it_is(
+    tmp_path: Path,
+) -> None:
+    written = io.TextIOWrapper(io.BytesIO(), encoding="utf-8")
+    (tmp_path / "in").touch()
+    with (tmp_path / "in").open(encoding="cp1252") as read:
+        terminal.in_utf8(read, written)
+        assert (read.encoding, read.errors) == ("utf-8", "strict")
+    _ = written.write("cut \ud83d")
+    written.flush()
+    assert written.buffer.getvalue() == rb"cut \ud83d"

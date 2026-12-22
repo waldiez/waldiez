@@ -134,11 +134,16 @@ def in_utf8(*streams: object) -> None:
 
     A pipe or a file on Windows has its code page (cp1252, say), which cannot write a
     heading's ``──`` or most names: the run would break on its first turn. The console
-    and other systems are UTF-8 already.
+    and other systems are UTF-8 already. What UTF-8 itself cannot write (half an emoji, in a
+    reply cut there) is written as its escape, rather than end the run.
     """
     for stream in streams:
-        if isinstance(stream, io.TextIOWrapper) and codecs.lookup(stream.encoding).name != "utf-8":
+        if not isinstance(stream, io.TextIOWrapper):
+            continue
+        if codecs.lookup(stream.encoding).name != "utf-8":
             stream.reconfigure(encoding="utf-8")
+        if stream.writable():
+            stream.reconfigure(errors="backslashreplace")
 
 
 def main(flow: Runs) -> NoReturn:
