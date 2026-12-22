@@ -9,8 +9,17 @@ from waldiez.engine.engines import EngineName
 from waldiez.flow import Flow
 
 from .agents import Function, agent_names
+from .code import source
 from .copied import WORKFLOW
-from .texts import FLOW_FILE, RUN_SCRIPT, Folder, actors, in_docstring
+from .texts import (
+    FLOW_FILE,
+    RUN_SCRIPT,
+    Folder,
+    actors,
+    in_docstring,
+    input_argument,
+    sample_input,
+)
 
 
 @dataclass(frozen=True)
@@ -84,7 +93,7 @@ def run_text(flow: Flow, engine: EngineName) -> str:
     )
     return f'''"""Run {in_docstring(flow.name)} once, here.
 
-    python {RUN_SCRIPT} "the input"
+    python {RUN_SCRIPT} {input_argument(flow, docstring=True)}
 
 The input is text, or a JSON object. A person in the flow answers at the terminal. The
 models and keys are read from the .env beside this file (see .env.example).
@@ -146,9 +155,9 @@ def code_readme(
         "\n".join(files),
         _run_it(flow),
         f"## Use its agents\n\n{_agents_used(flow, functions, words)}",
-        *([_FROM_CODE] if here else []),
+        *([_from_code(flow)] if here else []),
         *([] if about.start == "" else [_on_wactorz(about.start)]),
-        *([_AS_A_GRAPH] if about.engine == "langgraph" else []),
+        *([_as_a_graph(flow)] if about.engine == "langgraph" else []),
         _change_it(about.engine),
     ]
     return "\n\n".join(sections) + "\n"
@@ -164,7 +173,7 @@ def _run_it(flow: Flow) -> str:
             f"It asks wactorz agents ({names}), so it runs only on wactorz, below."
         )
     return (
-        f'## Run it\n\n```sh\n{install}\npython {RUN_SCRIPT} "the input"\n```\n\n'
+        f"## Run it\n\n```sh\n{install}\npython {RUN_SCRIPT} {input_argument(flow)}\n```\n\n"
         "A person in the flow answers at the terminal. It exits 1 when the run fails."
     )
 
@@ -192,12 +201,14 @@ The flow fills in what a prompt has in braces, such as `{{last.text}}`. On its o
 it as written: give it other words with {words.prompt.format(names[0])}."""
 
 
-_FROM_CODE = """## Run the flow from your own code
+def _from_code(flow: Flow) -> str:
+    done = "done = await FLOW.run("
+    return f"""## Run the flow from your own code
 
 ```python
 from flow import FLOW
 
-done = await FLOW.run({"text": "the input"})
+{done}{source(sample_input(flow), taken=len(done) + 1)})
 done["output"]
 ```
 
@@ -223,7 +234,10 @@ the dashboard draws, export the flow as an agent that waldiez runs:
 `waldiez export {FLOW_FILE} --agent`."""
 
 
-_AS_A_GRAPH = """## Use it as a graph
+def _as_a_graph(flow: Flow) -> str:
+    state = "state = await graph.ainvoke("
+    given = source({"input": sample_input(flow)}, taken=len(state) + len(", run)"))
+    return f"""## Use it as a graph
 
 `GRAPH`, in `flow.py`, is the flow as a compiled LangGraph graph: a node of a graph of your
 own, or what `langgraph dev` serves here (`pip install "langgraph-cli[inmem]"`). It opens
@@ -239,8 +253,8 @@ from langgraph.types import Command
 from flow import FLOW
 
 graph = FLOW.graph(checkpointer=InMemorySaver())
-run = {"configurable": {"thread_id": "1"}}
-state = await graph.ainvoke({"input": {"text": "the input"}}, run)
+run = {{"configurable": {{"thread_id": "1"}}}}
+{state}{given}, run)
 while "__interrupt__" in state:
     asked = state["__interrupt__"][0].value  # the question, its context, its options if any
     state = await graph.ainvoke(Command(resume=input(asked["question"])), run)

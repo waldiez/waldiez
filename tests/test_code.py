@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """``waldiez export``: a folder of code, for each framework, that runs without waldiez."""
 
+import ast
 import json
 import os
+import shlex
 import subprocess
 import sys
 import threading
@@ -316,6 +318,35 @@ def test_a_flow_named_with_braces_is_exported(code: Code, tmp_path: Path) -> Non
     raw["name"] = "Jokes {with braces} {0!r}"
     folder = export(raw, tmp_path / "out", engine=code.engine).folder
     assert '"""Jokes {with braces} {0!r}: its agents' in (folder / "agents.py").read_text("utf-8")
+
+
+#: A flow's own example of its input: what a README's samples run it on.
+GIVEN: JsonObject = {"text": "C:\\bees", "it's": [1, True, None]}
+
+
+def test_the_readme_runs_the_flow_on_its_own_example(code: Code, tmp_path: Path) -> None:
+    raw = doc(ONE_TURN)
+    put(raw, "agent.input_schema", {"type": "object", "examples": [GIVEN]})
+    folder = export(raw, tmp_path / "out", engine=code.engine).folder
+    readme = (folder / "README.md").read_text("utf-8")
+    line = next(text for text in readme.splitlines() if text.startswith("python run.py "))
+    assert json.loads(shlex.split(line)[2]) == GIVEN
+    script = ast.parse((folder / "run.py").read_text("utf-8"))
+    assert f"\n    {line}\n" in str(ast.get_docstring(script, clean=False))
+    calls = [
+        node
+        for block in readme.split("```python")[1:]
+        for node in ast.walk(ast.parse(block.partition("```")[0]))
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr in {"run", "ainvoke"}
+        and node.args != []
+        and isinstance(node.args[0], ast.Dict)
+    ]
+    given = [cast("object", ast.literal_eval(call.args[0])) for call in calls]
+    asked = [{"messages": [{"role": "user", "content": "Hello!"}]}]  # an agent's, not the flow's
+    graph = [{"input": GIVEN}] if code.engine == "langgraph" else []
+    assert [g for g in given if g not in asked] == [GIVEN, *graph]
 
 
 # ── every example ─────────────────────────────────────────────────────────────

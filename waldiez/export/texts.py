@@ -6,11 +6,12 @@ reads or writes a file.
 """
 
 import json
+import shlex
 from collections.abc import Mapping
 from dataclasses import dataclass
 
 from waldiez.flow import Flow
-from waldiez.flow.model import AgentParticipant, ModuleTool
+from waldiez.flow.model import AgentParticipant, JsonObject, ModuleTool
 from waldiez.flow.needs import SHARED_KEY, SYSTEM_PROVIDER, Need
 
 from .bind import requirement
@@ -93,7 +94,7 @@ def run_text(folder: Folder) -> str:
     """``run.py``: the flow run once, in this process, with the folder's ``.env``."""
     return f'''"""Run {in_docstring(folder.flow.name)} once, here: no wactorz, no broker.
 
-    python {RUN_SCRIPT} "the input"
+    python {RUN_SCRIPT} {input_argument(folder.flow, docstring=True)}
 
 The input is text, or a JSON object; without it, what the flow needs is asked
 for. A person in the flow answers at the terminal. The models and keys are read
@@ -242,12 +243,37 @@ It asks wactorz agents ({_names(asked)}), so it runs only on wactorz, below.
     return f"""## Run it here
 
 ```sh
-python {RUN_SCRIPT} "the input"
+python {RUN_SCRIPT} {input_argument(folder.flow)}
 ```
 
 One run, in this process, with no wactorz or broker; a person in the flow answers
 at the terminal. The options of `waldiez run` may follow (`--llm fake`: no model or key).
 """
+
+
+#: What the samples run the flow on when its ``input_schema`` gives no example of its own.
+SAMPLE_TEXT = "the input"
+
+
+def sample_input(flow: Flow) -> JsonObject:
+    """What a README's samples run ``flow`` on: its ``input_schema``'s first example, else text."""
+    schema = flow.agent.input_schema
+    examples = None if schema is None else schema.get("examples")
+    first = examples[0] if isinstance(examples, list) and examples != [] else None
+    return first if isinstance(first, dict) else {"text": SAMPLE_TEXT}
+
+
+def input_argument(flow: Flow, *, docstring: bool = False) -> str:
+    """`sample_input` as the argument of ``run.py``, quoted for the shell.
+
+    For a ``docstring``, its backslashes are doubled, so the docstring reads as it is typed (JSON
+    has no three quotes in a row, nor a quote at its end, to close the docstring).
+    """
+    sample = sample_input(flow)
+    if sample == {"text": SAMPLE_TEXT}:
+        return f'"{SAMPLE_TEXT}"'
+    argument = shlex.quote(json.dumps(sample, ensure_ascii=False))
+    return argument.replace("\\", "\\\\") if docstring else argument
 
 
 def in_docstring(text: str) -> str:
@@ -268,12 +294,14 @@ __all__ = [
     "FLOW_FILE",
     "PROVIDER_EXTRAS",
     "RUN_SCRIPT",
+    "SAMPLE_TEXT",
     "Folder",
     "actors",
     "env_example",
     "flow_literal",
     "flow_text",
     "in_docstring",
+    "input_argument",
     "module_text",
     "need_lines",
     "packages",
@@ -281,4 +309,5 @@ __all__ = [
     "readme",
     "requirements",
     "run_text",
+    "sample_input",
 ]

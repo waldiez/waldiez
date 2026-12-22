@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """An exported folder as a project of its own: its flow, its ``run.py``, and exported again."""
 
+import ast
 import json
 import runpy
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -128,3 +130,15 @@ def test_nothing_is_named_as_the_folders_run_py(tmp_path: Path) -> None:
     _ = (tmp_path / "run.py").write_text("def count(t: str) -> int:\n    return 1\n", "utf-8")
     with pytest.raises(ExportError, match=r"/tools/count/ref: a module named 'run' would be"):
         _ = export(raw, tmp_path / "out", origin=tmp_path, agent=True)
+
+
+def test_the_readme_runs_the_flow_on_its_own_example(tmp_path: Path) -> None:
+    given: JsonObject = {"text": "C:\\bees", "it's": [1, True, None]}
+    raw = read(REVIEW)
+    put(raw, "agent.input_schema", {"type": "object", "examples": [given]})
+    done = export(raw, tmp_path / "out", agent=True)
+    readme = (done.folder / "README.md").read_text("utf-8")
+    line = next(text for text in readme.splitlines() if text.startswith("python run.py "))
+    assert json.loads(shlex.split(line)[2]) == given
+    script = ast.parse((done.folder / "run.py").read_text("utf-8"))
+    assert f"\n    {line}\n" in str(ast.get_docstring(script, clean=False))
