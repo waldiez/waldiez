@@ -6,7 +6,8 @@ import userEvent from "@testing-library/user-event";
 
 import { defined, example, put, type Json } from "../../../testing/flows";
 import { DEFAULT_POLICY, type JsonObject } from "../flow";
-import { Editor, historyKey } from "./Editor";
+import { Editor } from "./Editor";
+import { historyKey } from "./history";
 import { NOTICE_MS } from "./Notice";
 
 function review(...edits: [string, Json][]): JsonObject {
@@ -147,6 +148,46 @@ test("the keys undo and redo, but not in a text field", async () => {
     expect(screen.getByRole("heading", { name: "Draft review" })).toBeDefined();
     fireEvent.keyDown(button("Download"), { key: "y", ctrlKey: true });
     expect(screen.getByRole("heading", { name: "Draft review!" })).toBeDefined();
+});
+
+test("a host that keeps the history is asked, by keys and buttons, and the page hears no such key", async () => {
+    const history = { undo: vi.fn(), redo: vi.fn() };
+    const heard = vi.fn();
+    window.addEventListener("keydown", heard);
+    render(<Editor doc={review()} host={{ history }} />);
+    const name = within(inspector()).getByLabelText("Name");
+    fireEvent.change(name, { target: { value: "Changed" } });
+    // In a field they are the field's: neither the host's history nor the page's.
+    fireEvent.keyDown(name, { key: "z", ctrlKey: true });
+    expect(history.undo).not.toHaveBeenCalled();
+    fireEvent.keyDown(button("Download"), { key: "z", ctrlKey: true });
+    fireEvent.keyDown(button("Download"), { key: "y", ctrlKey: true });
+    expect(heard).not.toHaveBeenCalled();
+    fireEvent.keyDown(button("Download"), { key: "s", ctrlKey: true });
+    expect(heard).toHaveBeenCalledTimes(1);
+    window.removeEventListener("keydown", heard);
+    await userEvent.click(button("Undo"));
+    await userEvent.click(button("Redo"));
+    expect([history.undo, history.redo].map(asked => asked.mock.calls.length)).toEqual([2, 2]);
+    // The document is the host's to put back.
+    expect(screen.getByRole("heading", { name: "Changed" })).toBeDefined();
+});
+
+test("a document given later is shown in the reader's place, and told; typing is told until the field is left", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn<(doc: JsonObject, typing: boolean) => void>();
+    const { rerender } = render(<Editor doc={review()} onChange={onChange} />);
+    fireEvent.click(node(/^writer/));
+    const shown = heading();
+    await user.type(within(inspector()).getByLabelText("Name"), "!");
+    expect(onChange.mock.lastCall?.[1]).toBe(true);
+    await user.tab();
+    expect(onChange.mock.lastCall?.[1]).toBe(false);
+    const elsewhere = review(["name", "Changed on disk"]);
+    rerender(<Editor doc={elsewhere} onChange={onChange} />);
+    expect(screen.getByRole("heading", { name: "Changed on disk" })).toBeDefined();
+    expect(heading()).toBe(shown);
+    expect(onChange).toHaveBeenLastCalledWith(elsewhere, false);
 });
 
 test.each([

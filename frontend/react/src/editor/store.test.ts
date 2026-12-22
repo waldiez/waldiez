@@ -108,11 +108,6 @@ test("undo goes back so far, at most", () => {
     expect(after(opened(review()), ...steps.flat()).past).toHaveLength(HISTORY);
 });
 
-test("opening another document starts its history again", () => {
-    const state = after(opened(review()), name("A"), { type: "open", doc: review() });
-    expect(canUndo(state)).toBe(false);
-});
-
 // ── places ────────────────────────────────────────────────────────────────────
 
 const graphOf = (state: EditorState): Graph => flowGraph(defined(state.flow, "a flow"));
@@ -221,4 +216,32 @@ test("a settle's follow-up joins the typing's step, and only follows edits at it
         follow,
     });
     expect(declined.past).toHaveLength(2);
+});
+
+test("a document from outside that is one of the steps goes there, with what was selected in it", () => {
+    const start = opened(review());
+    const picked: EditorAction = { type: "select", selection: { kind: "participant", id: "writer" } };
+    const typed = after(start, picked, name("Ann"), { type: "settle" }, name("Bea"), { type: "settle" });
+    const there = after(typed, { type: "select", selection: { kind: "model", id: "default" } });
+    // As it is read back from a file: the same document, another object.
+    const back = after(there, { type: "arrive", doc: review() });
+    expect(back.doc).toEqual(review());
+    expect(back.selection).toEqual({ kind: "participant", id: "writer" });
+    expect([back.past, back.future].map(steps => steps.length)).toEqual([0, 2]);
+    const on = after(back, { type: "arrive", doc: structuredClone(typed.doc) });
+    expect(on.doc).toEqual(typed.doc);
+    expect([on.past, on.future].map(steps => steps.length)).toEqual([2, 0]);
+    expect(after(on, { type: "arrive", doc: structuredClone(typed.doc) })).toBe(on);
+});
+
+test("any other document from outside is a step of its own, and what is selected stays", () => {
+    const selection = { kind: "participant", id: "writer" } as const;
+    const state = after(opened(review()), { type: "select", selection }, name("Ann"));
+    const changed = after(state, { type: "arrive", doc: setIn(review(), ["name"], "Changed on disk") });
+    expect([changed.flow?.name, changed.selection, changed.typing]).toEqual([
+        "Changed on disk",
+        selection,
+        undefined,
+    ]);
+    expect(after(changed, { type: "undo" }).flow?.participants["writer"]?.name).toBe("Ann");
 });

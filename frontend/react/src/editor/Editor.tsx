@@ -7,10 +7,11 @@
  * file to download, and Run: the host's, or "Run this flow" where it has none.
  *
  * Ctrl+Z undoes and Ctrl+Shift+Z (or Ctrl+Y) redoes, except in a text field,
- * where they are the field's own. Typing in one field is one step.
+ * where they are the field's own. Typing in one field is one step. A host that keeps
+ * the document's history (`EditorHost.history`) is asked to undo and redo instead.
  */
 import { ReactFlowProvider } from "@xyflow/react";
-import { useCallback, useEffect, useReducer, useState, type KeyboardEvent, type ReactElement } from "react";
+import { useCallback, useReducer, useState, type KeyboardEvent, type ReactElement } from "react";
 
 import {
     FlowCanvas,
@@ -33,7 +34,8 @@ import { useFocusOnPick } from "./focus";
 import { Inspector } from "./Inspector";
 import { Notice, type Said } from "./Notice";
 import { Unplaced } from "./Unplaced";
-import { deletion, selectionKey, typing } from "./keys";
+import { useDocument, useHistory } from "./history";
+import { deletion, selectionKey } from "./keys";
 import { ProblemsAtFields } from "./marks";
 import { placeWords } from "./places";
 import { Library } from "./Library";
@@ -48,17 +50,25 @@ import {
     selectionOfPointer,
     type Selection,
 } from "./selection";
-import { canRedo, canUndo, editorReducer, hasPlaces, opened, type Follow } from "./store";
+import { editorReducer, hasPlaces, opened, type Follow } from "./store";
 
 export interface EditorProps {
-    /** The document to start from: a flow, or a file that should be one. */
+    /**
+     * The document to start from: a flow, or a file that should be one. Another one given later
+     * is a change made outside the editor (its host's undo, the file changed on disk): it is
+     * shown with the reader's place kept, as a step. For another flow, give another ``key``.
+     */
     readonly doc: JsonObject;
     /** Light, dark, or the reader's system setting (the default). */
     readonly colorMode?: ColorScheme;
     /** What the page the editor is on does for it: runs the flow, and knows the flow runner's settings. */
     readonly host?: EditorHost | undefined;
-    /** Told the document each time it changes (an undo back to the first is the first again). */
-    readonly onChange?: ((doc: JsonObject) => void) | undefined;
+    /**
+     * Told the document each time it changes (an undo back to the first is the first again), one
+     * given as ``doc`` included. ``typing``: more may be typed in the same field, in the same step;
+     * told again, with false, once the field is left.
+     */
+    readonly onChange?: ((doc: JsonObject, typing: boolean) => void) | undefined;
 }
 
 export function Editor({ doc, colorMode = "system", host, onChange }: EditorProps): ReactElement {
@@ -67,9 +77,8 @@ export function Editor({ doc, colorMode = "system", host, onChange }: EditorProp
     const { loaded, refused, judgedBy } = useJudging(state, host);
     const catalog = host?.catalog;
     const current = state.doc;
-    useEffect(() => {
-        onChange?.(current);
-    }, [onChange, current]);
+    const history = useHistory(state, dispatch, host);
+    useDocument(state, dispatch, doc, onChange);
     const put = useCallback((path: Path, value: JsonValue | undefined) => {
         dispatch({ type: "edit", path, value });
     }, []);
@@ -95,10 +104,11 @@ export function Editor({ doc, colorMode = "system", host, onChange }: EditorProp
     const unsay = useCallback(() => {
         setSaid(undefined);
     }, []);
+    const { undo } = history;
     const undoSaid = useCallback(() => {
         setSaid(undefined);
-        dispatch({ type: "undo" });
-    }, []);
+        undo();
+    }, [undo]);
     const onDrop = useCallback(
         (text: string, conversation: Id | undefined) => {
             const item = readDragged(text);
@@ -143,12 +153,12 @@ export function Editor({ doc, colorMode = "system", host, onChange }: EditorProp
         [select, focusAt],
     );
     const onKeyDown = (event: KeyboardEvent): void => {
-        const step = historyKey(event);
         const asked = selectionKey(event);
         const deleting = asked === "delete" ? deletion(selection) : undefined;
-        if (step !== undefined) {
-            dispatch({ type: step });
-        } else if (asked === "flow") {
+        if (history.onKey(event)) {
+            return;
+        }
+        if (asked === "flow") {
             select(FLOW);
         } else if (deleting === undefined) {
             return;
@@ -166,22 +176,10 @@ export function Editor({ doc, colorMode = "system", host, onChange }: EditorProp
                 <h2 className="wz-title">{flow?.name ?? "Untitled flow"}</h2>
                 <FlowChips flow={flow} />
                 <div className="wz-tools" role="toolbar" aria-label="Edit">
-                    <button
-                        type="button"
-                        disabled={!canUndo(state)}
-                        onClick={() => {
-                            dispatch({ type: "undo" });
-                        }}
-                    >
+                    <button type="button" disabled={!history.canUndo} onClick={history.undo}>
                         Undo
                     </button>
-                    <button
-                        type="button"
-                        disabled={!canRedo(state)}
-                        onClick={() => {
-                            dispatch({ type: "redo" });
-                        }}
-                    >
+                    <button type="button" disabled={!history.canRedo} onClick={history.redo}>
                         Redo
                     </button>
                     <button
@@ -273,18 +271,4 @@ export function Editor({ doc, colorMode = "system", host, onChange }: EditorProp
             />
         </div>
     );
-}
-
-/** The history step a key press asks for, unless a text field has it. */
-export function historyKey(
-    event: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "shiftKey" | "target">,
-): "undo" | "redo" | undefined {
-    if (typing(event.target) || !(event.ctrlKey || event.metaKey)) {
-        return undefined;
-    }
-    const key = event.key.toLowerCase();
-    if (key === "y" || (key === "z" && event.shiftKey)) {
-        return "redo";
-    }
-    return key === "z" ? "undo" : undefined;
 }

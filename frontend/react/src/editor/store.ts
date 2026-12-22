@@ -61,8 +61,11 @@ export interface EditorState {
 export type EditorAction =
     /** Put ``value`` at ``path`` (undefined removes it). */
     | { readonly type: "edit"; readonly path: Path; readonly value: JsonValue | undefined }
-    /** Open another document: its history starts again. */
-    | { readonly type: "open"; readonly doc: JsonObject }
+    /**
+     * The document was changed outside the editor, to ``doc``: one of this editor's own steps
+     * is gone back (or on) to, with what was selected in it; any other is a step of its own.
+     */
+    | { readonly type: "arrive"; readonly doc: JsonObject }
     | { readonly type: "undo" }
     | { readonly type: "redo" }
     | { readonly type: "select"; readonly selection: Selection }
@@ -94,8 +97,8 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
     switch (action.type) {
         case "edit":
             return edited(state, action.path, action.value);
-        case "open":
-            return opened(action.doc);
+        case "arrive":
+            return arrived(state, action.doc);
         case "undo":
             return undone(state);
         case "redo":
@@ -207,6 +210,32 @@ function redone(state: EditorState): EditorState {
         typing: undefined,
         ...judged(after.doc, state.flow),
     };
+}
+
+/** ``state`` at ``doc``, which came from outside: at the nearest of its steps that is ``doc``, else a new one. */
+function arrived(state: EditorState, doc: JsonObject): EditorState {
+    if (doc === state.doc) {
+        return state; // a page that keeps what `onChange` told it gives it back at each key
+    }
+    const text = JSON.stringify(doc);
+    const isIt = (step: Pick<Step, "doc">): boolean => JSON.stringify(step.doc) === text;
+    if (isIt(state)) {
+        return state;
+    }
+    const before = state.past.findLastIndex(isIt);
+    if (before !== -1) {
+        return times(state.past.length - before, undone, state);
+    }
+    const after = state.future.findLastIndex(isIt);
+    if (after !== -1) {
+        return times(state.future.length - after, redone, state);
+    }
+    // What was selected may be gone from it: the inspector says so.
+    return { ...replaced(state, doc), typing: undefined };
+}
+
+function times(count: number, step: (state: EditorState) => EditorState, from: EditorState): EditorState {
+    return Array.from({ length: count }).reduce<EditorState>(step, from);
 }
 
 /**

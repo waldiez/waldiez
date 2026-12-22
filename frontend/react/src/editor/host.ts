@@ -19,6 +19,13 @@ import {
 import type { ToolCatalog } from "./catalog";
 import type { EditorState } from "./store";
 
+/** A history of the document that is the host's, as VS Code's is for a file it holds. */
+export interface HostHistory {
+    /** Takes back the last step: the document before it comes back as the editor's ``doc``. */
+    readonly undo: () => void;
+    readonly redo: () => void;
+}
+
 export interface EditorHost {
     /**
      * How the flow runner the flow is for is set (its deployment's `WALDIEZ_*`
@@ -43,6 +50,12 @@ export interface EditorHost {
      * loads; without it, there is no Export.
      */
     readonly onExport?: (doc: JsonObject) => void;
+    /**
+     * Undo and redo, when the host keeps the document's history: the editor's buttons and keys
+     * ask it, and no listener of the page's hears those keys (in a text field they are still the
+     * field's). Without it, the editor keeps its own.
+     */
+    readonly history?: HostHistory;
     /** Told the document each time Download saves it as a file. */
     readonly onDownload?: (doc: JsonObject) => void;
 }

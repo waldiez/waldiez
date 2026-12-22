@@ -48,6 +48,15 @@ root.render(<Editor doc={JSON.parse(text)} onChange={doc => save(JSON.stringify(
 `onChange` is given the whole document at each change, undo included. The editor lists the
 problems it finds in it; a file that is no flow yet is opened all the same, and says why.
 
+Its second argument says whether more may be typed in the same field, as part of the same step to
+undo. It is told again, with `false`, once the field is left.
+
+Another `doc` given later is a change made outside the editor, such as the file changed on disk:
+it is shown with the reader's place kept, as one more step to undo. For another flow, give the
+editor another `key`. Where your page has its own history of the document, as an editor of files
+does, give its undo and redo as `host.history`: the editor's keys and buttons then ask it, and
+what it goes back to comes in as `doc`.
+
 ## Follow its runs
 
 A flow agent publishes one event per turn and one per conversation's end, each with the
