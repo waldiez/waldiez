@@ -290,3 +290,21 @@ test("in a document that is not a flow yet, what nothing names is renamed: the e
     const renamed = renameEntry({ ...lone, conversations: { chat: {} } }, "conversations", "chat", "talk");
     expect(getIn(renamed.doc, ["ui", "conversations"])).toEqual({ talk: { x: 0 } });
 });
+
+test("in a document that is not a flow yet, a template reading a conversation's result names it", () => {
+    const reading: JsonObject = {
+        schema: 1,
+        id: "fresh",
+        participants: { writer: { kind: "llm", name: "writer", prompt: "Build on {results.chat.text}" } },
+        conversations: { chat: {} },
+    };
+    expect(parseFlow(reading).ok).toBe(false);
+    expect(renameProblem(reading, "conversations", "chat", "talk")).toMatch(/^The flow has problems/u);
+    expect(renameEntry(reading, "conversations", "chat", "talk").doc).toBe(reading);
+    // Another conversation's result does not name this one.
+    const other: JsonObject = {
+        ...reading,
+        participants: { writer: { kind: "llm", name: "writer", prompt: "Build on {results.chatter}" } },
+    };
+    expect(renameProblem(other, "conversations", "chat", "talk")).toBeUndefined();
+});

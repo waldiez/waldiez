@@ -7,8 +7,8 @@
  * conversation the templates that read its result (`{results.<id>}`). What
  * renames one moves each of these with it.
  */
-import { placeholders } from "./templates";
-import type { Condition, Conversation, Flow, Id, Target } from "./types";
+import { leaves, placeholders } from "./templates";
+import type { Condition, Conversation, Flow, Id, JsonValue, Target } from "./types";
 import { targetsOf, templatesOf, transitionsOf } from "./walk";
 
 /** Where the flow names participant ``pid``: handoffs, members, speakers, routing and results. */
@@ -59,9 +59,16 @@ export function conversationReferences(flow: Flow, cid: Id): string[] {
 
 /** The templates that read conversation ``cid``'s result, by pointer, with their text. */
 export function resultReaders(flow: Flow, cid: Id): [string, string][] {
-    return templatesOf(flow).filter(([, text]) =>
-        placeholders(text).some(([root, id]) => root === "results" && id === cid),
-    );
+    return templatesOf(flow).filter(([, text]) => readsResultsOf(text, cid));
+}
+
+/** Whether any text in ``value``, a document that may not be a flow yet, reads ``cid``'s result. */
+export function namesResultsOf(value: JsonValue, cid: Id): boolean {
+    return leaves(value).some(([, text]) => readsResultsOf(text, cid));
+}
+
+function readsResultsOf(text: string, cid: Id): boolean {
+    return placeholders(text).some(([root, id]) => root === "results" && id === cid);
 }
 
 /** ``text`` with each `{results.<cid>…}` reading ``next`` instead. */

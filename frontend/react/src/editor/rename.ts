@@ -24,6 +24,7 @@
  */
 import {
     conversationReferences,
+    namesResultsOf,
     parseFlow,
     participantReferences,
     readingResultsOf,
@@ -260,11 +261,15 @@ function movePlaces(
 
 /**
  * Whether nothing in ``doc`` names ``id`` of ``section`` but its own entry and its places on
- * the canvas: no text anywhere else is the id. A document that is not a flow yet is read as
- * JSON, so any text that is the id counts, a reference or not: when in doubt, it is named.
+ * the canvas: no text anywhere else is the id, and none reads a conversation's result
+ * (`{results.<id>}`). A document that is not a flow yet is read as JSON, so any such text
+ * counts, a reference or not: when in doubt, it is named.
  */
 function unnamed(doc: JsonObject, section: "participants" | "conversations", id: Id): boolean {
     const others = setIn(setIn(doc, [section, id], undefined), ["ui"], undefined);
+    if (section === "conversations" && namesResultsOf(others, id)) {
+        return false;
+    }
     return !JSON.stringify(others).includes(JSON.stringify(id));
 }
 
