@@ -6,7 +6,7 @@
  * is taken: what the Library drags onto the canvas is the canvas's
  * (`canvas/dropping.ts`), and dragged text is the field's it falls on.
  */
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 
 /** Whether the drag is of files from outside the page. */
 function ofFiles(event: DragEvent): boolean {
@@ -20,7 +20,8 @@ function ofFiles(event: DragEvent): boolean {
  */
 export function useFileDrop(onFile: (file: File) => void): boolean {
     const [dragging, setDragging] = useState(false);
-    useEffect(() => {
+    // With the page, not after it: a drag is taken from the moment the page shows.
+    useLayoutEffect(() => {
         const over = (event: DragEvent): void => {
             if (ofFiles(event)) {
                 event.preventDefault();

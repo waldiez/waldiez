@@ -144,6 +144,20 @@ test("a file dropped on the page opens, and the editor shows it takes one", asyn
     expect(dragging()).toBe("false");
 });
 
+test("a file dragged the moment the editor is on the page is taken", async () => {
+    let taken: boolean | undefined;
+    const observer = new MutationObserver(() => {
+        if (taken === undefined && document.querySelector(".wz-panel-editing") !== null) {
+            taken = dragFiles("dragover").defaultPrevented;
+        }
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    render(<PanelApp host={new Dashboard(HERE, [EDIT])} />);
+    await screen.findByDisplayValue("New flow");
+    observer.disconnect();
+    expect(taken).toBe(true);
+});
+
 test("settings that cannot be read are said; with none read, a flow runner's defaults judge", async () => {
     const unread = new Dashboard(
         {
