@@ -9,6 +9,7 @@ import argparse
 import asyncio
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -336,3 +337,38 @@ def test_wactorz_with_takes_a_signal_as_a_stop(monkeypatch: pytest.MonkeyPatch) 
 
     monkeypatch.setattr(wactorz.app, "app", stopped)
     wactorz_with("fake", [])  # returns, as wactorz's command exits 0
+
+
+def _held(monkeypatch: pytest.MonkeyPatch, times: int) -> list[bool]:
+    """Deleting refused ``times`` times, as on Windows while a file is open: each try's flag."""
+    real = shutil.rmtree
+    tries: list[bool] = []
+
+    def rmtree(path: Path, *, ignore_errors: bool = False) -> None:
+        tries.append(ignore_errors)
+        if not ignore_errors and len(tries) <= times:
+            raise PermissionError(32, "being used by another process")
+        real(path, ignore_errors=ignore_errors)
+
+    monkeypatch.setattr(shutil, "rmtree", rmtree)
+    return tries
+
+
+async def test_the_folder_is_deleted_once_its_files_are_let_go(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    tries = _held(monkeypatch, 2)
+    async with launched(REVIEW, stand_in()) as running:
+        folder = running.log.parent
+    assert tries == [False, False, False]
+    assert not folder.exists()
+
+
+async def test_a_folder_still_held_is_left_rather_than_failing_the_run(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(waldiez.launch, "RELEASED_S", 0.0)
+    tries = _held(monkeypatch, 99)
+    async with launched(REVIEW, stand_in()):
+        pass
+    assert tries == [False, True]

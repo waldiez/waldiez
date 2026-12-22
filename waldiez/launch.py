@@ -29,6 +29,7 @@ import asyncio
 import contextlib
 import logging
 import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -65,6 +66,8 @@ MODEL_FLAGS = {"ollama": "--ollama-model", "nim": "--nim-model", "gemini": "--ge
 READY_S = 60.0
 #: How long wactorz has to stop before it is killed.
 STOP_S = 20.0
+#: How long a run's folder is tried again while a stopped wactorz still holds its files.
+RELEASED_S = 10.0
 #: The settings that would put a key on the dashboard, which this process could not send.
 KEY_SETTINGS = ("API_KEY", "API_KEY_FILE")
 #: Broker settings a guest never takes: the folder a broker reads its files from.
@@ -267,8 +270,8 @@ async def launched(
     if flow.agent.schedule is not None:
         origin = _folder_of(source, origin)
         source = _unscheduled(flow)
-    with tempfile.TemporaryDirectory(prefix="waldiez-run-") as tmp:
-        state = Path(tmp)
+    state = Path(tempfile.mkdtemp(prefix="waldiez-run-"))
+    try:
         exported = export(source, state / "agent", origin=origin, engine=how.engine, agent=True)
         port = free_port()
         command = wactorz_command(port, how) if how.command is None else how.command(port)
@@ -284,6 +287,29 @@ async def launched(
                 yield Launched(url, agent, log)
             finally:
                 await _stop(process)
+    finally:
+        await _removed(state)
+
+
+async def _removed(folder: Path) -> None:
+    """``folder`` deleted, once the wactorz stopped has let go of its files.
+
+    On Windows, the program started may be a virtual environment's launcher, and the
+    interpreter it started stops a moment after it: until then the log is open, and
+    cannot be deleted. Tried again for a while; a folder still held after that is left
+    in the system's temporary files rather than failing the run.
+    """
+    deadline = time.monotonic() + RELEASED_S
+    while True:
+        try:
+            shutil.rmtree(folder)
+        except PermissionError:
+            if time.monotonic() >= deadline:
+                shutil.rmtree(folder, ignore_errors=True)
+                return
+            await asyncio.sleep(0.1)
+        else:
+            return
 
 
 def _folder_of(source: Path | JsonObject, origin: Path | None) -> Path | None:
