@@ -9,7 +9,10 @@ import asyncio
 import json
 import os
 import sys
+import threading
+from collections import deque
 from collections.abc import Awaitable, Callable
+from contextlib import suppress
 from dataclasses import dataclass
 from typing import Literal, TextIO
 from weakref import WeakKeyDictionary
@@ -56,19 +59,20 @@ async def read_line(prompt: str) -> str:
     """One line from standard input, read when it is there, so the loop runs meanwhile.
 
     A stream with no file behind it (a test's), or one on Windows, whose loops watch
-    sockets only (a pipe may be taken, then block the loop), is read in a thread instead.
+    sockets only (a pipe may be taken, then block the loop), is read in a thread instead
+    (`ThreadedLines`).
     """
     typer.echo(prompt, nl=False)
     stream = sys.stdin
     if sys.platform == "win32":
-        return await asyncio.to_thread(stream.readline)
+        return await _threaded(stream).line()
     unread = _UNREAD.setdefault(stream, bytearray())
     while b"\n" not in unread:
         try:
             fd = stream.fileno()
             await _something_to_read(fd)
         except (OSError, ValueError, NotImplementedError):  # io.UnsupportedOperation is both
-            return await asyncio.to_thread(stream.readline)
+            return await _threaded(stream).line()
         more = os.read(fd, 65536)
         if more == b"":  # its end: what is left is the last line
             break
@@ -81,6 +85,73 @@ async def read_line(prompt: str) -> str:
 #: What was read of a stream past the line asked for: several may arrive at once, and a line
 #: the stream itself held would not wake whoever waits for the next.
 _UNREAD: WeakKeyDictionary[TextIO, bytearray] = WeakKeyDictionary()
+
+
+class ThreadedLines:
+    """A stream's lines, read by one thread of its own and kept for whoever asks for one.
+
+    One thread for the stream, not one a line: a question whose time runs out leaves
+    no reader behind to take the next line typed, nor to hold the program at its end
+    (the thread is a daemon). The line is kept for the next question instead.
+    """
+
+    def __init__(self, stream: TextIO) -> None:
+        """Nothing is read before the first line is asked for."""
+        self._stream: TextIO = stream
+        self._lock: threading.Lock = threading.Lock()
+        self._kept: deque[str] = deque()
+        self._waiting: asyncio.Future[None] | None = None
+        self._reading: bool = False
+
+    async def line(self) -> str:
+        """The next line; "" at the end of the stream."""
+        loop = asyncio.get_running_loop()
+        while True:
+            with self._lock:
+                if len(self._kept) > 0:
+                    first = self._kept[0]
+                    if first != "":  # the end stays, for every later ask
+                        _ = self._kept.popleft()
+                    return first
+                waiting: asyncio.Future[None] = loop.create_future()
+                self._waiting = waiting
+                if not self._reading:
+                    self._reading = True
+                    threading.Thread(target=self._read, daemon=True).start()
+            try:
+                await waiting
+            finally:
+                with self._lock:
+                    self._waiting = None
+
+    def _read(self) -> None:
+        line = "\n"
+        while line != "":
+            try:
+                line = self._stream.readline()
+            except (OSError, ValueError):  # closed under it: its end
+                line = ""
+            with self._lock:
+                self._kept.append(line)
+                waiting = self._waiting
+            if waiting is not None:
+                with suppress(RuntimeError):  # its loop is closed: the line is kept
+                    _ = waiting.get_loop().call_soon_threadsafe(_wake, waiting)
+
+
+def _wake(waiting: asyncio.Future[None]) -> None:
+    """Tell ``waiting`` a line came, unless it stopped waiting (its time ran out)."""
+    if not waiting.done():
+        waiting.set_result(None)
+
+
+#: Each stream's reader thread, for a stream read in a thread (`read_line`).
+_THREADED: WeakKeyDictionary[TextIO, ThreadedLines] = WeakKeyDictionary()
+
+
+def _threaded(stream: TextIO) -> ThreadedLines:
+    """The one `ThreadedLines` of ``stream``."""
+    return _THREADED.setdefault(stream, ThreadedLines(stream))
 
 
 async def _something_to_read(fd: int) -> None:
@@ -176,6 +247,7 @@ __all__ = [
     "StepPrompt",
     "StoppedError",
     "TerminalOperator",
+    "ThreadedLines",
     "at_pause",
     "read_line",
     "show",
