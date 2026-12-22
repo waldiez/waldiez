@@ -8,13 +8,10 @@ import json
 import sys
 import threading
 from collections.abc import Awaitable, Callable
-from typing import TYPE_CHECKING, NoReturn, Protocol, cast
+from typing import NoReturn, Protocol
 
-from .parts import JsonObject, Question
+from .parts import JsonObject, Question, read_json
 from .replies import schema_problems
-
-if TYPE_CHECKING:
-    from pydantic import JsonValue
 
 
 class NoInputError(EOFError):
@@ -105,7 +102,7 @@ def read_input(schema: JsonObject | None, given: str | None) -> JsonObject:
         given = input("The run's input: ")
     if given is not None:
         try:
-            read = cast("JsonValue", json.loads(given))
+            read = read_json(given)
         except ValueError:
             read = given
         taken = read if isinstance(read, dict) else {"text": given}

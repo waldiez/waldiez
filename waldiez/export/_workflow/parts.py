@@ -9,6 +9,9 @@
 
 import asyncio
 import inspect
+import itertools
+import json
+import re
 from abc import ABC, abstractmethod
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -24,6 +27,12 @@ JsonObject = dict[str, JsonValue]
 Outcome = Literal["success", "failure"]
 #: A model, as the flow's framework has one.
 M = TypeVar("M")
+#: How deep arrays and objects in JSON from outside may be nested (`read_json`).
+MOST_NESTING = 256
+#: A JSON string, escapes and all: what may hold brackets that nest nothing.
+_STRING = re.compile(r'"[^"\\]*(?:\\.[^"\\]*)*"')
+#: What opens or closes an array or an object.
+_BRACKET = re.compile(r"[\[\]{}]")
 
 
 class InputError(ValueError):
@@ -215,7 +224,28 @@ class Conversation(Generic[M]):
     name: str | None = None
 
 
+def read_json(text: str) -> JsonValue:
+    """``text`` read as JSON, strictly; raises ``ValueError`` for what is not.
+
+    Python's json reads ``NaN`` and ``Infinity``, which JSON does not have, and nests as
+    deep as the text goes, until its own recursion breaks: a limit of its own instead.
+    """
+    bare = _STRING.sub('""', text)
+    steps = (1 if found.group() in "[{" else -1 for found in _BRACKET.finditer(bare))
+    if max(itertools.accumulate(steps, initial=0)) > MOST_NESTING:
+        problem = f"it is nested too deep to be read (at most {MOST_NESTING} levels)"
+        raise ValueError(problem)
+    return cast("JsonValue", json.loads(text, parse_constant=_not_json))
+
+
+def _not_json(constant: str) -> None:
+    """Refuse what Python reads and JSON does not have."""
+    problem = f"{constant} is not a JSON value"
+    raise ValueError(problem)
+
+
 __all__ = [
+    "MOST_NESTING",
     "Ask",
     "Chooser",
     "Conversation",
@@ -233,4 +263,5 @@ __all__ = [
     "TurnFailedError",
     "Worker",
     "call",
+    "read_json",
 ]

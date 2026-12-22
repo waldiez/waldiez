@@ -92,7 +92,11 @@ def test_json_prints_each_event_as_a_flow_agent_publishes_it() -> None:
     assert events[-1]["output"] == {"id": None, "text": "Clean draft, done."}
 
 
-@pytest.mark.parametrize("given", ["hi", "[1]", "not { json"])
+#: An object nested deeper than JSON is read here: text, as any other that is not JSON.
+TOO_DEEP = '{"text": ' + "[" * 300 + "]" * 300 + "}"
+
+
+@pytest.mark.parametrize("given", ["hi", "[1]", "not { json", TOO_DEEP])
 def test_input_that_is_not_an_object_is_the_text(given: str) -> None:
     code, out, _err = run(str(REVIEW), "--llm", "fake", "--json", "-i", given)
     assert code == 0

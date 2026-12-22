@@ -13,7 +13,6 @@ answered here. ``agent`` participants then ask the actors that wactorz runs.
 """
 
 import asyncio
-import json
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, NoReturn, cast
 
@@ -27,6 +26,7 @@ from waldiez.export import ExportError
 from waldiez.flow import FlowError, load
 from waldiez.flow.model import JsonObject, JsonSchema
 from waldiez.flow.replies import reply_problems
+from waldiez.flow.values import strict_json
 from waldiez.follow import FollowError, Following, Steering, follow
 from waldiez.launch import Launch, LaunchError, launched
 from waldiez.local import LocalRun, LocalRunError, prepare, run_local
@@ -190,7 +190,7 @@ def _input(given: str | None, schema: JsonSchema | None) -> JsonObject:
     if given is None:
         return {} if schema is None or reply_problems(schema, {}) == [] else _asked(schema)
     try:
-        parsed = cast("JsonValue", json.loads(given))
+        parsed = strict_json(given)
     except ValueError:
         return flow_input(given)
     return flow_input(parsed) if isinstance(parsed, dict) else flow_input(given)
@@ -217,7 +217,7 @@ def _is_text(prop: "JsonValue") -> bool:
 
 def _json_or_text(line: str) -> "JsonValue":
     try:
-        return cast("JsonValue", json.loads(line))
+        return strict_json(line)
     except ValueError:
         return line
 

@@ -27,6 +27,7 @@ from waldiez.engine.native.ports import ToolMessage
 from waldiez.engine.tools import ToolSpec
 from waldiez.flow.model import JsonSchema
 from waldiez.flow.schemas import validator
+from waldiez.flow.values import strict_json
 
 #: How deep a schema is followed (through its ``$ref`` too) before giving up on an object for it.
 MOST_DEPTH = 32
@@ -102,8 +103,8 @@ def _structured(schema: JsonSchema, text: str) -> str:
 def _taken(schema: JsonSchema, text: str) -> bool:
     """Whether ``text`` is JSON that ``schema`` takes."""
     try:
-        given = cast("JsonValue", json.loads(text))
-    except json.JSONDecodeError:
+        given = strict_json(text)
+    except ValueError:
         return False
     return not any(True for _ in validator(schema).iter_errors(given))
 

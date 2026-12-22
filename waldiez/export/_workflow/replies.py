@@ -2,13 +2,13 @@
 """What a model's turn is held to: an object matching its schema, and so many rounds of tools."""
 
 import json
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 from jsonschema import Draft202012Validator
 from pydantic import JsonValue
 from referencing import Registry
 
-from .parts import JsonObject, TurnFailedError
+from .parts import JsonObject, TurnFailedError, read_json
 
 if TYPE_CHECKING:
     from jsonschema.protocols import Validator
@@ -69,18 +69,12 @@ def read_reply(schema: JsonObject, text: str) -> tuple[JsonValue, list[str]]:
     why = ""
     for part in parts:
         try:
-            value = cast("JsonValue", json.loads(part, parse_constant=_not_json))
+            value = read_json(part)
         except ValueError as problem:
             why = str(problem)
             continue
         return value, schema_problems(schema, value)
     return None, [f"it is not JSON ({why})"]
-
-
-def _not_json(constant: str) -> None:
-    """Refuse what Python reads and JSON does not have."""
-    problem = f"{constant} is not a JSON value"
-    raise ValueError(problem)
 
 
 __all__ = [

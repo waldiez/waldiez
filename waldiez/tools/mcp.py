@@ -24,7 +24,6 @@ imports it until a flow with an MCP tool is built.
 """
 
 import asyncio
-import json
 import logging
 import os
 from collections.abc import AsyncGenerator, Callable, Mapping, Sequence
@@ -36,6 +35,7 @@ from typing import TYPE_CHECKING, cast
 from pydantic import JsonValue
 
 from waldiez.engine.tools import ToolError, ToolSpec
+from waldiez.flow.values import strict_json
 
 from .servers import Server
 
@@ -269,7 +269,7 @@ def _value(result: "CallToolResult") -> JsonValue:
     if texts == []:
         return cast("JsonValue", cast("object", result.structured_content))
     try:
-        return cast("JsonValue", json.loads(text))
+        return strict_json(text)
     except ValueError:
         return text
 

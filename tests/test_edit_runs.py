@@ -503,3 +503,8 @@ async def test_a_wactorz_that_cannot_start_is_refused_with_why(tmp_path: Path) -
         refused = (await until(ws, "refused"))[-1]
         assert str(refused["message"]).startswith("cannot run on wactorz: MQTT_TLS is on")
         _ = await ws.close()
+
+
+def test_input_nested_too_deep_is_the_text() -> None:
+    deep = '{"text": ' + "[" * 300 + "]" * 300 + "}"
+    assert given_input(deep) == {"text": deep}

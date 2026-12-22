@@ -4,6 +4,7 @@
 import asyncio
 import importlib
 import io
+import re
 import sys
 import threading
 import time
@@ -26,11 +27,20 @@ from waldiez.export._workflow import servers, terminal
 from waldiez.export._workflow.ag2.graph import Ends, Ids
 from waldiez.export._workflow.ag2.models import MAX_TOKENS, NIM_URL, ModelError, model
 from waldiez.export._workflow.ag2.runner import Conversation, Flow
-from waldiez.export._workflow.parts import JsonObject, Participant, Question, Step
+from waldiez.export._workflow.parts import (
+    MOST_NESTING,
+    JsonObject,
+    Participant,
+    Question,
+    Step,
+    read_json,
+)
+from waldiez.export._workflow.replies import read_reply
 from waldiez.export._workflow.servers import Server, ServerError
 from waldiez.export._workflow.templates import json_equal, render_all, says
 from waldiez.export._workflow.terminal import NoInputError, Terminal, main, read_input, show
 from waldiez.export.code import WIDTH, Joined, Made, Negated, Raw, if_line, literal, source
+from waldiez.flow.values import strict_json
 
 if TYPE_CHECKING:
     from langchain_core.messages import AIMessage
@@ -242,6 +252,35 @@ def test_an_input_is_an_object_or_text_held_to_the_schema(monkeypatch: pytest.Mo
     assert read_input(TEXT, "5") == {"text": "5"}
     monkeypatch.setattr(sys, "stdin", io.StringIO("typed\n"))
     assert read_input(TEXT, None) == {"text": "typed"}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "[" * MOST_NESTING + "]" * MOST_NESTING,
+        "[" * (MOST_NESTING + 1) + "]" * (MOST_NESTING + 1),
+        '{"a": "\\"[[[" , "b": "' + "{" * 1000 + '"}',
+        "NaN",
+        "[1,]",
+    ],
+)
+def test_json_is_read_as_the_format_reads_it(text: str) -> None:
+    try:
+        expected: object = strict_json(text)
+    except ValueError as problem:
+        with pytest.raises(ValueError, match=re.escape(str(problem))):
+            _ = read_json(text)
+    else:
+        assert read_json(text) == expected
+
+
+def test_json_nested_too_deep_is_no_crash() -> None:
+    deep = '{"text": ' + "[" * 300 + "]" * 300 + "}"
+    assert read_input(None, deep) == {"text": deep}
+    assert read_reply({"type": "object"}, deep) == (
+        None,
+        [f"it is not JSON (it is nested too deep to be read (at most {MOST_NESTING} levels))"],
+    )
 
 
 async def test_a_person_answers_by_number_by_name_or_in_words(

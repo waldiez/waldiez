@@ -36,7 +36,6 @@ The server says:
 
 import asyncio
 import contextlib
-import json
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
@@ -54,6 +53,7 @@ from waldiez.engine.native import Question
 from waldiez.export import ExportError
 from waldiez.flow import FlowError
 from waldiez.flow.model import JsonObject
+from waldiez.flow.values import strict_json
 from waldiez.follow import Following, Steering, follow
 from waldiez.launch import Launch, LaunchError, launched
 from waldiez.local import LocalRun, LocalRunError, prepare, run_local
@@ -88,7 +88,7 @@ def given_input(text: str) -> JsonObject:
     if text.strip() == "":
         return {}
     try:
-        parsed = cast("JsonValue", json.loads(text))
+        parsed = strict_json(text)
     except ValueError:
         return flow_input(text)
     return flow_input(parsed) if isinstance(parsed, dict) else flow_input(text)
@@ -320,7 +320,7 @@ def _ending(done: DoneEvent, last: JsonObject) -> JsonObject:
 
 def _object(text: str) -> JsonObject | None:
     try:
-        parsed = cast("JsonValue", json.loads(text))
+        parsed = strict_json(text)
     except ValueError:
         return None
     return parsed if isinstance(parsed, dict) else None

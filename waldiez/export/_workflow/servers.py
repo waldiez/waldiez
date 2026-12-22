@@ -5,7 +5,6 @@ A step connects to the server for each call: one started by a command is started
 time, and keeps nothing between calls.
 """
 
-import json
 import os
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
@@ -16,6 +15,8 @@ from typing import cast
 from mcp import Client, StdioServerParameters
 from mcp.types import CallToolResult, TextContent
 from pydantic import JsonValue
+
+from .parts import read_json
 
 #: Where a command is started: the flow's folder.
 FOLDER = Path(__file__).resolve().parent.parent
@@ -92,7 +93,7 @@ def returned(result: CallToolResult) -> JsonValue:
     if texts == []:
         return cast("JsonValue", cast("object", result.structured_content))
     try:
-        return cast("JsonValue", json.loads(text))
+        return read_json(text)
     except ValueError:
         return text
 

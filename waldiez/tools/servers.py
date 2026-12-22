@@ -19,7 +19,6 @@ A header's value ``env:NAME`` is read from the environment when the server is
 connected, so the file holds no secret itself and says which ones it needs.
 """
 
-import json
 import os
 import tomllib
 from collections.abc import Mapping
@@ -27,6 +26,8 @@ from pathlib import Path
 from typing import ClassVar, Self
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+
+from waldiez.flow.values import strict_json
 
 #: The environment variable naming the deployment's server file.
 ENV_VAR = "WALDIEZ_MCP_SERVERS"
@@ -115,7 +116,7 @@ def servers(environ: Mapping[str, str] | None = None) -> dict[str, Server]:
     path = Path(setting)
     try:
         text = path.read_text("utf-8")
-        raw: object = json.loads(text) if path.suffix == ".json" else tomllib.loads(text)
+        raw: object = strict_json(text) if path.suffix == ".json" else tomllib.loads(text)
     except (OSError, ValueError) as problem:
         raise ServerFileError.unreadable(path, problem) from None
     try:
