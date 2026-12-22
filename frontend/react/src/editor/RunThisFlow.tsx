@@ -8,10 +8,10 @@
  */
 import { useEffect, useId, useRef, useState, type ReactElement } from "react";
 
-import type { Flow, JsonObject, Problem } from "../flow";
+import { actorsAsked, type Flow, type JsonObject, type Problem } from "../flow";
 import { download, fileName } from "./download";
 import type { EditorHost } from "./host";
-import { actorsAsked, settings, ways, type Way } from "./running";
+import { settings, ways, type Way } from "./running";
 
 export interface RunButtonProps extends Omit<RunThisFlowProps, "onClose" | "refused"> {
     /** What a flow runner would refuse of the flow, when it loads. */

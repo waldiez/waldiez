@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { checkFlow, parseFlow } from "@waldiez/react";
+import { checkFlow, parseFlow, type RunLink, type RunListener } from "@waldiez/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
 
@@ -10,15 +10,7 @@ import { axeRun } from "../../testing/axe";
 import { dragFiles } from "../../testing/dropping";
 import { example, exampleText, put } from "../../testing/flows";
 import { saving } from "../../testing/saving";
-import {
-    ANY_VERSION,
-    ApiError,
-    type Api,
-    type FileRead,
-    type FolderState,
-    type RunLink,
-    type RunListener,
-} from "./api";
+import { ANY_VERSION, ApiError, type Api, type FileRead, type FolderState } from "./api";
 import { EditApp } from "./EditApp";
 import { EXAMPLES } from "./Starting";
 

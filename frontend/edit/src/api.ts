@@ -6,7 +6,7 @@
  * the folder's state, and its flow files read and written, each request with
  * the token the page's address carries.
  */
-import type { DataPathPolicy, JsonObject } from "@waldiez/react";
+import type { DataPathPolicy, JsonObject, RunLink, RunListener } from "@waldiez/react";
 
 /** The folder, as the server says it. */
 export interface FolderState {
@@ -43,19 +43,6 @@ export interface FileRead {
 
 /** The version a save over whatever the file now is names. */
 export const ANY_VERSION = "*";
-
-/** The page's end of the run socket (`waldiez/edit/runs.py`). */
-export interface RunLink {
-    /** Sends a message; one sent before the socket is open goes once it is. */
-    readonly send: (message: Readonly<Record<string, unknown>>) => void;
-    readonly close: () => void;
-}
-
-/** Told what the run socket says, and when it is gone. */
-export interface RunListener {
-    readonly heard: (message: unknown) => void;
-    readonly lost: () => void;
-}
 
 export interface Api {
     readonly state: () => Promise<FolderState>;

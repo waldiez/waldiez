@@ -15,7 +15,9 @@
 import {
     downloadExport,
     Editor,
+    RunView,
     useFileDrop,
+    useRunning,
     type EditorHost,
     type Flow,
     type JsonObject,
@@ -25,10 +27,11 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactElement } fr
 import logo from "../../assets/logo.svg";
 import { ANY_VERSION, ApiError, type Api, type FolderState } from "./api";
 import { openDropped, openFile, openNew, said, type Opened } from "./opening";
-import { RunView } from "./RunView";
 import { Starting } from "./Starting";
-import { useRunning } from "./useRunning";
 import { useTools } from "./useTools";
+
+/** Said when the run socket is gone. */
+const LOST = "The connection to waldiez edit was lost: is it still running?";
 
 export interface EditAppProps {
     readonly api: Api;
@@ -47,7 +50,7 @@ export function EditApp({ api }: EditAppProps): ReactElement {
     const [leaving, setLeaving] = useState<{ readonly then: () => void }>();
     // The flow being run, as the editor had it when Run was pressed.
     const [trial, setTrial] = useState<{ readonly doc: JsonObject; readonly flow: Flow }>();
-    const running = useRunning(api);
+    const running = useRunning(api.runs, LOST);
     const catalog = useTools(api);
     const savedRef = useRef<JsonObject>(undefined);
     const currentRef = useRef<JsonObject>(undefined);

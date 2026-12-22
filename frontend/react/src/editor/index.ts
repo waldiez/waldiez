@@ -27,7 +27,7 @@ export { Inspector, type InspectorProps } from "./Inspector";
 export { Library, type LibraryProps } from "./Library";
 export { Members, type MembersProps } from "./Members";
 export { RunButton, RunThisFlow, type RunButtonProps, type RunThisFlowProps } from "./RunThisFlow";
-export { actorsAsked, install, settings, shellWord, ways, type Setting, type Way } from "./running";
+export { install, settings, shellWord, ways, type Setting, type Way } from "./running";
 export { FLOW, isSelected, selectionOfNode, selectionOfPointer, type Selection } from "./selection";
 export {
     canRedo,

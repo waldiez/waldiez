@@ -79,10 +79,11 @@ what was said, each conversation's turns against its cap, and how the run ended.
 | `run`     | `readEvent`, `follow` and the run state: pure, no React                                                                  |
 | `avatars` | The characters participants are drawn as: `lookFor` a participant in a mood, `avatarUrl` for its image                   |
 | `canvas`  | `FlowView`, and its parts (`FlowCanvas`, `RunTimeline`, `RunPicker`, `flowGraph`) for a layout of your own               |
+| `running` | `RunView` and `useRunning`: a flow run from a page of your own, its input, stepping and questions                        |
 | `editor`  | `Editor`: a flow to change, with undo, an inspector and its problems                                                     |
 
 Each layer imports only from the ones before it, as the lint enforces: `flow`, `run`,
-`avatars`, `canvas`, `editor`.
+`avatars`, `canvas`, `running`, `editor`.
 
 ## Develop
 

@@ -1,7 +1,7 @@
 /**
  * SPDX-License-Identifier: Apache-2.0
  */
-import { asked, heard, lost, NOTHING_RUN, reached, steppable, type RunState } from "./runState";
+import { asked, heard, lost, NOTHING_RUN, reached, steppable, type RunState } from "./state";
 
 const speaking = { event: "speaking", run: "r1", seq: 1, conversation: "c", depth: 0, turn: 1, speaker: "a" };
 const done = {
@@ -45,7 +45,7 @@ test("a run on wactorz is starting until it tells something, or is refused", () 
     expect(starting.starting).toBe(true);
     expect(heard(starting, { type: "event", event: speaking }, 0).starting).toBe(false);
     expect(heard(starting, { type: "refused", message: "no" }, 0).starting).toBe(false);
-    expect(lost(starting, 0).starting).toBe(false);
+    expect(lost(starting, 0, "gone").starting).toBe(false);
 });
 
 test("a question no longer waiting goes; one in words has no options", () => {
@@ -80,20 +80,20 @@ test.each([
     expect(heard(state, message, 0)).toBe(state);
 });
 
-test("a socket lost ends what was going, and says so", () => {
-    const gone = lost(after(question), 0);
+test("a link lost ends what was going, and says so", () => {
+    const gone = lost(after(question), 0, "gone");
     expect([gone.going, gone.questions]).toEqual([false, []]);
-    expect(gone.trouble).toBe("The connection to waldiez edit was lost: is it still running?");
+    expect(gone.trouble).toBe("gone");
 });
 
-test("each run is timed by the page, from its first event to its done; a lost socket ends them", () => {
+test("each run is timed by the page, from its first event to its done; a lost link ends them", () => {
     const begun = heard(asked(NOTHING_RUN, "wactorz", false), { type: "event", event: speaking }, 1000);
     expect(begun.times.get("r1")).toEqual({ began: 1000 });
     const ended = heard(begun, { type: "event", event: done }, 42_000);
     expect(ended.times.get("r1")).toEqual({ began: 1000, ended: 42_000 });
     // Gone before its done: it ended then; one already done keeps its end.
-    expect(lost(begun, 9000).times.get("r1")).toEqual({ began: 1000, ended: 9000 });
-    expect(lost(ended, 99_000).times.get("r1")).toEqual({ began: 1000, ended: 42_000 });
+    expect(lost(begun, 9000, "gone").times.get("r1")).toEqual({ began: 1000, ended: 9000 });
+    expect(lost(ended, 99_000, "gone").times.get("r1")).toEqual({ began: 1000, ended: 42_000 });
 });
 
 test("the times of runs no longer kept go with them", () => {

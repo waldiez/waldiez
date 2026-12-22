@@ -17,10 +17,11 @@ const spdxIdentifier = "Apache-2.0";
 /**
  * The library's layers, lowest first. A layer imports only from the layers
  * before it, as the Python side does (format, then engine, then the agent):
- * `flow` is the format, `run` what a run says, `avatars` the drawing, and
- * `canvas` the React components over all three, and `editor` the editing over the canvas.
+ * `flow` is the format, `run` what a run says, `avatars` the drawing,
+ * `canvas` the React components over all three, `running` a run from a host's page over
+ * the canvas, and `editor` the editing over it.
  */
-const layers = ["flow", "run", "avatars", "canvas", "editor"];
+const layers = ["flow", "run", "avatars", "canvas", "running", "editor"];
 const layerZones = layers.flatMap((layer, i) =>
     layers.slice(i + 1).map(above => ({
         target: `./react/src/${layer}`,

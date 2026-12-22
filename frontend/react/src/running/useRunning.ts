@@ -2,16 +2,17 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 /**
- * The page's runs: the run socket, opened at the first run and again after it
- * is lost, and what it has said (`runState`). A run started to be stepped is
+ * A run panel's runs: the link to what runs them, opened at the first run and again after it
+ * is lost, and what it has said (`state.ts`). A run started to be stepped is
  * stepped over it too: what it is told has reached it once it says anything
- * next, and has not when the socket says an error, or is gone.
+ * next, and has not when the link says an error, or is gone.
  */
-import type { JsonObject, Stepping } from "@waldiez/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import type { Api, RunLink } from "./api";
-import { asked, heard, lost, NOTHING_RUN, reached, steppable, type RunState, type Where } from "./runState";
+import type { Stepping } from "../canvas";
+import type { JsonObject } from "../flow";
+import type { RunLink, RunListener } from "./link";
+import { asked, heard, lost, NOTHING_RUN, reached, steppable, type RunState, type Where } from "./state";
 
 export interface Running {
     readonly state: RunState;
@@ -22,7 +23,11 @@ export interface Running {
     readonly stepping: Stepping;
 }
 
-export function useRunning(api: Api): Running {
+/**
+ * ``open`` opens the link, telling the listener what it says; the same function each render.
+ * ``lostWhy`` is said when it is lost.
+ */
+export function useRunning(open: (listener: RunListener) => RunLink, lostWhy: string): Running {
     const [state, setState] = useState<RunState>(NOTHING_RUN);
     const linkRef = useRef<RunLink>(undefined);
     // Told whether what the run was told last reached it.
@@ -32,11 +37,11 @@ export function useRunning(api: Api): Running {
         toldRef.current = undefined;
     }, []);
     const link = useCallback((): RunLink => {
-        const open = linkRef.current;
-        if (open !== undefined) {
-            return open;
+        const going = linkRef.current;
+        if (going !== undefined) {
+            return going;
         }
-        const made = api.runs({
+        const made = open({
             heard: message => {
                 const now = Date.now();
                 setState(before => heard(before, message, now));
@@ -48,13 +53,13 @@ export function useRunning(api: Api): Running {
             lost: () => {
                 linkRef.current = undefined;
                 const now = Date.now();
-                setState(before => lost(before, now));
+                setState(before => lost(before, now, lostWhy));
                 settle(false);
             },
         });
         linkRef.current = made;
         return made;
-    }, [api, settle]);
+    }, [open, lostWhy, settle]);
     useEffect(
         () => () => {
             linkRef.current?.close();

@@ -90,3 +90,9 @@ export function providerExtras(flow: Flow): string[] {
     });
     return [...new Set(extras)].sort();
 }
+
+/** The ids of the wactorz actors the flow's `agent` participants ask, each once. */
+export function actorsAsked(flow: Flow): string[] {
+    const actors = Object.values(flow.participants).flatMap(p => (p.kind === "agent" ? [p.actor] : []));
+    return [...new Set(actors)];
+}

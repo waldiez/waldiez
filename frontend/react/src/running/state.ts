@@ -2,22 +2,14 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 /**
- * The page's runs, as the run socket tells them (`waldiez/edit/runs.py`): the
+ * A run panel's runs, as its link tells them (`waldiez/edit/runs.py`): the
  * events the live canvas follows, the questions waiting on the person, and why
- * a run did not start. A pure reducer, as the library's `follow` is.
+ * a run did not start. A pure reducer, as `follow` is.
  */
-import {
-    allEnded,
-    clocked,
-    follow,
-    NO_RUNS,
-    readEvent,
-    type Asked,
-    type Runs,
-    type RunTimes,
-} from "@waldiez/react";
+import type { Asked } from "../canvas";
+import { allEnded, clocked, follow, NO_RUNS, readEvent, type Runs, type RunTimes } from "../run";
 
-/** Where a run goes: here, in `waldiez edit`'s process, or on a wactorz started for it. */
+/** Where a run goes: in the host's own process, or on a wactorz started for it. */
 export type Where = "here" | "wactorz";
 
 /** Why a run did not start. */
@@ -36,9 +28,9 @@ export interface RunState {
     /** The run asked for last was asked to be stepped. */
     readonly stepped: boolean;
     readonly refused?: Refusal;
-    /** What the server could not take, or that the socket is gone. */
+    /** What the server could not take, or that the link is gone. */
     readonly trouble?: string;
-    /** When each run was heard of first, and last once done: the page's own clock (events carry none). */
+    /** When each run was heard of first, and last once done: this page's own clock (events carry none). */
     readonly times: ReadonlyMap<string, RunTimes>;
 }
 
@@ -63,13 +55,13 @@ export function asked(state: RunState, where: Where, step: boolean): RunState {
     };
 }
 
-/** Whether ``run`` is the page's to step: the one going (the newest, as one goes at a time), asked to be. */
+/** Whether ``run`` is the panel's to step: the one going (the newest, as one goes at a time), asked to be. */
 export function steppable(state: RunState, run: string): boolean {
     return state.going && state.stepped && state.runs.order.at(-1) === run;
 }
 
 /**
- * The state after the socket said ``message``, at ``now`` (`Date.now()`);
+ * The state after the link said ``message``, at ``now`` (`Date.now()`);
  * anything it does not know leaves it as it was.
  */
 export function heard(state: RunState, message: unknown, now: number): RunState {
@@ -94,7 +86,7 @@ export function heard(state: RunState, message: unknown, now: number): RunState 
 }
 
 /**
- * Whether the socket's ``message`` says that what the run was told reached it:
+ * Whether the link's ``message`` says that what the run was told reached it:
  * it went on (an event), or the server could not (an error); undefined for neither.
  */
 export function reached(message: unknown): boolean | undefined {
@@ -103,15 +95,15 @@ export function reached(message: unknown): boolean | undefined {
     return type === "event" ? true : type === "error" ? false : undefined;
 }
 
-/** The state once the socket is gone, at ``now``: nothing more will come for a run going. */
-export function lost(state: RunState, now: number): RunState {
+/** The state once the link is gone, at ``now``, ``why`` said: nothing more will come for a run going. */
+export function lost(state: RunState, now: number, why: string): RunState {
     return {
         ...state,
         times: allEnded(state.times, now),
         going: false,
         starting: false,
         questions: [],
-        trouble: "The connection to waldiez edit was lost: is it still running?",
+        trouble: why,
     };
 }
 

@@ -2,21 +2,25 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 /**
- * A flow run from the page: its input (the flow's own example to start with), where it runs (here, or on a wactorz
+ * A flow run from its host's page: its input (the flow's own example to start with), where it runs (here, or on a wactorz
  * started for it, which a flow asking actors needs), Start (and Run again), Step
  * through (the run held at its every stop until the reader says), Stop, the
  * questions waiting on the person, and the run drawn live (`FlowView`). The
  * flow is the one the editor had when Run was pressed; editing waits until
  * the reader goes back to it.
  */
-import { actorsAsked, exampleInput, FlowView, inputHint, type Flow, type Stepping } from "@waldiez/react";
 import { useId, useState, type ReactElement } from "react";
 
-import type { RunState, Where } from "./runState";
+import { FlowView, type ColorScheme, type Stepping } from "../canvas";
+import { actorsAsked, type Flow } from "../flow";
+import { exampleInput, inputHint } from "../run";
+import type { RunState, Where } from "./state";
 
 export interface RunViewProps {
     readonly flow: Flow;
     readonly state: RunState;
+    /** Light or dark, as its page is: "system" (the default) follows the reader's setting. */
+    readonly colorMode?: ColorScheme;
     readonly onStart: (input: string, where: Where, step: boolean) => void;
     readonly stepping: Stepping;
     readonly onAnswer: (id: string, answer: string) => void;
@@ -27,6 +31,7 @@ export interface RunViewProps {
 export function RunView({
     flow,
     state,
+    colorMode = "system",
     onStart,
     stepping,
     onAnswer,
@@ -38,7 +43,11 @@ export function RunView({
     // Only wactorz runs the actors a flow asks: its runs go there.
     const [where, setWhere] = useState<Where>(() => (actorsAsked(flow).length > 0 ? "wactorz" : "here"));
     return (
-        <section className="wz-run-view" aria-label={`Running ${flow.name}`}>
+        <section
+            className="waldiez wz-run-view"
+            data-color-mode={colorMode}
+            aria-label={`Running ${flow.name}`}
+        >
             <div className="wz-run-bar">
                 {state.going ? (
                     <>
@@ -85,6 +94,7 @@ export function RunView({
             <div className="wz-run-stage">
                 <FlowView
                     flow={flow}
+                    colorMode={colorMode}
                     runs={state.runs}
                     times={state.times}
                     questions={state.questions}

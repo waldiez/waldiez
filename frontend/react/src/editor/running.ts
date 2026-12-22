@@ -7,7 +7,7 @@
  * `export` and `run` (`waldiez/cli`); what a flow needs is `waldiez.env_needs`,
  * of which the models' part is told here (`modelNeeds`'s keys, by provider).
  */
-import { own, PROVIDER_KEYS, providerExtras, usesSystemModel, type Flow } from "../flow";
+import { actorsAsked, own, PROVIDER_KEYS, providerExtras, usesSystemModel, type Flow } from "../flow";
 
 /** One thing to set before a run: what it is for, and the variables (any one will do). */
 export interface Setting {
@@ -57,12 +57,6 @@ export function settings(flow: Flow): Setting[] {
         );
     }
     return found;
-}
-
-/** The ids of the wactorz actors the flow's `agent` participants ask, each once. */
-export function actorsAsked(flow: Flow): string[] {
-    const actors = Object.values(flow.participants).flatMap(p => (p.kind === "agent" ? [p.actor] : []));
-    return [...new Set(actors)];
 }
 
 /**

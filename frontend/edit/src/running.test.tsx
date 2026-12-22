@@ -6,7 +6,9 @@ import userEvent from "@testing-library/user-event";
 
 import { axeRun } from "../../testing/axe";
 import { example, exampleText, put } from "../../testing/flows";
-import type { Api, FileRead, FolderState, RunLink, RunListener } from "./api";
+import type { RunLink, RunListener } from "@waldiez/react";
+
+import type { Api, FileRead, FolderState } from "./api";
 import { EditApp } from "./EditApp";
 
 /** One flow file, and a run socket a test speaks for. */

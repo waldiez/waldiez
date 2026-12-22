@@ -1978,3 +1978,110 @@
     border-top: 1px solid var(--wz-line);
   }
 }
+
+/* ── a flow run from its host's page (RunView) ──────────────────────────── */
+
+.waldiez.wz-run-view {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.waldiez .wz-run-bar,
+.waldiez .wz-run-start {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.waldiez .wz-run-bar {
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--wz-line);
+}
+
+.waldiez .wz-run-start textarea {
+  width: min(480px, 60vw);
+  font: inherit;
+  font-size: 13px;
+  color: var(--wz-text);
+  background: var(--wz-surface);
+  border: 1px solid var(--wz-line);
+  border-radius: 6px;
+  padding: 4px 8px;
+  resize: vertical;
+}
+
+.waldiez .wz-run-bar :is(button, select) {
+  font: inherit;
+  font-size: 13px;
+  color: var(--wz-text);
+  background: var(--wz-surface);
+  border: 1px solid var(--wz-line);
+  border-radius: 6px;
+  padding: 4px 10px;
+}
+
+.waldiez .wz-run-bar button {
+  cursor: pointer;
+}
+
+.waldiez .wz-run-bar button:disabled {
+  color: var(--wz-dim);
+  cursor: default;
+  opacity: 0.6;
+}
+
+.waldiez .wz-run-bar :is(button, select, textarea):focus-visible {
+  outline: 2px solid var(--wz-focus);
+  outline-offset: 2px;
+}
+
+.waldiez .wz-run-going {
+  color: var(--wz-dim);
+}
+
+.waldiez .wz-run-back {
+  margin-left: auto;
+}
+
+.waldiez .wz-run-refused {
+  margin: 0;
+  padding: 8px 16px;
+  color: var(--wz-warn);
+  border-bottom: 1px solid var(--wz-line);
+}
+
+.waldiez .wz-run-refused p,
+.waldiez .wz-run-refused ul {
+  margin: 0;
+}
+
+/* wactorz's log, when it did not start: there for who wants it, not in the way. */
+.waldiez .wz-run-details {
+  margin-top: 4px;
+  color: var(--wz-dim);
+}
+
+.waldiez .wz-run-details summary {
+  cursor: pointer;
+}
+
+.waldiez .wz-run-details pre {
+  max-height: 16em;
+  overflow: auto;
+  margin: 4px 0 0;
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+
+/* A failed start on wactorz says the end of its log, line by line. */
+.waldiez .wz-run-refused p {
+  white-space: pre-wrap;
+}
+
+.waldiez .wz-run-stage {
+  flex: 1;
+  min-height: 0;
+}
