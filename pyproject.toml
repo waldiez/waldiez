@@ -173,6 +173,8 @@ timeout = 60
 faulthandler_timeout = 45
 addopts = "-ra --strict-markers --strict-config --cov --cov-report=term-missing:skip-covered"
 xfail_strict = true
+# A test's folder is kept only when it fails, to look at: all of them add up, in memory where /tmp is.
+tmp_path_retention_policy = "failed"
 filterwarnings = ["error"]
 
 [tool.coverage.run]
