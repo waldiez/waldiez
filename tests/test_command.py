@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The ``waldiez`` command's entry: its settings file in the environment before the commands."""
 
+import io
 import os
 import sys
 import warnings
@@ -99,3 +100,13 @@ def test_asyncssh_s_warnings_are_not_the_reader_s(
         assert _heard(monkeypatch) == ["tools"]
         warnings.simplefilter("always")  # as `python -W always` asks
         assert _heard(monkeypatch) == ["asyncssh.crypto.dsa", "tools"]
+
+
+def test_the_terminal_is_utf_8_whatever_the_code_page(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A file or a pipe on Windows has the system's code page, which has no "──".
+    piped = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+    monkeypatch.setattr(sys, "stdout", piped)
+    _ = _ran(monkeypatch, ["edit"])
+    _ = piped.write("── done")
+    piped.flush()
+    assert piped.buffer.getvalue().decode() == "── done"

@@ -7,6 +7,9 @@ import it. So ``--env-file`` (or a ``.env`` in the working folder) is put in the
 environment before the commands are: a run here (``waldiez run``, ``waldiez
 edit``'s Run) takes the same settings as a wactorz started for the run. A
 variable already set wins over the file. No other file is read.
+
+The terminal is read and written as UTF-8, as exported code's is (`in_utf8`): a pipe or
+a file on Windows has the system's code page, which cannot write a heading's ``──``.
 """
 
 import os
@@ -43,7 +46,9 @@ def main() -> None:
     warnings.filterwarnings("ignore", module=r"asyncssh\.", append=True)
     # Only now: importing the commands imports wactorz, which reads its settings then.
     from waldiez.cli import main as command  # noqa: PLC0415
+    from waldiez.export._workflow.terminal import in_utf8  # noqa: PLC0415
 
+    in_utf8(sys.stdin, sys.stdout, sys.stderr)
     command()
 
 
