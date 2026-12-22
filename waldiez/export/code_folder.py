@@ -127,17 +127,19 @@ def code_files(
     framework = FRAMEWORKS[engine]
     registered = _registered(flow)
     functions = _functions(flow, origin, registered)
-    about = f"{in_docstring(flow.name)}: {{}}, exported by waldiez {folder.version}."
+
+    def about(part: str) -> str:
+        # Not str.format: the flow's name is the person's text, braces and all.
+        return f"{in_docstring(flow.name)}: {part}, exported by waldiez {folder.version}."
+
     uses_waldiez = any(imports_package(module, "waldiez") for module in copied)
     files = {
-        "agents.py": agents_text(flow, functions, about.format("its agents"), framework.style),
-        "flow.py": flow_text(
-            flow, functions, about.format("its conversations"), framework.routing(flow)
-        ),
+        "agents.py": agents_text(flow, functions, about("its agents"), framework.style),
+        "flow.py": flow_text(flow, functions, about("its conversations"), framework.routing(flow)),
     }
     if engine == "wactorz":
         files["agent.py"] = agent_text(
-            flow, about.format("the flow as a wactorz agent"), start_command(folder)
+            flow, about("the flow as a wactorz agent"), start_command(folder)
         )
     if actors(flow) == []:
         files[RUN_SCRIPT] = run_text(flow, engine)

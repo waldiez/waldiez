@@ -311,6 +311,13 @@ def test_a_flow_no_model_speaks_in(code: Code, tmp_path: Path) -> None:
     assert f"{package}>=" in (folder / "requirements.txt").read_text("utf-8")
 
 
+def test_a_flow_named_with_braces_is_exported(code: Code, tmp_path: Path) -> None:
+    raw = doc(ONE_TURN)
+    raw["name"] = "Jokes {with braces} {0!r}"
+    folder = export(raw, tmp_path / "out", engine=code.engine).folder
+    assert '"""Jokes {with braces} {0!r}: its agents' in (folder / "agents.py").read_text("utf-8")
+
+
 # ── every example ─────────────────────────────────────────────────────────────
 
 
