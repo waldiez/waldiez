@@ -211,6 +211,17 @@ terminal.
 
 Each [example](examples.md) comes with a notebook that runs it.
 
+### In JupyterLab
+
+```sh
+waldiez lab flows/
+```
+
+This is `jupyter lab` with the package `waldiez-jupyter` in it: a `.waldiez` file opens in a tab of
+its own, to design it and run it in a kernel. What follows `waldiez lab` is given to Lab as it
+is, and Lab's own settings hold. Without the package, the command says what to install. It has
+to be the one for 0.8: `waldiez-jupyter` 0.7 brings waldiez 0.7 back.
+
 ## On wactorz
 
 On wactorz, a flow is an agent: it starts a run for each message on the topics it

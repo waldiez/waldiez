@@ -10,13 +10,13 @@ A module per command, on the one app (`app`):
   (`terminal`);
 - ``waldiez edit`` (`edit`): the editor on this machine, for one folder's flows
   (`waldiez.edit`);
+- ``waldiez lab`` (`lab`): JupyterLab with waldiez in it, or what to install for that;
 - ``waldiez stdio`` (`stdio`): the same for an editor that starts it, as VS Code's extension does.
 
 Another package adds commands of its own through the entry-point group
 ``waldiez.cli``: each names a function that is given the app
 (``def add(app: typer.Typer) -> None``). waldiez imports none of them
-itself, so a command such as ``waldiez lab`` belongs to the package that
-provides it. Only packages the deployment allows add any, by the rule wactorz
+itself. Only packages the deployment allows add any, by the rule wactorz
 applies to its own groups (``WACTORZ_EXTENSIONS``, `wactorz.installed`): an
 agent's requirements install packages too, and typing ``waldiez`` should not
 run their code. One that fails to load is said, and the rest still work.
@@ -29,7 +29,7 @@ from wactorz import installed
 
 from waldiez.tools.load import EntryPoints
 
-from . import edit, flows, run, stdio, tools
+from . import edit, flows, lab, run, stdio, tools
 from .app import app
 from .flows import validation
 from .tools import render
@@ -74,6 +74,7 @@ __all__ = [
     "app",
     "edit",
     "flows",
+    "lab",
     "main",
     "render",
     "run",

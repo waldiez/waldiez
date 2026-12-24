@@ -31,7 +31,8 @@ Python generated first: in the terminal, in a notebook, or on wactorz as an agen
 - **`waldiez export`**: a flow as Python code that runs without waldiez, its agents and routing
   there to change, on wactorz, AG2 (`--engine ag2`) or LangGraph (`--engine langgraph`):
   [As code](docs/running.md#as-code-export).
-- **Notebooks**: `waldiez.start` draws a run in the cell as it goes.
+- **Notebooks**: `waldiez.start` draws a run in the cell as it goes. `waldiez lab` starts
+  JupyterLab with waldiez in it, once `waldiez-jupyter` is released for 0.8.
 - **wactorz**: a flow exported with `--agent` is an agent that takes its input from a topic,
   a schedule or another agent. The dashboard gets a tab that draws its flows and their runs.
 - **The file**: plain JSON with a published [schema](waldiez/flow/schema), checked before
