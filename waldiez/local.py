@@ -17,6 +17,7 @@ Nothing is kept: a run here is never resumed or recorded.
 
 import os
 import random
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import cast
@@ -56,6 +57,7 @@ from waldiez.flow import Flow, FlowError, Problem, load
 from waldiez.flow.model import AgentParticipant, JsonObject, Model
 from waldiez.flow.needs import PROVIDER_KEYS, SHARED_KEY
 from waldiez.flow.replies import reply_problems
+from waldiez.run_keys import KEYED, with_keys
 from waldiez.tools import close_tools, open_tools, resolve
 
 
@@ -95,6 +97,11 @@ class LocalRunError(ValueError):
         """The provider's key is not set, in any variable it is read from."""
         named = " or ".join((*PROVIDER_KEYS[provider], SHARED_KEY))
         return cls.no_system_model(provider, f"its key is not set ({named})")
+
+    @classmethod
+    def unknown_keys(cls, providers: list[str]) -> "LocalRunError":
+        """Keys given for what takes none."""
+        return cls(f"no key can be given for {', '.join(providers)}: only for {', '.join(KEYED)}")
 
 
 #: The provider whose client is built without a key all the same, and then fails on the first
@@ -138,6 +145,7 @@ def prepare(  # noqa: PLR0913  # each is one of the run's settings, given by nam
     model: str | None = None,
     engine: EngineName | None = None,
     stepped: bool = False,
+    keys: Mapping[str, str] | None = None,
 ) -> LocalRun:
     """The flow in the file ``source``, or the document ``source``, ready to run here.
 
@@ -146,10 +154,15 @@ def prepare(  # noqa: PLR0913  # each is one of the run's settings, given by nam
     ``llm`` and ``model`` name the system's model (by default wactorz's
     ``LLM_PROVIDER`` and ``LLM_MODEL``). ``engine`` runs it in place of the flow's
     own (`waldiez.engine.engines.engine_of`); a run to be ``stepped`` must be on
-    one that holds a run at its stops (`waldiez.engine.engines.on_core`). Raises
-    `FlowError` for a flow that does not load, that its engine cannot run yet, or
-    whose models cannot be built here, and `LocalRunError` for one that cannot
-    run in this process.
+    one that holds a run at its stops (`waldiez.engine.engines.on_core`).
+
+    ``keys`` are the run's own, by provider (``{"anthropic": "..."}``): its models
+    are made with those alone, never with the environment's. A tool still reads its
+    own key from the environment.
+
+    `FlowError` is raised for a flow that does not load, that its engine cannot run
+    yet, or whose models cannot be built here, and `LocalRunError` for one that
+    cannot run in this process.
     """
     loaded = load(source)
     flow = loaded.flow
@@ -164,6 +177,9 @@ def prepare(  # noqa: PLR0913  # each is one of the run's settings, given by nam
         raise LocalRunError.asks_actors(actors)
     if folder is None:
         folder = source.resolve().parent if isinstance(source, Path) else Path.cwd()
+    unknown = [] if keys is None else sorted(set(keys) - set(KEYED))
+    if unknown != []:
+        raise LocalRunError.unknown_keys(unknown)
     run = LocalRun(flow, folder, None, warnings=loaded.warnings, engine=chosen)
     provider = CONFIG.llm_provider if llm is None else llm
     others = {mid: used for _at, mid, used in other_models_used(flow)}
@@ -175,12 +191,25 @@ def prepare(  # noqa: PLR0913  # each is one of the run's settings, given by nam
         run.calls.append(FAKE)
         return run
     if uses_system_model(flow):
-        run.system = _system_model(provider, model)
+        run.system = _system_model(provider, model, keys)
         run.calls.append(_called(provider, run.system))
+    _make_others(run, others, keys)
+    return run
+
+
+def _make_others(
+    run: LocalRun, others: Mapping[str, Model], keys: Mapping[str, str] | None
+) -> None:
+    """Make the models ``run``'s flow names besides the system's, or `FlowError`."""
     problems: list[Problem] = []
     for mid, used in others.items():
         try:
-            made = agent_provider(used.provider, "" if used.model is None else used.model)
+            named = "" if used.model is None else used.model
+            made = (
+                agent_provider(used.provider, named)
+                if keys is None
+                else with_keys(used.provider, named, keys)
+            )
         except ProviderUnavailableError as why:
             problems.append(Problem(f"/models/{mid}", str(why)))
             continue
@@ -188,7 +217,6 @@ def prepare(  # noqa: PLR0913  # each is one of the run's settings, given by nam
         run.calls.append(_called(used.provider, made))
     if problems != []:
         raise FlowError(problems, "this flow's models cannot be made here")
-    return run
 
 
 async def run_local(
@@ -214,6 +242,21 @@ async def run_local(
         made = {id(p): p for p in (run.system, *run.models.values()) if p is not None}
         for provider in made.values():  # the fake can be every model at once: closed once
             await close_provider(provider)
+            await _close_client(provider)
+
+
+async def _close_client(provider: LLMProvider) -> None:
+    """Close the connections of ``provider``'s client, which wactorz 0.8.3 leaves open.
+
+    Its OpenAI, NIM, Anthropic and Gemini providers have no ``aclose`` of their own.
+    """
+    client = cast("object", getattr(provider, "client", None))
+    client = cast("object", getattr(client, "aio", client))  # Gemini's, its asynchronous side
+    for name in ("aclose", "close"):
+        close = cast("Callable[[], Awaitable[None]] | None", getattr(client, name, None))
+        if close is not None:
+            await close()
+            return
 
 
 async def _run(
@@ -266,9 +309,13 @@ def _called(provider: str, made: LLMProvider | None) -> str:
     return name if name == FAKE else f"{name} {model}".rstrip()
 
 
-def _system_model(provider: str, model: str | None) -> LLMProvider:
+def _system_model(
+    provider: str, model: str | None, keys: Mapping[str, str] | None = None
+) -> LLMProvider:
     """The system's model from ``provider`` (no ``model``: wactorz's LLM_MODEL), or why not."""
     try:
+        if keys is not None:
+            return with_keys(provider, CONFIG.llm_model if model is None else model, keys)
         system = create_provider(provider, model)
     except ImportError:  # the provider's SDK
         raise LocalRunError.provider_not_installed(provider) from None

@@ -38,6 +38,9 @@ Python generated first: in the terminal, in a notebook, or on wactorz as an agen
 - **The file**: plain JSON with a published [schema](waldiez/flow/schema), checked before
   anything runs. `waldiez validate` says what is wrong, and where.
 - **Tools**: Python functions, MCP servers, and those registered by a package.
+- **Keys for one run**: a Python program that runs flows for several owners gives each run its own
+  model keys, `waldiez.local.prepare(..., keys={"anthropic": "..."})`: the environment's are never
+  used for it.
 - **A container image** to build, for docker and podman: [In a container](docs/containers.md).
 
 ### Changed
