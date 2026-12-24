@@ -56,6 +56,8 @@ export interface EditorHost {
      * field's). Without it, the editor keeps its own.
      */
     readonly history?: HostHistory;
+    /** The host saves the document in its file itself, as VS Code does: there is no Download. */
+    readonly savesFile?: boolean;
     /** Told the document each time Download saves it as a file. */
     readonly onDownload?: (doc: JsonObject) => void;
 }

@@ -234,6 +234,12 @@ test("the document downloads as a file named for the flow", async () => {
     expect(JSON.parse(await defined(made[0], "a download").text())).toEqual(review());
 });
 
+test("a host that saves the file itself has no Download", () => {
+    render(<Editor doc={review()} host={{ savesFile: true }} />);
+    expect(screen.queryByRole("button", { name: "Download" })).toBeNull();
+    expect(button("Undo")).toBeDefined();
+});
+
 test("Export is the host's, for a flow that loads; with a host that has none, there is none", async () => {
     const user = userEvent.setup();
     const exported: unknown[] = [];

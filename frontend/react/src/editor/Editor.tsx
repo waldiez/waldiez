@@ -25,7 +25,7 @@ import {
 import { inputTemplates, type Id, type JsonObject, type JsonValue, type Problem } from "../flow";
 import type { Changed } from "./changes";
 import type { Path } from "./doc";
-import { download } from "./download";
+import { DownloadButton } from "./DownloadButton";
 import { useJudging, type EditorHost } from "./host";
 import { CatalogAtFields } from "./catalog";
 import { ExportButton } from "./ExportButton";
@@ -192,15 +192,7 @@ export function Editor({ doc, colorMode = "system", host, onChange }: EditorProp
                     >
                         Reset layout
                     </button>
-                    <button
-                        type="button"
-                        onClick={() => {
-                            download(state.doc);
-                            host?.onDownload?.(state.doc);
-                        }}
-                    >
-                        Download
-                    </button>
+                    <DownloadButton doc={state.doc} host={host} />
                     <ExportButton doc={state.doc} flow={loaded} host={host} />
                     <RunButton
                         doc={state.doc}
