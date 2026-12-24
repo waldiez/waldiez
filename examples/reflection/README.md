@@ -103,15 +103,11 @@ Nothing stores them there yet, so the editor says so: a later step does.
 ### 5. The reviewers' conversation
 
 The reviews are a conversation of their own, which `write` calls on each draft. A
-conversation added after the first is also added to what a run goes through, in order;
-this one runs only when it is called, so take it out of that sequence in the flow's
-settings. Its new participant is the first reviewer. The editor now warns that Reviews never
-runs: nothing calls it yet.
+conversation added after the first is put after it in what a run goes through, until
+another calls it: then it runs only when called. Its new participant is the first reviewer.
 
 - Press **+ Conversation**.
 - Set **Name** to `Reviews`.
-- Select **Flow settings** in the Library.
-- Press **Take Reviews out**.
 - Select **llm-1** in the Library.
 - Set **Name** to `SEO reviewer`.
 - Set **Description** to `Search engine optimisation.`

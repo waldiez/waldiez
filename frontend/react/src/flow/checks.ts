@@ -258,6 +258,12 @@ class Checker {
                 this.error(at, `${quoted(cid)} is already in the sequence; each conversation runs once`);
             } else {
                 this.need(at, cid, this.flow.conversations, "conversation");
+                const calling = Object.entries(this.flow.conversations)
+                    .filter(([, conv]) => callsOf(conv).some(call => call.conversation === cid))
+                    .map(([caller]) => quoted(caller));
+                if (calling.length > 0) {
+                    this.warn(at, `runs twice: called by ${calling.join(", ")}, and in the sequence`);
+                }
             }
             seen.add(cid);
         });

@@ -22,7 +22,7 @@ import {
     type Point,
     type Problem,
 } from "../flow";
-import type { Changed } from "./changes";
+import { calledOnly, type Changed } from "./changes";
 import { getIn, isObject, setIn, type Path } from "./doc";
 import { FLOW, type Selection } from "./selection";
 
@@ -59,7 +59,7 @@ export interface EditorState {
 }
 
 export type EditorAction =
-    /** Put ``value`` at ``path`` (undefined removes it). */
+    /** Put ``value`` at ``path`` (undefined removes it); a conversation this calls leaves the sequence (`calledOnly`). */
     | { readonly type: "edit"; readonly path: Path; readonly value: JsonValue | undefined }
     /**
      * The document was changed outside the editor, to ``doc``: one of this editor's own steps
@@ -165,7 +165,8 @@ function followed(state: EditorState, follow: Follow | undefined): EditorState {
 function edited(state: EditorState, path: Path, value: JsonValue | undefined): EditorState {
     const at = JSON.stringify(path);
     // A run of edits at one path replaces its own step, rather than adding one a key.
-    return { ...replaced(state, setIn(state.doc, path, value), state.typing === at), typing: at };
+    const doc = calledOnly(state.doc, setIn(state.doc, path, value));
+    return { ...replaced(state, doc, state.typing === at), typing: at };
 }
 
 /** ``doc`` in place of the document, the one before it a step to undo (unless it joins the step before). */

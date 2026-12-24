@@ -74,8 +74,7 @@ shot = "page"
 title = "Three approaches, each a conversation"
 say = """
 Each approach is a conversation of one model and one turn, which the main conversation
-calls. A conversation added after the first is also added to what a run goes through; these
-run only when called, so take each out of that sequence in the flow's settings. With one
+calls. Until it does (step 5), they are run one after another, after the main one. With one
 participant and one turn, each needs no routing: *the conversation ends (no route)*. Each
 gives back its one turn, what a conversation gives unless it says otherwise.
 """
@@ -107,10 +106,6 @@ do = [
     { fill = "Name", text = "thorough" },
     { fill = "Description", text = "Be comprehensive: cover the edge cases." },
     { fill = "Prompt", text = "Solve the task given. Your approach: Be comprehensive: cover the edge cases. Reply with your solution only." },
-    { select = "Flow settings" },
-    { press = "Take Approach A out" },
-    { press = "Take Approach B out" },
-    { press = "Take Approach C out" },
 ]
 shot = "page"
 

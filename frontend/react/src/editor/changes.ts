@@ -10,7 +10,7 @@
  * document to the next, and one step to undo.
  */
 import type { Id, JsonObject, JsonValue } from "../flow";
-import { getIn, isObject, setIn, type Path } from "./doc";
+import { getIn, isObject, setIn, stringsAt, type Path } from "./doc";
 import type { Selection } from "./selection";
 
 /** What a change made: the document, and what to select in it. */
@@ -133,14 +133,40 @@ export function runLast(doc: JsonObject, cid: Id): JsonObject {
  * there, and given the run's input when it was waiting for a result before it.
  */
 export function startWith(doc: JsonObject, cid: Id): Changed {
+    return { doc: afterNone(setIn(doc, ["agent", "entry"], cid), cid), selection: { kind: "flow" } };
+}
+
+/** ``cid`` run after no other: out of `agent.then`, and given the run's input if it waited for a result. */
+function afterNone(doc: JsonObject, cid: Id): JsonObject {
     const then = listAt(doc, ["agent", "then"]).filter(c => c !== cid);
-    let next = setIn(doc, ["agent", "entry"], cid);
-    next = setIn(next, ["agent", "then"], then.length === 0 ? undefined : then);
+    const next = setIn(doc, ["agent", "then"], then.length === 0 ? undefined : then);
     const message = ["conversations", cid, "start", "message"];
-    if (getIn(next, message) === NEXT_MESSAGE) {
-        next = setIn(next, message, FIRST_MESSAGE);
+    return getIn(next, message) === NEXT_MESSAGE ? setIn(next, message, FIRST_MESSAGE) : next;
+}
+
+/**
+ * ``doc``, edited from ``before``, with each conversation the edit made a routing target taken
+ * out of `agent.then`: called, it would run twice. One called already is left where the reader
+ * has put it, for the checks to warn of.
+ */
+export function calledOnly(before: JsonObject, doc: JsonObject): JsonObject {
+    const already = calledIn(before["conversations"]);
+    const called = calledIn(doc["conversations"]);
+    return stringsAt(doc, ["agent", "then"])
+        .filter(cid => called.has(cid) && !already.has(cid))
+        .reduce(afterNone, doc);
+}
+
+/** The conversations ``value``'s targets call, however deep (`return_to`); it may be wrong, mid-edit. */
+function calledIn(value: JsonValue | undefined): ReadonlySet<Id> {
+    if (typeof value !== "object" || value === null) {
+        return new Set();
     }
-    return { doc: next, selection: { kind: "flow" } };
+    const found = new Set(Object.values(value).flatMap(inner => [...calledIn(inner)]));
+    if (isObject(value) && value["kind"] === "conversation" && typeof value["conversation"] === "string") {
+        found.add(value["conversation"]);
+    }
+    return found;
 }
 
 /** Whether ``pid`` is in any of the conversations of ``doc``. */

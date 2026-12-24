@@ -99,8 +99,7 @@ a later step does.
 ### 4. Three approaches, each a conversation
 
 Each approach is a conversation of one model and one turn, which the main conversation
-calls. A conversation added after the first is also added to what a run goes through; these
-run only when called, so take each out of that sequence in the flow's settings. With one
+calls. Until it does (step 5), they are run one after another, after the main one. With one
 participant and one turn, each needs no routing: *the conversation ends (no route)*. Each
 gives back its one turn, what a conversation gives unless it says otherwise.
 
@@ -142,11 +141,6 @@ gives back its one turn, what a conversation gives unless it says otherwise.
 
 > Solve the task given. Your approach: Be comprehensive: cover the edge cases. Reply with your
 > solution only.
-
-- Select **Flow settings** in the Library.
-- Press **Take Approach A out**.
-- Press **Take Approach B out**.
-- Press **Take Approach C out**.
 
 ![Three approaches, each a conversation](walkthrough/04.webp)
 

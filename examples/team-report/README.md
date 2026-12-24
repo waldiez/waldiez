@@ -144,17 +144,14 @@ writer's prompts read the sections; no step keeps them there yet, as the editor 
 
 Each team is a conversation of its own, which the report calls: two specialists write
 notes, and their manager a section, which the team gives back. A name does not make a
-short id, so `sky` is set under Advanced. Called, not run in turn, it is taken out of
-the sequence a run goes through. A new conversation passes the turn to the next in its list
-(*next in turn*), so three turns are one each.
+short id, so `sky` is set under Advanced. A new conversation passes the turn to the next in
+its list (*next in turn*), so three turns are one each.
 
 - Press **+ Conversation**.
 - Set **Name** to `Sun and wind`.
 - Open **Advanced**.
 - Set **Id** to `sky`.
 - Set **Start message** to `{input.text}`.
-- Select **Flow settings** in the Library.
-- Press **Take Sun and wind out**.
 - Select **llm-1** in the Library.
 - Set **Name** to `Solar`.
 - Set **Description** to `Knows solar power.`
@@ -206,8 +203,6 @@ The same, with its own specialists and manager, as `ground`.
 - Open **Advanced**.
 - Set **Id** to `ground`.
 - Set **Start message** to `{input.text}`.
-- Select **Flow settings** in the Library.
-- Press **Take Water and heat out**.
 - Select **llm-1** in the Library.
 - Set **Name** to `Hydro`.
 - Set **Description** to `Knows hydroelectric power.`

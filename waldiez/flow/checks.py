@@ -245,6 +245,13 @@ class _Checker:
                 self.error(at, f"{cid!r} is already in the sequence; each conversation runs once")
             else:
                 self.need(at, cid, self.flow.conversations, "conversation")
+                calling = [
+                    repr(c) for c, conv in self.flow.conversations.items() if cid in _called(conv)
+                ]
+                if calling != []:
+                    self.warn(
+                        at, f"runs twice: called by {', '.join(calling)}, and in the sequence"
+                    )
             seen.add(cid)
 
     # ── templates ─────────────────────────────────────────────────────────────

@@ -96,7 +96,10 @@ export function targetOf(kind: string, scope: Scope): JsonObject {
         case "choose":
             return { kind, among: [...scope.members], by: { random: true } };
         case "conversation":
-            return { kind, conversation: scope.conversations[0] ?? "" };
+            // Of several, the reader picks: one called leaves the sequence (`calledOnly`).
+            return scope.conversations.length > 1
+                ? { kind }
+                : { kind, conversation: scope.conversations[0] ?? "" };
         case "terminate":
             return { kind, reason: "done" };
         default:

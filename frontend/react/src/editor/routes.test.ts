@@ -78,6 +78,12 @@ test("with nothing to name, a target names nothing yet", () => {
     expect(targetOf("conversation", none)).toEqual({ kind: "conversation", conversation: "" });
 });
 
+test("of several conversations to call, none is picked for the reader", () => {
+    expect(targetOf("conversation", { ...scope, conversations: ["a", "b"] })).toEqual({
+        kind: "conversation",
+    });
+});
+
 test("a new transition has the first free id, and ends on DONE", () => {
     expect(newTransition(["t-1", "t-3"])).toEqual({
         id: "t-2",

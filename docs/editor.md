@@ -143,6 +143,8 @@ example. Taken in this order, each adds a little to the ones before:
   drag it to where it goes, or pick it.
 - **The inspector** edits what is selected: the flow, a conversation, a participant, a
   transition. A prompt's box completes templates: type `{` for the names in reach.
+- **A new conversation** runs after those there, in the order the flow's settings show. Once a
+  turn calls it (a transition's *conversation*), it leaves that order, and runs when called.
 - **Problems** lists what is wrong, each where it is; select one to go there. A flow
   runner's refusals are listed too, judged by the settings where the editor runs.
 - **Tools** are offered from the runner's catalog (as `waldiez tools` lists it), with what

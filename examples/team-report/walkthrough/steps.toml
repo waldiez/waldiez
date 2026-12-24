@@ -91,9 +91,8 @@ title = "The sun and wind team"
 say = """
 Each team is a conversation of its own, which the report calls: two specialists write
 notes, and their manager a section, which the team gives back. A name does not make a
-short id, so `sky` is set under Advanced. Called, not run in turn, it is taken out of
-the sequence a run goes through. A new conversation passes the turn to the next in its list
-(*next in turn*), so three turns are one each.
+short id, so `sky` is set under Advanced. A new conversation passes the turn to the next in
+its list (*next in turn*), so three turns are one each.
 """
 do = [
     { press = "+ Conversation" },
@@ -101,8 +100,6 @@ do = [
     { expand = "Advanced" },
     { fill = "Id", text = "sky" },
     { fill = "Start message", text = "{input.text}" },
-    { select = "Flow settings" },
-    { press = "Take Sun and wind out" },
     { select = "llm-1" },
     { fill = "Name", text = "Solar" },
     { fill = "Description", text = "Knows solar power." },
@@ -135,8 +132,6 @@ do = [
     { expand = "Advanced" },
     { fill = "Id", text = "ground" },
     { fill = "Start message", text = "{input.text}" },
-    { select = "Flow settings" },
-    { press = "Take Water and heat out" },
     { select = "llm-1" },
     { fill = "Name", text = "Hydro" },
     { fill = "Description", text = "Knows hydroelectric power." },

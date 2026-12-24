@@ -4,6 +4,7 @@
 import { defined, example } from "../../../testing/flows";
 import { flowGraph, type Graph, type GraphNode } from "../canvas";
 import type { JsonObject } from "../flow";
+import { addConversation } from "./changes";
 import { getIn, setIn } from "./doc";
 import {
     canRedo,
@@ -244,4 +245,42 @@ test("any other document from outside is a step of its own, and what is selected
         undefined,
     ]);
     expect(after(changed, { type: "undo" }).flow?.participants["writer"]?.name).toBe("Ann");
+});
+
+const target = ["conversations", "review", "routing", "default"];
+
+/** The review, then two conversations run after it. */
+const inOrder = (): JsonObject => addConversation(addConversation(review()).doc).doc;
+
+test("a conversation that a turn is made to call leaves the sequence, in the same step", () => {
+    const start = opened(inOrder());
+    const called = after(start, {
+        type: "edit",
+        path: target,
+        value: { kind: "conversation", conversation: "conversation-1" },
+    });
+    expect(getIn(called.doc, ["agent", "then"])).toEqual(["conversation-2"]);
+    // It waited for the result before it: there is none now.
+    expect(getIn(called.doc, ["conversations", "conversation-1", "start", "message"])).toBe("{input}");
+    expect(called.problems.map(p => p.message)).not.toContainEqual(expect.stringContaining("runs twice"));
+    const both = after(called, {
+        type: "edit",
+        path: [...target, "return_to"],
+        value: { kind: "conversation", conversation: "conversation-2" },
+    });
+    expect(getIn(both.doc, ["agent", "then"])).toBeUndefined();
+    expect(after(both, { type: "undo" }, { type: "undo" }).doc).toEqual(start.doc);
+});
+
+test("a called conversation put back in the sequence stays there, with a warning", () => {
+    const called = after(
+        opened(inOrder()),
+        { type: "edit", path: target, value: { kind: "conversation", conversation: "conversation-1" } },
+        { type: "edit", path: ["agent", "then"], value: ["conversation-1"] },
+        { type: "edit", path: ["name"], value: "Mine" },
+    );
+    expect(getIn(called.doc, ["agent", "then"])).toEqual(["conversation-1"]);
+    expect(called.problems.map(p => `${p.pointer}: ${p.message}`)).toContain(
+        "/agent/then/0: runs twice: called by 'review', and in the sequence",
+    );
 });

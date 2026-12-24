@@ -427,7 +427,8 @@
       }
     ],
     "problems": [
-      "error /conversations/inner/routing: sub-conversations call each other in a cycle: review → inner → review"
+      "error /conversations/inner/routing: sub-conversations call each other in a cycle: review → inner → review",
+      "warning /agent/entry: runs twice: called by 'inner', and in the sequence"
     ]
   },
   {
@@ -443,6 +444,71 @@
     ],
     "problems": [
       "error /agent/then/0: 'review' is already in the sequence; each conversation runs once"
+    ]
+  },
+  {
+    "name": "a conversation both called and in the sequence",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "conversations.inner",
+        "value": {
+          "participants": [
+            "critic"
+          ],
+          "start": {
+            "speaker": "critic",
+            "message": "hi"
+          }
+        }
+      },
+      {
+        "put": "conversations.other",
+        "value": {
+          "participants": [
+            "critic"
+          ],
+          "start": {
+            "speaker": "critic",
+            "message": "hi"
+          },
+          "routing": {
+            "default": {
+              "kind": "conversation",
+              "conversation": "inner"
+            }
+          }
+        }
+      },
+      {
+        "put": "conversations.last",
+        "value": {
+          "participants": [
+            "critic"
+          ],
+          "start": {
+            "speaker": "critic",
+            "message": "hi"
+          },
+          "routing": {
+            "default": {
+              "kind": "conversation",
+              "conversation": "inner"
+            }
+          }
+        }
+      },
+      {
+        "put": "agent.then",
+        "value": [
+          "inner",
+          "other",
+          "last"
+        ]
+      }
+    ],
+    "problems": [
+      "warning /agent/then/0: runs twice: called by 'other', 'last', and in the sequence"
     ]
   },
   {
