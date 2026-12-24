@@ -293,6 +293,13 @@ test("what the flow runner refuses is listed as export only, judged by its defau
     expect(screen.getByText(/judged by this deployment's settings/)).toBeDefined();
 });
 
+test("a host with no flow runner has nothing said of one", () => {
+    render(<Editor doc={example("support.waldiez") as JsonObject} host={{ policy: null }} />);
+    expect(screen.queryByRole("region", { name: "Problems" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Run" }));
+    expect(screen.queryByText(/A flow runner on a running wactorz/)).toBeNull();
+});
+
 test("a file with errors is not judged: the flow drawn then is an older one", async () => {
     const user = userEvent.setup();
     render(<Editor doc={review()} />);

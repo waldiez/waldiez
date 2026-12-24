@@ -68,7 +68,7 @@ export function ProblemList({
     place,
     templates = NO_TEMPLATES,
 }: ProblemListProps): ReactElement | null {
-    if (problems.length === 0 && refusals === undefined) {
+    if (problems.length === 0 && refusals === undefined && templates.length === 0) {
         return null;
     }
     const ordered = [
@@ -81,7 +81,7 @@ export function ProblemList({
             <Runs refusals={refusals} />
         </h3>
     );
-    if (problems.length === 0 && refusals?.length === 0) {
+    if (problems.length === 0 && (refusals ?? []).length === 0) {
         return (
             <section className="wz-problems" aria-label="Problems">
                 <Templates templates={templates} />

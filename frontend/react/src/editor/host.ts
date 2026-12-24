@@ -30,8 +30,10 @@ export interface EditorHost {
     /**
      * How the flow runner the flow is for is set (its deployment's `WALDIEZ_*`
      * settings), when the host knows; else a flow runner's defaults judge it.
+     * Null when the flow is for no flow runner, as where a host runs its export:
+     * nothing is said of what one would refuse.
      */
-    readonly policy?: DataPathPolicy;
+    readonly policy?: DataPathPolicy | null;
     /**
      * Runs the flow as it is now, the host's way: the document, and the flow it
      * loads as (Run waits until it does). Without it, Run says how to run the
@@ -66,7 +68,7 @@ export interface EditorHost {
 export interface Judging {
     /** The flow, when the document loads: the one drawn while the file has errors is an older one. */
     readonly loaded: Flow | undefined;
-    /** What a flow runner refuses of the loaded flow, by the host's policy or the defaults. */
+    /** What a flow runner refuses of the loaded flow, by the host's policy or the defaults; unset when it is for none. */
     readonly refused: Problem[] | undefined;
     /** Whose settings judged it, as the problem list and "Run this flow" say. */
     readonly judgedBy: string;
@@ -77,13 +79,14 @@ export function useJudging(
     state: Pick<EditorState, "flow" | "problems">,
     host: EditorHost | undefined,
 ): Judging {
-    const policy = host?.policy;
+    const policy = host?.policy === undefined ? DEFAULT_POLICY : host.policy;
     const { flow, problems } = state;
     const loaded = problems.some(p => p.severity === "error") ? undefined : flow;
     const refused = useMemo(
-        () => (loaded === undefined ? undefined : refusals(loaded, policy ?? DEFAULT_POLICY)),
+        () => (loaded === undefined || policy === null ? undefined : refusals(loaded, policy)),
         [loaded, policy],
     );
-    const judgedBy = policy === undefined ? "a flow runner's default settings" : "this deployment's settings";
+    const judgedBy =
+        host?.policy === undefined ? "a flow runner's default settings" : "this deployment's settings";
     return { loaded, refused, judgedBy };
 }

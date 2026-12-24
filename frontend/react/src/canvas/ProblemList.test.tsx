@@ -60,6 +60,9 @@ test("the input's templates are said beside the count, the heading kept to it; w
     );
     expect(screen.getByText(/^Templates:/).textContent).toBe("Templates: {input.a} from input_schema");
     gone();
+    const { unmount: alone } = render(<ProblemList problems={[]} templates={["{input.a}"]} />);
+    expect(screen.getByText(/^Templates: /)).toBeDefined();
+    alone();
     render(<ProblemList problems={[]} refusals={[]} templates={[]} />);
     expect(screen.queryByText(/^Templates:/)).toBeNull();
 });
