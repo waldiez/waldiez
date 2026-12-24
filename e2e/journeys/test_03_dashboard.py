@@ -31,6 +31,7 @@ async def test_a_run_is_started_stepped_and_stopped(watched: Watched, broker: in
         await panel.get_by_role("status").filter(has_text="writer takes turn 1").wait_for()
         await page.get_by_role("button", name="Stop run").click()
         await ended.filter(has_text="stopped").first.wait_for()
+        await page.close()  # before its server goes, which it would go on asking
 
 
 def test_the_tab_is_built() -> None:
