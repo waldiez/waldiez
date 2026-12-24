@@ -4474,7 +4474,7 @@ wheels = [
 
 [[package]]
 name = "wactorz"
-version = "0.8.2"
+version = "0.8.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
@@ -4488,9 +4488,9 @@ dependencies = [
     { name = "tzdata", marker = "sys_platform == 'win32'" },
     { name = "websockets" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/90/7b/017a7229d28f28633ccc8c460592d521aa292054277fe706d81cdfad36b0/wactorz-0.8.2.tar.gz", hash = "sha256:dc6c07865f62b28cbbb49dc4ed914cb74716bfdbc080c774fd2315554f4dbed3", size = 6577158, upload-time = "2026-12-12T22:43:12.219Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/e3/b0/7ffed668ffcab97b26864db807dadb145886065e741a30084ef711ca09f8/wactorz-0.8.3.tar.gz", hash = "sha256:b68787d667939ee511ff0250b8a86e3fa4829d1dce642ebaa36f2ef3a6f3bbd3", size = 6583960, upload-time = "2026-12-23T00:52:12.436Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/40/f3/34da4da5725f028fe9ca7d491891c025a2a5d40b0c81a8b426022af20bd1/wactorz-0.8.2-py3-none-any.whl", hash = "sha256:99632031439eea653a54f97a16cce342fcc58b9da23ee2f15451545a836b27b8", size = 2334358, upload-time = "2026-12-12T22:43:10.559Z" },
+    { url = "https://files.pythonhosted.org/packages/78/f7/2608737b4c07e3718ee64a92f286fc024063f11d91c093bda03fec0ffac6/wactorz-0.8.3-py3-none-any.whl", hash = "sha256:faa8a19c52c005f9b142ac4ccb33fdadd39df40f71a0fd26a44a113b37423764", size = 2334765, upload-time = "2026-12-23T00:52:10.868Z" },
 ]
 
 [package.optional-dependencies]
@@ -4640,21 +4640,21 @@ requires-dist = [
     { name = "types-jsonschema", marker = "extra == 'dev'", specifier = ">=4.23" },
     { name = "types-markdown", marker = "extra == 'dev'", specifier = ">=3.10" },
     { name = "typing-extensions", specifier = ">=4.12" },
-    { name = "wactorz", specifier = ">=0.8.2,<0.9" },
-    { name = "wactorz", extras = ["anthropic"], marker = "extra == 'all'", specifier = ">=0.8.2,<0.9" },
-    { name = "wactorz", extras = ["anthropic"], marker = "extra == 'anthropic'", specifier = ">=0.8.2,<0.9" },
-    { name = "wactorz", extras = ["anthropic"], marker = "extra == 'llm'", specifier = ">=0.8.2,<0.9" },
-    { name = "wactorz", extras = ["cron"], marker = "extra == 'all'", specifier = ">=0.8.2,<0.9" },
-    { name = "wactorz", extras = ["cron"], marker = "extra == 'cron'", specifier = ">=0.8.2,<0.9" },
-    { name = "wactorz", extras = ["cron"], marker = "extra == 'dev'", specifier = ">=0.8.2,<0.9" },
-    { name = "wactorz", extras = ["google"], marker = "extra == 'all'", specifier = ">=0.8.2,<0.9" },
-    { name = "wactorz", extras = ["google"], marker = "extra == 'google'", specifier = ">=0.8.2,<0.9" },
-    { name = "wactorz", extras = ["google"], marker = "extra == 'llm'", specifier = ">=0.8.2,<0.9" },
-    { name = "wactorz", extras = ["mcp"], marker = "extra == 'all'", specifier = ">=0.8.2,<0.9" },
-    { name = "wactorz", extras = ["mcp"], marker = "extra == 'mcp'", specifier = ">=0.8.2,<0.9" },
-    { name = "wactorz", extras = ["openai"], marker = "extra == 'all'", specifier = ">=0.8.2,<0.9" },
-    { name = "wactorz", extras = ["openai"], marker = "extra == 'llm'", specifier = ">=0.8.2,<0.9" },
-    { name = "wactorz", extras = ["openai"], marker = "extra == 'openai'", specifier = ">=0.8.2,<0.9" },
+    { name = "wactorz", specifier = ">=0.8.3,<0.9" },
+    { name = "wactorz", extras = ["anthropic"], marker = "extra == 'all'", specifier = ">=0.8.3,<0.9" },
+    { name = "wactorz", extras = ["anthropic"], marker = "extra == 'anthropic'", specifier = ">=0.8.3,<0.9" },
+    { name = "wactorz", extras = ["anthropic"], marker = "extra == 'llm'", specifier = ">=0.8.3,<0.9" },
+    { name = "wactorz", extras = ["cron"], marker = "extra == 'all'", specifier = ">=0.8.3,<0.9" },
+    { name = "wactorz", extras = ["cron"], marker = "extra == 'cron'", specifier = ">=0.8.3,<0.9" },
+    { name = "wactorz", extras = ["cron"], marker = "extra == 'dev'", specifier = ">=0.8.3,<0.9" },
+    { name = "wactorz", extras = ["google"], marker = "extra == 'all'", specifier = ">=0.8.3,<0.9" },
+    { name = "wactorz", extras = ["google"], marker = "extra == 'google'", specifier = ">=0.8.3,<0.9" },
+    { name = "wactorz", extras = ["google"], marker = "extra == 'llm'", specifier = ">=0.8.3,<0.9" },
+    { name = "wactorz", extras = ["mcp"], marker = "extra == 'all'", specifier = ">=0.8.3,<0.9" },
+    { name = "wactorz", extras = ["mcp"], marker = "extra == 'mcp'", specifier = ">=0.8.3,<0.9" },
+    { name = "wactorz", extras = ["openai"], marker = "extra == 'all'", specifier = ">=0.8.3,<0.9" },
+    { name = "wactorz", extras = ["openai"], marker = "extra == 'llm'", specifier = ">=0.8.3,<0.9" },
+    { name = "wactorz", extras = ["openai"], marker = "extra == 'openai'", specifier = ">=0.8.3,<0.9" },
 ]
 provides-extras = ["ag2", "all", "anthropic", "cron", "dev", "docs", "e2e", "google", "langgraph", "llm", "mcp", "notebook", "openai"]
 

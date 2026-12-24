@@ -10,7 +10,7 @@ from waldiez.flow.schedules import CronSchedule
 from .code import INDENT, Made, Raw, source
 
 #: The wactorz the code is written for (as waldiez's own).
-WACTORZ_VERSION = ">=0.8.2,<0.9"
+WACTORZ_VERSION = ">=0.8.3,<0.9"
 #: What the folder's own code imports besides it.
 IMPORTED = ("jsonschema>=4.23", "pydantic>=2.11")
 _TAKEN = {*keyword.kwlist, "wactorz", "run_on"}

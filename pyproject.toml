@@ -21,12 +21,13 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Operating System :: OS Independent",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
 dependencies = [
     # The runtime every flow runs on; waldiez is one of its extension packages.
-    "wactorz>=0.8.2,<0.9",
+    "wactorz>=0.8.3,<0.9",
     "pydantic>=2.11",
     # The flow format's shape is its JSON Schema; the loader checks against it first.
     "jsonschema>=4.23",
@@ -44,9 +45,9 @@ dependencies = [
 
 [project.optional-dependencies]
 # MCP tools (`"kind": "mcp"`): the client that connects to MCP servers.
-mcp = ["wactorz[mcp]>=0.8.2,<0.9"]
+mcp = ["wactorz[mcp]>=0.8.3,<0.9"]
 # A flow on a cron schedule: what wactorz reads a cron expression with.
-cron = ["wactorz[cron]>=0.8.2,<0.9"]
+cron = ["wactorz[cron]>=0.8.3,<0.9"]
 # A run's live view in a notebook's cell (`waldiez.start`): a widget JupyterLab, Notebook,
 # VS Code's notebooks and Colab render alike.
 notebook = ["anywidget>=0.9,<1"]
@@ -59,9 +60,9 @@ ag2 = ["ag2>=1.4.1,<1.5"]
 langgraph = ["langgraph>=1.3.2,<2", "langchain-core>=1.9.4,<2"]
 # The docs site (`python -m scripts.docs`): the guide from Markdown, the Python API with pdoc.
 docs = ["markdown>=3.10", "pygments>=2.21", "pdoc>=16.0"]
-anthropic = ["wactorz[anthropic]>=0.8.2,<0.9"]
-openai    = ["wactorz[openai]>=0.8.2,<0.9"]
-google    = ["wactorz[google]>=0.8.2,<0.9"]
+anthropic = ["wactorz[anthropic]>=0.8.3,<0.9"]
+openai    = ["wactorz[openai]>=0.8.3,<0.9"]
+google    = ["wactorz[google]>=0.8.3,<0.9"]
 llm = [
     "waldiez[anthropic]",
     "waldiez[openai]",
@@ -74,7 +75,7 @@ dev = [
     # What a flow exported as LangGraph code is written with: waldiez itself needs none of it.
     "langchain[anthropic,google-genai,openai]>=1.5.3,<2",
     "mcp>=2.3,<3",
-    "wactorz[cron]>=0.8.2,<0.9",
+    "wactorz[cron]>=0.8.3,<0.9",
     "anywidget>=0.9,<1",
     "markdown>=3.10",
     "pygments>=2.21",
@@ -175,7 +176,11 @@ addopts = "-ra --strict-markers --strict-config --cov --cov-report=term-missing:
 xfail_strict = true
 # A test's folder is kept only when it fails, to look at: all of them add up, in memory where /tmp is.
 tmp_path_retention_policy = "failed"
-filterwarnings = ["error"]
+filterwarnings = [
+    "error",
+    # asyncssh (wactorz's), as it is imported with cryptography 51 or newer.
+    "ignore:DSA is deprecated",
+]
 
 [tool.coverage.run]
 branch = true
