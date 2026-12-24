@@ -113,7 +113,7 @@ async def test_runs_at_once_each_send_their_own_key(
 @pytest.mark.parametrize("provider", sorted(KEYED))
 def test_each_provider_is_made_with_the_key_given(provider: str) -> None:
     made = with_keys(f" {provider.title()} ", "m", {provider: "theirs"})
-    client = cast("object", vars(made)["client"])
+    client = cast("object", getattr(made, "client", None))
     if provider == "gemini":
         client = cast("object", vars(client)["_api_client"])
     assert vars(client)["api_key"] == "theirs"
@@ -157,7 +157,7 @@ async def test_a_run_closes_its_model_s_connections(
 ) -> None:
     ready = prepare(flow(), llm=provider, model="m", keys={provider: "theirs"})
     assert ready.system is not None
-    client = cast("object", vars(ready.system)["client"])
+    client = cast("object", getattr(ready.system, "client", None))
     client = cast("object", getattr(client, "aio", client))
     closed = list[str]()
     name = "aclose" if provider == "gemini" else "close"
