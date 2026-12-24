@@ -3,6 +3,7 @@
  */
 /** The document as a file, or its exported folder: each saved as the reader's download. */
 import type { JsonObject } from "../flow";
+import { VERSION } from "../version";
 
 /** The file a document is saved as: named for the flow's id, else `flow.waldiez`. */
 export function fileName(doc: JsonObject): string {
@@ -10,9 +11,19 @@ export function fileName(doc: JsonObject): string {
     return `${typeof id === "string" && id !== "" ? id : "flow"}.waldiez`;
 }
 
+/**
+ * ``doc`` as the text of its file, saying which waldiez wrote it (`version`, beside `schema`).
+ * The document itself is not changed: a save is not a step to undo.
+ */
+export function fileText(doc: JsonObject): string {
+    const written = { schema: doc["schema"], version: "", ...doc };
+    written.version = VERSION;
+    return `${JSON.stringify(written, null, 2)}\n`;
+}
+
 /** Saves ``doc`` as the reader's download, as `fileName` names it. */
 export function download(doc: JsonObject): void {
-    saveAs(new Blob([`${JSON.stringify(doc, null, 2)}\n`], { type: "application/json" }), fileName(doc));
+    saveAs(new Blob([fileText(doc)], { type: "application/json" }), fileName(doc));
 }
 
 /**

@@ -1,6 +1,5 @@
 {
   "schema": 1,
-  "version": "0.8.0",
   "id": "team-report",
   "name": "A report by two teams",
   "description": "A director briefs two teams; in each, two specialists write notes and their manager a section; a reviewer may send a section back, and a writer makes the report.",

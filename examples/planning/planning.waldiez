@@ -1,6 +1,5 @@
 {
   "schema": 1,
-  "version": "0.8.0",
   "id": "planning",
   "name": "Planning a report",
   "description": "A planner breaks a report into steps and a person approves the plan; then a model picks who speaks next, a researcher or the writer, until the writer finishes the report.",

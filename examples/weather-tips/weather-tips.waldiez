@@ -1,6 +1,5 @@
 {
   "schema": 1,
-  "version": "0.8.0",
   "id": "weather-tips",
   "name": "Weather travel tips",
   "description": "A place's forecast, fetched before anyone speaks; a safety advisor only when the weather calls for one; and a guide who plans the days around it.",

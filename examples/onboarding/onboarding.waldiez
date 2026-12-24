@@ -1,6 +1,5 @@
 {
   "schema": 1,
-  "version": "0.8.0",
   "id": "onboarding",
   "name": "Customer on-boarding",
   "description": "Three conversations in turn: one asks a new customer's name and location, one their interests, and one engages them with something they will like, using both answers.",

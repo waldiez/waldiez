@@ -17,3 +17,4 @@ export * from "./editor";
 export * from "./flow";
 export * from "./run";
 export * from "./running";
+export { VERSION } from "./version";

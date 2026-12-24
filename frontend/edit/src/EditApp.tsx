@@ -15,6 +15,7 @@
 import {
     downloadExport,
     Editor,
+    fileText,
     RunView,
     useFileDrop,
     useRunning,
@@ -122,11 +123,7 @@ export function EditApp({ api }: EditAppProps): ReactElement {
             savingRef.current = true;
             let version: string;
             try {
-                version = await api.write(
-                    shown.name,
-                    `${JSON.stringify(doc, null, 2)}\n`,
-                    over ?? overRef.current,
-                );
+                version = await api.write(shown.name, fileText(doc), over ?? overRef.current);
             } catch (error: unknown) {
                 const changed = error instanceof ApiError && error.changed;
                 setStatus(changed ? "Not saved" : `Not saved: ${said(error)}`); // a change elsewhere: said below the bar

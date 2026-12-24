@@ -1,6 +1,5 @@
 {
   "schema": 1,
-  "version": "0.8.0",
   "id": "ask-wikipedia",
   "name": "Ask Wikipedia",
   "description": "An assistant that looks things up on Wikipedia before it answers, and takes follow-up questions.",

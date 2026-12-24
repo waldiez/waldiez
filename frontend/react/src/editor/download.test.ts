@@ -3,7 +3,8 @@
  */
 import { saving } from "../../../testing/saving";
 import { defined } from "../../../testing/flows";
-import { downloadExport } from "./download";
+import { VERSION } from "../version";
+import { downloadExport, fileText } from "./download";
 
 test("an exported folder is saved as its zip, with what the exporter warns of", async () => {
     const { saved, done } = saving();
@@ -29,3 +30,13 @@ test.each([null, "a zip", {}, { file: "desk.zip" }, { file: 1, zip: "" }])(
         expect(saved).toEqual([]);
     },
 );
+
+test("a flow's file says which waldiez wrote it, beside its schema", () => {
+    const text = (version: string): string =>
+        `{\n  "schema": 1,\n  "version": "${version}",\n  "id": "desk"\n}\n`;
+    expect(fileText({ schema: 1, id: "desk" })).toBe(text(VERSION));
+    // What an older one said gives way, and the document is left as it was.
+    const doc = { schema: 1, version: "0.8.0", id: "desk" };
+    expect(fileText(doc)).toBe(text(VERSION));
+    expect(doc.version).toBe("0.8.0");
+});

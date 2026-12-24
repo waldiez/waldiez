@@ -1,6 +1,5 @@
 {
   "schema": 1,
-  "version": "0.8.0",
   "id": "autodefense",
   "name": "AutoDefense",
   "description": "A model answers a prompt; analysts judge whether the answer is harmful, and only an answer judged valid is given back. A multi-agent defence against jailbreak attacks.",

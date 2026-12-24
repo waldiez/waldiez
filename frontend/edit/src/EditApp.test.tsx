@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { checkFlow, parseFlow, type RunLink, type RunListener } from "@waldiez/react";
+import { checkFlow, parseFlow, type RunLink, type RunListener, VERSION } from "@waldiez/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
 
@@ -150,7 +150,11 @@ test("a change is saved back into its file; undoing to what was saved is nothing
     expect(status()).toBe("Changes not saved");
     await user.click(save());
     expect(status()).toBe("Saved review.waldiez");
-    expect(JSON.parse(api.written.get("review.waldiez") ?? "")).toMatchObject({ name: "Reviewed" });
+    // The file says which waldiez wrote it, which is no change to save.
+    expect(JSON.parse(api.written.get("review.waldiez") ?? "")).toMatchObject({
+        name: "Reviewed",
+        version: VERSION,
+    });
     expect(save().disabled).toBe(true);
     await user.click(screen.getByRole("button", { name: "Undo" }));
     expect(status()).toBe("Changes not saved");

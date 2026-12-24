@@ -1,6 +1,5 @@
 {
   "schema": 1,
-  "version": "0.8.0",
   "id": "react-search",
   "name": "ReAct: searching the web",
   "description": "A reasoner thinks, searches the web, reads what was found, and goes round again until it can answer.",

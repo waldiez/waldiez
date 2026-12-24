@@ -1,6 +1,5 @@
 {
   "schema": 1,
-  "version": "0.8.0",
   "id": "redundant",
   "name": "Redundant: three approaches, the best kept",
   "description": "A task is solved three times, each in its own conversation and with its own approach; an evaluator compares the three and keeps the best.",

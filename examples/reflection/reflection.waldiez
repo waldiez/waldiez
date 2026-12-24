@@ -1,6 +1,5 @@
 {
   "schema": 1,
-  "version": "0.8.0",
   "id": "reflection",
   "name": "Reflection: a blog post",
   "description": "A writer drafts a blog post; each draft is reviewed by an SEO, a legal and an ethics reviewer, whose notes a meta reviewer sums up for the critic, who sends changes back or approves.",

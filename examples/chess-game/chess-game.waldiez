@@ -1,6 +1,5 @@
 {
   "schema": 1,
-  "version": "0.8.0",
   "id": "chess-game",
   "name": "Chess with tools",
   "description": "Two players look up the legal moves with a tool and pick one; a board, itself a tool, plays it and says whose turn it is.",

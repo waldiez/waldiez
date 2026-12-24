@@ -1,6 +1,5 @@
 {
   "schema": 1,
-  "version": "0.8.0",
   "id": "standup-comedians",
   "name": "Standup comedians",
   "description": "Two comedians trade jokes, each building on the last, until one says they have to go or six jokes are told.",

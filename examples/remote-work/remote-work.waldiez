@@ -1,6 +1,5 @@
 {
   "schema": 1,
-  "version": "0.8.0",
   "id": "remote-work",
   "name": "Remote work request",
   "description": "An employee asks to work remotely: the request is checked against their department's policy, and they approve the email to their manager.",

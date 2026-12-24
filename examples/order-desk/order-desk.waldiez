@@ -1,6 +1,5 @@
 {
   "schema": 1,
-  "version": "0.8.0",
   "id": "order-desk",
   "name": "Order desk",
   "description": "A shop's desk where agents hand a customer to one another: triage, sign-in, orders and returns, each with its own job.",

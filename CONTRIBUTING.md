@@ -71,7 +71,8 @@ model.
 For maintainers. The Python package and `@waldiez/react` are released together, from one tag.
 
 1. Set the version in `waldiez/_version.py`, and as npm writes it in
-   `frontend/react/package.json` (`0.8.0a1` is `0.8.0-alpha.1`). In the
+   `frontend/react/package.json` (`0.8.0a1` is `0.8.0-alpha.1`), and as Python does in
+   `frontend/react/src/version.ts`, which the editor writes into the files it saves. In the
    [changelog](CHANGELOG.md), name `## [Unreleased]` after the version and the day
    (`## [0.8.0a1] - 2027-01-31`), start a new empty `## [Unreleased]` above it, and at the end
    give the version its link and move Unreleased's on:

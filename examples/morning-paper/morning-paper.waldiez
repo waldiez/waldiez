@@ -1,6 +1,5 @@
 {
   "schema": 1,
-  "version": "0.8.0",
   "id": "morning-paper",
   "name": "The morning paper",
   "description": "Every morning: the day's news fetched, written up, checked against its source, and published.",

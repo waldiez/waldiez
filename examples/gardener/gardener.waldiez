@@ -1,6 +1,5 @@
 {
   "schema": 1,
-  "version": "0.8.0",
   "id": "gardener",
   "name": "The gardener and the greenhouse",
   "description": "A gardener asks a wactorz agent how its beds are, has it water the dry ones, and looks again.",

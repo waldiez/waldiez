@@ -1,6 +1,5 @@
 {
   "schema": 1,
-  "version": "0.8.0",
   "id": "purchases",
   "name": "Purchase requests",
   "description": "A request becomes an order: placed at once when it is small, and only with a person's approval when it is not.",

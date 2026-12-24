@@ -1,6 +1,5 @@
 {
   "schema": 1,
-  "version": "0.8.0",
   "id": "research-ideas",
   "name": "Research ideas",
   "description": "A researcher reads the newest papers on a topic, an inventor proposes an idea from them, and a reviewer searches for whether it has been done.",
