@@ -8,6 +8,7 @@ run in a notebook's cell) are imported when first used.
 """
 
 import importlib
+import warnings
 from typing import TYPE_CHECKING, cast
 
 from ._version import __version__
@@ -38,7 +39,11 @@ def __getattr__(name: str) -> object:
     if module is None:
         msg = f"module 'waldiez' has no attribute {name!r}"
         raise AttributeError(msg)
-    value = cast("object", getattr(importlib.import_module(module), name))
+    with warnings.catch_warnings():
+        # asyncssh, which wactorz imports, uses what newer cryptography releases deprecate: nothing
+        # for the reader to do. After the filters they set, which win.
+        warnings.filterwarnings("ignore", module=r"asyncssh\.", append=True)
+        value = cast("object", getattr(importlib.import_module(module), name))
     globals()[name] = value
     return value
 
