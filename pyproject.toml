@@ -178,8 +178,6 @@ xfail_strict = true
 tmp_path_retention_policy = "failed"
 filterwarnings = [
     "error",
-    # asyncssh (wactorz's), as it is imported with cryptography 51 or newer.
-    "ignore:DSA is deprecated",
 ]
 
 [tool.coverage.run]

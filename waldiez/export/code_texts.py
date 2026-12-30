@@ -83,11 +83,9 @@ WORDS: Mapping[EngineName, _Words] = {
 def run_text(flow: Flow, engine: EngineName) -> str:
     """``run.py``: the flow run once, with the folder's ``.env``."""
     on_wactorz = engine == "wactorz"
-    imports = "import os\nimport warnings\n" if on_wactorz else ""
+    imports = "import os\n" if on_wactorz else ""
     only_this = (
         '    _ = os.environ.setdefault("WACTORZ_ENV_FILE", "")  # no .env but this one\n'
-        "    # What asyncssh, which wactorz imports, says of newer cryptography releases.\n"
-        '    warnings.filterwarnings("ignore", module=r"asyncssh\\.", append=True)\n'
         if on_wactorz
         else ""
     )
