@@ -24,6 +24,8 @@ export default defineConfig({
         outDir: "dist",
         emptyOutDir: true,
         sourcemap: true,
+        // What it holds of others' code, whose licences ask for their notices beside it.
+        license: { fileName: "licenses.txt" },
         rolldownOptions: {
             onLog,
             // The libraries in chunks of their own, apart from the page's code: each within

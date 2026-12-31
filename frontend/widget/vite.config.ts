@@ -26,6 +26,8 @@ export default defineConfig({
         // The folder is the Python package's: only the script is replaced.
         emptyOutDir: false,
         sourcemap: false,
+        // What the script holds of others' code, whose licences ask for their notices beside it.
+        license: { fileName: "widget.licenses.txt" },
         // A notebook loads it as one module: all of it minified.
         minify: true,
         rolldownOptions: { output: { minify: true }, onLog },

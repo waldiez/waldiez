@@ -27,6 +27,12 @@ PYTHON = ROOT / "dist" / "python"
 NPM = ROOT / "dist" / "npm"
 #: The frontend's built files, which git does not hold and a wheel without them still installs.
 BUILT = ("waldiez/edit/static/index.html", "waldiez/ext/panel.js", "waldiez/widget.js")
+#: The notices of what those files hold of others' code, which its licences ask for.
+NOTICES = (
+    "waldiez/edit/static/licenses.txt",
+    "waldiez/ext/panel.licenses.txt",
+    "waldiez/widget.licenses.txt",
+)
 SCHEMA = "waldiez/flow/schema/"
 #: The address of a file of the repository, at a branch or a tag.
 IN_REPOSITORY = re.compile(
@@ -69,7 +75,7 @@ def test_the_built_files_are_in_both() -> None:
     with tarfile.open(only(PYTHON, "*.tar.gz")) as sdist:
         in_sdist = {name.split("/", 1)[-1] for name in sdist.getnames()}
     for names in (in_wheel, in_sdist):
-        assert set(BUILT) - names == set()
+        assert {*BUILT, *NOTICES} - names == set()
         assert any(name.startswith(SCHEMA) for name in names)
 
 

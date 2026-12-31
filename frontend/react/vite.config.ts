@@ -24,6 +24,8 @@ export default defineConfig({
                 !id.endsWith("?inline") && external.some(name => id === name || id.startsWith(`${name}/`)),
         },
         sourcemap: true,
+        // What it holds of others' code, whose licences ask for their notices beside it.
+        license: { fileName: "licenses.txt" },
         emptyOutDir: true,
     },
 });

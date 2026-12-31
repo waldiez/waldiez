@@ -21,6 +21,8 @@ export default defineConfig({
         // The folder holds the built page only.
         emptyOutDir: true,
         sourcemap: false,
+        // What the script holds of others' code, whose licences ask for their notices beside it.
+        license: { fileName: "licenses.txt" },
         rolldownOptions: { onLog },
         // React, the canvas library and the live run view are most of the one script; it is
         // loaded once, from this machine.

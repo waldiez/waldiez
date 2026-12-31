@@ -26,6 +26,8 @@ export default defineConfig({
         // The folder is the Python package's: only the script is replaced.
         emptyOutDir: false,
         sourcemap: false,
+        // What the script holds of others' code, whose licences ask for their notices beside it.
+        license: { fileName: "panel.licenses.txt" },
         // A library build is left readable unless told; this one is a page's script, so all of it is minified.
         minify: true,
         rolldownOptions: { output: { minify: true }, onLog },
