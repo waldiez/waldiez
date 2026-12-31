@@ -129,7 +129,7 @@ def export_command(  # noqa: PLR0913, PLR0917  # each is one of the command's op
     """
     try:
         done = export(flow, output, module=module, force=force, engine=engine, agent=agent)
-    except (FlowError, ExportError) as refused:
+    except (FlowError, ExportError, OSError) as refused:
         typer.echo(f"{flow}: not exported: {refused}", err=True)
         raise typer.Exit(1) from None
     what = CODE_FOR[done.engine] if done.module == "" else done.module

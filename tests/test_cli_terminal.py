@@ -14,7 +14,9 @@ import pytest
 from typing_extensions import override
 
 import waldiez.cli.terminal
-from waldiez.cli.terminal import ThreadedLines, read_line
+from tests.conftest import PATIENCE
+from waldiez.cli.terminal import TerminalOperator, ThreadedLines, forget_typed, read_line
+from waldiez.engine.native import Question
 
 
 async def test_a_line_is_read_when_it_is_there(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -137,3 +139,55 @@ asyncio.run(main())
         assert program.stdout is not None
         out = cast("str", program.stdout.read())
         assert out.strip().endswith("timed out")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="there are no such terminals there")
+async def test_what_was_typed_before_a_question_does_not_answer_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import pty  # noqa: PLC0415  # not on Windows
+    import termios  # noqa: PLC0415
+
+    keys, terminal = pty.openpty()
+    question = Question("Pay 900 EUR?", ("yes", "no"), "")
+    with os.fdopen(terminal) as stream:
+        monkeypatch.setattr(sys, "stdin", stream)
+        _ = os.write(keys, b"yes\nyes\n")
+        assert await read_line("") == "yes\n"  # the other is kept, read already or not
+        _ = os.write(keys, b"yes\n")
+        await asyncio.sleep(0.05)
+        asking = asyncio.create_task(TerminalOperator().ask(question))
+        await asyncio.sleep(0.05)
+        assert not asking.done()
+        _ = os.write(keys, b"no\n")
+        async with asyncio.timeout(PATIENCE):
+            assert await asking == "no"
+
+        def gone(*_: object) -> None:
+            raise termios.error
+
+        monkeypatch.setattr(termios, "tcflush", gone)
+        forget_typed()  # nothing to raise: whoever reads next finds it at its end
+    os.close(keys)
+
+
+async def test_on_windows_what_was_typed_before_a_question_is_dropped_too(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class Typed(io.StringIO):
+        @override
+        def isatty(self) -> bool:
+            return True
+
+    typed = Typed("first\nlate\n")
+    monkeypatch.setattr(sys, "stdin", typed)
+    monkeypatch.setattr(sys, "platform", "win32")
+    assert await read_line("") == "first\n"
+    await asyncio.sleep(0.05)  # its thread has read on, to the end
+    forget_typed()
+    assert await read_line("") == ""
+
+
+async def test_what_is_piped_before_a_question_answers_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sys, "stdin", io.StringIO("2\n"))
+    assert await TerminalOperator().ask(Question("Pay?", ("yes", "no"), "")) == "no"

@@ -115,3 +115,11 @@ def test_export_is_for_the_flows_engine_or_the_one_asked_for(tmp_path: Path) -> 
     assert code == 0
     assert "waldiez[ag2]" not in (tmp_path / "out" / "requirements.txt").read_text("utf-8")
     assert "Run it here, from the folder: python run.py" in out
+
+
+def test_a_folder_that_cannot_be_made_is_said(tmp_path: Path) -> None:
+    taken = tmp_path / "taken"
+    _ = taken.write_text("a file")
+    done = CliRunner().invoke(app, ["export", str(REVIEW), "-o", str(taken / "under")])
+    assert (done.exit_code, "not exported: " in done.output) == (1, True)
+    assert "Traceback" not in done.output

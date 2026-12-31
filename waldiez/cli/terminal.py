@@ -83,6 +83,24 @@ async def read_line(prompt: str) -> str:
     return (line + newline).decode(stream.encoding, "replace")
 
 
+def forget_typed() -> None:
+    """Drop what was typed at a terminal before it was asked for: it answers something else.
+
+    What a pipe or a file holds stays: those are answers given ahead.
+    """
+    stream = sys.stdin
+    if not stream.isatty():
+        return
+    _ = _UNREAD.pop(stream, None)
+    if stream in _THREADED:
+        _THREADED[stream].forget()
+    if sys.platform != "win32":
+        import termios  # noqa: PLC0415  # not on Windows
+
+        with suppress(termios.error):  # it has just gone
+            termios.tcflush(stream, termios.TCIFLUSH)
+
+
 #: What was read of a stream past the line asked for: several may arrive at once, and a line
 #: the stream itself held would not wake whoever waits for the next.
 _UNREAD: WeakKeyDictionary[TextIO, bytearray] = WeakKeyDictionary()
@@ -124,6 +142,11 @@ class ThreadedLines:
             finally:
                 with self._lock:
                     self._waiting = None
+
+    def forget(self) -> None:
+        """Drop the lines kept, but for the end."""
+        with self._lock:
+            self._kept = deque(line for line in self._kept if line == "")
 
     def _read(self) -> None:
         line = "\n"
@@ -174,6 +197,7 @@ class TerminalOperator:
 
     async def ask(self, question: Question, /) -> str:
         """The option picked (by number or by name), or the words typed."""
+        forget_typed()  # a line meant for a question whose time ran out, say
         typer.echo("\n".join(question_lines(question)))
         async with asyncio.timeout(question.timeout_s):
             while True:
@@ -265,6 +289,7 @@ __all__ = [
     "TerminalOperator",
     "ThreadedLines",
     "at_pause",
+    "forget_typed",
     "read_line",
     "show",
     "telling",

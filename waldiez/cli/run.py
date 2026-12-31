@@ -15,7 +15,7 @@ answered here. ``agent`` participants then ask the actors that wactorz runs.
 import asyncio
 from collections.abc import Callable
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, NoReturn, cast
+from typing import TYPE_CHECKING, Annotated, NoReturn
 
 import typer
 from wactorz.client import ClientError
@@ -122,7 +122,7 @@ def run(  # noqa: PLR0913, PLR0917  # each is one of the command's options, as t
             stepped=step,
         )
         with telling(as_json=as_json) as tell:
-            _there(flow, _input(given, schema), how, tell, step=step)
+            _there(flow, (given, schema), how, tell, step=step)
         return
     try:
         prepared = prepare(flow, llm=llm, model=model, engine=engine, stepped=step)
@@ -148,9 +148,17 @@ def run(  # noqa: PLR0913, PLR0917  # each is one of the command's options, as t
 
 
 def _there(
-    flow: Path, given: JsonObject, how: Launch, tell: Callable[[JsonObject], None], *, step: bool
+    flow: Path,
+    asked: tuple[str | None, JsonSchema | None],
+    how: Launch,
+    tell: Callable[[JsonObject], None],
+    *,
+    step: bool,
 ) -> None:
-    """The run on a wactorz started for it; exits 1 unless it ends in success."""
+    """The run on a wactorz started for it; exits 1 unless it ends in success.
+
+    ``asked``: the input as it was given, if it was, and the flow's ``input_schema``.
+    """
 
     async def listen(event: JsonObject) -> None:
         tell(event)
@@ -162,13 +170,13 @@ def _there(
 
     following = Following(listen, TerminalOperator(), pause if step else None)
 
-    async def go() -> JsonObject:
+    async def go(given: JsonObject) -> JsonObject:
         async with launched(flow, how) as running:
             return await follow(running, given, following)
 
     try:
         with stopped_as_by_ctrl_c():
-            done = asyncio.run(go())
+            done = asyncio.run(go(_input(*asked)))
     except KeyboardInterrupt:  # wactorz is stopped on the way out
         _interrupted(flow)
     except (FlowError, ExportError, LaunchError) as refused:
@@ -212,9 +220,20 @@ def _asked(schema: JsonSchema) -> JsonObject:
         prop = properties.get(name) if isinstance(properties, dict) else None
         about = prop.get("description") if isinstance(prop, dict) else None
         asking = f"The run's input, {name}" + ("" if not isinstance(about, str) else f" ({about})")
-        line = cast("str", typer.prompt(asking))
+        line = asyncio.run(_typed(f"{asking}: "))
         typed[name] = line if _is_text(prop) else _json_or_text(line)
     return typed
+
+
+async def _typed(prompt: str) -> str:
+    """What is typed at ``prompt``, asked until something is.
+
+    Read as answers are, so that those piped in after it are still there to be read.
+    """
+    while (line := await read_line(prompt)).strip() == "":
+        if line == "":
+            raise NoInputError
+    return line.rstrip("\r\n")
 
 
 def _is_text(prop: "JsonValue") -> bool:

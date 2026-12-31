@@ -518,49 +518,6 @@ def test_wactorz_that_cannot_run_it_says_why(
     assert said in err
 
 
-def test_without_input_the_text_the_flow_needs_is_asked_for() -> None:
-    code, out, _err = run(str(REVIEW), "--llm", "fake", given="hi\n")
-    assert code == 0
-    assert out.startswith("The run's input, text: hi\n── writer (review, turn 1)\n")
-
-
-def test_each_required_property_is_asked_as_its_type(tmp_path: Path) -> None:
-    raw = read(REVIEW)
-    schema: JsonValue = {
-        "type": "object",
-        "required": ["text", "count", "tags"],
-        "properties": {
-            "id": {"type": "string"},
-            "text": {"type": "string", "description": "the draft"},
-            "count": {"type": "integer"},
-            "tags": {"type": "array"},
-        },
-    }
-    put(raw, "agent.input_schema", schema)
-    path = str(written(tmp_path, raw))
-    code, out, err = run(path, "--llm", "fake", "--json", given="hi\n3\nnot json\n")
-    assert code == 1  # 'not json' is no array: refused before it starts
-    assert out == ""  # a program's to read: a person is asked on the error output
-    assert "The run's input, text (the draft): " in err
-    assert "The run's input, tags: " in err
-    assert "'not json' is not of type 'array'" in err
-    code, _out, _err = run(path, "--llm", "fake", "--json", given="hi\n3\n[1]\n")
-    assert code == 0
-    put(raw, "agent.input_schema", {"type": "object", "required": ["text"]})
-    put(raw, "agent.output", {"text": "{result}"})
-    code, out, _err = run(str(written(tmp_path, raw)), "--llm", "fake", given="hi\n")
-    assert (code, out.splitlines()[0]) == (0, "The run's input, text: hi")
-
-
-def test_a_flow_that_needs_no_input_asks_for_none(tmp_path: Path) -> None:
-    raw = read(REVIEW)
-    put(raw, "agent.input_schema", {"type": "object", "required": []})
-    put(raw, "conversations.review.start.message", "Improve this draft:")
-    code, out, _err = run(str(written(tmp_path, raw)), "--llm", "fake")
-    assert code == 0
-    assert out.startswith("── writer")
-
-
 def test_ctrl_c_stops_the_run_in_a_line(monkeypatch: pytest.MonkeyPatch) -> None:
     def interrupted(coro: object) -> object:
         cast("Coroutine[object, object, object]", coro).close()

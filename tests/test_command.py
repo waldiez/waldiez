@@ -109,3 +109,15 @@ def test_the_terminal_is_utf_8_whatever_the_code_page(monkeypatch: pytest.Monkey
     _ = piped.write("── done")
     piped.flush()
     assert piped.buffer.getvalue().decode() == "── done"
+
+
+def test_a_settings_file_that_is_not_text_is_said(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = tmp_path / "settings.env"
+    _ = settings.write_text(f"{NAME}=marked\n", "utf-8-sig")
+    _unset(monkeypatch)
+    assert _ran(monkeypatch, ["edit", "--env-file", str(settings)]) == ["marked"]
+    _ = settings.write_text(f"{NAME}=x\n", "utf-16")
+    with pytest.raises(SystemExit, match=r"settings\.env cannot be read"):
+        _ = _ran(monkeypatch, ["edit", "--env-file", str(settings)])

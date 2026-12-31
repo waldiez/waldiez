@@ -39,7 +39,11 @@ def settings_file(argv: list[str]) -> Path | None:
 def read(path: Path | None, *, whole: bool = True) -> dict[str, str]:
     """The settings in ``path``, or in `HERE` if there is one; not ``whole``: but `LEFT_OUT`."""
     chosen = HERE if path is None else path
-    found = dotenv_values(chosen) if chosen.is_file() else {}
+    try:
+        found = dotenv_values(chosen, encoding="utf-8-sig") if chosen.is_file() else {}
+    except (OSError, UnicodeDecodeError) as problem:
+        msg = f"waldiez: the settings file {chosen} cannot be read: {problem}"
+        raise SystemExit(msg) from None
     left_out = frozenset[str]() if whole or path is not None else LEFT_OUT
     return {k: v for k, v in found.items() if v is not None and k not in left_out}
 
