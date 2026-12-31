@@ -15,7 +15,7 @@ set; with none, wactorz serves the dashboard on a loopback address only (unless
 the deployment says the way in is fenced already), open to whoever reaches it
 there. The flows route reads the actors of this process only: a flow agent
 running on another node is not listed yet. The catalog is kept for `CATALOG_TTL_S`, since listing
-connects to every named server; ``?refresh=1`` lists it again.
+connects to every named server; a ``POST`` lists it again.
 """
 
 import os
@@ -57,6 +57,7 @@ def setup(app: web.Application) -> None:
     """Add the route the tab reads the flows from."""
     _ = app.router.add_get(FLOWS_ROUTE, flows_handler)
     _ = app.router.add_get(TOOLS_ROUTE, tools_handler)
+    _ = app.router.add_post(TOOLS_ROUTE, tools_handler)
     _ = app.router.add_get(POLICY_ROUTE, policy_handler)
     _ = app.router.add_post(EXPORT_ROUTE, export_handler)
     agents.add_routes(app)
@@ -94,8 +95,12 @@ CATALOG = CachedCatalog()
 
 
 async def tools_handler(request: web.Request) -> web.Response:
-    """This runner's tool catalog (`waldiez.tools.catalog.Catalog.to_json`)."""
-    found = await CATALOG.get(refresh=request.query.get("refresh", "") in {"1", "true"})
+    """This runner's tool catalog (`waldiez.tools.catalog.Catalog.to_json`).
+
+    Listed again for a ``POST`` alone, which wactorz takes from its own pages only: it
+    starts every named server, and any page a browser has open can send a ``GET``.
+    """
+    found = await CATALOG.get(refresh=request.method == "POST")
     return web.json_response(found.to_json())
 
 

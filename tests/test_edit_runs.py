@@ -95,6 +95,15 @@ async def test_the_documents_run_is_told_event_by_event_with_its_run_and_number(
     _ = await ws.close()
 
 
+async def test_a_flow_as_large_as_may_be_saved_may_be_run(client: Client) -> None:
+    ws = await socket(client)
+    raw = read(REVIEW)
+    raw["ui"] = {"x-note": "x" * 5_000_000}  # past what aiohttp takes by itself
+    await ws.send_json({"type": "run", "doc": raw, "input": "hi"})
+    assert events(await until(ws, "event", "done"))[-1]["outcome"] == "success"
+    _ = await ws.close()
+
+
 async def test_a_person_is_asked_on_the_page_and_answers_there(client: Client) -> None:
     ws = await socket(client)
     await ws.send_json(

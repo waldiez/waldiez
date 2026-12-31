@@ -355,10 +355,11 @@ async def test_the_route_serves_the_kept_catalog(monkeypatch: pytest.MonkeyPatch
 
     monkeypatch.setattr(CATALOG, "get", get)
     app_ = web.Application()
-    for query in ("", "?refresh=1"):
-        response = await tools_handler(make_mocked_request("GET", TOOLS_ROUTE + query, app=app_))
+    # Any page a browser has open can send a GET, so one never starts the servers again.
+    for method, query in (("GET", ""), ("GET", "?refresh=1"), ("POST", "")):
+        response = await tools_handler(make_mocked_request(method, TOOLS_ROUTE + query, app=app_))
         assert cast("object", json.loads(cast("bytes", response.body))) == SHOWN.to_json()
-    assert asked == [False, True]
+    assert asked == [False, False, True]
     setup(app_)
     paths = [r.resource.canonical for r in app_.router.routes() if r.resource is not None]
     assert TOOLS_ROUTE in paths

@@ -54,7 +54,7 @@ from .files import (
     version_of,
 )
 from .opening import Opening, opened_by_us
-from .runs import SOCKETS, close_sockets, run_socket
+from .runs import LARGEST, SOCKETS, close_sockets, run_socket
 
 #: The page, as ``make build`` writes it into the package.
 STATIC = Path(__file__).parent / "static"
@@ -62,8 +62,6 @@ STATIC = Path(__file__).parent / "static"
 TOKEN_HEADER = "X-Waldiez-Token"  # noqa: S105  # a header's name, not a secret
 #: The run socket's route.
 RUN_ROUTE = "/api/run"
-#: The largest flow taken, in bytes: aiohttp's own limit, 1 MiB, refuses to save a long one.
-LARGEST = 16 * 1024 * 1024
 #: The names a loopback address goes by.
 LOOPBACK = frozenset({"127.0.0.1", "localhost", "::1"})
 
@@ -132,7 +130,9 @@ async def _guard(request: web.Request, handler: Handler) -> web.StreamResponse:
         given = request.headers.get(TOKEN_HEADER, "")
         if request.path == RUN_ROUTE:
             given = request.query.get("token", "")
-        if not hmac.compare_digest(given.encode(), request.app[EDITING].token.encode()):
+        if not hmac.compare_digest(
+            given.encode(errors="replace"), request.app[EDITING].token.encode()
+        ):
             raise web.HTTPForbidden(
                 text="the token is missing or wrong: open the address waldiez edit printed"
             )

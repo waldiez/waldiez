@@ -333,6 +333,9 @@ def _object(text: str) -> JsonObject | None:
     return parsed if isinstance(parsed, dict) else None
 
 
+#: The largest flow taken, in bytes, to save or to run: aiohttp's own limits are 1 and 4 MiB.
+LARGEST = 16 * 1024 * 1024
+
 #: The run sockets open, to be closed when the server stops.
 SOCKETS = web.AppKey("sockets", set[web.WebSocketResponse])
 
@@ -348,7 +351,7 @@ async def close_sockets(app: web.Application) -> None:
 
 async def run_socket(request: web.Request, folder: Path, launch: Launch) -> web.WebSocketResponse:
     """The page's run socket: its messages taken in order, its run stopped when it closes."""
-    socket = web.WebSocketResponse(heartbeat=30)
+    socket = web.WebSocketResponse(heartbeat=30, max_msg_size=LARGEST)
     _ = await socket.prepare(request)
     sockets = request.app[SOCKETS]
     sockets.add(socket)

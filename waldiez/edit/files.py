@@ -15,6 +15,7 @@ import hashlib
 import os
 import re
 import stat
+import sys
 import tempfile
 from pathlib import Path
 
@@ -25,6 +26,8 @@ ANY_VERSION = "*"
 
 #: A flow file's name: not hidden, no folder part, ending in ``.waldiez``.
 NAME = re.compile(r"^(?![.])[^/\\\x00-\x1f]{1,200}\.waldiez$")
+#: What Windows takes for something else than a file of that name: a device, a file's stream.
+NOT_ON_WINDOWS = re.compile(r"^(con|prn|aux|nul|com\d|lpt\d)[ .]|[:*?\"<>|]", re.IGNORECASE)
 
 
 class FolderError(ValueError):
@@ -176,6 +179,8 @@ class Folder:
             # The bytes the page's version is of: as text, Windows would write other line ends.
             with os.fdopen(handle, "wb") as out:
                 _ = out.write(text.encode("utf-8"))
+                out.flush()
+                os.fsync(out.fileno())  # else a power cut could leave the name with nothing in it
             Path(temporary).chmod(_mode_of(target))
             if new:
                 # Linked in only if nothing took the name since: a link never replaces.
@@ -195,7 +200,8 @@ class Folder:
 
     def path(self, name: str) -> Path:
         """Where the file ``name`` is; a name the folder refuses raises `FolderError`."""
-        if NAME.match(name) is None:
+        elsewhere = NOT_ON_WINDOWS.search(name) if sys.platform == "win32" else None
+        if NAME.match(name) is None or elsewhere is not None:
             raise FolderError.bad_name(name)
         path = self.root / name
         if not self._inside(path):
@@ -207,14 +213,23 @@ class Folder:
         return path.resolve().parent == self.root
 
 
+def _umask() -> int:
+    """What the process leaves out of a new file's permissions."""
+    umask = os.umask(0)  # read by setting it: there is no other way to ask
+    _ = os.umask(umask)
+    return umask
+
+
+#: Read once, before any run: a file one makes while it is being read could be written by all.
+_UMASK = _umask()
+
+
 def _mode_of(path: Path) -> int:
     """The permissions of the file at ``path``; for none there, those of a new file."""
     try:
         return stat.S_IMODE(path.stat().st_mode)
     except FileNotFoundError:
-        umask = os.umask(0)  # read by setting it: there is no other way to ask
-        _ = os.umask(umask)
-        return 0o666 & ~umask
+        return 0o666 & ~_UMASK
 
 
 __all__ = ["NAME", "Folder", "FolderError", "NameTakenError", "NoSuchFileError"]

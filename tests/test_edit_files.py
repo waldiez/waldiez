@@ -104,19 +104,33 @@ def test_a_name_taken_while_writing_is_not_replaced(
 GROUP_READS = 0o640
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows itself opens a device")
+def test_a_name_windows_reads_otherwise_is_refused_there(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = Folder(tmp_path)
+    names = ("CON.waldiez", "a:b.waldiez", "lpt1.old.waldiez", "what?.waldiez")
+    monkeypatch.setattr(sys, "platform", "linux")
+    assert [folder.path(name).name for name in names] == [*names]
+    monkeypatch.setattr(sys, "platform", "win32")
+    for name in names:
+        with pytest.raises(FolderError, match="file's name in this folder"):
+            _ = folder.path(name)
+    assert folder.path("console.waldiez").name == "console.waldiez"
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows files have no such modes")
-def test_a_file_keeps_its_permissions_and_a_new_one_gets_a_new_files(tmp_path: Path) -> None:
+def test_a_file_keeps_its_permissions_and_a_new_one_gets_a_new_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     folder = Folder(tmp_path)
     shared = tmp_path / "shared.waldiez"
     _ = shared.write_text("{}")
     shared.chmod(GROUP_READS)
     folder.write("shared.waldiez", '{"id": "s"}')
     assert shared.stat().st_mode & 0o777 == GROUP_READS
-    umask = os.umask(0o027)
-    try:
-        folder.write("new.waldiez", "{}", new=True)
-    finally:
-        _ = os.umask(umask)
+    monkeypatch.setattr("waldiez.edit.files._UMASK", 0o027)
+    folder.write("new.waldiez", "{}", new=True)
     assert (tmp_path / "new.waldiez").stat().st_mode & 0o777 == GROUP_READS
 
 
