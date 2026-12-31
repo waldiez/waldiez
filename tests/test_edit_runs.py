@@ -4,6 +4,7 @@
 import asyncio
 import contextlib
 import json
+import threading
 from collections.abc import AsyncGenerator, AsyncIterator
 from dataclasses import dataclass, field
 from http import HTTPStatus
@@ -24,11 +25,13 @@ from waldiez.engine.debug import Action
 from waldiez.engine.native import Question
 from waldiez.follow import FollowError, Following
 from waldiez.launch import Launch, Launched
+from waldiez.tools import resolve
 
 if TYPE_CHECKING:
     from pydantic import JsonValue
 
-    from waldiez.flow.model import JsonObject
+    from waldiez.engine.tools import Toolset
+    from waldiez.flow.model import Flow, JsonObject
 
 TOKEN = "t"  # noqa: S105  # a test's own token
 #: The writer's draft for every start, and the critic's approval of it (as `test_cli_run`).
@@ -93,6 +96,23 @@ async def test_the_documents_run_is_told_event_by_event_with_its_run_and_number(
     assert len({str(e["run"]) for e in told}) == 1
     assert told[-1]["outcome"] == "success"
     _ = await ws.close()
+
+
+async def test_its_tools_are_imported_off_the_servers_loop(
+    client: Client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    here: list[bool] = []
+
+    def importing(flow: "Flow", *, folder: Path) -> dict[str, "Toolset"]:
+        here.append(threading.current_thread() is threading.main_thread())
+        return resolve(flow, folder=folder)
+
+    monkeypatch.setattr("waldiez.local.resolve", importing)
+    ws = await socket(client)
+    await ws.send_json({"type": "run", "doc": read(REVIEW), "input": "hi"})
+    _ = await until(ws, "event", "done")
+    _ = await ws.close()
+    assert here == [False]
 
 
 async def test_a_flow_as_large_as_may_be_saved_may_be_run(client: Client) -> None:

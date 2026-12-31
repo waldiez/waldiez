@@ -28,6 +28,7 @@ Routes:
   token as ``?token=``.
 """
 
+import asyncio
 import hmac
 import os
 from collections.abc import Awaitable, Callable, Mapping
@@ -214,7 +215,7 @@ async def _export(request: web.Request) -> web.Response:
     if not isinstance(document, dict):
         raise web.HTTPBadRequest(text="the body is a flow, as JSON")
     try:
-        made = zipped(document, origin=request.app[EDITING].folder.root)
+        made = await asyncio.to_thread(zipped, document, origin=request.app[EDITING].folder.root)
     except (FlowError, ExportError) as problem:
         raise web.HTTPUnprocessableEntity(text=str(problem)) from None
     return web.json_response(made.to_json())

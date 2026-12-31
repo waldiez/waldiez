@@ -15,6 +15,7 @@ none here. Such a flow runs exported, or on wactorz (``waldiez run --wactorz``).
 Nothing is kept: a run here is never resumed or recorded.
 """
 
+import asyncio
 import os
 import random
 from collections.abc import Awaitable, Callable, Mapping
@@ -136,6 +137,8 @@ class LocalRun:
     calls: list[str] = field(default_factory=list[str])
     #: The engine that runs it (`waldiez.engine.engines.engine_of`).
     engine: EngineName = DEFAULT_ENGINE
+    #: Whether its tools are imported in a thread: this process serves others meanwhile.
+    serving: bool = False
 
 
 def prepare(  # noqa: PLR0913  # each is one of the run's settings, given by name but the first
@@ -269,7 +272,10 @@ async def _run(
 ) -> FlowOutcome:
     flow = run.flow
     check_input(run, given)
-    tools = resolve(flow, folder=run.folder)
+    if run.serving:
+        tools = await asyncio.to_thread(resolve, flow, folder=run.folder)
+    else:
+        tools = resolve(flow, folder=run.folder)
 
     models = {mid: scripted(made) for mid, made in run.models.items()}
 

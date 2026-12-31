@@ -246,7 +246,11 @@ class Session:
         self.steered = None if stepper is None else Here(stepper)
         try:
             _ = await run_local(
-                prepared, asked.given, listener=listen, operator=self, debugger=stepper
+                replace(prepared, serving=True),
+                asked.given,
+                listener=listen,
+                operator=self,
+                debugger=stepper,
             )
         except InvalidInputError as refused:
             await self._refuse(f"the input does not fit the flow: {refused}")

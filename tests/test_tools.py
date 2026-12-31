@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """A flow's tools: functions described to a model and called, and where they come from."""
 
+import asyncio
 import sys
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -276,6 +277,23 @@ def write(folder: Path, files: Mapping[str, str]) -> Path:
         path.parent.mkdir(parents=True, exist_ok=True)
         _ = path.write_text(text, "utf-8")
     return folder
+
+
+async def test_two_at_once_import_one_after_the_other(tmp_path: Path) -> None:
+    log = tmp_path / "log"
+    source = (
+        "import time\nfrom pathlib import Path\n"
+        f"with Path({str(log)!r}).open('a') as log:\n"
+        "    print('in', file=log, flush=True)\n    time.sleep(0.05)\n"
+        "    print('out', file=log)\n"
+        "def ping() -> str:\n    return 'pong'\n"
+    )
+    folder = write(tmp_path / "flow", {"slow.py": source})
+    flow = with_tools({"ping": {"kind": "module", "ref": "slow:ping"}})
+    both = [asyncio.to_thread(resolve, flow, folder=folder) for _ in range(2)]
+    for made in await asyncio.gather(*both):
+        assert await made["ping"].call("ping", {}) == "pong"
+    assert log.read_text("utf-8").split() == ["in", "out", "in", "out"]
 
 
 async def test_a_module_tool_is_imported_from_the_flow_folder(tmp_path: Path) -> None:

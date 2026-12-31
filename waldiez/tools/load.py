@@ -27,6 +27,7 @@ import importlib
 import importlib.machinery
 import importlib.util
 import sys
+import threading
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import replace
@@ -72,6 +73,11 @@ class EntryPoint(Protocol):
 EntryPoints = Callable[[str], Iterable[EntryPoint]]
 
 
+#: One `resolve` at a time: each forgets a folder's modules and imports them again, and two at
+#: once (an export and a run, in threads of their own) would forget each other's half-way.
+_IMPORTING = threading.RLock()
+
+
 def resolve(
     flow: Flow,
     *,
@@ -86,10 +92,15 @@ def resolve(
     the deployment's MCP servers; by default, those ``WALDIEZ_MCP_SERVERS``
     lists. Raises `FlowError` listing every tool that cannot be made.
     """
+    with _IMPORTING:
+        return _resolved(flow, folder, _Registry(entry_points), _Deployment(named))
+
+
+def _resolved(
+    flow: Flow, folder: Path | None, registry: "_Registry", deployment: "_Deployment"
+) -> dict[str, Toolset]:
     problems: list[Problem] = []
     made: dict[str, Toolset] = {}
-    registry = _Registry(entry_points)
-    deployment = _Deployment(named)
     modules = None if folder is None else _Modules(folder)
     shared = _shared(flow)
     whole: dict[_ServerKey, McpToolset] = {}

@@ -103,3 +103,6 @@ async def test_the_tab_exports_a_document_but_for_files_it_does_not_have(
         assert str(said).startswith("its tools count are Python files beside the flow")
         unflowed = await client.post(EXPORT_ROUTE, json={"schema": 1})
         assert unflowed.status == HTTPStatus.UNPROCESSABLE_ENTITY
+        large = await client.post(EXPORT_ROUTE, data=io.BytesIO(b" " * (2 * 1024 * 1024)))
+        assert large.status == HTTPStatus.REQUEST_ENTITY_TOO_LARGE
+        assert "`waldiez export`" in str(cast("JsonObject", await large.json())["error"])
