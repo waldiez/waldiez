@@ -25,6 +25,7 @@ from wactorz.client import (
     Frame,
     NotFoundError,
     NotOfferedError,
+    RejectedError,
 )
 from wactorz.client import Question as AskedQuestion
 
@@ -45,6 +46,11 @@ class FollowError(RuntimeError):
     def lost(cls) -> "FollowError":
         """The socket went, or fell behind: events were missed."""
         return cls("lost the run's events: wactorz's socket closed or fell behind")
+
+    @classmethod
+    def no_broker(cls) -> "FollowError":
+        """The dashboard lost the broker the events come by."""
+        return cls("lost the run's events: wactorz lost its MQTT broker")
 
 
 #: Told each of the run's events, as the agent publishes it.
@@ -139,6 +145,10 @@ async def _events(
         frame = await anext(frames)  # a socket that fails raises the client's error
         if isinstance(frame, Disconnected | Dropped):
             raise FollowError.lost()
+        if isinstance(frame, Frame) and frame.type == "mqtt_status":
+            if frame.raw.get("connected") is False:
+                raise FollowError.no_broker()  # what is published now is not sent again
+            continue
         if not isinstance(frame, Frame) or frame.type != "server_event":
             continue
         payload = cast("JsonValue", frame.raw.get("payload"))
@@ -172,8 +182,7 @@ async def _answer(client: Client, run: str, how: Following) -> NoReturn:
             asked.add(question.id)
             answer = await _while_open(client, run, question, how)
             if answer is not None:
-                with contextlib.suppress(ClientError):
-                    await _send(client, question, answer)
+                await _deliver(client, run, question, answer, how.questions_every_s)
         await asyncio.sleep(how.questions_every_s)
 
 
@@ -202,6 +211,24 @@ async def _while_open(
     finally:
         _ = answering.cancel()  # withdrawn from the person, if still asked
         _ = await asyncio.gather(answering, return_exceptions=True)
+
+
+async def _deliver(
+    client: Client, run: str, question: AskedQuestion, answer: str, every_s: float
+) -> None:
+    """Send ``answer``, again and again while it cannot be and ``question`` is still open."""
+    while True:
+        try:
+            await _send(client, question, answer)
+        except (NotFoundError, RejectedError):
+            return  # answered elsewhere, or closed, meanwhile
+        except ClientError:
+            await asyncio.sleep(every_s)
+        else:
+            return
+        listed = await _open(client, run)
+        if listed is not None and all(open_.id != question.id for open_ in listed):
+            return
 
 
 def _question(asked: AskedQuestion) -> Question:

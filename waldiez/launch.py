@@ -269,9 +269,8 @@ async def launched(
     if how.stepped and not on_core(chosen):
         raise LaunchError.unstepped(chosen)
     agent = flow.agent.name
-    if flow.agent.schedule is not None:
-        origin = _folder_of(source, origin)
-        source = _unscheduled(flow)
+    origin = _folder_of(source, origin)
+    source = _on_its_own(flow)
     state = Path(tempfile.mkdtemp(prefix="waldiez-run-"))
     try:
         exported = export(source, state / "agent", origin=origin, engine=how.engine, agent=True)
@@ -322,12 +321,16 @@ def _folder_of(source: Path | JsonObject, origin: Path | None) -> Path | None:
     return source.resolve().parent if isinstance(source, Path) else origin
 
 
-def _unscheduled(flow: Flow) -> JsonObject:
-    """The flow's document without its schedule."""
+def _on_its_own(flow: Flow) -> JsonObject:
+    """The flow's document without what others start it by, or hear from it: it is one run.
+
+    Its topics are the deployed agent's, on the same broker: left in, the guest would
+    answer each message meant for that one, and publish a trial's output as its own.
+    """
     document = flow.to_json()
     agent = cast("JsonObject", document["agent"])
-    del agent["schedule"]
-    _ = agent.pop("schedule_input", None)
+    for key in ("schedule", "schedule_input", "subscribes", "publishes"):
+        _ = agent.pop(key, None)
     return document
 
 

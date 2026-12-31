@@ -44,6 +44,8 @@ class Dashboard:
     failed_listings: int = 0
     #: The status an answer gets (a question closed meanwhile: 404).
     answered_status: int = 200
+    #: How many answers cannot be sent on before one can (the broker is away).
+    unsent: int = 0
     #: Whether the stepped run is over by the time it is told something.
     gone: bool = False
     #: What a run that is over is answered with, when not as the debug route says it.
@@ -109,6 +111,9 @@ class Dashboard:
         return web.json_response({"open": self.questions, "answered": []})
 
     async def answer(self, request: web.Request) -> web.Response:
+        if self.unsent > 0:
+            self.unsent -= 1
+            return web.json_response({"error": "could not be sent"}, status=503)
         self.answers.append(cast("JsonValue", await request.json()))
         if len(self.answers) == len(self.questions) - 1:  # all but the other run's
             self.event("r1", {"event": "done", "outcome": "success"})
@@ -237,6 +242,22 @@ async def test_losing_the_socket_loses_the_run(dashboard: tuple[Dashboard, Launc
     board, running = dashboard
     board.frames.put_nowait(None)  # the socket closes after the snapshot
     with pytest.raises(FollowError, match="socket closed"):
+        _ = await follow(running, {}, heard()[1])
+
+
+async def test_a_broker_that_is_there_is_no_loss(
+    dashboard: tuple[Dashboard, Launched],
+) -> None:
+    board, running = dashboard
+    board.frames.put_nowait({"type": "mqtt_status", "connected": True})
+    board.event("r1", {"event": "done", "outcome": "success"})
+    assert (await follow(running, {}, heard()[1]))["outcome"] == "success"
+
+
+async def test_losing_the_broker_loses_the_run(dashboard: tuple[Dashboard, Launched]) -> None:
+    board, running = dashboard
+    board.frames.put_nowait({"type": "mqtt_status", "connected": False})
+    with pytest.raises(FollowError, match="lost its MQTT broker"):
         _ = await follow(running, {}, heard()[1])
 
 

@@ -124,3 +124,37 @@ async def test_a_person_side_that_fails_ends_the_follow_with_its_error(
     how.operator = Gone()
     with pytest.raises(EOFError):
         _ = await follow(running, {}, how)
+
+
+async def test_an_answer_that_cannot_be_sent_is_sent_again(
+    dashboard: tuple[Dashboard, Launched],
+) -> None:
+    board, running = dashboard
+    board.unsent = 3
+    board.questions = [asked("r1", 2, "Why?"), asked("r0", 2, "x")]
+    _events, how = heard()
+    person = Person(["because"])
+    how.operator = person
+    assert (await follow(running, {}, how))["outcome"] == "success"
+    assert board.answers == [{"text": "because"}]
+    assert len(person.asked) == 1
+
+
+async def test_an_answer_that_cannot_be_sent_is_let_go_once_its_question_is_closed(
+    dashboard: tuple[Dashboard, Launched],
+) -> None:
+    board, running = dashboard
+    board.unsent = 1_000_000
+    board.questions = [asked("r1", 2, "Why?")]
+
+    def listed() -> None:
+        if board.unsent < 1_000_000 - 2:
+            if board.questions == []:
+                board.event("r1", {"event": "done", "outcome": "success"})
+            board.questions = []
+
+    board.on_listed = listed
+    _events, how = heard()
+    how.operator = Person(["because"])
+    assert (await follow(running, {}, how))["outcome"] == "success"
+    assert board.answers == []
