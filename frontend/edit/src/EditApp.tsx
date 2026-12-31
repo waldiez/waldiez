@@ -17,6 +17,7 @@ import {
     downloadExport,
     Editor,
     fileText,
+    letterOf,
     RunView,
     useFileDrop,
     useRunning,
@@ -475,13 +476,24 @@ function taken(flag: { current: boolean }): boolean {
     return was;
 }
 
+/** Has the field being typed in take what leaving it does (an id follows its name), and goes back to it. */
+function leaveField(): void {
+    const held = document.activeElement;
+    if (held instanceof HTMLElement && held !== document.body) {
+        held.blur();
+        held.focus();
+    }
+}
+
 /** Ctrl+S (Cmd+S) saves, wherever the focus is. */
 function useSaveKey(save: () => Promise<void>): void {
     useEffect(() => {
         const pressed = (event: KeyboardEvent): void => {
-            if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+            if ((event.ctrlKey || event.metaKey) && letterOf(event) === "s") {
                 event.preventDefault();
-                void save();
+                leaveField();
+                // Once the page has drawn what leaving the field changed, and told of it.
+                void Promise.resolve().then(() => save());
             }
         };
         window.addEventListener("keydown", pressed);

@@ -87,6 +87,24 @@ test("Ctrl+S saves too, and a save the server refuses says why", async () => {
     expect(status()).toBe("Saved review.waldiez");
 });
 
+test("Ctrl+S while a name is typed saves the id that follows it, whatever the keyboard's language", async () => {
+    const user = userEvent.setup();
+    const api = new Memory({ "review.waldiez": review });
+    render(<EditApp api={api} />);
+    await screen.findByRole("heading", { name: "Draft review" });
+    await user.click(screen.getByRole("button", { name: "+ llm" }));
+    const name = screen.getByLabelText<HTMLInputElement>("Name");
+    await user.clear(name);
+    await user.type(name, "Fact checker");
+    await act(async () => {
+        fireEvent.keyDown(name, { key: "\u03c3", code: "KeyS", ctrlKey: true });
+        await new Promise(resolve => setTimeout(resolve, 0));
+    });
+    const saved = JSON.parse(api.written.get("review.waldiez") ?? "") as { participants: object };
+    expect(Object.keys(saved.participants)).toContain("fact-checker");
+    expect(document.activeElement).toBe(screen.getByLabelText("Name"));
+});
+
 test("a refused save is said while there is nothing else to say", async () => {
     const user = userEvent.setup();
     const api = new Memory({}, { opened: "fresh.waldiez" });
