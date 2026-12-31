@@ -7,7 +7,7 @@
 # registry: podman assumes none.
 
 # At build time only: it turns uv.lock into the list the install checks every package against.
-FROM ghcr.io/astral-sh/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af AS uv
+FROM ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f AS uv
 
 # The editor's page, the dashboard tab and the notebook view, written into waldiez/.
 FROM docker.io/oven/bun:1.5.0-slim@sha256:87bb0c95059d336a4f0eeb75385e4035a6027e7323ac0d91587c2fa83e44123d AS pages
@@ -19,7 +19,7 @@ COPY waldiez/ waldiez/
 WORKDIR /src/frontend
 RUN bun install --frozen-lockfile && bun run build
 
-FROM docker.io/library/python:3.14-slim@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e AS python
+FROM docker.io/library/python:3.14-slim@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0 AS python
 
 # The package, built with the backend uv.lock pins: nothing is taken that it has no hash for.
 FROM python AS wheel

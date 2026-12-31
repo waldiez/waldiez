@@ -43,10 +43,10 @@ jobs:
           git merge-base --is-ancestor HEAD origin/main || git merge-base --is-ancestor HEAD origin/dev \
             || { echo "::error::$GITHUB_REF_NAME is on neither main nor dev"; exit 1; }
       # Nothing restored from a cache may end up in what is published.
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.13"
-          version: "0.13.13" # the Containerfile's
+          version: "0.14.0" # the Containerfile's
           enable-cache: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
