@@ -37,7 +37,7 @@ dependencies = [
     # Reads `agent.requires.packages` as requirements on the data path.
     "packaging>=24.0",
     # `override` before Python 3.12.
-    "typing-extensions>=4.12",
+    "typing-extensions>=4.14.1",
     # The dashboard tab's route (waldiez.ext); wactorz's web server. wactorz 0.8.3 asks for
     # 3.13.3, on which it cannot be imported.
     "aiohttp>=3.14",

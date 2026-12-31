@@ -4709,7 +4709,7 @@ requires-dist = [
     { name = "typer", specifier = ">=0.29,<1" },
     { name = "types-jsonschema", marker = "extra == 'dev'", specifier = ">=4.23" },
     { name = "types-markdown", marker = "extra == 'dev'", specifier = ">=3.10" },
-    { name = "typing-extensions", specifier = ">=4.12" },
+    { name = "typing-extensions", specifier = ">=4.14.1" },
     { name = "wactorz", specifier = ">=0.8.3,<0.9" },
     { name = "wactorz", extras = ["anthropic"], marker = "extra == 'all'", specifier = ">=0.8.3,<0.9" },
     { name = "wactorz", extras = ["anthropic"], marker = "extra == 'anthropic'", specifier = ">=0.8.3,<0.9" },
