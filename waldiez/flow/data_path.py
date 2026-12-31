@@ -78,13 +78,17 @@ def worst_turns(flow: Flow) -> dict[str, int]:
     After each of its turns, a conversation's routing runs one target, which may
     start sub-conversations (one, then its ``return_to``'s). So at most it takes
     its turn cap, and that many times every sub-conversation it can start. The
-    loader refuses conversations that call each other in a cycle, so it ends.
+    loader refuses conversations that call each other in a cycle, and ids there are not:
+    here they count as nothing, so that is what is said of the flow.
     """
     found: dict[str, int] = {}
 
     def worst(cid: str) -> int:
+        conv = flow.conversations.get(cid)
+        if conv is None:
+            return 0
         if cid not in found:
-            conv = flow.conversations[cid]
+            found[cid] = 0
             subs = sum(
                 worst(t.conversation) for _at, t in conv.targets() if isinstance(t, ToConversation)
             )
@@ -101,8 +105,11 @@ def nesting(flow: Flow) -> dict[str, int]:
     found: dict[str, int] = {}
 
     def depth(cid: str) -> int:
+        conv = flow.conversations.get(cid)
+        if conv is None:
+            return 0
         if cid not in found:
-            conv = flow.conversations[cid]
+            found[cid] = 0
             below = [
                 depth(t.conversation) for _at, t in conv.targets() if isinstance(t, ToConversation)
             ]
@@ -129,7 +136,7 @@ def _run_turn_refusals(flow: Flow, policy: DataPathPolicy) -> Iterator[Problem]:
             )
         return
     worst = worst_turns(flow)
-    total = sum(worst[cid] for cid in flow.agent.sequence)
+    total = sum(worst.get(cid, 0) for cid in flow.agent.sequence)
     if total > policy.max_run_turns:
         yield Problem(
             "/agent",
@@ -148,7 +155,7 @@ def _cap_refusals(flow: Flow, policy: DataPathPolicy) -> Iterator[Problem]:
     sequence = flow.agent.sequence
     depths = nesting(flow)
     for i, cid in enumerate(sequence):
-        if depths[cid] > policy.max_depth:
+        if depths.get(cid, 0) > policy.max_depth:
             yield Problem(
                 "/agent/entry" if i == 0 else f"/agent/then/{i - 1}",
                 f"sub-conversations nest {depths[cid]} deep below {cid!r},"

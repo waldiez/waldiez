@@ -238,3 +238,21 @@ def test_each_conversation_of_the_sequence_is_judged_where_it_is_named() -> None
     put(flow, "agent.then", ["c0"])
     found = data_problems(flow, DataPathPolicy(max_run_turns=1000))
     assert [f.split(":")[0] for f in found] == ["/agent/then/0"]
+
+
+def test_a_wrong_or_circular_conversation_is_said_as_for_an_export(review: JsonObject) -> None:
+    put(review, "conversations.review.max_turns", 1000)
+    call: JsonObject = {"kind": "conversation", "conversation": "nope"}
+    put(review, "conversations.review.routing.default", call)
+    put(review, "agent.then", ["gone"])
+    with pytest.raises(FlowError) as caught:
+        _ = waldiez.load(review, path="data")
+    found = "\n".join(messages(caught.value))
+    assert "no conversation 'nope'" in found
+    assert "no conversation 'gone'" in found
+    assert "1000 turns, more than the" in found
+    put(review, "agent.then", [])
+    call["conversation"] = "review"
+    put(review, "conversations.review.routing.default", call)
+    with pytest.raises(FlowError, match=r"cycle|itself"):
+        _ = waldiez.load(review, path="data")
