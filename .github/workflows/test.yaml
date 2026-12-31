@@ -71,7 +71,10 @@ jobs:
       - run: uv sync --locked --extra dev --extra e2e
       - run: bun install --frozen-lockfile
         working-directory: frontend
-      - run: uv run --no-sync pytest --no-cov
+      # The Mac is at times ten times slower than the others: a test's limit is for one that hangs.
+      - run: uv run --no-sync pytest --no-cov -o faulthandler_timeout=170
+        env:
+          PYTEST_TIMEOUT: "180"
       - run: make package-check
 
   package:

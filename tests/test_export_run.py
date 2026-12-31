@@ -14,7 +14,7 @@ import pytest
 from typer.testing import CliRunner
 
 import waldiez.command
-from tests.conftest import put, read
+from tests.conftest import PROGRAM_S, put, read
 from tests.test_agent import REVIEW
 from waldiez.cli import app
 from waldiez.command import run_exported
@@ -74,7 +74,7 @@ def test_run_py_runs_the_flow_from_anywhere(tmp_path: Path) -> None:
         capture_output=True,
         text=True,
         check=False,
-        timeout=50,
+        timeout=PROGRAM_S,
     )
     assert ran.returncode == 0, ran.stderr
     last = cast("JsonObject", json.loads(ran.stdout.splitlines()[-1]))

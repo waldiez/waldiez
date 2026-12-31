@@ -7,6 +7,7 @@ list items by index), so a test reads as the change it makes to a file.
 
 import copy
 import json
+import os
 import time
 from pathlib import Path
 from typing import ClassVar, cast
@@ -26,6 +27,9 @@ CONFORMANCE = sorted((HERE / "conformance").glob("*.json"))
 #: runner), under pytest-timeout's limit.
 PATIENCE = 30.0
 
+#: How long a program a test started may take: under the test's own limit (longer where CI's
+#: machines are slow, `PYTEST_TIMEOUT`), so that where it was is said.
+PROGRAM_S = float(os.environ.get("PYTEST_TIMEOUT", "60")) - 5
 #: What a program a test started was doing, when it ended over `SLOW_S` into the test: told
 #: at the end.
 SLOW: list[str] = []

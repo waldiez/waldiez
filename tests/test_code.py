@@ -23,7 +23,7 @@ from wactorz.config import CONFIG
 
 import waldiez
 from tests.ag2_scripted import scripted
-from tests.conftest import BEGAN, HERE, SLOW, SLOW_S, obj, put, read
+from tests.conftest import BEGAN, HERE, PROGRAM_S, SLOW, SLOW_S, obj, put, read
 from tests.flow_code import CODE, Code
 from tests.test_ag2 import PERSON, doc
 from tests.test_agent import REVIEW
@@ -176,7 +176,7 @@ def run_py(
             input=typed,
             env=kept,
             cwd=folder.parent,
-            timeout=55,  # before the test's own limit, so that where it was is said
+            timeout=PROGRAM_S,
             check=False,
         )
     finally:
