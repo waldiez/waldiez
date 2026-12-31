@@ -15,7 +15,7 @@ from aiohttp.test_utils import TestServer
 
 from scripts.notebooks import EXAMPLES
 from tests.ag2_scripted import Line, People, scripted
-from tests.conftest import obj, read
+from tests.conftest import PATIENCE, obj, read
 from tests.test_example_tools import tools_of
 from waldiez.engine.tools import ToolError, Toolset
 from waldiez.tools.function import FunctionTool
@@ -32,6 +32,7 @@ case "$1" in
          cat > "$0.image" ;;
   run) if [ -e "$0.stopped" ]; then echo "no such image" >&2; exit 125; fi
        if [ -e "$0.slow" ]; then exec sleep 30; fi
+       if [ -e "$0.endless" ]; then exec yes; fi
        for last; do :; done; exec "{python}" -c "$last" ;;
 esac
 """
@@ -57,7 +58,7 @@ def made_from(docker: Path) -> str:
 
 
 def now(docker: Path, state: str) -> None:
-    """Have docker be ``broken``, ``stopped`` or ``slow`` from now on."""
+    """Have docker be ``broken``, ``stopped``, ``slow`` or ``endless`` from now on."""
     Path(f"{docker}.{state}").touch()
 
 
@@ -201,6 +202,20 @@ async def test_a_container_that_prints_too_much_is_stopped(
     given = {"code": DRAWS, "csv": "", "answer": "run"}
     assert await tool.call("draw", {**given}) == {"problem": "it sent back too much", "chart": ""}
     assert logged(docker)[-1].startswith("kill waldiez-")
+
+
+async def test_containers_that_print_without_end_are_stopped_at_once(
+    docker: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    now(docker, "endless")
+    tool = sandbox()
+    assert isinstance(tool, FunctionTool)
+    monkeypatch.setattr(sys.modules[tool.function.__module__], "MOST", 10**6)
+    given = {"code": DRAWS, "csv": "", "answer": "run"}
+    # Several, as whether anything is left unread when one is stopped is a matter of time.
+    async with asyncio.timeout(PATIENCE):
+        ended = await asyncio.gather(*(tool.call("draw", {**given}) for _ in range(8)))
+    assert ended == [{"problem": "it sent back too much", "chart": ""}] * 8
 
 
 async def test_a_container_is_stopped_with_its_run(docker: Path) -> None:

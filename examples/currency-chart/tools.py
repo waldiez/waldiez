@@ -199,13 +199,17 @@ async def _run(*command: str, given: str = "") -> tuple[int, str, str]:
     process = await asyncio.create_subprocess_exec(*command, stdin=pipe, stdout=pipe, stderr=pipe)
     try:
         _, said, problem = await asyncio.gather(
-            _give(process.stdin, given), _read(process.stdout), _read(process.stderr)
+            _give(process.stdin, given),
+            _read(process.stdout, process),
+            _read(process.stderr, process),
         )
         status = await process.wait()
     finally:
         if process.returncode is None:
             process.kill()
-            _ = await process.wait()
+            _ = await process.communicate()  # `wait` alone may wait for ever on what is unread
+    if max(len(said), len(problem)) > MOST:
+        raise TooMuchError
     return status, said.decode(errors="replace"), problem.decode(errors="replace")
 
 
@@ -219,13 +223,16 @@ async def _give(stream: asyncio.StreamWriter | None, given: str) -> None:
         stream.close()
 
 
-async def _read(stream: asyncio.StreamReader | None) -> bytes:
-    """All a program prints, up to `MOST`."""
+async def _read(stream: asyncio.StreamReader | None, process: asyncio.subprocess.Process) -> bytes:
+    """All a program prints; past `MOST` it is stopped, and what is left is read and dropped."""
     said = bytearray()
     while stream is not None and (chunk := await stream.read(65536)) != b"":
+        if len(said) > MOST:
+            continue
         said += chunk
         if len(said) > MOST:
-            raise TooMuchError
+            with contextlib.suppress(ProcessLookupError):  # it ended by itself
+                process.kill()
     return bytes(said)
 
 
