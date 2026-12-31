@@ -127,6 +127,48 @@ def test_every_link_of_a_release_s_pages_leads_somewhere(page: Callable[[], str]
     assert [link for link in links if broken(link)] == []
 
 
+@pytest.mark.parametrize("module", ["nodenext", "esnext"])
+def test_the_library_s_types_are_found_by_every_way_of_resolving(
+    module: str, tmp_path: Path
+) -> None:
+    modules = ROOT / "frontend" / "node_modules"
+    package = tmp_path / "node_modules" / "@waldiez"
+    package.mkdir(parents=True)
+    with tarfile.open(only(NPM, "*.tgz")) as packed:
+        packed.extractall(package, filter="data")
+    _ = (package / "package").rename(package / "react")
+    for name in ("@types", "react"):
+        beside = modules if (modules / name).exists() else ROOT / "frontend/react/node_modules"
+        (tmp_path / "node_modules" / name).symlink_to(beside / name)
+    # Were a type not found, it would be `any`, which takes a number for a flow.
+    _ = (tmp_path / "uses.mts").write_text(
+        """import { Editor, parseFlowText, readJson } from "@waldiez/react";
+import type { EditorProps, Flow } from "@waldiez/react";
+const parsed = parseFlowText("{}");
+export const flow: Flow | undefined = parsed.ok ? parsed.flow : undefined;
+export const props: EditorProps = { doc: {} };
+// @ts-expect-error
+export const wrong: Flow = 1;
+// @ts-expect-error
+export const worse: number = Editor;
+export const read: unknown = readJson("1");
+""",
+        "utf-8",
+    )
+    resolution = "nodenext" if module == "nodenext" else "bundler"
+    options = ["--noEmit", "--strict", "--target", "es2022", "--jsx", "react-jsx", "--types", ""]
+    tsc = [str(modules / ".bin" / "tsc"), *options, "--skipLibCheck"]
+    ran = subprocess.run(
+        [*tsc, "--module", module, "--moduleResolution", resolution, "uses.mts"],
+        cwd=tmp_path,
+        check=False,
+        capture_output=True,
+        encoding="utf-8",
+    )
+    assert ran.stdout == ""
+    assert ran.returncode == 0
+
+
 def test_the_command_runs_and_says_nothing_else(installed: Path, tmp_path: Path) -> None:
     assert said(installed / "waldiez", "--version", cwd=tmp_path) == (
         f"waldiez {__version__}\n",

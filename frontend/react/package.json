@@ -33,7 +33,7 @@
     }
   },
   "scripts": {
-    "build": "vite build && tsc -p tsconfig.build.json",
+    "build": "vite build && tsc -p tsconfig.build.json && bun ../scripts/declarations.ts dist",
     "docs": "typedoc"
   },
   "peerDependencies": {
