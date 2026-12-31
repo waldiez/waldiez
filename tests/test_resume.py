@@ -114,6 +114,7 @@ def agent_of(cls: type[FlowAgent], *, model: bool = True) -> FlowAgent:
     provider = FakeProvider(script=SCRIPT) if model else None
     actor = plugin_from(cls).build(llm_provider=provider, mixin=Operated)
     assert isinstance(actor, FlowAgent)
+    actor.ready = True  # as one started, its tools having nothing to open
     return actor
 
 
@@ -381,7 +382,7 @@ async def test_an_agent_starts_by_resuming_its_runs(monkeypatch: pytest.MonkeyPa
     agent = agent_of(approval())
     resumed: list[str] = []
 
-    def resume() -> list[str]:
+    def resume(_kept: object) -> list[str]:
         resumed.append("yes")
         return []
 
@@ -482,6 +483,7 @@ def on_broker(actor_id: str) -> FlowAgent:
     provider = FakeProvider(script=SCRIPT)
     actor = plugin_from(approval()).build(llm_provider=provider, mixin=Broker, actor_id=actor_id)
     assert isinstance(actor, FlowAgent)
+    actor.ready = True
     return actor
 
 

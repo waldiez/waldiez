@@ -8,7 +8,7 @@ model sends are checked against the signature before the function runs. A
 sync function runs in a worker thread, so a slow one never stalls the actor.
 
 Whatever goes wrong in a call (arguments that do not fit, the function
-raising, a return value that is not JSON) is a `ToolError`, which the engine
+raising or exiting, a return value that is not JSON) is a `ToolError`, which the engine
 sends back to the model as the call's result rather than ending the run.
 """
 
@@ -108,7 +108,9 @@ class FunctionTool:
                 result = await asyncio.to_thread(self.function, **kwargs)
                 if inspect.isawaitable(result):
                     result = await cast("Awaitable[object]", result)
-        except Exception as problem:  # a tool's failure is the model's to read
+        except (Exception, SystemExit) as problem:
+            # The model's to read. A program's own `main` used as a tool ends by exiting,
+            # which would end the process, and every other agent in it.
             raise ToolError.raised(problem) from problem
         try:
             return cast("JsonValue", to_jsonable_python(result))

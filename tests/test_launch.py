@@ -46,8 +46,12 @@ STAND_IN = """
 import os, sys
 from aiohttp import web
 print(os.environ["WACTORZ_AGENTS"], os.environ["WACTORZ_EXTENSIONS"], flush=True)
+asked = []
+def listed():
+    asked.append(1)  # still starting, the first time
+    return {"agent": sys.argv[2], "ready": len(asked) > 1}
 async def flows(_request):
-    return web.json_response({"flows": [{"agent": "other"}, {"agent": sys.argv[2]}]})
+    return web.json_response({"flows": [{"agent": "other"}, listed()]})
 async def ws(request):
     socket = web.WebSocketResponse()
     await socket.prepare(request)

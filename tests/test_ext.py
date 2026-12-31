@@ -44,7 +44,9 @@ async def test_the_route_lists_each_flow_agent_with_its_flow() -> None:
     agent = built(waldiez.build(REVIEW))
     other = cast("Actor", object())
     listed = await answer(Registry([agent, other]))
-    assert listed == {"flows": [{"agent": agent.name, "flow": agent.flow.to_json()}]}
+    assert listed == {
+        "flows": [{"agent": agent.name, "flow": agent.flow.to_json(), "ready": agent.ready}]
+    }
 
 
 async def test_without_a_registry_there_is_nothing_to_list() -> None:

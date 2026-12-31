@@ -105,7 +105,7 @@ def tool_needs(
             try:
                 function = _load(tool, at, modules, registry)
                 got = function if isinstance(function, Problem) else _function(at, function)
-            except Exception as problem:  # noqa: BLE001  # importing runs the tool's own code
+            except (Exception, SystemExit) as problem:  # noqa: BLE001  # importing runs its code
                 got = Problem(at, f"cannot be loaded: {type(problem).__name__}: {problem}")
         if isinstance(got, Problem):
             problems.append(got)

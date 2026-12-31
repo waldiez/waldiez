@@ -102,6 +102,7 @@ from .errors import (
     NoSteppingError,
     NoWordsError,
     RecordingError,
+    StartingError,
 )
 from .questions import close_questions, run_of
 from .run import AgentRun
@@ -112,6 +113,7 @@ from .timer import RunTimer, schedule_refusals
 if TYPE_CHECKING:
     from jsonschema.protocols import Validator
     from wactorz.core.questions import Question as AskedQuestion
+    from wactorz.core.subscriptions import SubscriptionHub
 
 logger = logging.getLogger(__name__)
 
@@ -233,6 +235,8 @@ class FlowAgent(FunctionAgent):
         self.book: RunBook = RunBook(
             self.recall, self.persist, self.RECORDED if self.journals else 0
         )
+        #: Whether it has started: its tools are open, and what it kept is resumed.
+        self.ready: bool = False
         #: The debug runs going, by run id.
         self.debug_runs: DebugRuns = DebugRuns(type(self).DEBUG_RUNS)
 
@@ -295,11 +299,12 @@ class FlowAgent(FunctionAgent):
     @override
     async def on_start(self) -> None:
         await open_tools(self.flow, self.tools)
+        kept = self.runs()  # read before it listens: a message's run is not one to resume
         await super().on_start()
         if self.journals:
-            _ = self.resume_runs()
+            _ = self.resume_runs(kept)
         else:
-            for run_id, record in self.runs().items():
+            for run_id, record in kept.items():
                 await AgentRun(self, run_id, record).cut_off()
         # What a run dropped just now asked, and one that ended as the agent went down.
         await close_questions(
@@ -309,9 +314,11 @@ class FlowAgent(FunctionAgent):
         )
         if self.timer is not None:
             self.timer.start()
+        self.ready = True
 
     @override
     async def on_stop(self) -> None:
+        self.ready = False
         going = [
             *(() if self.timer is None else self.timer.cancel_all()),
             *self._detached.cancel_all(),
@@ -322,6 +329,26 @@ class FlowAgent(FunctionAgent):
         _ = await asyncio.gather(*going, return_exceptions=True)
         await close_tools(self.tools)
         await super().on_stop()
+        # wactorz 0.8.3 keeps both on an actor that stopped, and the dashboard's Start starts
+        # the same one: each message would then run once more, and no answer be heard. Its
+        # next release forgets them itself.
+        self._sub_hub: SubscriptionHub | None = None
+        self._hearing_answers: bool = False
+
+    @override
+    async def _on_message(self, payload: object, topic: str = "") -> None:
+        """A topic's message: a run, whose failure is the run's and not the agent's.
+
+        wactorz has said it on the feed. Raised further, it would count as a crash of
+        the agent, which a few of them in a row take down: a publisher of malformed
+        messages, or a model that is out, would stop every other run.
+        """
+        try:
+            await super()._on_message(payload, topic)
+        except InvalidInputError as refused:
+            logger.warning("[%s] a message on %s was refused: %s", self.name, topic, refused)
+        except Exception:
+            logger.exception("[%s] the run of a message on %s failed", self.name, topic)
 
     @property
     def events_topic(self) -> str:
@@ -346,13 +373,20 @@ class FlowAgent(FunctionAgent):
         ``concurrency`` wactorz holds messages to. Refused as `run` refuses, and
         with `BusyError` while ``concurrency`` runs nothing waits on are going
         (resumed ones too): what a caller can start is bounded, and so is what
-        each event of a run rewrites of the unfinished runs' records.
+        each event of a run rewrites of the unfinished runs' records. One asked
+        for before the agent has started is refused with `StartingError`: wactorz
+        lists an agent before that, while its tools are still being opened.
         """
+        self._check_ready()
         if len(self._detached) >= self._most:
             raise BusyError(self.name, self._most)
         run_id = uuid.uuid4().hex
         self._detach(run_id, self._fresh(given))
         return run_id
+
+    def _check_ready(self) -> None:
+        if not self.ready:
+            raise StartingError(self.name)
 
     def _detach(self, run_id: str, record: JsonObject) -> None:
         self._detached.start(run_id, self._alone(run_id, record))
@@ -407,8 +441,9 @@ class FlowAgent(FunctionAgent):
         against the flow (`waldiez.engine.debug.breakpoint_of`) before it starts.
         With as many debug runs going as the agent allows, it is refused
         (`DebugLimitError`), and so is one on an engine that cannot hold it
-        (`NoSteppingError`).
+        (`NoSteppingError`), or asked for before the agent has started (`StartingError`).
         """
+        self._check_ready()
         if not self.journals:
             raise NoSteppingError(self.name, self.engine)
         if self.debug_runs.full:
@@ -444,8 +479,8 @@ class FlowAgent(FunctionAgent):
     def _unfinished(self, run_id: str) -> bool:
         return run_id in self.runs() or run_id in self.debug_runs
 
-    def resume_runs(self) -> list[str]:
-        """Resume every unfinished run kept for this flow; the ids resumed.
+    def resume_runs(self, kept: Mapping[str, JsonObject] | None = None) -> list[str]:
+        """Resume every unfinished run kept for this flow (``kept``: these); the ids resumed.
 
         A record of another flow (the agent was given a new one) is dropped and
         logged, and so is every record when a run could not start here either:
@@ -456,7 +491,7 @@ class FlowAgent(FunctionAgent):
         cannot_run = (self.completer is None and self.needs_model) or (
             self.asks_words != [] and not self.takes_words
         )
-        for run_id, record in self.runs().items():
+        for run_id, record in (self.runs() if kept is None else kept).items():
             if record.get("flow") != fingerprint(self.flow) or cannot_run:
                 logger.warning("[%s] dropped run %s: it cannot be resumed here", self.name, run_id)
                 self.book.forget(run_id)

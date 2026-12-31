@@ -403,7 +403,7 @@ class Started:
 
 
 async def _ready(url: str, agent: str, process: Started, log: Path, ready_s: float) -> None:
-    """Wait until the dashboard lists ``agent`` among its flows, then for the broker."""
+    """Wait until the dashboard lists ``agent`` as started, then for the broker."""
     waiting = _Waiting(process, log, ready_s, time.monotonic() + ready_s)
     async with Client(url) as client:
         await _listing(client, agent, waiting)
@@ -430,14 +430,18 @@ class _Waiting:
 
 
 async def _listing(client: Client, agent: str, waiting: _Waiting) -> None:
-    """Wait until the dashboard lists ``agent`` among its flows."""
+    """Wait until the dashboard lists ``agent`` among its flows, started.
+
+    It is listed before that, while it connects its MCP servers, and refuses a run.
+    """
     while True:
         waiting.check()
         with contextlib.suppress(ClientError):
             listing = cast("JsonObject", await client.request("GET", "/api/waldiez/flows"))
             flows = listing.get("flows")
             if isinstance(flows, list) and any(
-                isinstance(f, dict) and f.get("agent") == agent for f in flows
+                isinstance(f, dict) and f.get("agent") == agent and f.get("ready") is True
+                for f in flows
             ):
                 return
         if waiting.left_s() == 0:

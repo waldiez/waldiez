@@ -100,7 +100,7 @@ def resolve(
             continue
         try:
             function = _load(tool, at, modules, registry)
-        except Exception as problem:  # noqa: BLE001  # importing runs the tool's own code
+        except (Exception, SystemExit) as problem:  # noqa: BLE001  # importing runs its own code
             function = Problem(at, f"cannot be loaded: {type(problem).__name__}: {problem}")
         if isinstance(function, Problem):
             problems.append(function)

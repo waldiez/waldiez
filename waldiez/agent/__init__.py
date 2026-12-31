@@ -31,6 +31,7 @@ from .errors import (
     NoSteppingError,
     NoWordsError,
     RecordingError,
+    StartingError,
 )
 from .flow_agent import FlowAgent, FlowRunner, run_flow
 from .questions import question_id, run_of
@@ -55,6 +56,7 @@ __all__ = [
     "NoSteppingError",
     "NoWordsError",
     "RecordingError",
+    "StartingError",
     "events_topic",
     "fingerprint",
     "flow_input",

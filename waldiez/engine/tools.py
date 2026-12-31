@@ -41,7 +41,7 @@ class ToolError(Exception):
         return cls("the arguments do not fit: " + "; ".join(lines))
 
     @classmethod
-    def raised(cls, problem: Exception) -> "ToolError":
+    def raised(cls, problem: BaseException) -> "ToolError":
         """The error for a tool that raised ``problem``."""
         return cls(f"{type(problem).__name__}: {problem}")
 

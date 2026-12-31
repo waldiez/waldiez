@@ -36,6 +36,15 @@ def add(a: int, b: int = 2) -> int:
     return a + b
 
 
+def leaves() -> None:
+    """A program's own main, which ends by exiting."""
+    sys.exit(3)
+
+
+async def leaves_async() -> None:
+    sys.exit("no such file")
+
+
 async def shout(text: str) -> str:
     return text.upper()
 
@@ -145,6 +154,8 @@ async def test_what_goes_wrong_in_a_call_is_a_tool_error_for_the_model() -> None
             ),
         ),
         (FunctionTool.of(fails, "fails"), "fails", {"n": 1}, "ValueError: no 1"),
+        (FunctionTool.of(leaves, "leaves"), "leaves", {}, "SystemExit: 3"),
+        (FunctionTool.of(leaves_async, "leaves"), "leaves", {}, "SystemExit: no such file"),
         (FunctionTool.of(opaque, "opaque"), "opaque", {}, "it returned a Thing, which is not JSON"),
     ]
     for tool, name, args, why in cases:

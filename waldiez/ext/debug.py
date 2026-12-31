@@ -35,6 +35,7 @@ from waldiez.agent import (
     NoSteppingError,
     NoWordsError,
     RecordingError,
+    StartingError,
     redacted,
 )
 from waldiez.engine.debug import BreakpointError, breakpoint_of
@@ -119,6 +120,8 @@ async def start_handler(request: web.Request) -> web.Response:
         return refused(404, problem)
     except (NoModelError, NoWordsError, NoSteppingError, DebugLimitError) as problem:
         return refused(409, problem)
+    except StartingError as problem:
+        return refused(503, problem)
     return web.json_response(state(run_id, agent.debug_runs[run_id]), status=201)
 
 

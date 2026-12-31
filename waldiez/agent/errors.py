@@ -61,6 +61,14 @@ class BusyError(RuntimeError):
         self.most: int = most
 
 
+class StartingError(RuntimeError):
+    """A run asked of an agent that has not started, or has stopped: its tools are not open."""
+
+    def __init__(self, actor_name: str) -> None:
+        """The error for actor ``actor_name``."""
+        super().__init__(f"{actor_name} has not started yet (it opens its tools first): try again")
+
+
 class InvalidInputError(ValueError):
     """A run's input that breaks the flow's ``agent.input_schema``; nothing ran."""
 
@@ -132,4 +140,5 @@ __all__ = [
     "NoSteppingError",
     "NoWordsError",
     "RecordingError",
+    "StartingError",
 ]

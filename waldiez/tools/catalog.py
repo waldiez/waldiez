@@ -125,7 +125,7 @@ def _by_name(entry: Entry) -> str:
 def _registered(name: str, load: Callable[[], object], env: Mapping[str, str]) -> Entry:
     try:
         function = load()
-    except Exception as problem:  # noqa: BLE001  # importing runs the tool's own code
+    except (Exception, SystemExit) as problem:  # noqa: BLE001  # importing runs its own code
         return Entry(name, problem=f"cannot be loaded: {type(problem).__name__}: {problem}")
     if not callable(function):
         return Entry(name, problem=f"{type(function).__name__} is not a function")

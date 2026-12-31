@@ -21,7 +21,14 @@ from pydantic import JsonValue
 from wactorz.core import contract
 from wactorz.core.actor import Actor
 
-from waldiez.agent import BusyError, FlowAgent, InvalidInputError, NoModelError, NoWordsError
+from waldiez.agent import (
+    BusyError,
+    FlowAgent,
+    InvalidInputError,
+    NoModelError,
+    NoWordsError,
+    StartingError,
+)
 
 #: Where the routes are, below an agent's name.
 AGENT_ROUTE = "/api/waldiez/flows/{agent}"
@@ -80,6 +87,8 @@ async def start_run_handler(request: web.Request) -> web.Response:
         return refused(409, problem)
     except BusyError as problem:
         return refused(429, problem)
+    except StartingError as problem:
+        return refused(503, problem)
     return web.json_response({"run": run_id, "events": agent.events_topic}, status=202)
 
 

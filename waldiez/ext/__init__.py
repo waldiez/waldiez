@@ -74,12 +74,15 @@ def panel(_app: web.Application) -> Panel:
 
 
 async def flows_handler(request: web.Request) -> web.Response:
-    """Each flow agent running here: its name, which its events topic is named by, and its flow."""
+    """Each flow agent running here: its name, which its events topic is named by, and its flow.
+
+    With whether it is ``ready``: one still starting refuses a run.
+    """
     # None when wactorz runs without its registry in this process.
     registry: object = request.app.get(contract.ACTOR_REGISTRY)
     actors = registry.all_actors() if isinstance(registry, Actors) else []
     flows = [
-        {"agent": actor.name, "flow": actor.flow.to_json()}
+        {"agent": actor.name, "flow": actor.flow.to_json(), "ready": actor.ready}
         for actor in actors
         if isinstance(actor, FlowAgent)
     ]

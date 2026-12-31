@@ -22,7 +22,7 @@ from wactorz.plugins import plugin_from
 
 import waldiez
 import waldiez.agent.binding as binding_module
-from tests.conftest import HERE, Published, append, not_installed, obj, put, read
+from tests.conftest import HERE, Published, append, drop, not_installed, obj, put, read
 from waldiez.agent import (
     FlowAgent,
     FlowOptionError,
@@ -61,6 +61,7 @@ def built(
     front = Published if mixin is None else mixin
     actor = plugin_from(cls).build(llm_provider=provider, options=options, mixin=front)
     assert isinstance(actor, FlowAgent)
+    actor.ready = True  # as one started, its tools having nothing to open
     return actor
 
 
@@ -329,6 +330,8 @@ def test_the_data_path_keeps_flows_off_wactorzs_own_topics(
 ) -> None:
     raw = read(REVIEW)
     put(raw, f"agent.{where}", topic)
+    if topic == "#":
+        drop(raw, "agent.publishes")  # which it would take in
     with pytest.raises(FlowError, match=re.escape(message)):
         _ = built(FlowRunner, options={"flow": raw})
     _ = waldiez.build(raw)  # an export is a person's choice
