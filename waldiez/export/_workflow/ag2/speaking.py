@@ -9,6 +9,7 @@ import asyncio
 import json
 from collections.abc import Sequence
 from contextvars import ContextVar
+from copy import copy
 from dataclasses import dataclass, field
 from typing import cast
 
@@ -22,8 +23,10 @@ from ag2.events import (
     TextInput,
     ToolCallEvent,
     ToolCallsEvent,
+    ToolErrorEvent,
     ToolResultsEvent,
 )
+from ag2.events.tool_events import ToolResult
 from ag2.middleware import BaseMiddleware
 from ag2.middleware.base import AgentTurn, LLMCall, ToolExecution, ToolMiddleware, ToolResultType
 from typing_extensions import override
@@ -153,7 +156,10 @@ class InTurn(BaseMiddleware):
         async with turn.one_at_a_time:
             if any(own.name == event.name for own in self.agent.tools):
                 turn.called.append(event.name)
-            return await call_next(event, context)
+            result = await call_next(event, context)
+            if isinstance(result, ToolErrorEvent):  # AG2 tells the model all of its traceback
+                result.result = ToolResult(f"{type(result.error).__name__}: {result.error}")
+            return result
 
     @override
     async def on_llm_call(
@@ -168,7 +174,9 @@ class InTurn(BaseMiddleware):
             text = "" if response.content is None else response.content
             TURN.get().said = text
             if len(response.tool_calls) > 0:
-                calls, leaves = TURN.get().until_exit(response.tool_calls.calls)
+                calls, leaves = TURN.get().until_exit(
+                    [_readable(call) for call in response.tool_calls.calls]
+                )
                 if rounds + 1 >= MAX_TOOL_ROUNDS and not leaves:
                     raise TurnFailedError.still_calling(self.agent.name, MAX_TOOL_ROUNDS)
                 response.tool_calls = ToolCallsEvent(calls)
@@ -189,6 +197,23 @@ def reply_schema(agent: Agent) -> JsonObject | None:
     """The JSON Schema ``agent``'s replies match, from its ``response_schema``."""
     wanted = agent.response_schema
     return None if wanted is None else cast("JsonObject | None", wanted.json_schema)
+
+
+def _readable(call: ToolCallEvent) -> ToolCallEvent:
+    """``call``, or one like it with no arguments when its own are no JSON object.
+
+    As wactorz reads them: the tool says what is missing, and the model may call it again.
+    """
+    try:
+        read = cast("object", call.serialized_arguments)
+    except ValueError:
+        read = None
+    if isinstance(read, dict):
+        return call
+    without = copy(call)
+    without.arguments = "{}"
+    without.serialized_arguments = {}
+    return without
 
 
 def _saying(text: str, response: ModelResponse) -> ModelResponse:

@@ -9,6 +9,7 @@
 """
 
 from collections.abc import Callable, Sequence
+from copy import deepcopy
 from dataclasses import dataclass
 from typing import Generic, cast
 
@@ -59,8 +60,11 @@ class Turn:
         return there and json_equal(found, value)
 
     def set(self, values: JsonObject) -> None:
-        """Put ``values`` in the context, their templates filled in."""
-        self.context.update(render_object(values, self.names))
+        """Put ``values`` in the context, their templates filled in.
+
+        As copies: ``{context}`` is the context itself, which cannot hold itself.
+        """
+        self.context.update(deepcopy(render_object(values, self.names)))
 
 
 @dataclass(frozen=True)

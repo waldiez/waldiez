@@ -34,6 +34,14 @@ class ExportError(ValueError):
         )
 
     @classmethod
+    def links_out(cls, link: str) -> "ExportError":
+        """A link in a tool's package that leads out of the flow's folder."""
+        return cls(
+            f"{link} is a link to outside the flow's folder, and what it leads to would be"
+            " copied: put the file itself there, or take the link out"
+        )
+
+    @classmethod
     def taken(cls, name: str, where: str) -> "ExportError":
         """A module that would be written over by one of the folder's own."""
         return cls(f"{where}: a module named {name!r} would be the folder's own")

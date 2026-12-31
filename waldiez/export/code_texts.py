@@ -15,6 +15,7 @@ from .copied import WORKFLOW
 from .texts import (
     FLOW_FILE,
     RUN_SCRIPT,
+    THEIRS_TOO,
     Folder,
     actors,
     in_docstring,
@@ -177,7 +178,7 @@ def _run_it(flow: Flow) -> str:
         names = ", ".join(f"`{name}`" for name in asked)
         return (
             f"## Set it up\n\n```sh\n{install}\n```\n\n"
-            f"It asks wactorz agents ({names}), so it runs only on wactorz, below."
+            f"It asks wactorz agents ({names}), so it runs only on wactorz, below.\n{THEIRS_TOO}"
         )
     return (
         f"## Run it\n\n```sh\n{install}\npython {RUN_SCRIPT} {input_argument(flow)}\n```\n\n"

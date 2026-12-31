@@ -120,6 +120,14 @@ LANGGRAPH = Style(
 SYSTEM = "system"
 #: The tables of ``agents.py``.
 TABLES = ("MODELS", "SERVERS", "TOOLS")
+#: What ``flow.py`` imports by name, and has of its own: a tool's module of such a name goes by
+#: another there (`waldiez.export.routes`, `waldiez.export.ag2_graphs`).
+FLOW_NAMES = frozenset(
+    {"AgentTarget", "Always", "FromSpeaker", "StayTarget", "Transition", "TransitionGraph"}
+    | {"Call", "Called", "ContextAt", "Ends", "Every", "Ids", "NextOf", "Pick", "Says", "Setting"}
+    | {"Some", "Unless", "End", "Person", "Step", "Summary", "Conversation", "Next", "Turn"}
+    | {"Flow", "OtherAgent", "Speaker", "beside", "agents", "FLOW", "GRAPH", "PARTICIPANTS"}
+)
 #: What no agent is named: the same in every framework, so that an agent's name is.
 _TAKEN = {
     *(
@@ -131,6 +139,7 @@ _TAKEN = {
     "ag2",
     "langchain",
     "workflow",
+    *FLOW_NAMES,
 }
 
 

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """A run at the terminal: its turns printed, a person asked, its input read."""
 
+import argparse
 import asyncio
 import codecs
 import io
@@ -11,7 +12,7 @@ import threading
 from collections import deque
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
-from typing import NoReturn, Protocol, TextIO
+from typing import NoReturn, Protocol, TextIO, cast
 from weakref import WeakKeyDictionary
 
 from .parts import JsonObject, Question, read_json
@@ -190,8 +191,13 @@ def in_utf8(*streams: object) -> None:
 def main(flow: Runs) -> NoReturn:
     """Run ``flow`` once on the script's argument, and exit: 0 when it ends in success, else 1."""
     in_utf8(sys.stdin, sys.stdout, sys.stderr)
+    taken = argparse.ArgumentParser("run.py", description="Run the flow once, at the terminal.")
+    _ = taken.add_argument(
+        "input", nargs="?", help="the run's input, a JSON object or text (in quotes)"
+    )
+    typed = cast("str | None", taken.parse_args().input)
     try:
-        given = read_input(flow.input_schema, sys.argv[1] if len(sys.argv) > 1 else None)
+        given = read_input(flow.input_schema, typed)
         done = asyncio.run(flow.run(given, show))
     except KeyboardInterrupt:
         sys.exit("\nstopped")

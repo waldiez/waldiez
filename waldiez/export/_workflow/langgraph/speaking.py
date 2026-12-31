@@ -17,6 +17,7 @@ from langchain_core.messages import (
     AIMessage,
     AnyMessage,
     HumanMessage,
+    InvalidToolCall,
     SystemMessage,
     ToolCall,
     ToolMessage,
@@ -235,7 +236,7 @@ class _Reply:
         extra: list[AnyMessage] = []
         while True:
             request = self._request.override(messages=[*self._request.messages, *extra])
-            message = cast("AIMessage", (await handler(request)).result[-1])
+            message = _readable(cast("AIMessage", (await handler(request)).result[-1]))
             said, text = [*before, *extra, message], str(message.text)
             calls, left = self._until_exit(message), self._left([message])
             to_run = len(calls) - (left is not None)
@@ -305,6 +306,23 @@ def _rounds(said: Sequence[AnyMessage]) -> int:
         elif isinstance(message, AIMessage) and len(message.tool_calls) > 0:
             rounds += 1
     return rounds
+
+
+def _readable(message: AIMessage) -> AIMessage:
+    """``message``, its calls whose arguments are no JSON object made with none.
+
+    As wactorz reads them: the tool says what is missing, and the model may call it again.
+    """
+    if len(message.invalid_tool_calls) == 0:
+        return message
+    unread = message.invalid_tool_calls
+    mended = [ToolCall(name=str(b["name"]), args={}, id=b["id"], type="tool_call") for b in unread]
+    changed = {
+        "tool_calls": [*message.tool_calls, *mended],
+        "invalid_tool_calls": list[InvalidToolCall](),
+        "additional_kwargs": dict[str, object](),
+    }
+    return message.model_copy(update=changed)
 
 
 def _saying(message: AIMessage, text: str, calls: list[ToolCall]) -> AIMessage:

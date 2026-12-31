@@ -7,17 +7,14 @@ import os
 import shlex
 import subprocess
 import sys
-import threading
 import time
 from collections.abc import Generator
-from dataclasses import dataclass, field, replace
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 import pytest
 from typer.testing import CliRunner
-from typing_extensions import override
 from wactorz import installed
 from wactorz.config import CONFIG
 
@@ -25,6 +22,7 @@ import waldiez
 from tests.ag2_scripted import scripted
 from tests.conftest import BEGAN, HERE, PROGRAM_S, SLOW, SLOW_S, obj, put, read
 from tests.flow_code import CODE, Code
+from tests.provider import Provider, serving
 from tests.test_ag2 import PERSON, doc
 from tests.test_agent import REVIEW
 from waldiez.cli import app
@@ -89,45 +87,9 @@ def _code(request: pytest.FixtureRequest) -> Code:
     return Code(cast("EngineName", request.param))
 
 
-@dataclass
-class Provider:
-    """An OpenAI-compatible server giving its replies in turn, and what it was asked."""
-
-    replies: list[JsonObject]
-    asked: list[JsonObject] = field(default_factory=list[JsonObject])
-    url: str = ""
-
-
 @pytest.fixture(name="provider")
 def _provider() -> Generator[Provider]:
-    kept = Provider([])
-
-    class Handler(BaseHTTPRequestHandler):
-        def do_POST(self) -> None:
-            body = self.rfile.read(int(self.headers["Content-Length"]))
-            kept.asked.append(obj(cast("JsonValue", json.loads(body))))
-            message = {"role": "assistant", **kept.replies[len(kept.asked) - 1]}
-            choice = {"index": 0, "finish_reason": "stop", "message": message}
-            usage = {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}
-            reply = {"id": "x", "object": "chat.completion", "created": 1, "model": "m"}
-            data = json.dumps({**reply, "choices": [choice], "usage": usage}).encode()
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(data)))
-            self.end_headers()
-            _ = self.wfile.write(data)
-
-        @override
-        def log_message(self, format: str, *args: object) -> None:
-            """Nothing on the terminal."""
-
-    server = HTTPServer(("127.0.0.1", 0), Handler)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    kept.url = f"http://127.0.0.1:{server.server_port}/v1"
-    yield kept
-    server.shutdown()
-    server.server_close()
+    yield from serving()
 
 
 def with_count(module: str = "tools", text: str = COUNT) -> tuple[JsonObject, dict[str, str]]:

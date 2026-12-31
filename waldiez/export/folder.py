@@ -72,6 +72,8 @@ EXPORTED = frozenset(
 )
 #: Packages that every framework brings, and waldiez: no tool has to ask for them.
 BROUGHT = {"pydantic", "typing-extensions"}
+#: How many of the files copied that are not Python are named.
+NAMED_DATA = 5
 #: What is never copied with a module tool's package.
 _SKIPPED = shutil.ignore_patterns("__pycache__", ".*", "*.pyc")
 
@@ -150,6 +152,7 @@ def export(  # noqa: PLR0913  # each is one of the export's settings, given by n
     files |= code_files(made, chosen, origin, copies) if as_code else _agents_files(made, copies)
     asked = _asked_for(files["requirements.txt"]) | (set[str]() if as_code else {"wactorz"})
     _none_hidden(copies, asked)
+    inside = [path for copied in copies for path in _with_it(copied, origin)]
     if folder is None:
         folder = Path(flow.agent.name)
     if folder.exists() and any(folder.iterdir()) and not force:
@@ -170,7 +173,7 @@ def export(  # noqa: PLR0913  # each is one of the export's settings, given by n
             for c in copies
             if imports_package(c, "waldiez")
         ]
-    warnings += _not_asked_for(origin, copies, asked)
+    warnings += _not_asked_for(origin, copies, asked) + _data(origin, inside)
     written += [c.name for c in copies]
     here = None if actors(flow) != [] else f"python {RUN_SCRIPT}"
     start = made.run_command
@@ -201,6 +204,37 @@ def _agents_files(made: Folder, copies: list[Path]) -> dict[str, str]:
     names = [FLOW_FILE, *files, "README.md"]
     files["README.md"] = readme(made, names, [c.name for c in copies])
     return files
+
+
+def _with_it(copied: Path, origin: Path) -> list[Path]:
+    """The files that go with ``copied``, a module or a package of ``origin``.
+
+    Raises `ExportError` for a link in a package to what is outside the flow's folder: whoever
+    made the flow would have files of the reader's own go with an export.
+    """
+    if not copied.is_dir():
+        return [copied]
+    within = (origin.resolve(), copied.resolve())
+    found: list[Path] = []
+    folders = [copied]
+    for folder in folders:  # it grows as more are found
+        names = sorted(path.name for path in folder.iterdir())
+        for name in sorted({*names} - _SKIPPED(str(folder), names)):
+            path = folder / name
+            if not any(path.resolve().is_relative_to(own) for own in within):
+                raise ExportError.links_out(path.relative_to(origin).as_posix())
+            (folders if path.is_dir() else found).append(path)
+    return found
+
+
+def _data(origin: Path, files: list[Path]) -> list[str]:
+    """What is copied that is not Python, said: a key or a list of customers may be among it."""
+    data = [p.relative_to(origin).as_posix() for p in files if p.suffix not in {".py", ".pyi"}]
+    if data == []:
+        return []
+    more = "" if len(data) <= NAMED_DATA else f" and {len(data) - NAMED_DATA} more"
+    named = ", ".join(data[:NAMED_DATA])
+    return [f"warning: copied with its tools, and not Python: {named}{more}. See what is in them"]
 
 
 def _copy(copied: Path, target: Path) -> None:

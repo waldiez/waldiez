@@ -111,6 +111,11 @@ if __name__ == "__main__":
 '''
 
 
+#: What a README says of the wactorz agents a flow asks: its command starts none of them.
+THEIRS_TOO = """They must run on that wactorz too: add each to `WACTORZ_AGENTS` there, as
+`module:name`, with the folder it is in to `PYTHONPATH`."""
+
+
 def actors(flow: Flow) -> list[str]:
     """The wactorz actors ``flow``'s `agent` participants ask, each once."""
     parts = flow.participants.values()
@@ -245,6 +250,7 @@ def _run_here(folder: Folder) -> str:
         return f"""## Run it
 
 It asks wactorz agents ({_names(asked)}), so it runs only on wactorz, below.
+{THEIRS_TOO}
 """
     return f"""## Run it here
 
@@ -302,6 +308,7 @@ __all__ = [
     "PROVIDER_EXTRAS",
     "RUN_SCRIPT",
     "SAMPLE_TEXT",
+    "THEIRS_TOO",
     "Folder",
     "actors",
     "env_example",
