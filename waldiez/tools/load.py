@@ -27,7 +27,9 @@ import importlib
 import importlib.machinery
 import importlib.util
 import sys
-from collections.abc import Callable, Iterable, Mapping
+from collections import Counter
+from collections.abc import Callable, Iterable, Iterator, Mapping
+from dataclasses import replace
 from pathlib import Path
 from types import ModuleType
 from typing import Protocol, cast
@@ -40,7 +42,7 @@ from waldiez.flow.model import Flow, LlmParticipant, McpTool, ModuleTool, Regist
 
 from .beside import module_beside
 from .function import FunctionTool, SignatureError
-from .mcp import McpConnectError, McpToolset, available, by_command, by_server, by_url
+from .mcp import McpConnectError, McpPart, McpToolset, available, by_command, by_server, by_url
 from .servers import ENV_VAR as SERVERS_ENV_VAR
 from .servers import Server, ServerFileError, servers
 
@@ -89,12 +91,17 @@ def resolve(
     registry = _Registry(entry_points)
     deployment = _Deployment(named)
     modules = None if folder is None else _Modules(folder)
+    shared = _shared(flow)
+    whole: dict[_ServerKey, McpToolset] = {}
     for tid, tool in flow.tools.items():
         at = f"/tools/{tid}"
         if isinstance(tool, McpTool):
             toolset = _mcp(tid, tool, folder, deployment)
             if isinstance(toolset, Problem):
                 problems.append(toolset)
+            elif _server_key(tool) in shared:
+                one = whole.setdefault(_server_key(tool), replace(toolset, include=None))
+                made[tid] = McpPart(tid, one, tool.include)
             else:
                 made[tid] = toolset
             continue
@@ -179,14 +186,58 @@ def _mcp(
     return McpToolset(tid, connect, tool.include)
 
 
+#: What makes two of a flow's MCP tools name the same server.
+_ServerKey = tuple[str | None, str | None, tuple[str, ...] | None, tuple[str, ...]]
+
+
+def _server_key(tool: McpTool) -> _ServerKey:
+    command = None if tool.command is None else tuple(tool.command)
+    return tool.server, tool.url, command, tuple(tool.env)
+
+
+def _shared(flow: Flow) -> set[_ServerKey]:
+    """The servers that more than one of the flow's tools name: each is connected once."""
+    named = Counter(_server_key(t) for t in flow.tools.values() if isinstance(t, McpTool))
+    return {key for key, times in named.items() if times > 1}
+
+
+def _connections(toolsets: Iterable[Toolset]) -> list[McpToolset]:
+    """The connections of the MCP servers among ``toolsets``, each once."""
+    found: dict[int, McpToolset] = {}
+    for toolset in toolsets:
+        one = toolset.whole if isinstance(toolset, McpPart) else toolset
+        if isinstance(one, McpToolset):
+            found[id(one)] = one
+    return list(found.values())
+
+
+def _used(flow: Flow, toolsets: Mapping[str, Toolset]) -> dict[str, Toolset]:
+    """The ``toolsets`` some participant has: a server no one calls is not connected."""
+    used = {
+        tid for p in flow.participants.values() if isinstance(p, LlmParticipant) for tid in p.tools
+    }
+    return {tid: toolset for tid, toolset in toolsets.items() if tid in used}
+
+
+def _lacking(toolsets: Iterable[Toolset]) -> Iterator[Problem]:
+    """The tools included of a server several name that it does not list."""
+    for part in toolsets:
+        if isinstance(part, McpPart) and part.whole.specs != []:
+            try:
+                part.check()
+            except McpConnectError as problem:
+                yield Problem(f"/tools/{part.tid}", str(problem))
+
+
 async def open_tools(flow: Flow, toolsets: Mapping[str, Toolset]) -> None:
-    """Connect the MCP servers among ``toolsets``, and check the names they offer.
+    """Connect the MCP servers a participant uses among ``toolsets``, and check the names offered.
 
     Raises `FlowError` naming every server that could not be connected (or
     lacks an included tool) and every name clash; nothing is left connected
     then.
     """
-    servers_ = [t for t in toolsets.values() if isinstance(t, McpToolset)]
+    used = _used(flow, toolsets)
+    servers_ = _connections(used.values())
     results = await asyncio.gather(*(t.open() for t in servers_), return_exceptions=True)
     problems = [
         Problem(f"/tools/{t.tid}", str(r))
@@ -197,7 +248,7 @@ async def open_tools(flow: Flow, toolsets: Mapping[str, Toolset]) -> None:
         if isinstance(result, BaseException) and not isinstance(result, McpConnectError):
             await close_tools(toolsets)
             raise result
-    problems += clashes(flow, toolsets)
+    problems += [*_lacking(used.values()), *clashes(flow, toolsets)]
     if problems != []:
         await close_tools(toolsets)
         raise FlowError(problems, "some of this flow's tools cannot be used")
@@ -205,9 +256,8 @@ async def open_tools(flow: Flow, toolsets: Mapping[str, Toolset]) -> None:
 
 async def close_tools(toolsets: Mapping[str, Toolset]) -> None:
     """Disconnect the MCP servers among ``toolsets``."""
-    for toolset in toolsets.values():
-        if isinstance(toolset, McpToolset):
-            await toolset.close()
+    for connection in _connections(toolsets.values()):
+        await connection.close()
 
 
 def clashes(flow: Flow, toolsets: Mapping[str, Toolset]) -> list[Problem]:

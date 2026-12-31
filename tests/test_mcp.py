@@ -29,6 +29,7 @@ from waldiez.tools import load as tools_load
 from waldiez.tools.mcp import (
     Connector,
     McpConnectError,
+    McpPart,
     McpToolset,
     available,
     by_command,
@@ -404,6 +405,59 @@ async def test_a_server_that_fails_to_open_leaves_none_open() -> None:
         "/tools/web: MCP tool 'web': the server has no tool 'whisper'"
     ]
     assert kb.specs == []
+
+
+async def test_a_server_several_tools_name_is_connected_once_and_only_if_used(
+    tmp_path: Path,
+) -> None:
+    entry: JsonObject = {"kind": "mcp", "command": [*KB_COMMAND]}
+    tools: JsonObject = {f"kb{i}": {**entry, "include": ["shout"]} for i in range(20)}
+    flow = mcp_flow(
+        {**tools, "token": {**entry, "include": ["token"]}, "all": entry}, ["kb0", "token"]
+    )
+    made = resolve(flow, folder=tmp_path)
+    parts = [t for t in made.values() if isinstance(t, McpPart)]
+    assert len(parts) == len(made)
+    assert len({id(part.whole) for part in parts}) == 1
+    assert [t.specs for t in made.values()] == [[]] * len(made)
+    await open_tools(flow, made)
+    assert [str(s["name"]) for s in made["token"].specs] == ["token"]
+    assert len(made["all"].specs) > 1
+    assert await made["kb0"].call("shout", {"text": "a"}) == "A"
+    with pytest.raises(ToolError, match="token"):
+        _ = await made["kb0"].call("token", {})
+    await close_tools(made)
+    assert made["all"].specs == []
+
+
+async def test_a_tool_a_shared_server_lacks_is_named_by_the_tool_that_includes_it() -> None:
+    flow = mcp_flow({"kb": {"kind": "mcp", "server": "kb"}, "web": {"kind": "mcp", "server": "kb"}})
+    whole = McpToolset("kb", in_process())
+    toolsets: dict[str, Toolset] = {
+        "kb": McpPart("kb", whole, ["shout"]),
+        "web": McpPart("web", whole, ["whisper"]),
+    }
+    with pytest.raises(FlowError) as caught:
+        await open_tools(flow, toolsets)
+    assert [str(p) for p in caught.value.problems] == [
+        "/tools/web: MCP tool 'web': the server has no tool 'whisper'"
+    ]
+    assert whole.specs == []
+
+
+async def test_a_server_no_participant_uses_is_not_connected() -> None:
+    flow = mcp_flow(
+        {"kb": {"kind": "mcp", "server": "kb"}, "x": {"kind": "mcp", "server": "x"}}, ["kb"]
+    )
+
+    def unreachable() -> Client:
+        msg = "it is not to be connected"
+        raise AssertionError(msg)
+
+    kb, unused = McpToolset("kb", in_process()), McpToolset("x", unreachable)
+    await open_tools(flow, {"kb": kb, "x": unused})
+    assert (kb.specs == [], unused.specs == []) == (False, True)
+    await close_tools({"kb": kb, "x": unused})
 
 
 async def test_names_two_servers_both_offer_are_refused_once_listed() -> None:

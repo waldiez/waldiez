@@ -62,10 +62,11 @@ url = "https://kb.internal/mcp"
 headers = { Authorization = "env:KB_TOKEN" }
 ```
 
-A server is connected when the flow's agent starts, and has two minutes to list its tools. A
-call that fails is told to the model as the call's result, rather than ending the run. If the
-server went away, the next call connects to it again (a program is started again, and
-remembers nothing of before). The call that failed is not sent twice, as it may have done its work.
+A server that a participant has a tool of is connected when the flow's agent starts, once
+however many of the flow's tools name it, and has two minutes to list its tools. A call that
+fails is told to the model as the call's result, rather than ending the run. If the server
+went away, the next call connects to it again (a program is started again, and remembers
+nothing of before). The call that failed is not sent twice, as it may have done its work.
 
 ## Writing one
 

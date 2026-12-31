@@ -305,6 +305,40 @@ class McpToolset:
         return cast("Client", self._client)
 
 
+@dataclass
+class McpPart:
+    """What one of a flow's tools offers of a server that others of them name too.
+
+    ``whole`` is the server's one connection, opened and closed for them all.
+    """
+
+    tid: str
+    whole: McpToolset
+    #: The tools to offer, by name; None offers every tool the server lists.
+    include: Sequence[str] | None = None
+
+    @property
+    def specs(self) -> list[ToolSpec]:
+        """The tools offered; none until the connection is open."""
+        listed = {str(spec["name"]): spec for spec in self.whole.specs}
+        names = listed if self.include is None else self.include
+        return [listed[name] for name in names if name in listed]
+
+    def check(self) -> None:
+        """Raise `McpConnectError` for a tool included that the server does not list."""
+        listed = {str(spec["name"]) for spec in self.whole.specs}
+        names: Sequence[str] = () if self.include is None else self.include
+        missing = [name for name in names if name not in listed]
+        if missing != []:
+            raise McpConnectError.missing(self.tid, missing)
+
+    async def call(self, name: str, arguments: Mapping[str, object]) -> JsonValue:
+        """The server's result for ``name`` called with ``arguments``."""
+        if name not in {str(spec["name"]) for spec in self.specs}:
+            raise ToolError.no_such_tool(name)
+        return await self.whole.call(name, arguments)
+
+
 async def _answers(client: "Client") -> bool:
     """Whether its server still answers: it lists its tools, asked past the SDK's cache."""
     try:
@@ -398,6 +432,7 @@ def returned(result: "CallToolResult") -> JsonValue:
 __all__ = [
     "Connector",
     "McpConnectError",
+    "McpPart",
     "McpToolset",
     "available",
     "by_command",
