@@ -23,6 +23,7 @@ A `function` or `agent` participant's turn calls its tool or asks its actor
 (`waldiez.engine.ag2.calls`); every config here and there is an `EngineConfig`.
 """
 
+import asyncio
 import json
 from abc import ABC, abstractmethod
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
@@ -74,6 +75,10 @@ if TYPE_CHECKING:
     from ag2.tools.final.function_tool import FunctionToolSchema
 
 
+#: Between a tool call's round and the id its provider gave it (`CompleterClient`).
+OF_ROUND = ":"
+
+
 @dataclass
 class Meter:
     """What a run's model calls have cost since the engine last took it."""
@@ -99,11 +104,19 @@ class Seat:
     can_finish: bool = False
     #: Its ``response_schema``: its reply is an object matching it.
     schema: JsonSchema | None = None
+    #: Held by the tool being called: AG2 calls those of one reply all at once.
+    one_at_a_time: asyncio.Lock = field(default_factory=asyncio.Lock)
     #: The provider's own form of each reply that called tools, by its first call's id,
     #: given back before the calls' results (`ToolCompletion.assistant_message`).
     replies: dict[str, Mapping[str, object]] = field(
         default_factory=dict[str, Mapping[str, object]]
     )
+
+    def leaves(self, name: str, arguments: Mapping[str, object]) -> bool:
+        """Whether a call of tool ``name`` ends its turn."""
+        if name == HANDOFF_TOOL:
+            return arguments.get("to") in self.handoffs
+        return name == FINISH_TOOL and self.can_finish
 
 
 @dataclass(frozen=True)
@@ -258,10 +271,13 @@ class CompleterClient(LLMClient):
             call.name for call in reply.tool_calls
         ):
             raise TurnFailedError.still_calling(config.seat.who, MAX_TOOL_ROUNDS)
-        calls = [
-            ToolCallEvent(c.name, id=c.id, arguments=json.dumps(dict(c.arguments)))
-            for c in reply.tool_calls
-        ]
+        calls: list[ToolCallEvent] = []
+        for c in reply.tool_calls:
+            # Some providers' ids are only a reply's own: the round makes them the turn's.
+            own = f"{rounds}{OF_ROUND}{c.id}"
+            calls.append(ToolCallEvent(c.name, id=own, arguments=json.dumps(dict(c.arguments))))
+            if config.seat.leaves(c.name, c.arguments):
+                break  # what is called after it is not, as natively
         if reply.assistant_message is not None:
             config.seat.replies[calls[0].id] = reply.assistant_message
         return reply.content, calls
@@ -410,7 +426,7 @@ def _result(result: ToolResultEvent) -> ToolMessage:
         )
     message: ToolMessage = {
         "role": "tool",
-        "tool_call_id": result.parent_id,
+        "tool_call_id": result.parent_id.partition(OF_ROUND)[2],
         "name": result.name,
         "content": content,
     }

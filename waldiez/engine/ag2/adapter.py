@@ -29,7 +29,7 @@ its last turn called, then ends.
 """
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, cast
 
@@ -66,6 +66,8 @@ class Plan:
 
     #: The names a transition's ``set`` renders with, once the turn is folded in.
     names: Callable[[WorkflowState, Envelope], Names]
+    #: Each agent's name in the flow, by its id: the hub may have it under another.
+    called: Mapping[str, str]
     #: Each participant's agent id.
     ids: dict[str, str] = field(default_factory=dict[str, str])
     #: The context key each speaker ``writes`` its turn to.
@@ -92,9 +94,10 @@ class _KeptReplies:
     ``ModelResponse`` it was, it is sent, as natively.
     """
 
-    def __init__(self, inner: ViewPolicy) -> None:
-        """AG2's ``inner`` view, its own replies kept."""
+    def __init__(self, inner: ViewPolicy, called: Mapping[str, str]) -> None:
+        """AG2's ``inner`` view, its own replies kept, and the others' under their names."""
         self.inner: ViewPolicy = inner
+        self.called: Mapping[str, str] = called
         self.name: str = "waldiez_kept_replies"
 
     async def project(
@@ -112,7 +115,7 @@ class _KeptReplies:
             participant_id=participant_id,
             channel=channel,
             render_envelope=render_envelope,
-            name_for=name_for,
+            name_for=lambda aid: self.called.get(aid, name_for(aid)),
         )
         return [ModelResponse(e) if type(e) is ModelMessage else e for e in events]
 
@@ -220,7 +223,7 @@ class Adapter(WorkflowAdapter):
     @override
     def default_view_policy(self, metadata: ChannelMetadata, participant_id: str) -> ViewPolicy:
         """Every message, as on the other engines: AG2's default view drops the older ones."""
-        return _KeptReplies(NamedTranscript())
+        return _KeptReplies(NamedTranscript(), self.plan.called)
 
     @override
     def on_accepted(

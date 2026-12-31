@@ -295,3 +295,47 @@ async def test_a_summary_on_the_default_prompt_may_say_nothing() -> None:
     outcome = await run.engine().run({"text": "bees"})
     assert outcome.result == ""
     assert run.llms["writer"].prompts[-1] == DEFAULT_SUMMARY_PROMPT
+
+
+async def test_each_round_of_calls_is_shown_as_it_was_though_their_ids_repeat() -> None:
+    asks: list[Line] = [
+        {"text": f"ask {q}", "calls": [["lookup", {"q": q}]]} for q in ("a", "b", "c")
+    ]
+    routing: JsonObject = {"transitions": [], "default": {"kind": "terminate", "reason": "x"}}
+    shown: list[object] = []
+    for native in (True, False):
+        run = scripted(with_tool(routing), {"writer": [*asks, "done"]})
+        writer = run.llms["writer"]
+        writer.ids = "tool_{i}"
+        engine = (run.native if native else run.engine)({"t": Lookup()})
+        _ = await engine.run({"text": "bees"})
+        replies = [m for m in writer.calls[3] if m["role"] == "assistant"]
+        results = [m for m in writer.calls[3] if m["role"] == "tool"]
+        assert [m["tool_call_id"] for m in results] == ["tool_0"] * 3
+        shown.append([m["content"] for m in (*replies, *results)])
+    assert shown[0] == shown[1]
+
+
+async def test_participants_may_have_any_names_and_the_same() -> None:
+    routing: JsonObject = {
+        "transitions": [
+            {
+                "id": "twice",
+                "when": {"kind": "from", "participant": "third"},
+                "then": {"kind": "terminate", "reason": "done"},
+            }
+        ],
+        "default": {"kind": "round_robin"},
+    }
+    raw = doc(routing)
+    put(raw, "participants.critic.name", "Writer")
+    third: JsonObject = {"kind": "llm", "name": "start", "prompt": "Third."}
+    put(raw, "participants.third", third)
+    put(raw, "conversations.c.participants", ["writer", "critic", "third"])
+    lines: dict[str, list[Line]] = {"writer": ["one"], "critic": ["two"], "third": ["three"]}
+    run = scripted(raw, lines)
+    outcome = await run.engine().run({"text": "bees"})
+    assert outcome.failure is None
+    asked = str(run.llms["third"].calls[0])
+    assert "Writer_" not in asked
+    assert "two" in asked

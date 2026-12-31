@@ -15,6 +15,7 @@ function tools do, but from a spec given as JSON rather than a Python function:
   (`waldiez.engine.ag2.adapter`). One that may not is said back to the model.
 """
 
+import asyncio
 from abc import ABC, abstractmethod
 from collections.abc import Iterable, Mapping, Sequence
 from contextlib import AsyncExitStack, ExitStack
@@ -111,16 +112,18 @@ class _SpecTool(Tool, ABC):
 class FlowTool(_SpecTool):
     """One function of the flow's toolset ``tid``."""
 
-    def __init__(self, spec: ToolSpec, toolset: Toolset) -> None:
-        """The function ``spec`` names, called on ``toolset``."""
+    def __init__(self, spec: ToolSpec, toolset: Toolset, one_at_a_time: asyncio.Lock) -> None:
+        """The function ``spec`` names, called on ``toolset`` while it holds ``one_at_a_time``."""
         super().__init__(spec)
         self.toolset: Toolset = toolset
+        self.one_at_a_time: asyncio.Lock = one_at_a_time
 
     @override
     async def answer(self, call: ToolCallEvent) -> ToolResultEvent:
         """What the function returned, as text; what went wrong, said to the model."""
         try:
-            value = await self.toolset.call(self.name, call.serialized_arguments)
+            async with self.one_at_a_time:
+                value = await self.toolset.call(self.name, call.serialized_arguments)
         except ToolError as problem:
             return ToolErrorEvent.from_call(call, problem)
         return ToolResultEvent.from_call(call, as_text(value))
@@ -157,9 +160,9 @@ def routed(metadata: Mapping[str, object]) -> dict[str, JsonValue] | None:
     return cast("dict[str, JsonValue]", found) if isinstance(found, dict) else None
 
 
-def flow_tools(toolsets: Iterable[Toolset]) -> list[Tool]:
-    """Every function of ``toolsets``, as tools."""
-    return [FlowTool(spec, toolset) for toolset in toolsets for spec in toolset.specs]
+def flow_tools(toolset: Toolset, one_at_a_time: asyncio.Lock) -> list[Tool]:
+    """Every function of ``toolset``, as tools called one after the other."""
+    return [FlowTool(spec, toolset, one_at_a_time) for spec in toolset.specs]
 
 
 __all__ = [

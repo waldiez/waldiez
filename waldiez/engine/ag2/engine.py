@@ -224,7 +224,7 @@ class Ag2Engine:
         """Run ``run``'s conversation on a hub and channel of its own, to its end."""
         conv = run.conv
         hub = await Hub.open(MemoryKnowledgeStore(), expectation_sweep_interval=0)
-        plan = Plan(names=lambda _state, envelope: self._names(run, envelope))
+        plan = Plan(lambda _state, envelope: self._names(run, envelope), run.called)
         adapter = Adapter(plan)
         hub.register_adapter(adapter)
         feed = Feed()
@@ -279,7 +279,7 @@ class Ag2Engine:
             for tid in part.tools:
                 toolset = self._toolset(tid)
                 own |= {str(spec["name"]): tid for spec in toolset.specs}
-                tools += flow_tools([toolset])
+                tools += flow_tools(toolset, seat.one_at_a_time)
             completer, params = completer_for(self.flow, part.model, self.system, self.resolve)
             agent = Agent(
                 part.name,
@@ -307,9 +307,18 @@ class Ag2Engine:
         return aid
 
     async def _join(self, client: HubClient, run: Run, agent: Agent) -> str:
-        """``agent``, registered for ``run``: its turns are given (`_give`); its id."""
+        """``agent``, registered for ``run``: its turns are given (`_give`); its id.
+
+        The hub takes each name once, and a flow's may repeat: another of a name is
+        registered under one of its own, and still read by its name (`Plan.called`).
+        """
+        called = agent.name
+        taken = {START, *(each.agent.name for each in run.clients.values())}
+        while agent.name in taken:
+            agent.name += "_"
         registered = await client.register(agent, attach_plugin=False)
         aid = registered.agent_id
+        run.called[aid] = called
         registered.on_envelope(bookkeeping(registered))
         run.clients[aid] = registered
         return aid

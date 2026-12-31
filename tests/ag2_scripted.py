@@ -51,6 +51,8 @@ class Scripted:
     offered: list[list[str]] = field(default_factory=list[list[str]])
     #: Raised by the next call instead of a line.
     problem: Exception | None = None
+    #: The id of a call: the ``i``th of its ``n``th reply. Some providers' say only ``i``.
+    ids: str = "call-{n}-{i}"
 
     def _next(self, messages: list[ToolMessage], system: str) -> JsonObject:
         if self.problem is not None:
@@ -86,7 +88,8 @@ class Scripted:
         wanted += [(str(call[0]), obj(call[1])) for call in calling]
         n = len(self.prompts)
         calls = [
-            ToolCall(f"call-{n}-{i}", name, dict(args)) for i, (name, args) in enumerate(wanted)
+            ToolCall(self.ids.format(n=n, i=i), name, dict(args))
+            for i, (name, args) in enumerate(wanted)
         ]
         said = {"role": "assistant", "content": line["text"], "calls": [c.id for c in calls]}
         return ToolCompletion(

@@ -121,6 +121,8 @@ class Run:
     history: list[Entry] = field(default_factory=list[Entry])
     #: The participant each agent id stands for.
     pids: dict[str, str] = field(default_factory=dict[str, str])
+    #: Each agent's name in the flow, by its id: the hub may have it under another.
+    called: dict[str, str] = field(default_factory=dict[str, str])
     #: The sub-conversation each detour agent stands for, by its id.
     detours: dict[str, Detour] = field(default_factory=dict[str, Detour])
     #: The workflow's channel, once it is open.
