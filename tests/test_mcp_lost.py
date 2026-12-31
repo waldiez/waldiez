@@ -156,7 +156,7 @@ async def test_a_second_stop_while_a_server_leaves_does_not_leave_it_running(
         _ = closing.cancel()
     with pytest.raises(asyncio.CancelledError):
         await closing
-    assert not psutil.pid_exists(pid)
+    await until(lambda: not psutil.pid_exists(pid))  # Windows says so a little later
 
 
 async def test_a_server_that_will_not_leave_is_not_waited_for_for_ever(
