@@ -7,11 +7,14 @@ import userEvent from "@testing-library/user-event";
 import { axeRun } from "../../testing/axe";
 import { example, put, type Json } from "../../testing/flows";
 import type { Answer, PanelHost } from "./host";
+import { MEMORY, newMemory, STARTED_KEY } from "./memory";
 import { PanelApp } from "./PanelApp";
 import { RELIST_GAP_MS } from "./relist";
 
 beforeEach(() => {
-    sessionStorage.clear(); // the tab keeps its flow there
+    sessionStorage.clear(); // the tab keeps its flow there, and which runs it started
+    MEMORY.keep(new Map());
+    MEMORY.inputs.clear();
 });
 
 /** A dashboard as the panel sees it, which a test drives. */
@@ -20,6 +23,8 @@ class FakeHost implements PanelHost {
     path: string[] = [];
     requests: string[] = [];
     answers: Answer<unknown>[] = [];
+    /** What is answered at each of these paths, whenever it is asked. */
+    readonly known = new Map<string, Answer<unknown>>();
     private readonly routeHandlers = new Set<(path: string[]) => void>();
     private readonly subscribers = new Map<string, (topic: string, payload: unknown) => void>();
 
@@ -52,6 +57,10 @@ class FakeHost implements PanelHost {
         this.requests.push(path);
         if (path === "/api/questions") {
             return Promise.resolve({ ok: true, value: { open: [] } }); // none waits on a person
+        }
+        const known = this.known.get(path);
+        if (known !== undefined) {
+            return Promise.resolve(known);
         }
         const answer = this.answers.length > 1 ? this.answers.shift() : this.answers[0];
         return Promise.resolve(answer ?? { ok: false, error: "no answer" });
@@ -320,4 +329,115 @@ test("a run held while the reader is in the editor is still theirs to let go on"
     await user.click(screen.getByRole("button", { name: "draft-review" }));
     expect(screen.getByRole("button", { name: "Step" }).getAttribute("aria-disabled")).toBe("false");
     expect(screen.getByRole("button", { name: "Stop run" })).toBeDefined();
+});
+
+const TURNS = "extensions/waldiez/draft-review/turns";
+const DEBUG = "/api/waldiez/flows/draft-review/debug";
+const RECORDED = "/api/waldiez/flows/draft-review/recorded";
+const HELD = {
+    stop: {
+        kind: "start",
+        conversation: "review",
+        depth: 0,
+        turn: 0,
+        speaker: "writer",
+        why: "start",
+        transition: null,
+    },
+    open: [],
+    spent_usd: 0,
+};
+const said = (run: string, seq: number, text: string): Record<string, unknown> => ({
+    event: "turn",
+    run,
+    seq,
+    conversation: "review",
+    depth: 0,
+    turn: seq,
+    speaker: "writer",
+    text,
+    cost_usd: 0,
+});
+
+test("the tab left and come back to has its runs, what was typed, and what ended meanwhile", async () => {
+    const host = new FakeHost(listing(["draft-review", REVIEW]));
+    host.known.set("/api/waldiez/flows/draft-review/runs", { ok: true, value: { run: "r1" } });
+    const user = userEvent.setup();
+    const { unmount } = render(<PanelApp host={host} />);
+    await user.type(await screen.findByRole("textbox", { name: "Input" }), "bees");
+    await user.click(screen.getByRole("button", { name: "Run" }));
+    await host.send(TURNS, said("r1", 1, "A draft."));
+    expect(await screen.findByRole("button", { name: "Stop run" })).toBeDefined();
+    unmount();
+    host.known.set(RECORDED, {
+        ok: true,
+        value: { runs: [{ run: "r1", outcome: "success" }, { run: "r0", outcome: "odd" }, null] },
+    });
+    render(<PanelApp host={host} />);
+    expect(await screen.findByRole("textbox", { name: "Input" })).toHaveProperty("value", "bees");
+    expect((await screen.findAllByText("A draft.")).length).toBeGreaterThan(0);
+    expect(await screen.findByText(/it ended while this tab was not shown/)).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Stop run" })).toBeNull();
+});
+
+test("a page loaded again shows a run it left held, to let go on, and no run it knows nothing of", async () => {
+    sessionStorage.setItem(
+        STARTED_KEY,
+        JSON.stringify([
+            ["r1", "draft-review", true],
+            ["r2", "draft-review", false],
+            ["r3"],
+            "odd",
+            ["r4", "draft-review", true],
+        ]),
+    );
+    const host = new FakeHost(listing(["draft-review", REVIEW]));
+    host.known.set(`${DEBUG}/r1`, { ok: true, value: { run: "r1", paused: HELD } });
+    host.known.set(`${DEBUG}/r4`, { ok: false, error: "no debug run 'r4' is going" });
+    render(<PanelApp host={host} memory={newMemory()} />);
+    expect((await screen.findByRole("button", { name: "Step" })).getAttribute("aria-disabled")).toBe("false");
+    expect(host.requests).not.toContain(RECORDED);
+    expect(screen.queryByText("run #2")).toBeNull();
+});
+
+test("a run heard to end while it is looked up ends as it said, and one not known to have ended goes on", async () => {
+    const memory = newMemory();
+    const host = new FakeHost(listing(["draft-review", REVIEW]));
+    host.known.set("/api/waldiez/flows/draft-review/runs", { ok: true, value: { run: "r1" } });
+    const user = userEvent.setup();
+    const first = render(<PanelApp host={host} memory={memory} />);
+    await user.click(await screen.findByRole("button", { name: "Run" }));
+    await host.send(TURNS, said("r1", 1, "A draft."));
+    first.unmount();
+    host.known.set(RECORDED, { ok: false, error: "busy" });
+    const second = render(<PanelApp host={host} memory={memory} />);
+    expect(await screen.findByRole("button", { name: "Stop run" })).toBeDefined();
+    second.unmount();
+    let answer: (given: Answer<unknown>) => void = () => undefined;
+    const request = host.request.bind(host);
+    vi.spyOn(host, "request").mockImplementation(async path =>
+        path === RECORDED
+            ? new Promise(resolve => {
+                  answer = resolve;
+              })
+            : request(path),
+    );
+    render(<PanelApp host={host} memory={memory} />);
+    await screen.findByRole("button", { name: "Stop run" });
+    await host.send(TURNS, {
+        event: "done",
+        run: "r1",
+        seq: 2,
+        outcome: "success",
+        conversation: "review",
+        reason: "approved",
+        output: null,
+        total_cost_usd: 0,
+    });
+    await act(async () => {
+        answer({ ok: true, value: { runs: [{ run: "r1", outcome: "success" }] } });
+        await Promise.resolve();
+    });
+    expect(screen.queryByText(/not shown/)).toBeNull();
+    expect(screen.getAllByText(/approved/).length).toBeGreaterThan(0);
 });

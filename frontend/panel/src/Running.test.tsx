@@ -9,7 +9,7 @@ import { follow, NO_RUNS, parseFlow, readEvent, type Flow, type Runs, type RunTi
 import { example } from "../../testing/flows";
 import type { Answer, PanelHost } from "./host";
 import { Running, type Followed, type RunningProps } from "./Running";
-import { NONE_STARTED } from "./started";
+import { type Started } from "./started";
 
 /** A dashboard answering by route, which records what was asked. */
 class Routed implements PanelHost {
@@ -92,15 +92,17 @@ const OPEN = {
 };
 
 /** The view of one agent, with the runs started in it kept as the tab keeps them. */
-function Shown(props: Omit<RunningProps, "started" | "onStarted">): ReactElement {
-    const [started, setStarted] = useState(NONE_STARTED);
+function Shown(props: Omit<RunningProps, "started" | "onStarted" | "typed" | "onTyped">): ReactElement {
+    const [started, setStarted] = useState<Started>(() => new Map());
     return (
         <Running
             {...props}
             started={started}
             onStarted={(run, stepped) => {
-                setStarted(before => new Map(before).set(run, stepped));
+                setStarted(before => new Map(before).set(run, { agent: "draft-review", stepped }));
             }}
+            typed=""
+            onTyped={() => undefined}
         />
     );
 }

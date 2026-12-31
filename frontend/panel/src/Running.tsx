@@ -58,8 +58,14 @@ export interface RunningProps {
     readonly runs: Followed | undefined;
     /** The runs this tab started, kept by whoever shows this. */
     readonly started: Started;
+    /** The run started here last: on show until the reader picks another. */
+    readonly latest?: string | undefined;
     /** Told each run started here, and whether it is to be stepped. */
     readonly onStarted: (run: string, stepped: boolean) => void;
+    /** The input typed before, when this was last shown. */
+    readonly typed: string;
+    /** Told the input as it is typed. */
+    readonly onTyped: (input: string) => void;
     readonly colorMode: ColorScheme;
     /** How often the questions are read while a run is going. */
     readonly askEveryMs?: number;
@@ -77,7 +83,10 @@ export function Running({
     flow,
     runs: followed,
     started,
+    latest,
     onStarted,
+    typed,
+    onTyped,
     colorMode,
     askEveryMs = ASK_EVERY_MS,
     idleAskEveryMs = IDLE_ASK_EVERY_MS,
@@ -85,7 +94,7 @@ export function Running({
     onEdit,
 }: RunningProps): ReactElement {
     const inputId = useId();
-    const [input, setInput] = useState("");
+    const [input, setInput] = useState(typed);
     const [trouble, setTrouble] = useState<string>();
     const [open, setOpen] = useState<readonly Open[]>([]);
     const runs = followed?.runs;
@@ -164,6 +173,7 @@ export function Running({
                     value={input}
                     onChange={event => {
                         setInput(event.target.value);
+                        onTyped(event.target.value);
                     }}
                 />
                 <button type="submit" className="wz-panel-primary">
@@ -196,6 +206,7 @@ export function Running({
                     flow={flow}
                     colorMode={colorMode}
                     {...(followed === undefined ? {} : { runs: followed.runs, times: followed.times })}
+                    show={latest}
                     stop={stop}
                     stepping={stepping}
                     questions={open.filter(

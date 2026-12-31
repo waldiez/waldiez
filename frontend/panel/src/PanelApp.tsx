@@ -7,17 +7,19 @@
  * so a refresh or a shared link opens the same one; `#/waldiez/_edit` is the
  * editor, a name no flow agent can have.
  */
-import { clocked, eventsTopic, follow, NO_RUNS, readEvent, type JsonObject } from "@waldiez/react";
-import { useEffect, useMemo, useReducer, useState, type ReactElement } from "react";
+import { eventsTopic, type JsonObject } from "@waldiez/react";
+import { useEffect, useMemo, useState, type ReactElement } from "react";
 
 import { EditView } from "./EditView";
 import { agentOf, FLOWS_ROUTE, readListing, type Listed } from "./flows";
 import type { PanelHost } from "./host";
+import type { Memory } from "./memory";
 import { Relister } from "./relist";
 import { Running, type Followed } from "./Running";
 import { useHostScheme } from "./scheme";
-import { NONE_STARTED, type Started } from "./started";
+import type { Started } from "./started";
 import { useEdited } from "./useEdited";
+import { useRuns } from "./useRuns";
 
 /** The editor's place in the tab's address. */
 export const EDIT = "_edit";
@@ -32,33 +34,16 @@ type Loading =
           readonly unread?: string;
       };
 
-/** Every flow agent's runs, by agent. */
-type AllRuns = ReadonlyMap<string, Followed>;
-
-const NOTHING_FOLLOWED: Followed = { runs: NO_RUNS, times: new Map() };
-
-type Change =
-    | { readonly kind: "event"; readonly agent: string; readonly payload: unknown; readonly at: number }
-    | { readonly kind: "keep"; readonly agents: ReadonlySet<string> };
-
-function changed(all: AllRuns, change: Change): AllRuns {
-    if (change.kind === "keep") {
-        return new Map([...all].filter(([agent]) => change.agents.has(agent)));
-    }
-    const event = readEvent(change.payload);
-    if (event === undefined) {
-        return all;
-    }
-    const before = all.get(change.agent) ?? NOTHING_FOLLOWED;
-    const runs = follow(before.runs, event);
-    return new Map(all).set(change.agent, { runs, times: clocked(before.times, runs, event, change.at) });
+export interface PanelAppProps {
+    readonly host: PanelHost;
+    /** What outlives this view of the tab; the page's own unless a test says otherwise. */
+    readonly memory?: Memory;
 }
 
-export function PanelApp({ host }: { readonly host: PanelHost }): ReactElement {
+export function PanelApp({ host, memory }: PanelAppProps): ReactElement {
     const [loading, setLoading] = useState<Loading>({ state: "loading" });
     const [route, setRoute] = useState<readonly string[]>(() => host.route());
-    const [runs, dispatch] = useReducer(changed, new Map<string, Followed>());
-    const [started, setStarted] = useState<Started>(NONE_STARTED);
+    const { runs, started, latest, inputs, heard, keep, onStarted } = useRuns(host, memory);
     const editing = useEdited();
     const scheme = useHostScheme();
 
@@ -81,10 +66,10 @@ export function PanelApp({ host }: { readonly host: PanelHost }): ReactElement {
                     return flows.map(entry => entry.agent);
                 },
                 kept: agents => {
-                    dispatch({ kind: "keep", agents });
+                    keep(agents);
                 },
             }),
-        [host],
+        [host, keep],
     );
 
     useEffect(() => {
@@ -106,9 +91,9 @@ export function PanelApp({ host }: { readonly host: PanelHost }): ReactElement {
                     return;
                 }
                 relister.heard(agent);
-                dispatch({ kind: "event", agent, payload, at: Date.now() });
+                heard(agent, payload);
             }),
-        [host, relister],
+        [host, relister, heard],
     );
 
     if (loading.state === "loading") {
@@ -199,9 +184,9 @@ export function PanelApp({ host }: { readonly host: PanelHost }): ReactElement {
                     asked={asked}
                     runs={shown === undefined ? undefined : runs.get(shown.agent)}
                     started={started}
-                    onStarted={(run, stepped) => {
-                        setStarted(before => new Map(before).set(run, stepped));
-                    }}
+                    latest={latest}
+                    onStarted={onStarted}
+                    inputs={inputs}
                     onEdit={doc => {
                         editing.open(doc, () => {
                             host.navigate([EDIT]);
@@ -224,7 +209,9 @@ function Shown({
     asked,
     runs,
     started,
+    latest,
     onStarted,
+    inputs,
     onEdit,
 }: {
     readonly host: PanelHost;
@@ -233,7 +220,11 @@ function Shown({
     readonly runs: Followed | undefined;
     /** The runs this tab started, whichever agent's. */
     readonly started: Started;
-    readonly onStarted: (run: string, stepped: boolean) => void;
+    /** The one started last. */
+    readonly latest: string | undefined;
+    readonly onStarted: (agent: string, run: string, stepped: boolean) => void;
+    /** What is typed as each agent's next input. */
+    readonly inputs: Map<string, string>;
     /** Opens a copy of a flow in the editor. */
     readonly onEdit: (doc: JsonObject) => void;
 }): ReactElement {
@@ -272,7 +263,14 @@ function Shown({
             flow={entry.flow}
             runs={runs}
             started={started}
-            onStarted={onStarted}
+            latest={latest}
+            onStarted={(run, stepped) => {
+                onStarted(entry.agent, run, stepped);
+            }}
+            typed={inputs.get(entry.agent) ?? ""}
+            onTyped={input => {
+                inputs.set(entry.agent, input);
+            }}
             colorMode={scheme}
             onEdit={() => {
                 onEdit(entry.doc);

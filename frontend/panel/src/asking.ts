@@ -30,6 +30,16 @@ export function actionRoute(agent: string, run: string, stepped: boolean, action
     return `${(stepped ? debugRoute : runsRoute)(agent)}/${encodeURIComponent(run)}/${action}`;
 }
 
+/** Where the debug run ``run`` of ``agent`` says where it is. */
+export function runRoute(agent: string, run: string): string {
+    return `${debugRoute(agent)}/${encodeURIComponent(run)}`;
+}
+
+/** Where ``agent`` lists the runs it recorded, once each has ended. */
+export function recordedRoute(agent: string): string {
+    return `/api/waldiez/flows/${encodeURIComponent(agent)}/recorded`;
+}
+
 /** The run id in either route's answer to a start, if it is one. */
 export function startedRun(value: unknown): string | undefined {
     const run = isObject(value) ? value["run"] : undefined;

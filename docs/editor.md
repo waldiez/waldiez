@@ -20,15 +20,15 @@ waldiez edit examples/reflection/reflection.waldiez
 ```
 
 serves the editor for the flows of one folder (or the file's folder, with that file open)
-and opens it in the browser. Open a flow, start a new one (an empty folder offers a few of the
-[examples](examples.md) too), and Save (or Ctrl+S) back into
-the folder; leaving a flow with changes not saved asks first. A `.waldiez` file dropped on
-the page opens as a copy, which Save writes into the folder; a flow whose tools are Python
-files needs those copied there too, by hand. It listens on this machine only, and its
-address carries a token: only a page opened from it reads or writes the folder's files or
-runs them. The browser it starts is given another address, which opens the page once: what a
-program is started with, others on the machine can read. Ctrl-C stops it. `--port` picks the
-port, `--no-browser` only says the address.
+and opens it in the browser. Open a flow, start a new one (an empty folder offers a few of
+the [examples](examples.md) too), and Save (or Ctrl+S) back into the folder; leaving a flow
+with changes not saved, or with a run going, asks first (the run stops). A `.waldiez` file
+dropped on the page opens as a copy, which Save writes into the folder; a flow whose tools
+are Python files needs those copied there too, by hand. It listens on this machine only, and
+its address carries a token: only a page opened from it reads or writes the folder's files
+or runs them. The browser it starts is given another address, which opens the page once:
+what a program is started with, others on the machine can read. Ctrl-C stops it. `--port`
+picks the port, `--no-browser` only says the address.
 
 Run runs the flow as the editor has it, and shows it live in the editor's place: each
 turn as it is taken, who is speaking, the cost and time so far, and a person's questions
@@ -163,8 +163,8 @@ example. Taken in this order, each adds a little to the ones before:
 With `waldiez` in `WACTORZ_EXTENSIONS`, wactorz's dashboard has a Waldiez tab: the flow
 agents running there, each drawn with its runs live, a person's questions answered in the
 tab, and Stop for a run started there. Step through runs one paused, as in `waldiez edit`,
-from the tab that started it: a tab reloaded while a run is paused loses it, and the agent
-stops a run left at one pause for half an hour. Its editor opens a new flow, a file from your
+from the tab that started it, also after the tab was left for another page or reloaded. The
+agent stops a run left at one pause for half an hour. Its editor opens a new flow, a file from your
 computer (chosen, or dropped on the page), or a copy of a flow running there, and judges it
 by that wactorz's flow runner settings and tool catalog. The tab keeps no files: Download
 keeps the flow, and Run says how to deploy it.

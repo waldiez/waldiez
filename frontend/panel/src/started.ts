@@ -14,11 +14,8 @@ import { useMemo } from "react";
 import { actionRoute, posted } from "./asking";
 import type { PanelHost } from "./host";
 
-/** The runs started here, by id: whether each was started to be stepped. */
-export type Started = ReadonlyMap<string, boolean>;
-
-/** No run started here. */
-export const NONE_STARTED: Started = new Map();
+/** The runs started here, by id: the agent of each, and whether it was started to be stepped. */
+export type Started = ReadonlyMap<string, { readonly agent: string; readonly stepped: boolean }>;
 
 /** What a run started here can be told from its view, each refusal told to ``onTrouble`` (undefined: none). */
 export function useStarted(
@@ -30,7 +27,7 @@ export function useStarted(
     return useMemo(() => {
         const tell = async (run: string, action: string, refused: string): Promise<boolean> => {
             onTrouble(undefined);
-            const route = actionRoute(agent, run, started.get(run) === true, action);
+            const route = actionRoute(agent, run, started.get(run)?.stepped === true, action);
             const answer = await host.request(route, posted("{}"));
             if (!answer.ok) {
                 onTrouble(`${refused}: ${answer.error}`);
@@ -43,7 +40,7 @@ export function useStarted(
                 onStop: run => void tell(run, "stop", "Not stopped"),
             },
             stepping: {
-                can: run => started.get(run) === true,
+                can: run => started.get(run)?.stepped === true,
                 onStep: async run => tell(run, "step", "Not stepped"),
                 onGo: async run => tell(run, "go", "Still paused"),
                 onPause: async run => tell(run, "pause", "Not paused"),
