@@ -27,6 +27,7 @@ import importlib.util
 import keyword
 import shutil
 from dataclasses import dataclass, field
+from importlib.machinery import ModuleSpec
 from pathlib import Path
 
 from packaging.requirements import InvalidRequirement, Requirement
@@ -227,8 +228,16 @@ def _check_module(name: str) -> None:
         raise ExportError.taken(name, "the agent's module")
     if not name.isidentifier() or keyword.iskeyword(name):
         raise ExportError.bad_module(name)
-    if importlib.util.find_spec(name) is not None:
+    found = importlib.util.find_spec(name)
+    if found is not None and not _is_an_export(found):
         raise ExportError.shadows(name)
+
+
+def _is_an_export(found: ModuleSpec) -> bool:
+    """Whether the module ``found`` is an agent exported before: here where that agent runs."""
+    if not found.has_location or found.origin is None:
+        return False
+    return (Path(found.origin).parent / FLOW_FILE).is_file()
 
 
 def _tool_modules(flow: Flow, origin: Path, name: str, taken: tuple[str, ...]) -> list[Path]:

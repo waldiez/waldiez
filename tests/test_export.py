@@ -349,6 +349,21 @@ def test_waldiez_export_says_what_it_wrote_and_how_to_run_it(
     assert "  warning: /agent/schedule_input: ignored" in warned.output
 
 
+def test_an_agent_is_exported_again_where_it_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    done = export(REVIEW, tmp_path / "out", agent=True)
+    monkeypatch.setattr(
+        sys, "path", [str(done.folder), *sys.path]
+    )  # as wactorz has it, to start the agent
+    assert export(REVIEW, tmp_path / "again", agent=True).module == done.module
+    (done.folder / "flow.waldiez").unlink()  # a module of that name, and no export
+    with pytest.raises(ExportError, match="would hide the one Python already imports"):
+        _ = export(REVIEW, tmp_path / "third", agent=True)
+    with pytest.raises(ExportError, match="would hide the one Python already imports"):
+        _ = export(REVIEW, tmp_path / "fourth", module="sys", agent=True)
+
+
 def test_waldiez_export_refuses_with_why_and_writes_nothing(tmp_path: Path) -> None:
     result = CliRunner().invoke(
         app, ["export", "--agent", "-o", str(tmp_path / "out"), "--module", "json", str(REVIEW)]
