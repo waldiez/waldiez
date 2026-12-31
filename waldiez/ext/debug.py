@@ -41,7 +41,7 @@ from waldiez.agent import (
 )
 from waldiez.engine.debug import BreakpointError, breakpoint_of
 
-from .agents import AGENT_ROUTE, agent_of, body_of, refused
+from .agents import AGENT_ROUTE, agent_of, body_of, refusal, refused
 
 #: What a held debug run can be told.
 Action = Literal["step", "go", "pause", "stop"]
@@ -62,14 +62,14 @@ def _debug_run(request: web.Request) -> tuple[FlowAgent, str, DebugRun]:
     run_id = request.match_info["run"]
     debug = agent.debug_runs.get(run_id)
     if debug is None:
-        raise web.HTTPNotFound(text=f"no debug run {run_id!r} is going")
+        raise refusal(web.HTTPNotFound, f"no debug run {run_id!r} is going")
     return agent, run_id, debug
 
 
 def _list(body: dict[str, JsonValue], key: str) -> list[JsonValue]:
     found = body.get(key, [])
     if not isinstance(found, list):
-        raise web.HTTPBadRequest(text=f"{key!r} is a list")
+        raise refusal(web.HTTPBadRequest, f"{key!r} is a list")
     return found
 
 
@@ -112,7 +112,7 @@ async def start_handler(request: web.Request) -> web.Response:
     given = body.get("input", {})
     replaying = body.get("replay")
     if not isinstance(given, dict) or not (replaying is None or isinstance(replaying, str)):
-        raise web.HTTPBadRequest(text="'input' is an object, 'replay' a run id")
+        raise refusal(web.HTTPBadRequest, "'input' is an object, 'replay' a run id")
     try:
         run_id = agent.debug(given, _list(body, "breakpoints"), replaying=replaying)
     except (InvalidInputError, BreakpointError) as problem:
@@ -159,7 +159,9 @@ async def action_handler(request: web.Request) -> web.Response:
     elif action == "stop":
         debug.stop()
     else:
-        raise web.HTTPNotFound(text=f"a debug run cannot {action!r} (one of {', '.join(ACTIONS)})")
+        raise refusal(
+            web.HTTPNotFound, f"a debug run cannot {action!r} (one of {', '.join(ACTIONS)})"
+        )
     return web.json_response(state(run_id, debug))
 
 

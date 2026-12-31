@@ -184,6 +184,37 @@ test("while a run goes, its questions are read again and answered here", async (
     });
 });
 
+test("a question takes one answer while it is on its way, and what went wrong before is cleared", async () => {
+    let settle: (answer: Answer<unknown>) => void = () => undefined;
+    const host = new Routed(() => OPEN);
+    const ask = host.request.bind(host);
+    host.request = async (path, init) => {
+        const answer = await ask(path, init);
+        return path === "/api/questions" ? answer : new Promise(resolve => (settle = resolve));
+    };
+    const user = userEvent.setup();
+    show(host, GOING);
+    const asking = await screen.findByRole("form", { name: "Approve?" });
+    const yes = within(asking).getByRole<HTMLButtonElement>("button", { name: "yes" });
+    act(() => {
+        yes.click();
+        within(asking).getByRole("button", { name: "no" }).click();
+    });
+    await waitFor(() => {
+        expect(yes.disabled).toBe(true);
+    });
+    expect(host.paths().filter(path => path.endsWith("/answer"))).toHaveLength(1);
+    act(() => {
+        settle({ ok: false, error: "too late" });
+    });
+    expect(await screen.findByText("Not answered: too late")).toBeDefined();
+    await waitFor(() => {
+        expect(yes.disabled).toBe(false);
+    });
+    await user.click(yes);
+    expect(screen.queryByText("Not answered: too late")).toBeNull();
+});
+
 test("a run not seen here that waits on a person is found and answered all the same", async () => {
     const host = new Routed(path => (path === "/api/questions" ? OPEN : { ok: true, value: {} }));
     show(host, undefined);

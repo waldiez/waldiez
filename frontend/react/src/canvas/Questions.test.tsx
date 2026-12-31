@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 /** Whose the keyboard is when a question is asked: an answer is never given by a key meant for something else. */
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactElement } from "react";
 
@@ -10,7 +10,7 @@ import { example } from "../../../testing/flows";
 import { parseFlow, type Flow } from "../flow";
 import { follow, NO_RUNS, type RunEvent } from "../run";
 import { FlowView } from "./FlowView";
-import type { Asked } from "./Questions";
+import { Questions, type Asked } from "./Questions";
 
 function review(): Flow {
     const parsed = parseFlow(example("review.waldiez"));
@@ -110,4 +110,20 @@ test("a question with a time limit says how long is left, counting down", () => 
     } finally {
         vi.useRealTimers();
     }
+});
+
+test("a question whose answer is on its way takes no other", () => {
+    const answered: string[] = [];
+    const asked = { id: "q", text: "Publish?", context: "", sent: true };
+    const onAnswer = (_id: string, answer: string): void => void answered.push(answer);
+    const { rerender } = render(
+        <Questions questions={[{ ...asked, options: ["yes"] }]} onAnswer={onAnswer} />,
+    );
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "yes" }).disabled).toBe(true);
+    expect(screen.getByRole("status").textContent).toBe("Sending…");
+    rerender(<Questions questions={[{ ...asked, sent: false, options: [] }]} onAnswer={onAnswer} />);
+    fireEvent.change(screen.getByLabelText("Your answer"), { target: { value: "no" } });
+    rerender(<Questions questions={[{ ...asked, options: [] }]} onAnswer={onAnswer} />);
+    fireEvent.keyDown(screen.getByLabelText("Your answer"), { key: "Enter" });
+    expect(answered).toEqual([]);
 });

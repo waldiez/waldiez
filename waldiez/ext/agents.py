@@ -14,6 +14,7 @@ started run calls models as a message's does, so a deployment whose dashboard
 others can reach sets its key.
 """
 
+import json
 from typing import Protocol, cast, runtime_checkable
 
 from aiohttp import web
@@ -55,7 +56,7 @@ def agent_of(request: web.Request) -> FlowAgent:
     for actor in actors:
         if isinstance(actor, FlowAgent) and actor.name == name:
             return actor
-    raise web.HTTPNotFound(text=f"no flow agent {name!r} runs here")
+    raise refusal(web.HTTPNotFound, f"no flow agent {name!r} runs here")
 
 
 def refused(status: int, problem: Exception) -> web.Response:
@@ -63,14 +64,20 @@ def refused(status: int, problem: Exception) -> web.Response:
     return web.json_response({"error": str(problem)}, status=status)
 
 
+def refusal(kind: type[web.HTTPException], why: str) -> web.HTTPException:
+    """The same, to raise."""
+    return kind(text=json.dumps({"error": why}), content_type="application/json")
+
+
 async def body_of(request: web.Request) -> dict[str, JsonValue]:
     """The request's body, a JSON object (400 otherwise)."""
     try:
         body = cast("JsonValue", await request.json())
-    except ValueError:
-        raise web.HTTPBadRequest(text="the body is a JSON object") from None
+    # Besides what is no JSON: nested too deep to be read, and in an encoding there is not.
+    except (ValueError, RecursionError, LookupError):
+        raise refusal(web.HTTPBadRequest, "the body is a JSON object") from None
     if not isinstance(body, dict):
-        raise web.HTTPBadRequest(text="the body is a JSON object")
+        raise refusal(web.HTTPBadRequest, "the body is a JSON object")
     return body
 
 
@@ -79,7 +86,7 @@ async def start_run_handler(request: web.Request) -> web.Response:
     agent = agent_of(request)
     given = (await body_of(request)).get("input", {})
     if not isinstance(given, dict):
-        raise web.HTTPBadRequest(text="'input' is an object")
+        raise refusal(web.HTTPBadRequest, "'input' is an object")
     try:
         run_id = agent.start_run(given)
     except InvalidInputError as problem:
@@ -120,6 +127,7 @@ __all__ = [
     "agent_of",
     "body_of",
     "recorded_handler",
+    "refusal",
     "refused",
     "start_run_handler",
     "stop_run_handler",

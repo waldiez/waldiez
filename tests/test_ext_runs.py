@@ -5,6 +5,8 @@ import asyncio
 from http import HTTPStatus
 from typing import TYPE_CHECKING, cast
 
+import pytest
+
 from tests.conftest import PATIENCE, Published, obj
 from tests.test_ext_debug import BASE, DRAFT, Client, body_of
 from waldiez.agent import BusyError, FlowAgent
@@ -50,12 +52,25 @@ async def test_a_run_given_no_input_is_given_an_empty_object(
 async def test_a_run_that_cannot_start_says_why(client: Client, agent: FlowAgent) -> None:
     not_an_object = await client.post(f"{BASE}/runs", json={"input": "text"})
     assert not_an_object.status == HTTPStatus.BAD_REQUEST
-    assert await not_an_object.text() == "'input' is an object"
+    assert await body_of(not_an_object) == {"error": "'input' is an object"}
     agent.completer = None
     no_model = await client.post(f"{BASE}/runs", json={"input": DRAFT})
     assert no_model.status == HTTPStatus.CONFLICT
     gone = await client.post("/api/waldiez/flows/nobody/runs", json={"input": DRAFT})
     assert gone.status == HTTPStatus.NOT_FOUND
+    assert "nobody" in str((await body_of(gone))["error"])
+
+
+@pytest.mark.parametrize(
+    ("body", "charset"), [("[" * 100_000, "utf-8"), ("{}", "no-such"), ("[]", "utf-8")]
+)
+async def test_a_body_that_cannot_be_read_is_refused(
+    client: Client, body: str, charset: str
+) -> None:
+    said = {"Content-Type": f"application/json; charset={charset}"}
+    refused = await client.post(f"{BASE}/runs", data=body.encode(), headers=said)
+    assert refused.status == HTTPStatus.BAD_REQUEST
+    assert await body_of(refused) == {"error": "the body is a JSON object"}
 
 
 async def test_a_stop_cancels_a_started_run_and_keeps_it(agent: FlowAgent) -> None:

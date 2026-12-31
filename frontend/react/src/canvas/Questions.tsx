@@ -31,6 +31,8 @@ export interface Asked {
     readonly context: string;
     /** When it is no longer waited on (`Date.now()`'s clock), where its host says. */
     readonly until?: number;
+    /** Its answer is on its way: it takes no other. */
+    readonly sent?: boolean;
 }
 
 export interface QuestionsProps {
@@ -91,6 +93,7 @@ function Question({
 }): ReactElement {
     const wordsId = useId();
     const [words, setWords] = useState("");
+    const { sent = false } = question;
     const formRef = useRef<HTMLFormElement>(null);
     // As it becomes the first asked (shown, or the one before it answered), not again after.
     useEffect(() => {
@@ -100,7 +103,7 @@ function Question({
         }
     }, [first]);
     const send = (): void => {
-        if (words.trim() !== "") {
+        if (words.trim() !== "" && !sent) {
             onAnswer(question.id, words);
         }
     };
@@ -126,6 +129,7 @@ function Question({
                         <button
                             key={option}
                             type="button"
+                            disabled={sent}
                             onClick={() => {
                                 onAnswer(question.id, option);
                             }}
@@ -142,6 +146,7 @@ function Question({
                             id={wordsId}
                             rows={2}
                             value={words}
+                            readOnly={sent}
                             placeholder="Your answer (Enter sends, Shift+Enter: a new line)"
                             onChange={event => {
                                 setWords(event.target.value);
@@ -157,11 +162,12 @@ function Question({
                                 }
                             }}
                         />
-                        <button type="submit" disabled={words.trim() === ""}>
+                        <button type="submit" disabled={sent || words.trim() === ""}>
                             Answer
                         </button>
                     </>
                 )}
+                {sent ? <span role="status">Sending…</span> : null}
             </div>
         </form>
     );

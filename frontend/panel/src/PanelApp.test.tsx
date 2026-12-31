@@ -1,14 +1,14 @@
 /**
  * SPDX-License-Identifier: Apache-2.0
  */
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { axeRun } from "../../testing/axe";
 import { example, put, type Json } from "../../testing/flows";
 import type { Answer, PanelHost } from "./host";
 import { MEMORY, newMemory, STARTED_KEY } from "./memory";
-import { PanelApp } from "./PanelApp";
+import { PanelApp, RELIST_EVERY_MS } from "./PanelApp";
 import { RELIST_GAP_MS } from "./relist";
 
 beforeEach(() => {
@@ -237,6 +237,30 @@ test("an agent that publishes without running reads the list once a gap, not onc
     } finally {
         vi.useRealTimers();
     }
+});
+
+test("the list is read again now and then, and when the tab is come back to, while it is looked at", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const host = new FakeHost(
+        listing(["draft-review", REVIEW]),
+        listing(["draft-review", REVIEW], ["support", SUPPORT]),
+    );
+    const { unmount } = render(<PanelApp host={host} />);
+    await screen.findByRole("button", { name: "draft-review" });
+    const looked = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    await act(async () => vi.advanceTimersByTimeAsync(RELIST_EVERY_MS));
+    expect(host.listings()).toHaveLength(1);
+    looked.mockReturnValue("visible");
+    await act(async () => vi.advanceTimersByTimeAsync(RELIST_EVERY_MS));
+    expect(screen.getByRole("button", { name: "support" })).toBeDefined();
+    fireEvent.focus(window);
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    expect(host.listings()).toHaveLength(3);
+    unmount();
+    fireEvent.focus(window);
+    expect(host.listings()).toHaveLength(3);
+    looked.mockRestore();
+    vi.useRealTimers();
 });
 
 test("a flow the server lists that is not a flow says what is wrong", async () => {

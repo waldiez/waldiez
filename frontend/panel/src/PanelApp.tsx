@@ -24,6 +24,9 @@ import { useRuns } from "./useRuns";
 /** The editor's place in the tab's address. */
 export const EDIT = "_edit";
 
+/** How often the list is read again while the tab is looked at. */
+export const RELIST_EVERY_MS = 30_000;
+
 type Loading =
     | { readonly state: "loading" }
     | { readonly state: "failed"; readonly error: string }
@@ -62,7 +65,7 @@ export function PanelApp({ host, memory }: PanelAppProps): ReactElement {
                         return undefined;
                     }
                     const flows = readListing(answer.value);
-                    setLoading({ state: "listed", flows });
+                    setLoading(before => ({ state: "listed", flows: sameWhere(before, flows) }));
                     return flows.map(entry => entry.agent);
                 },
                 kept: agents => {
@@ -71,6 +74,21 @@ export function PanelApp({ host, memory }: PanelAppProps): ReactElement {
             }),
         [host, keep],
     );
+
+    // An agent started, stopped or given another flow says nothing until it runs.
+    useEffect(() => {
+        const again = (): void => {
+            if (document.visibilityState === "visible") {
+                void relister.readNow();
+            }
+        };
+        const reading = setInterval(again, RELIST_EVERY_MS);
+        window.addEventListener("focus", again);
+        return () => {
+            clearInterval(reading);
+            window.removeEventListener("focus", again);
+        };
+    }, [relister]);
 
     useEffect(() => {
         void relister.readNow();
@@ -196,6 +214,15 @@ export function PanelApp({ host, memory }: PanelAppProps): ReactElement {
             )}
         </div>
     );
+}
+
+/** ``flows``, each as it was before when nothing in it changed: a flow drawn is not drawn anew. */
+function sameWhere(before: Loading, flows: readonly Listed[]): readonly Listed[] {
+    const had = new Map(before.state === "listed" ? before.flows.map(each => [each.agent, each]) : []);
+    return flows.map(each => {
+        const old = had.get(each.agent);
+        return old !== undefined && JSON.stringify(old) === JSON.stringify(each) ? old : each;
+    });
 }
 
 /** The flow agent the address names, or the first when it names none. */

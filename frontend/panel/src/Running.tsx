@@ -23,7 +23,7 @@ import {
     type Runs,
     type RunTimes,
 } from "@waldiez/react";
-import { useEffect, useId, useState, type ReactElement } from "react";
+import { useEffect, useId, useRef, useState, type ReactElement } from "react";
 
 import {
     answerOf,
@@ -97,6 +97,8 @@ export function Running({
     const [input, setInput] = useState(typed);
     const [trouble, setTrouble] = useState<string>();
     const [open, setOpen] = useState<readonly Open[]>([]);
+    /** The questions whose answer is on its way. */
+    const [sent, setSent] = useState<ReadonlySet<string>>(() => new Set());
     const runs = followed?.runs;
     // The runs as they were when they fell quiet: each event makes new ones.
     const [quiet, setQuiet] = useState<Runs>();
@@ -143,11 +145,22 @@ export function Running({
 
     const { stop, stepping } = useStarted(host, agent, started, setTrouble);
 
+    /** The same, known at once: a second press may come before the page is drawn again. */
+    const sendingRef = useRef(new Set<string>());
+
     const reply = async (id: string, given: string): Promise<void> => {
+        if (sendingRef.current.has(id)) {
+            return;
+        }
+        sendingRef.current.add(id);
         // The question answered is one shown, so one open.
         for (const question of open.filter(q => q.id === id)) {
             const { path, body } = answerOf(question, given);
+            setTrouble(undefined);
+            setSent(before => new Set(before).add(id));
             const answer = await host.request(path, posted(body));
+            setSent(before => new Set([...before].filter(each => each !== id)));
+            sendingRef.current.delete(id);
             if (answer.ok) {
                 setOpen(before => before.filter(q => q.id !== id));
             } else {
@@ -209,9 +222,9 @@ export function Running({
                     show={latest}
                     stop={stop}
                     stepping={stepping}
-                    questions={open.filter(
-                        q => q.run === undefined || runs?.byId.get(q.run)?.ended === undefined,
-                    )}
+                    questions={open
+                        .filter(q => q.run === undefined || runs?.byId.get(q.run)?.ended === undefined)
+                        .map(q => (sent.has(q.id) ? { ...q, sent: true } : q))}
                     onAnswer={(id, given) => void reply(id, given)}
                 />
             </div>
