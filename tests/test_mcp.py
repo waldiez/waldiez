@@ -265,7 +265,7 @@ class Dropping(Paged):
         _ = self.holder.cancel()
 
 
-async def test_a_connection_that_drops_says_so_on_every_call(
+async def test_a_connection_that_drops_is_said_and_made_again_at_the_next_call(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     client = Dropping(CallToolResult(content=[TextContent(text="ok")]))
@@ -277,15 +277,11 @@ async def test_a_connection_that_drops_says_so_on_every_call(
     _ = await asyncio.wait({client.holder})  # the connection's task, ended by the drop
     assert "MCP tool 'kb': the server disconnected: ConnectionError" in caplog.text
     assert [spec["name"] for spec in kb.specs] == ["first", "second"]  # still offered
-    with pytest.raises(ToolError, match=r"the server disconnected.*reset by peer"):
-        _ = await kb.call("first", {})
     with pytest.raises(ToolError, match="there is no tool 'hum'"):
         _ = await kb.call("hum", {})
+    assert await kb.call("second", {}) == "ok"  # connected again
     await kb.close()
     assert kb.specs == []
-    await kb.open()  # the next start connects again
-    assert await kb.call("second", {}) == "ok"
-    await kb.close()
 
 
 async def test_several_errors_at_once_are_named_as_a_group() -> None:

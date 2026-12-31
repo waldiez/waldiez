@@ -276,8 +276,8 @@ async def _run(
         return models[mid]
 
     system = answering_tools(run.system)
-    await open_tools(flow, tools)
     try:
+        await open_tools(flow, tools)
         if run.engine == "ag2":
             from waldiez.engine.ag2 import Ag2Engine  # noqa: PLC0415  # an extra, loaded when asked for
 

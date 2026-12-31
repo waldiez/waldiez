@@ -12,12 +12,15 @@ structured results as JSON text too), else its structured content when it has
 no text. A result the server marks as an error, or a call that fails on the
 way, is a `ToolError`, for the model to read.
 
-A connection that drops after it opened is not reopened; the agent's next
-start connects again. Until then the server's tools stay offered, and a call
-to one is a `ToolError` with the reason, so a model reads why and a `function`
-turn fails its run with it. When the server goes away, the SDK keeps the
-connection and fails each call ("Connection closed"); when the connection
-itself raises, that is logged and every call says the server disconnected.
+A connection that drops after it opened is made again when a tool is next
+called. The call that finds it dropped is a `ToolError`, never sent twice: what
+it did before the server went is not known. The next one first looks whether the
+server still answers, and connects again if not; while it cannot, a call says
+why, and tries again only once `RETRY_S` has passed. The tools offered stay the
+ones listed at the start.
+
+A server that starts and says nothing is given `CONNECT_S`, and whatever ends
+the wait (that, or the run being stopped) ends the program started too.
 
 The ``mcp`` package is optional (``pip install waldiez[mcp]``); nothing here
 imports it until a flow with an MCP tool is built.
@@ -50,6 +53,15 @@ Connector = Callable[[], AbstractAsyncContextManager["Client"]]
 
 logger = logging.getLogger(__name__)
 
+#: How long a server may take to connect and list its tools: a first start may download it.
+CONNECT_S = 120.0
+#: How long one that failed a call may take to show that it still answers.
+ANSWERS_S = 5.0
+#: How long after it could not be connected again before a call tries once more.
+RETRY_S = 5.0
+#: How long one may take to leave: the SDK stops a program that has not after a few seconds.
+CLOSE_S = 15.0
+
 
 class McpConnectError(RuntimeError):
     """A server that could not be connected, or that lacks a tool the flow includes."""
@@ -63,6 +75,16 @@ class McpConnectError(RuntimeError):
     def missing(cls, tid: str, names: Sequence[str]) -> "McpConnectError":
         """The error for included names the server does not list."""
         return cls(f"MCP tool {tid!r}: the server has no tool {', '.join(map(repr, names))}")
+
+    @classmethod
+    def silent(cls, tid: str, waited_s: float) -> "McpConnectError":
+        """The error for a server that did not answer in time."""
+        return cls(f"MCP tool {tid!r}: the server did not list its tools within {waited_s:g}s")
+
+    @classmethod
+    def closed(cls, tid: str) -> "McpConnectError":
+        """The error for a server closed while it was being connected."""
+        return cls(f"MCP tool {tid!r}: it was closed while its server was being connected")
 
     @classmethod
     def dropped(cls, tid: str, problem: BaseException) -> "McpConnectError":
@@ -148,8 +170,14 @@ class McpToolset:
     _client: "Client | None" = None
     _task: "asyncio.Task[None] | None" = None
     _stop: asyncio.Event = field(default_factory=asyncio.Event)
-    #: Why the connection dropped after it opened; None while it holds.
+    #: Why the connection dropped after it opened, or was not made again; None while it holds.
     _lost: McpConnectError | None = None
+    #: Whether a call failed on the way: the server may be gone.
+    _doubted: bool = False
+    #: When it may be connected again, on the loop's clock.
+    _retry_at: float = 0.0
+    #: Held while it is connected again, so calls at once do it once.
+    _again: asyncio.Lock = field(default_factory=asyncio.Lock)
 
     @property
     def specs(self) -> list[ToolSpec]:
@@ -165,17 +193,29 @@ class McpToolset:
         self._lost = None
         self._task = asyncio.create_task(self._hold(ready), name=f"mcp:{self.tid}")
         try:
-            await ready
-        except McpConnectError:
-            await self._task
-            self._task = None
+            async with asyncio.timeout(CONNECT_S):
+                await ready
+        except TimeoutError:
+            await self._give_up()
+            raise McpConnectError.silent(self.tid, CONNECT_S) from None
+        except BaseException:  # it could not be connected, or whoever waits was cancelled
+            await self._give_up()
             raise
+
+    async def _give_up(self) -> None:
+        """End a connection that was not made, and the program started for it."""
+        task, self._task = self._task, None
+        if task is not None:
+            _ = task.cancel()
+            await _left(task)
 
     async def _hold(self, ready: "asyncio.Future[None]") -> None:
         """Keep the connection open until `close`, in this one task."""
         try:
             async with self.connect() as client:
-                self._specs = self._offered(await _listed(client))
+                listed = self._offered(await _listed(client))
+                if self._specs == []:  # connected again, it offers what it did
+                    self._specs = listed
                 self._client = client
                 ready.set_result(None)
                 _ = await self._stop.wait()
@@ -192,9 +232,9 @@ class McpToolset:
                 self._lost = McpConnectError.dropped(self.tid, problem)
                 logger.warning("%s", self._lost)
         finally:
+            if not ready.done():  # cancelled while connecting
+                ready.set_exception(McpConnectError.closed(self.tid))
             self._client = None
-            if self._lost is None:  # closed, or never opened: nothing is offered
-                self._specs = []
 
     def _offered(self, listed: Sequence["Tool"]) -> list[ToolSpec]:
         by_name = {tool.name: tool for tool in listed}
@@ -214,26 +254,87 @@ class McpToolset:
 
     async def close(self) -> None:
         """Disconnect; a no-op when it is not open."""
+        self._specs = []
+        await self._disconnect()
+
+    async def _disconnect(self) -> None:
         task, self._task = self._task, None
+        self._lost = None
+        self._doubted = False
         if task is None:
             return
         self._stop.set()
-        await task
-        self._lost = None
-        self._specs = []
+        client, self._client = self._client, None  # no call goes out on it from here
+        if client is None:  # still connecting: it does not look
+            _ = task.cancel()
+        await _left(task)
 
     async def call(self, name: str, arguments: Mapping[str, object]) -> JsonValue:
         """The server's result for ``name`` called with ``arguments``."""
-        if self._lost is not None and name in {str(spec["name"]) for spec in self._specs}:
-            raise ToolError(str(self._lost))
-        client = self._client
-        if client is None or name not in {str(spec["name"]) for spec in self._specs}:
+        if name not in {str(spec["name"]) for spec in self._specs}:
             raise ToolError.no_such_tool(name)
+        client = self._client
+        if client is None or self._doubted:
+            async with self._again:
+                client = await self._answering()
         try:
             result = await client.call_tool(name, dict(arguments))
         except Exception as problem:  # the model reads what went wrong
+            self._doubted = True
             raise ToolError.raised(problem) from problem
         return _value(result)
+
+    async def _answering(self) -> "Client":
+        """The connection, made again if the server no longer answers on it; or a `ToolError`."""
+        client = self._client
+        if client is not None and (not self._doubted or await _answers(client)):
+            self._doubted = False
+            return client
+        clock = asyncio.get_running_loop().time
+        if self._lost is not None and clock() < self._retry_at:
+            raise ToolError(str(self._lost))
+        try:
+            await self._disconnect()
+            await self.open()
+        except McpConnectError as problem:
+            self._lost = problem
+            self._retry_at = clock() + RETRY_S
+            raise ToolError(str(problem)) from None
+        logger.info("MCP tool %r: connected to its server again", self.tid)
+        return cast("Client", self._client)
+
+
+async def _answers(client: "Client") -> bool:
+    """Whether its server still answers: it lists its tools, asked past the SDK's cache."""
+    try:
+        async with asyncio.timeout(ANSWERS_S):
+            _ = await client.session.list_tools()
+    except Exception:  # noqa: BLE001  # whatever it raises, the server does not answer
+        return False
+    return True
+
+
+async def _left(task: "asyncio.Task[None]") -> None:
+    """Wait for a connection's ``task`` to end, its server having left.
+
+    Being cancelled meanwhile does not cut that short, which would leave the server
+    running: it is raised once the server has left.
+    """
+    cancelled = False
+    loop = asyncio.get_running_loop()
+    until = loop.time() + CLOSE_S
+    while not task.done():
+        left = until - loop.time()
+        if left <= 0:
+            _ = task.cancel()
+            logger.warning("%s: its server has not left after %gs", task.get_name(), CLOSE_S)
+            break
+        try:
+            _ = await asyncio.wait({task}, timeout=left)
+        except asyncio.CancelledError:
+            cancelled = True
+    if cancelled:
+        raise asyncio.CancelledError
 
 
 def _innermost(problem: BaseException) -> BaseException:
