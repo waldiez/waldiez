@@ -135,7 +135,7 @@ test("each node inside a frame has a name of its own there", () => {
         incident.find(n => n.type === "choose"),
         "a choice",
     );
-    expect(placeName(choice as FramedNode)).toMatch(/^@choose:transition:[^:]+$/);
+    expect(placeName(choice)).toMatch(/^@choose:transition:[^:]+$/);
 });
 
 test("a frame and a node it holds go where an editor put them; the rest stay laid out", () => {

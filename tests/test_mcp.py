@@ -141,12 +141,10 @@ async def test_a_server_offers_the_tools_it_lists_and_answers_calls() -> None:
     assert list(by_name) == ["search_articles", "shout", "broken", "token", "authorization"]
     assert by_name["search_articles"]["description"] == "Search the knowledge base."
     assert by_name["shout"]["description"] == "shout"  # no docstring: its name
-    assert by_name["shout"]["parameters"] == {
-        "type": "object",
-        "properties": {"text": {"title": "Text", "type": "string"}},
-        "required": ["text"],
-        "title": "shoutArguments",
-    }
+    takes = cast("JsonObject", by_name["shout"]["parameters"])
+    assert (takes["type"], takes["required"]) == ("object", ["text"])
+    text = cast("JsonObject", cast("JsonObject", takes["properties"])["text"])
+    assert text["type"] == "string"  # its title is told by some versions of the SDK only
     assert await kb.call("search_articles", {"query": "refunds"}) == {"hits": ["about refunds"]}
     assert await kb.call("shout", {"text": "hi"}) == "HI"
     with pytest.raises(ToolError, match="Error executing tool broken"):

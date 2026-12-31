@@ -40,7 +40,7 @@ async def test_an_example_s_notebook_and_a_run_stepped(watched: Watched, tmp_pat
         await page.locator(".jp-Notebook .jp-Cell").first.wait_for()
         await page.get_by_text("| Idle").wait_for()
         await page.get_by_role("menuitem", name="Run", exact=True).click()
-        await page.get_by_role("menuitem", name="Run All Cells", exact=True).click()
+        await page.get_by_role("menuitemcheckbox", name="Run All Cells", exact=True).click()
         views = page.locator(".wz-widget")
         await views.first.locator(".wz-ended").first.wait_for()
 

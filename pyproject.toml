@@ -393,3 +393,12 @@ project-includes = ["waldiez", "tests", "scripts", "examples/*/*.py"]
 python-version = "3.11.0"
 preset = "all"
 infer-with-first-use = false
+
+[tool.pyrefly.errors]
+# New in 1.5's `all`, and basedpyright's already (reportAny, reportUnknown…, reportPrivateUsage,
+# reportUnnecessaryCast), where what a library leaves untyped is excused line by line. The two
+# differ on which casts of a pipe's output are needed.
+explicit-any-use = false
+partially-unknown-type = false
+protected-access = false
+redundant-cast = false

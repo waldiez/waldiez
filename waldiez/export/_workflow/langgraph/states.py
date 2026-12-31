@@ -63,7 +63,7 @@ def given_as(schema: JsonObject | None) -> type[object]:
     if schema is None or '"$ref"' in json.dumps(schema):
         return Given
 
-    class Given_(TypedDict):  # noqa: N801  # as LangGraph names it: Given
+    class Given_(TypedDict):  # as LangGraph names it: Given
         """What a run of the flow is given."""
 
         #: The run's input.

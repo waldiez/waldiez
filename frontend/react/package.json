@@ -41,8 +41,8 @@
     "react-dom": "^19.0.0"
   },
   "dependencies": {
-    "@cfworker/json-schema": "^4.1.6",
-    "@xyflow/react": "^13.0.3"
+    "@cfworker/json-schema": "^4.2.0",
+    "@xyflow/react": "^13.1.0"
   },
   "devDependencies": {
     "react": "^19.3.1",
