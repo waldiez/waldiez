@@ -13,6 +13,7 @@ answered here. ``agent`` participants then ask the actors that wactorz runs.
 """
 
 import asyncio
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, NoReturn, cast
 
@@ -50,8 +51,7 @@ from .terminal import (
     TerminalOperator,
     at_pause,
     read_line,
-    show,
-    show_json,
+    telling,
 )
 
 if TYPE_CHECKING:
@@ -121,7 +121,8 @@ def run(  # noqa: PLR0913, PLR0917  # each is one of the command's options, as t
             engine=engine,
             stepped=step,
         )
-        _there(flow, _input(given, schema), how, as_json=as_json, step=step)
+        with telling(as_json=as_json) as tell:
+            _there(flow, _input(given, schema), how, tell, step=step)
         return
     try:
         prepared = prepare(flow, llm=llm, model=model, engine=engine, stepped=step)
@@ -133,10 +134,10 @@ def run(  # noqa: PLR0913, PLR0917  # each is one of the command's options, as t
             typer.echo(f"{warning.severity}: {warning}", err=True)
         if prepared.calls != []:  # before it is asked anything: a call may cost
             typer.echo(f"model: {', '.join(dict.fromkeys(prepared.calls))}", err=True)
-    taken = _input(given, prepared.flow.agent.input_schema)
     try:
-        with stopped_as_by_ctrl_c():
-            outcome = asyncio.run(_run(prepared, taken, as_json=as_json, step=step))
+        with telling(as_json=as_json) as tell, stopped_as_by_ctrl_c():
+            taken = _input(given, prepared.flow.agent.input_schema)
+            outcome = asyncio.run(_run(prepared, taken, tell, step=step))
     except (InvalidInputError, StoppedError, NoInputError) as ended:
         typer.echo(f"{flow}: {ended}", err=True)
         raise typer.Exit(1) from None
@@ -146,11 +147,13 @@ def run(  # noqa: PLR0913, PLR0917  # each is one of the command's options, as t
         raise typer.Exit(1)
 
 
-def _there(flow: Path, given: JsonObject, how: Launch, *, as_json: bool, step: bool) -> None:
+def _there(
+    flow: Path, given: JsonObject, how: Launch, tell: Callable[[JsonObject], None], *, step: bool
+) -> None:
     """The run on a wactorz started for it; exits 1 unless it ends in success."""
 
     async def listen(event: JsonObject) -> None:
-        (show_json if as_json else show)(event)
+        tell(event)
 
     async def pause(event: JsonObject, steering: Steering) -> None:
         stop = event.get("stop")
@@ -226,12 +229,12 @@ def _json_or_text(line: str) -> "JsonValue":
 
 
 async def _run(
-    prepared: LocalRun, given: JsonObject, *, as_json: bool, step: bool
+    prepared: LocalRun, given: JsonObject, tell: Callable[[JsonObject], None], *, step: bool
 ) -> FlowOutcome | None:
     """The run's outcome, or None when it broke: said as its done event, as a flow agent does."""
 
     async def listen(event: Event) -> None:
-        (show_json if as_json else show)(event.to_json())
+        tell(event.to_json())
 
     stepper = None
     if step:

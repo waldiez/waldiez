@@ -54,7 +54,8 @@ waldiez run examples/onboarding/onboarding.waldiez --llm fake
   qwen2.5:7b`), and any other the flow's participants name.
 - Each turn is printed as it is taken; a person in the flow is asked in the terminal,
   with their options listed.
-- `--json` prints each event as a line of JSON instead, as a flow agent publishes them.
+- `--json` prints each event as a line of JSON instead, as a flow agent publishes them, and
+  nothing else: questions, and what tools print, go to the error output.
 - `--env-file` names the `.env` to read (by default, one in the working folder; no other
   is looked for). `waldiez edit` takes `WALDIEZ_MCP_SERVERS` only from a file named so, as it
   starts programs.

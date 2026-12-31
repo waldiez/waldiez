@@ -5,7 +5,7 @@ import json
 
 import pytest
 
-from waldiez.cli.terminal import show_json
+from waldiez.cli.terminal import telling
 from waldiez.engine.native import Question
 from waldiez.export._workflow import terminal
 from waldiez.telling import event_lines, pause_line, plain, question_lines
@@ -31,7 +31,9 @@ def test_turns_questions_and_pauses_hide_nothing() -> None:
 
 
 def test_an_event_as_json_is_still_json(capsys: pytest.CaptureFixture[str]) -> None:
-    show_json({"text": HIDES})
+    with telling(as_json=True) as tell:
+        tell({"text": HIDES})
+        print("a tool prints")  # noqa: T201
     line = capsys.readouterr().out
     assert "\x9b" not in line
     assert json.loads(line) == {"text": HIDES}

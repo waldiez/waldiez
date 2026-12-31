@@ -84,6 +84,18 @@ def test_a_flow_runs_here_with_its_turns_shown() -> None:
     assert json.loads("\n".join(out.splitlines()[6:])) == {"id": "d1", "text": "Clean draft, done."}
 
 
+def test_json_prints_nothing_else_though_a_person_is_asked_or_the_run_is_stepped(
+    tmp_path: Path,
+) -> None:
+    path = str(with_editor(tmp_path, options=["APPROVED", "revise"]))
+    code, out, err = run(path, "--llm", "fake", "--json", "--step", "-i", "x", given="g\n1\n")
+    assert code == 0
+    told = [cast("dict[str, JsonValue]", json.loads(line)) for line in out.splitlines()]
+    assert told[-1]["event"] == "done"
+    assert "1. APPROVED" in err
+    assert "paused at the start" in err
+
+
 def test_json_prints_each_event_as_a_flow_agent_publishes_it() -> None:
     code, out, _err = run(str(REVIEW), "--llm", "fake", "--json", "-i", "hi")
     assert code == 0
@@ -528,11 +540,9 @@ def test_each_required_property_is_asked_as_its_type(tmp_path: Path) -> None:
     path = str(written(tmp_path, raw))
     code, out, err = run(path, "--llm", "fake", "--json", given="hi\n3\nnot json\n")
     assert code == 1  # 'not json' is no array: refused before it starts
-    assert out == (
-        "The run's input, text (the draft): hi\n"
-        "The run's input, count: 3\n"
-        "The run's input, tags: not json\n"
-    )
+    assert out == ""  # a program's to read: a person is asked on the error output
+    assert "The run's input, text (the draft): " in err
+    assert "The run's input, tags: " in err
     assert "'not json' is not of type 'array'" in err
     code, _out, _err = run(path, "--llm", "fake", "--json", given="hi\n3\n[1]\n")
     assert code == 0

@@ -11,8 +11,8 @@ import os
 import sys
 import threading
 from collections import deque
-from collections.abc import Awaitable, Callable
-from contextlib import suppress
+from collections.abc import Awaitable, Callable, Generator
+from contextlib import contextmanager, redirect_stdout, suppress
 from dataclasses import dataclass
 from typing import Literal, TextIO
 from weakref import WeakKeyDictionary
@@ -193,9 +193,24 @@ def show(event: JsonObject) -> None:
         typer.echo(line)
 
 
-def show_json(event: JsonObject) -> None:
-    """An event as one line of JSON, as a flow agent publishes it."""
-    typer.echo(plain(json.dumps(event, ensure_ascii=False)))
+@contextmanager
+def telling(*, as_json: bool) -> Generator[Callable[[JsonObject], None]]:
+    """How each event of a run is told: as text, or as a line of JSON.
+
+    As JSON, the output is a program's to read, and has nothing else: what a person is
+    asked, and what a tool prints, go to the error output meanwhile.
+    """
+    if not as_json:
+        yield show
+        return
+    out = sys.stdout
+
+    def tell(event: JsonObject) -> None:
+        _ = out.write(plain(json.dumps(event, ensure_ascii=False)) + "\n")
+        _ = out.flush()
+
+    with redirect_stdout(sys.stderr):
+        yield tell
 
 
 #: What a person does at a pause, besides quitting (`StoppedError`).
@@ -252,5 +267,5 @@ __all__ = [
     "at_pause",
     "read_line",
     "show",
-    "show_json",
+    "telling",
 ]
