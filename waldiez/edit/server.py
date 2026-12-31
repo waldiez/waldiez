@@ -11,7 +11,8 @@ this server's own page.
 
 Routes:
 
-- ``GET /``: the page (`STATIC`, built from ``frontend/edit``).
+- ``GET /``: the page (`STATIC`, built from ``frontend/edit``). With ``?open=``, the code
+  the browser is started with, it leads to the page's address, once (`waldiez.edit.opening`).
 - ``GET /api/state``: the folder's name, its flow files, the one opened (perhaps
   not written yet), and the policy a flow runner here would judge by
   (``WALDIEZ_*``, the defaults where unset), or why it cannot be read.
@@ -51,7 +52,8 @@ from .files import (
     NoSuchFileError,
     version_of,
 )
-from .runs import run_socket
+from .opening import Opening, opened_by_us
+from .runs import SOCKETS, close_sockets, run_socket
 
 #: The page, as ``make build`` writes it into the package.
 STATIC = Path(__file__).parent / "static"
@@ -80,6 +82,8 @@ class Editing:
     static: Path = STATIC
     #: How runs start: its model for both, its settings for a wactorz started for one.
     launch: Launch = field(default_factory=Launch)
+    #: The code that opens the page once.
+    opening: Opening = field(default_factory=Opening)
     #: The tool catalog served; None: this machine's, by ``environ``.
     tools: CachedCatalog | None = None
 
@@ -92,6 +96,8 @@ def make_app(editing: Editing) -> web.Application:
     """The server's application for ``editing``."""
     app = web.Application(middlewares=[_guard], client_max_size=LARGEST)
     app[EDITING] = editing
+    app[SOCKETS] = set()
+    app.on_shutdown.append(close_sockets)
     environ = editing.environ
     app[TOOLS] = (
         CachedCatalog(lambda: catalog(environ=environ)) if editing.tools is None else editing.tools
@@ -136,6 +142,15 @@ async def _guard(request: web.Request, handler: Handler) -> web.StreamResponse:
 
 
 async def _page(request: web.Request) -> web.StreamResponse:
+    code = request.query.get("open")
+    if code is not None:
+        editing = request.app[EDITING]
+        if not opened_by_us(request) or not editing.opening.take(code):
+            raise web.HTTPForbidden(
+                text="this address opens the page once: open the one waldiez edit printed"
+            )
+        page = f"/?token={editing.token}"
+        raise web.HTTPSeeOther(page, headers={"Cache-Control": "no-store"})
     index = request.app[EDITING].static / "index.html"
     if not index.is_file():
         raise web.HTTPServiceUnavailable(

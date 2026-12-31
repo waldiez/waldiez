@@ -42,7 +42,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Protocol, cast, get_args
 
-from aiohttp import WSMsgType, web
+from aiohttp import WSCloseCode, WSMsgType, web
 from pydantic import JsonValue
 from wactorz.client import ClientError
 
@@ -326,10 +326,25 @@ def _object(text: str) -> JsonObject | None:
     return parsed if isinstance(parsed, dict) else None
 
 
+#: The run sockets open, to be closed when the server stops.
+SOCKETS = web.AppKey("sockets", set[web.WebSocketResponse])
+
+
+async def close_sockets(app: web.Application) -> None:
+    """The server is stopping: each page's socket is closed, which stops its run.
+
+    aiohttp would wait for the pages to close them, as long as it waits for anything.
+    """
+    for socket in set(app[SOCKETS]):
+        _ = await socket.close(code=WSCloseCode.GOING_AWAY, message=b"waldiez edit has stopped")
+
+
 async def run_socket(request: web.Request, folder: Path, launch: Launch) -> web.WebSocketResponse:
     """The page's run socket: its messages taken in order, its run stopped when it closes."""
     socket = web.WebSocketResponse(heartbeat=30)
     _ = await socket.prepare(request)
+    sockets = request.app[SOCKETS]
+    sockets.add(socket)
 
     async def send(message: JsonObject) -> None:
         if not socket.closed:
@@ -342,7 +357,8 @@ async def run_socket(request: web.Request, folder: Path, launch: Launch) -> web.
                 await session.take(cast("str", frame.data))
     finally:
         await session.close()
+        sockets.discard(socket)
     return socket
 
 
-__all__ = ["Session", "given_input", "run_socket"]
+__all__ = ["SOCKETS", "Session", "close_sockets", "given_input", "run_socket"]

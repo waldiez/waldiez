@@ -11,7 +11,15 @@ import asyncio
 from waldiez.edit.stdio import serve, wire
 from waldiez.launch import Launch
 
-from .app import EnvFile, ModelName, Provider, app, settings_environ, settings_folder
+from .app import (
+    EnvFile,
+    ModelName,
+    Provider,
+    app,
+    settings_environ,
+    settings_folder,
+    stopped_as_by_ctrl_c,
+)
 
 
 @app.command(hidden=True)
@@ -19,7 +27,7 @@ def stdio(llm: Provider = None, model: ModelName = None, env_file: EnvFile = Non
     """Run flows for an editor that starts this, over its input and output."""
     environ = settings_environ(env_file)
     launch = Launch(environ, llm, model, cwd=settings_folder(env_file))
-    with wire() as (reads, writes):
+    with wire() as (reads, writes), stopped_as_by_ctrl_c():
         asyncio.run(serve(reads, writes, environ, launch))
 
 

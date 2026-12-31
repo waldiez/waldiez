@@ -47,6 +47,7 @@ from waldiez.engine.engines import EngineName, engine_of, no_stepping, on_core
 from waldiez.export import export
 from waldiez.flow import Flow, load
 from waldiez.flow.model import JsonObject
+from waldiez.guest import AS_GUEST
 
 #: How long a broker is given to answer before wactorz is started (`broker_answers`).
 BROKER_ANSWERS_S = 3.0
@@ -58,7 +59,8 @@ WACTORZ_LLMS = ("anthropic", "openai", "ollama", "nim", "gemini")
 UNLISTED_LLMS = ("fake",)
 #: Starts wactorz as `wactorz_with` does, the provider first, then wactorz's own arguments.
 WACTORZ_WITH = (
-    "import sys; from waldiez.launch import wactorz_with; wactorz_with(sys.argv[1], sys.argv[2:])"
+    "import sys; from waldiez.guest import tied; tied();"
+    " from waldiez.launch import wactorz_with; wactorz_with(sys.argv[1], sys.argv[2:])"
 )
 #: The flag that names a provider's model, where wactorz has one (else ``LLM_MODEL``).
 MODEL_FLAGS = {"ollama": "--ollama-model", "nim": "--nim-model", "gemini": "--gemini-model"}
@@ -156,7 +158,7 @@ def wactorz_command(port: int, how: "Launch") -> list[str]:
     options = ["--minimal", "--interface", "rest", "--port", "0", "--monitor-port", str(port)]
     if llm in UNLISTED_LLMS:
         return [sys.executable, "-c", WACTORZ_WITH, llm, *options]
-    command = [sys.executable, "-m", "wactorz", *options]
+    command = [sys.executable, "-c", AS_GUEST, *options]
     if llm is not None:
         if llm not in WACTORZ_LLMS:
             raise LaunchError.unknown_llm(llm)
@@ -286,7 +288,10 @@ async def launched(
                 await _ready(url, agent, process, log, how.ready_s)
                 yield Launched(url, agent, log)
             finally:
-                await _stop(process)
+                try:
+                    await _stop(process)
+                finally:
+                    process.let_go()
     finally:
         await _removed(state)
 
@@ -372,13 +377,17 @@ class Started:
         cwd: Path | None = None,
         out: IO[bytes] | int | None = None,
     ) -> "Started":
-        """``command`` started, reading nothing, writing to ``out`` (its errors too)."""
+        """``command`` started, writing to ``out`` (its errors too).
+
+        Its input is a pipe with nothing in it, which closes when this process ends,
+        however it does (`waldiez.guest`).
+        """
         return cls(
             subprocess.Popen(  # noqa: S603  # wactorz, or the command the caller gave
                 list(command),
                 env=env,
                 cwd=cwd,
-                stdin=subprocess.DEVNULL,
+                stdin=subprocess.PIPE,
                 stdout=out,
                 stderr=subprocess.STDOUT,
             )
@@ -396,6 +405,10 @@ class Started:
     def kill(self) -> None:
         """Stopped, whatever it is doing."""
         self.popen.kill()
+
+    def let_go(self) -> None:
+        """Its input closed."""
+        cast("IO[bytes]", self.popen.stdin).close()  # a pipe, as `start` made it
 
     async def wait(self) -> int:
         """Its exit code, once it has exited (a wait cancelled ends in its thread then)."""

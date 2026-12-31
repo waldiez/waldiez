@@ -12,6 +12,8 @@ from typing import cast
 
 from aiohttp import web
 
+from waldiez.guest import STOP_S
+
 from .files import Folder, FolderError
 from .server import Editing, editing_of, make_app
 
@@ -28,6 +30,8 @@ class Started:
 
     runner: web.AppRunner
     url: str
+    #: One that leads there once, for a browser started with it (`Opening`).
+    once: str
 
 
 def new_token() -> str:
@@ -37,12 +41,14 @@ def new_token() -> str:
 
 async def start(editing: Editing, port: int = 0, host: str = HOST) -> Started:
     """Serve ``editing`` on ``port`` (0: any free one); the address carries its token."""
-    runner = web.AppRunner(make_app(editing), access_log=None)
+    # Its sockets are closed as it stops: what may still take this long is a wactorz stopping.
+    runner = web.AppRunner(make_app(editing), access_log=None, shutdown_timeout=STOP_S)
     await runner.setup()
     site = web.TCPSite(runner, host, port)
     await site.start()
     bound = cast("int", runner.addresses[0][1])  # an IP socket's name is (host, port, ...)
-    return Started(runner, f"http://{HOST}:{bound}/?token={editing.token}")
+    base = f"http://{HOST}:{bound}"
+    return Started(runner, f"{base}/?token={editing.token}", f"{base}/?open={editing.opening.code}")
 
 
 __all__ = [

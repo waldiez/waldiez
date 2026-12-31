@@ -41,6 +41,7 @@ from .app import (
     examples,
     settings_environ,
     settings_folder,
+    stopped_as_by_ctrl_c,
 )
 from .terminal import (
     NoInputError,
@@ -134,7 +135,8 @@ def run(  # noqa: PLR0913, PLR0917  # each is one of the command's options, as t
             typer.echo(f"model: {', '.join(dict.fromkeys(prepared.calls))}", err=True)
     taken = _input(given, prepared.flow.agent.input_schema)
     try:
-        outcome = asyncio.run(_run(prepared, taken, as_json=as_json, step=step))
+        with stopped_as_by_ctrl_c():
+            outcome = asyncio.run(_run(prepared, taken, as_json=as_json, step=step))
     except (InvalidInputError, StoppedError, NoInputError) as ended:
         typer.echo(f"{flow}: {ended}", err=True)
         raise typer.Exit(1) from None
@@ -162,7 +164,8 @@ def _there(flow: Path, given: JsonObject, how: Launch, *, as_json: bool, step: b
             return await follow(running, given, following)
 
     try:
-        done = asyncio.run(go())
+        with stopped_as_by_ctrl_c():
+            done = asyncio.run(go())
     except KeyboardInterrupt:  # wactorz is stopped on the way out
         _interrupted(flow)
     except (FlowError, ExportError, LaunchError) as refused:

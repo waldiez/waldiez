@@ -27,7 +27,16 @@ from waldiez.edit import (
 from waldiez.launch import Launch
 from waldiez.settings import GIVEN, left_out
 
-from .app import EnvFile, ModelName, Provider, app, examples, settings_environ, settings_folder
+from .app import (
+    EnvFile,
+    ModelName,
+    Provider,
+    app,
+    examples,
+    settings_environ,
+    settings_folder,
+    stopped_as_by_ctrl_c,
+)
 
 Where = Annotated[
     Path | None,
@@ -89,7 +98,8 @@ def edit(  # noqa: PLR0913, PLR0917  # each is one of the command's options, as 
     opener: Callable[[str], object] = _say if no_browser or in_container else open_page
     host = EVERY_INTERFACE if in_container else HOST
     try:
-        asyncio.run(serve(editing, port, opener, host))
+        with stopped_as_by_ctrl_c():
+            asyncio.run(serve(editing, port, opener, host))
     except OSError as refused:  # the port is taken, or not ours to listen on
         typer.echo(f"waldiez edit: {_listen_refused(refused, port)}", err=True)
         raise typer.Exit(1) from None
@@ -100,11 +110,15 @@ def edit(  # noqa: PLR0913, PLR0917  # each is one of the command's options, as 
 async def serve(
     editing: Editing, port: int, opener: Callable[[str], object], host: str = HOST
 ) -> None:
-    """Serve ``editing`` until cancelled, handing its address to ``opener`` once it is up."""
+    """Serve ``editing`` until cancelled, handing ``opener`` an address once it is up.
+
+    Not the one it says, but one that opens once: others on this machine can read what a
+    browser is started with.
+    """
     started = await start(editing, port, host)
     typer.echo(f"Editing {editing.folder.root} at {started.url}")
     typer.echo("Ctrl-C stops it.")
-    _ = opener(started.url)
+    _ = opener(started.once)
     try:
         _ = await asyncio.Event().wait()
     finally:

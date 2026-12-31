@@ -2,6 +2,9 @@
 """The ``waldiez`` command's app, and what its commands share."""
 
 import os
+import signal
+from collections.abc import Generator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Annotated
 
@@ -25,6 +28,30 @@ app = typer.Typer(
     pretty_exceptions_enable=False,
     context_settings={"help_option_names": ["-h", "--help"]},
 )
+
+
+@contextmanager
+def stopped_as_by_ctrl_c() -> Generator[None]:
+    """A SIGTERM, or the terminal closing, stops what runs here in order, as Ctrl-C does.
+
+    One that was set to be ignored (``nohup``) still is.
+    """
+
+    def interrupt(*_given: object) -> None:
+        if signal.getsignal(signal.SIGINT) is signal.SIG_IGN:
+            # A script's shell starts what it puts in the background so.
+            _ = signal.signal(signal.SIGINT, signal.default_int_handler)
+        signal.raise_signal(signal.SIGINT)
+
+    named = [one for one in signal.Signals if one.name in {"SIGTERM", "SIGHUP"}]
+    taken = [one for one in named if signal.getsignal(one) is signal.SIG_DFL]
+    for one in taken:
+        _ = signal.signal(one, interrupt)
+    try:
+        yield
+    finally:
+        for one in taken:
+            _ = signal.signal(one, signal.SIG_DFL)
 
 
 def _show_version(asked: bool) -> None:  # noqa: FBT001  # typer passes the flag as it is

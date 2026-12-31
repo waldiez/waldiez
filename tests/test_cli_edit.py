@@ -178,11 +178,14 @@ async def test_it_serves_until_cancelled(tmp_path: Path) -> None:
     task = asyncio.create_task(waldiez.cli.edit.serve(editing, 0, opener))
     _ = await up.wait()
     base = urls[0].split("?")[0]
-    async with (
-        ClientSession() as session,
-        session.get(f"{base}api/state", headers={TOKEN_HEADER: "t"}) as got,
-    ):
-        assert got.status == HTTPStatus.OK
+    assert "token" not in urls[0]  # what a browser is started with, others can read
+    async with ClientSession() as session:
+        async with session.get(f"{base}api/state", headers={TOKEN_HEADER: "t"}) as got:
+            assert got.status == HTTPStatus.OK
+        async with session.get(urls[0], allow_redirects=False) as opened:
+            assert (opened.status, opened.headers["Location"]) == (303, "/?token=t")
+        async with session.get(urls[0], allow_redirects=False) as again:
+            assert again.status == HTTPStatus.FORBIDDEN
     _ = task.cancel()
     with contextlib.suppress(asyncio.CancelledError):
         await task

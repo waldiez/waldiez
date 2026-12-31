@@ -25,6 +25,7 @@ import waldiez.launch
 from tests.conftest import drop, put, read
 from tests.test_agent import REVIEW
 from tests.test_cli_validate import written
+from waldiez.guest import AS_GUEST
 from waldiez.launch import (
     WACTORZ_WITH,
     Launch,
@@ -94,7 +95,7 @@ def stand_in(*code: str, agent: str = AGENT, broker: str = "up") -> Launch:
 def test_wactorz_is_started_minimal_with_the_model_named() -> None:
     assert wactorz_command(8888, Launch(llm="ollama", model="qwen")) == [
         sys.executable,
-        *("-m", "wactorz", "--minimal", "--interface", "rest", "--port", "0"),
+        *("-c", AS_GUEST, "--minimal", "--interface", "rest", "--port", "0"),
         *("--monitor-port", "8888", "--llm", "ollama", "--ollama-model", "qwen"),
     ]
     assert wactorz_command(1, Launch(llm="anthropic", model="m"))[-2:] == ["--llm", "anthropic"]
@@ -256,6 +257,7 @@ async def test_wactorz_told_to_stop_again_while_stopping_is_killed() -> None:
         await stopping
     assert await asyncio.wait_for(process.wait(), 5) == -signal.SIGKILL
     said.close()
+    process.let_go()
 
 
 async def test_with_no_broker_listening_wactorz_is_not_started_to_wait_for_one() -> None:

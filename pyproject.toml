@@ -267,6 +267,7 @@ layers = [
     "waldiez.edit",
     "waldiez.follow",
     "waldiez.launch",
+    "waldiez.guest",
     "waldiez.export | waldiez.ipynb | waldiez.local | waldiez.telling",
     "waldiez.agent | waldiez.needs",
     "waldiez.tools",
@@ -283,6 +284,7 @@ layers = [
     "flow_agent",
     "run | timer",
     "debug | detached | questions | runs",
+    "seal | slots",
     "errors",
     "binding",
 ]
