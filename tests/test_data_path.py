@@ -214,6 +214,15 @@ def test_the_deployment_caps_what_a_data_path_run_uses_up() -> None:
             " more than the 20 this flow runner allows"
         ),
     ]
+    then = flow_of({"c0": conv(["p0"], max_turns=12), "c1": conv(["p1"], max_turns=12)})
+    put(then, "agent.then", ["c1"])
+    assert data_problems(then, DataPathPolicy(max_run_turns=24)) == []
+    assert data_problems(then, DataPathPolicy(max_run_turns=23)) == [
+        (
+            "/agent: a run can take 24 turns with its sub-conversations,"
+            " more than the 23 this flow runner allows"
+        ),
+    ]
     assert data_problems(chain(0, turns=30)) == [
         "/conversations/c0/max_turns: 30 turns, more than the 25 this flow runner allows",
     ]

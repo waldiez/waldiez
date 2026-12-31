@@ -94,6 +94,22 @@ async def test_a_reply_the_core_refuses_is_paid_for_on_the_end(reply: Reply) -> 
     assert costs(events) == [("speaking", 0.0), ("end", TURN), ("done", TURN)]
 
 
+async def test_a_pick_that_fails_is_paid_for_on_the_end() -> None:
+    class NoPick(Scripted):
+        @override
+        async def choose(self, request: ChooseRequest) -> Picked:
+            msg = "never picked"
+            raise TurnFailedError(msg, cost_usd=FAILED)
+
+    _, events = await run(chosen(), NoPick({"a": [Reply("said")]}))
+    assert costs(events) == [
+        ("speaking", 0.0),
+        ("turn", 0.0),
+        ("end", FAILED),
+        ("done", FAILED),
+    ]
+
+
 async def test_a_pick_the_core_refuses_is_paid_for_on_the_end() -> None:
     runtime = Paying({"a": [Reply("said")]}, picks={"model:fast": ["nobody"]})
     _, events = await run(chosen(), runtime)

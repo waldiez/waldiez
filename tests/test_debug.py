@@ -7,13 +7,14 @@ from dataclasses import dataclass, field
 
 import pytest
 from pydantic import JsonValue
+from typing_extensions import override
 
 import waldiez
 from tests.clock import on_a_jumping_clock
 from tests.conftest import HERE, put, read
 from tests.scripted import Scripted
 from tests.test_engine import conv, flow_of
-from waldiez.engine import ChooseRequest, Engine, Reply, SummaryRequest
+from waldiez.engine import ChooseRequest, Engine, Reply, SpeakRequest, SummaryRequest
 from waldiez.engine.debug import (
     Breakpoint,
     BreakpointError,
@@ -205,12 +206,22 @@ async def test_pause_stops_at_the_next_stop() -> None:
 
 @on_a_jumping_clock
 async def test_time_held_is_not_counted_against_a_conversations_timeout() -> None:
+    class Yielding(Scripted):
+        """One whose turns take time, as a model's do: a deadline that is past then ends them."""
+
+        @override
+        async def speak(self, request: SpeakRequest) -> Reply:
+            await asyncio.sleep(0.01)
+            return await super().speak(request)
+
     flow = review({"conversations.review.timeout_s": 0.2})
     stepper = Stepper()
     held = Held(stepper)
-    running = asyncio.create_task(engine(flow, drafts(), stepper).run({"text": "a draft"}))
-    # One hold longer than the 0.2s it has, then two that add up past it too.
-    for hold_s in (0.5, 0.15, 0.15):
+    runtime = Yielding(drafts().script)
+    running = asyncio.create_task(engine(flow, runtime, stepper).run({"text": "a draft"}))
+    # At the start, which has no deadline yet; then, at a turn, longer than the 0.2s it has;
+    # then two that add up past it too.
+    for hold_s in (0.5, 0.5, 0.15, 0.15):
         _ = await held.next()
         await asyncio.sleep(hold_s)
         stepper.step()

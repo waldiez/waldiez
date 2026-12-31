@@ -470,3 +470,12 @@ async def test_context_equals_compares_as_json() -> None:
     flow = flow_of({"x": conv(["a"], routing, context={"flag": True})})
     _, events = await run(flow, Scripted({"a": [R("a")]}))
     assert ends(events) == [("x", "no match", "success")]  # true is not 1
+
+
+async def test_a_run_leaves_the_flow_s_own_context_to_the_next_run() -> None:
+    raw = flow_of({"c": conv(["a"], max_turns=1, context={"who": ""})})
+    put(raw, "participants.a.writes", "who")
+    flow = waldiez.load(raw).flow
+    outcome = await Engine(flow, Scripted({"a": [R("Jane")]})).run({"text": "hi"})
+    assert outcome.failure is None
+    assert flow.conversations["c"].context == {"who": ""}

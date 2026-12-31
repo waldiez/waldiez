@@ -230,9 +230,10 @@ async def test_messages_it_cannot_take_are_said(client: Client) -> None:
     _ = await ws.close()
 
 
-async def test_the_socket_wants_the_token_in_its_address(client: Client) -> None:
+@pytest.mark.parametrize("asked", ["?token=wrong", ""])
+async def test_the_socket_wants_the_token_in_its_address(client: Client, asked: str) -> None:
     with pytest.raises(WSServerHandshakeError) as refused:
-        _ = await client.ws_connect("/api/run?token=wrong")
+        _ = await client.ws_connect(f"/api/run{asked}")
     assert refused.value.status == HTTPStatus.FORBIDDEN
 
 
@@ -253,14 +254,25 @@ async def test_closing_the_socket_stops_its_run(tmp_path: Path) -> None:
     await session.close()  # once stopped, closing again is nothing
 
 
-async def test_a_page_that_goes_away_mid_run_is_told_nothing_more(client: Client) -> None:
+async def test_a_page_that_goes_away_mid_run_has_its_run_stopped(
+    client: Client, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    stopped = asyncio.Event()
+    close = Session.close
+
+    async def closing(self: Session) -> None:
+        await close(self)
+        stopped.set()
+
+    monkeypatch.setattr(Session, "close", closing)
     ws = await socket(client)
     await ws.send_json({"type": "run", "doc": with_editor(), "input": "hi"})
     _ = await until(ws, "question")
     _ = await ws.close()
     # The server stops the run, and its last words go nowhere.
-    await asyncio.sleep(0.05)
-    assert ws.closed
+    async with asyncio.timeout(5):
+        _ = await stopped.wait()
+    assert [r.message for r in caplog.records if r.levelname == "ERROR"] == []
 
 
 async def test_a_question_past_its_time_is_no_longer_waited_on(tmp_path: Path) -> None:

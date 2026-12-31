@@ -132,6 +132,9 @@ async def test_the_api_wants_the_token(client: Client) -> None:
         response = await client.get("/api/state", headers=headers)
         assert response.status == HTTPStatus.FORBIDDEN
         assert "the token is missing or wrong" in await response.text()
+    # An address is kept in histories and logs: only the socket, which has no headers, reads it.
+    response = await client.get(f"/api/state?token={TOKEN}")
+    assert response.status == HTTPStatus.FORBIDDEN
 
 
 async def test_only_a_loopback_host_and_this_page_are_answered(
