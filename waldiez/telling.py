@@ -3,9 +3,14 @@
 
 Pure: each function gives lines, or reads what was typed; who prints them
 (the terminal, a notebook's cell) and how a line is read is the caller's.
+
+What a model, a tool or a flow says is shown, never obeyed: a terminal takes some
+characters as orders (to move up, to clear), with which a text could hide a part of
+itself from the person asked to approve it. `plain` writes them out.
 """
 
 import json
+import re
 from typing import Literal
 
 from pydantic import JsonValue
@@ -13,9 +18,22 @@ from pydantic import JsonValue
 from waldiez.engine.native import Question
 from waldiez.flow.model import JsonObject
 
+#: What a terminal takes as an order rather than shows (all controls but tab and newline), and
+#: the marks that turn the direction of text, which show it in another order than it has.
+_ORDERS = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]")
+
+
+def plain(text: str) -> str:
+    """``text`` with the characters a terminal obeys written out, as JSON writes them."""
+    return _ORDERS.sub(lambda found: f"\\u{ord(found.group()):04x}", text)
+
 
 def event_lines(event: JsonObject) -> list[str]:
     """An event, as a flow agent publishes it, as lines: turns, ends, and how the run ended."""
+    return [plain(line) for line in _event_lines(event)]
+
+
+def _event_lines(event: JsonObject) -> list[str]:
     kind = event.get("event")
     indent = "  " * _number(event.get("depth"))
     if kind == "turn":
@@ -41,7 +59,7 @@ def question_lines(question: Question) -> list[str]:
     """A person's question as lines: the message answered, the question, its options numbered."""
     context = [f"  > {line}" for line in question.context.splitlines()]
     options = [f"  {number}. {option}" for number, option in enumerate(question.options, start=1)]
-    return [*context, question.text, *options]
+    return [plain(line) for line in [*context, question.text, *options]]
 
 
 def answer_prompt(question: Question) -> str:
@@ -83,7 +101,7 @@ def pause_line(stop: JsonObject) -> str:
     speaker = stop.get("speaker")
     speaker = "no one" if speaker in {None, ""} else speaker
     at = f"{stop.get('kind')} of {stop.get('conversation')}, turn {stop.get('turn')}"
-    return f"paused at the {at} ({speaker}: {stop.get('why')})"
+    return plain(f"paused at the {at} ({speaker}: {stop.get('why')})")
 
 
 def step_of(typed: str) -> Typed | None:
@@ -104,6 +122,7 @@ __all__ = [
     "event_lines",
     "not_an_option",
     "pause_line",
+    "plain",
     "question_lines",
     "step_of",
 ]

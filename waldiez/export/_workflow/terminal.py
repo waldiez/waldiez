@@ -5,6 +5,7 @@ import asyncio
 import codecs
 import io
 import json
+import re
 import sys
 import threading
 from collections.abc import Awaitable, Callable
@@ -62,7 +63,7 @@ class Terminal:
         """The words typed, or the option picked, by its number or its name."""
         shown = [f"  > {line}" for line in question.context.splitlines()]
         shown += [question.text, *(f"  {n}. {o}" for n, o in enumerate(question.options, 1))]
-        _ = sys.stdout.write("\n".join(shown) + "\n")
+        _ = sys.stdout.write(plain("\n".join(shown)) + "\n")
         picks = {str(n): option for n, option in enumerate(question.options, 1)}
         by_name = {option.casefold(): option for option in question.options}
         prompt = "Your answer: " if picks == {} else f"Pick 1 to {len(picks)}, or a name: "
@@ -89,7 +90,17 @@ async def show(event: JsonObject) -> None:
     else:
         output = json.dumps(event["output"], indent=2, ensure_ascii=False)
         lines = [f"done: {event['outcome']} ({event['reason']})", output]
-    _ = sys.stdout.write("".join(f"{indent}{line}\n" for line in lines))
+    _ = sys.stdout.write(plain("".join(f"{indent}{line}\n" for line in lines)))
+
+
+#: What a terminal obeys rather than shows (all controls but tab and newline), and the marks
+#: that turn the direction of text.
+ORDERS = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]")
+
+
+def plain(text: str) -> str:
+    """``text`` with those written out: a model's text could hide a part of itself with them."""
+    return ORDERS.sub(lambda found: f"\\u{ord(found.group()):04x}", text)
 
 
 def read_input(schema: JsonObject | None, given: str | None) -> JsonObject:

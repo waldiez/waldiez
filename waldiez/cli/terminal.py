@@ -31,6 +31,7 @@ from waldiez.telling import (
     event_lines,
     not_an_option,
     pause_line,
+    plain,
     question_lines,
     step_of,
 )
@@ -194,7 +195,7 @@ def show(event: JsonObject) -> None:
 
 def show_json(event: JsonObject) -> None:
     """An event as one line of JSON, as a flow agent publishes it."""
-    typer.echo(json.dumps(event, ensure_ascii=False))
+    typer.echo(plain(json.dumps(event, ensure_ascii=False)))
 
 
 #: What a person does at a pause, besides quitting (`StoppedError`).
@@ -217,7 +218,7 @@ async def at_pause(
         if typed == "quit":
             raise StoppedError
         if typed == "view":
-            typer.echo(json.dumps(await view(), indent=2, ensure_ascii=False))
+            typer.echo(plain(json.dumps(await view(), indent=2, ensure_ascii=False)))
         elif typed is None:
             typer.echo(NOT_A_STEP)
         else:
