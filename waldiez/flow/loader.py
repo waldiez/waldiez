@@ -87,6 +87,10 @@ def load(
 
 def _read(source: Source) -> JsonValue:
     if isinstance(source, Mapping):
+        try:  # what a file cannot hold: an infinity, nesting without end
+            _ = json.dumps(dict(source), allow_nan=False, default=str)
+        except (ValueError, RecursionError) as problem:
+            raise FlowError.not_json(str(problem)) from problem
         return dict(source)
     if isinstance(source, str) and source.lstrip()[:1] in {"{", "["}:
         text = source

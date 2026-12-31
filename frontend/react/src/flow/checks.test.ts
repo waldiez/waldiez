@@ -1,7 +1,7 @@
 /**
  * SPDX-License-Identifier: Apache-2.0
  */
-import { checkCases } from "../../../testing/flows";
+import { checkCases, example, put } from "../../../testing/flows";
 import { checkFlow } from "./checks";
 import { parseFlow } from "./parse";
 import { problemText } from "./problems";
@@ -22,4 +22,15 @@ test.each(checkCases().map(([each, doc]) => [each.name, each, doc] as const))("%
             expect(line).toBe(want);
         }
     });
+});
+
+test("a topic takes as many bytes as MQTT can say", () => {
+    const said = (publishes: string): string[] => {
+        const doc = example("review.waldiez");
+        put(doc, "agent.publishes", publishes);
+        const parsed = parseFlow(doc);
+        return parsed.ok ? checkFlow(parsed.flow).map(problemText) : ["not a flow"];
+    };
+    expect(said("é".repeat(32767))).toEqual([]);
+    expect(said("é".repeat(32768))).toEqual(["/agent/publishes: a topic takes at most 65535 bytes"]);
 });

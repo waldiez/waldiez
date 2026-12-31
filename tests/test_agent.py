@@ -33,6 +33,7 @@ from waldiez.agent import (
     events_topic,
     flow_input,
 )
+from waldiez.agent.errors import NameRefusedError
 from waldiez.engine.native import Message, ToolMessage, ToolSpec
 from waldiez.flow import DataPathPolicy, FlowError
 from waldiez.flow.model import JsonObject
@@ -322,7 +323,8 @@ def test_a_flow_option_is_never_read_as_a_path(tmp_path: Path) -> None:
             "reaches wactorz's own topics",
         ),
         ("publishes", "extensions/waldiez/other/turns", "is one of wactorz's own topics"),
-        ("publishes", "drafts/+", "cannot be published: the topic contains '+'"),
+        ("publishes", "lab2/agents/a1/commands", "is one of wactorz's own topics"),
+        ("subscribes", ["drafts/new", "lab2/nodes/+/log"], "reaches wactorz's own topics"),
     ],
 )
 def test_the_data_path_keeps_flows_off_wactorzs_own_topics(
@@ -335,6 +337,12 @@ def test_the_data_path_keeps_flows_off_wactorzs_own_topics(
     with pytest.raises(FlowError, match=re.escape(message)):
         _ = built(FlowRunner, options={"flow": raw})
     _ = waldiez.build(raw)  # an export is a person's choice
+
+
+@pytest.mark.parametrize("name", ["_edit", "a/b", "na\x01me", "a#"])
+def test_an_agent_is_given_no_name_its_runs_could_not_be_followed_by(name: str) -> None:
+    with pytest.raises(NameRefusedError, match=re.escape(repr(name))):
+        _ = FlowRunner(read(REVIEW), name=name)
 
 
 @pytest.mark.parametrize(

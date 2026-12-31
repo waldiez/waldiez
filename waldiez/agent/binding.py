@@ -22,6 +22,9 @@ from waldiez.flow.model import JsonObject
 
 logger = logging.getLogger(__name__)
 
+#: The roots under which wactorz's agents and nodes take orders.
+ORDERED = frozenset({topics.AGENTS, topics.NODES})
+
 
 def events_topic(actor_name: str) -> str:
     """Where the actor named ``actor_name`` publishes its runs' events.
@@ -91,9 +94,10 @@ def worn_avatar(flow: Flow) -> Avatar | None:
 
 
 def topic_refusals(flow: Flow) -> list[Problem]:
-    """What the data path refuses in a flow's topics, beyond what cannot be published.
+    """What the data path refuses in a flow's topics, beyond what is no topic.
 
-    wactorz's own roots are refused, bare or under the install's namespace. Every
+    wactorz's own roots are refused, bare or under the install's namespace, and so are the
+    agents and nodes of another install on the broker (``<its namespace>/agents/…``). Every
     flow agent's run events go under one of them (`events_topic`): a flow there
     could read other runs, or publish as another agent and so fake its canvas.
     """
@@ -109,24 +113,22 @@ def topic_refusals(flow: Flow) -> list[Problem]:
         if not roots.isdisjoint({*topics.OWN_ROOTS, "#", "+"}) or topic.startswith("$"):
             problems.append(Problem(at, f"{topic!r} reaches wactorz's own topics"))
     publishes = flow.agent.publishes
-    if publishes is not None:
-        error = topics.publish_topic_error(publishes)
-        if error is not None:
-            problems.append(
-                Problem("/agent/publishes", f"{publishes!r} cannot be published: {error}")
-            )
-        elif not _roots(publishes).isdisjoint(topics.OWN_ROOTS):
-            problems.append(
-                Problem("/agent/publishes", f"{publishes!r} is one of wactorz's own topics")
-            )
+    if publishes is not None and not _roots(publishes).isdisjoint(topics.OWN_ROOTS):
+        why = f"{publishes!r} is one of wactorz's own topics"
+        problems.append(Problem("/agent/publishes", why))
     return problems
 
 
 def _roots(topic: str) -> set[str]:
-    """The levels of ``topic`` that may be its root: the first, and the one after the namespace."""
+    """The levels of ``topic`` that may be its root: the first, and the one after a namespace.
+
+    Another install's namespace is not known here: only its agents and nodes, which take
+    orders on their topics, are told by their root alone.
+    """
     first, _, rest = topic.partition("/")
+    second = rest.split("/", 1)[0]
     under_namespace = topics.NAMESPACE != "" and first == topics.NAMESPACE
-    return {first, rest.split("/", 1)[0]} if under_namespace else {first}
+    return {first, second} if under_namespace or second in ORDERED else {first}
 
 
 def redacted(value: JsonValue) -> JsonValue:

@@ -2180,5 +2180,53 @@
       "error /agent/subscribes/3: 'orders' takes in messages 'orders/#' does: each would start a run twice",
       "error /agent/subscribes/5: '+/new/late' takes in messages 'orders/#' does: each would start a run twice"
     ]
+  },
+  {
+    "name": "a filter with a wildcard out of its place, and a topic to publish on that is many",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "agent.subscribes",
+        "value": [
+          "a/#/b",
+          "a+/b",
+          "good/+/x",
+          "#/",
+          "b#",
+          "+",
+          "good/1/x"
+        ]
+      },
+      {
+        "put": "agent.publishes",
+        "value": "drafts/+/done"
+      }
+    ],
+    "problems": [
+      "error /agent/publishes: 'drafts/+/done' is not one topic: + and # are for listening only",
+      "error /agent/subscribes/0: 'a/#/b' cannot be listened on: + stands for one whole level, and # for all that is left, at the end",
+      "error /agent/subscribes/1: 'a+/b' cannot be listened on: + stands for one whole level, and # for all that is left, at the end",
+      "error /agent/subscribes/3: '#/' cannot be listened on: + stands for one whole level, and # for all that is left, at the end",
+      "error /agent/subscribes/4: 'b#' cannot be listened on: + stands for one whole level, and # for all that is left, at the end",
+      "error /agent/subscribes/6: 'good/1/x' takes in messages 'good/+/x' does: each would start a run twice"
+    ]
+  },
+  {
+    "name": "topics with a control character, which would end the broker's connection",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "agent.subscribes",
+        "value": "in/a\u0001b"
+      },
+      {
+        "put": "agent.publishes",
+        "value": "out/"
+      }
+    ],
+    "problems": [
+      "error /agent/publishes: 'out/\\x85' holds a control character, which no topic can",
+      "error /agent/subscribes: 'in/a\\x01b' holds a control character, which no topic can"
+    ]
   }
 ]

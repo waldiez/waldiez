@@ -11,7 +11,7 @@ from jsonschema.protocols import Validator
 from pydantic import JsonValue, ValidationError
 
 import waldiez
-from tests.conftest import drop, messages, put
+from tests.conftest import HERE, drop, messages, put, read
 from waldiez.flow import Flow, LegacyFlowError, UnsupportedSchemaError, json_schema, loader
 from waldiez.flow.errors import FlowError
 from waldiez.flow.model import JsonObject
@@ -291,3 +291,20 @@ def test_json_is_nested_at_most_so_deep_on_every_python() -> None:
     # Brackets in a string nest nothing, escaped quotes and all.
     said = '{"a": "\\"[[[" , "b": "' + "{" * 1000 + '"}'
     assert strict_json(said) == {"a": '"[[[', "b": "{" * 1000}
+
+
+def test_a_topic_takes_as_many_bytes_as_mqtt_can_say() -> None:
+    raw = read(HERE / "flows" / "review.waldiez")
+    put(raw, "agent.publishes", "\u00e9" * 32767)
+    assert waldiez.load(raw).warnings == []
+    put(raw, "agent.publishes", "\u00e9" * 32768)
+    with pytest.raises(FlowError) as caught:
+        _ = waldiez.load(raw)
+    assert messages(caught.value) == ["/agent/publishes: a topic takes at most 65535 bytes"]
+
+
+def test_a_document_given_as_it_is_holds_no_more_than_a_file_could() -> None:
+    raw = read(HERE / "flows" / "review.waldiez")
+    put(raw, "agent.output", {"most": float("inf")})
+    with pytest.raises(FlowError, match="not JSON"):
+        _ = waldiez.load(raw)

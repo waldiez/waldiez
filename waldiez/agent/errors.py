@@ -2,6 +2,7 @@
 """Why a flow agent refuses to be made, or to run: the errors `waldiez.agent` raises."""
 
 from waldiez.engine.engines import EngineName, no_stepping
+from waldiez.flow.topics import spelling
 
 from .binding import events_topic
 
@@ -27,6 +28,31 @@ class NoWordsError(RuntimeError):
             " words need main's signature enforced), and its flow asks for words at "
             + ", ".join(where)
         )
+
+
+class NameRefusedError(ValueError):
+    """A flow agent's name that its topics, or the dashboard's address, cannot hold."""
+
+    def __init__(self, actor_name: str) -> None:
+        """The error for the name ``actor_name``."""
+        super().__init__(
+            f"{actor_name!r} cannot name a flow agent: a name has no / and no control character,"
+            f" and {EDITOR!r} is the dashboard's editor"
+        )
+
+
+#: The editor's place in the dashboard tab's address, where an agent's name goes (`PanelApp.tsx`).
+EDITOR = "_edit"
+
+
+def check_name(actor_name: str) -> None:
+    """Refuse a name, a spawn's to give, that no run of the agent could be followed by."""
+    if (
+        actor_name == EDITOR
+        or "/" in actor_name
+        or spelling(actor_name, listening=False) is not None
+    ):
+        raise NameRefusedError(actor_name)
 
 
 class AskSelfError(ValueError):
@@ -147,10 +173,12 @@ __all__ = [
     "FlowOptionError",
     "HearsItselfError",
     "InvalidInputError",
+    "NameRefusedError",
     "NoModelError",
     "NoSteppingError",
     "NoWordsError",
     "RecordingError",
     "RunBudgetError",
     "StartingError",
+    "check_name",
 ]

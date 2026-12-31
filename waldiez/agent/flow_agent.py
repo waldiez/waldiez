@@ -104,6 +104,7 @@ from .errors import (
     RecordingError,
     RunBudgetError,
     StartingError,
+    check_name,
 )
 from .other_models import built_models
 from .questions import close_questions, run_of
@@ -200,6 +201,7 @@ class FlowAgent(FunctionAgent):
             persistence_dir=persistence_dir,
             llm_provider=llm_provider,
         )
+        check_name(self.name)
         for part in loaded.participants.values():
             if isinstance(part, AgentParticipant) and part.actor == self.name:
                 raise AskSelfError(self.name)
