@@ -20,6 +20,7 @@ from wactorz import installed
 from waldiez.engine.engines import EngineName
 from waldiez.flow import Flow
 from waldiez.flow.model import McpTool, ModuleTool, RegisteredTool
+from waldiez.flow.needs import PROVIDER_EXTRAS
 from waldiez.tools.beside import imports_beside, imports_package, module_beside
 from waldiez.tools.load import ENTRY_POINT_GROUP
 
@@ -30,7 +31,7 @@ from .copied import WORKFLOW, workflow_files
 from .errors import ExportError
 from .flows import Routing, flow_text
 from .routes import langgraph_routes, wactorz_routes
-from .texts import PROVIDER_EXTRAS, RUN_SCRIPT, Folder, actors, in_docstring, need_lines, packages
+from .texts import RUN_SCRIPT, Folder, actors, in_docstring, need_lines, packages
 from .wactorz_agent import IMPORTED, WACTORZ_VERSION, agent_text, target, wactorz_extras
 
 #: The AG2 the code is written for (as waldiez's ``ag2`` extra).

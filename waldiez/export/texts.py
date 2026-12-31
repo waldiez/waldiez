@@ -7,23 +7,13 @@ reads or writes a file.
 
 import json
 import shlex
-from collections.abc import Mapping
 from dataclasses import dataclass
 
 from waldiez.flow import Flow
 from waldiez.flow.model import AgentParticipant, JsonObject, ModuleTool
-from waldiez.flow.needs import SHARED_KEY, SYSTEM_PROVIDER, Need
+from waldiez.flow.needs import PROVIDER_EXTRAS, SHARED_KEY, SYSTEM_PROVIDER, Need
 
 from .bind import requirement
-
-#: The wactorz extra that brings a provider's SDK; a provider not here needs none.
-PROVIDER_EXTRAS: Mapping[str, str] = {
-    "anthropic": "anthropic",
-    "openai": "openai",
-    "nim": "openai",
-    "gemini": "google",
-}
-
 
 #: The flow, kept readable in the folder: what ``run.py`` runs, and what to change.
 FLOW_FILE = "flow.waldiez"
@@ -305,7 +295,6 @@ def flow_text(flow: Flow) -> str:
 
 __all__ = [
     "FLOW_FILE",
-    "PROVIDER_EXTRAS",
     "RUN_SCRIPT",
     "SAMPLE_TEXT",
     "THEIRS_TOO",

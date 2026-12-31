@@ -4,23 +4,27 @@
 import asyncio
 import json
 import sys
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Protocol, cast
 
 import psutil  # pyrefly: ignore[untyped-import]
 import pytest
+from langchain import agents
+from langchain_core.messages import AIMessage
 
 from tests.ag2_scripted import Line, Scripted, scripted
 from tests.conftest import HERE, put
 from tests.flow_code import CODE, Code, imported
+from tests.langchain_scripted import Chat
 from tests.test_ag2 import doc
 from tests.test_mcp import kb_url
 from tests.test_mcp_lost import until
 from waldiez.export import export
 from waldiez.export._workflow import kept
 from waldiez.export._workflow.kept import KEPT, Kept, for_a_run
+from waldiez.export._workflow.langgraph.toolkits import Toolkit
 from waldiez.export._workflow.servers import Server, ServerError
 from waldiez.flow.model import JsonObject
 
@@ -165,3 +169,34 @@ async def test_a_run_waits_only_so_long_for_a_server_to_come_or_leave(
     await held.close()
     await asyncio.sleep(0)
     assert sorted(ended) == ["silent", "stays"]
+
+
+class Invoked(Protocol):
+    """An agent, as LangChain's own users ask it."""
+
+    def invoke(self, given: dict[str, object], /) -> dict[str, list[AIMessage]]:
+        """Its messages, the reply last."""
+        ...
+
+
+def test_a_langchain_agent_with_a_server_may_be_asked_with_invoke() -> None:
+    def shout(text: str) -> str:
+        """Say it loudly."""
+        return text.upper()
+
+    script = Scripted(
+        [
+            {"text": "", "calls": [["count", {}]]},
+            {"text": "", "calls": [["shout", {"text": "hi"}]]},
+            "done",
+        ]
+    )
+    server = Server("t", command=COUNTING, include=("count",))
+    make = cast("Callable[..., Invoked]", agents.create_agent)
+    agent = make(Chat(script=script), [shout], middleware=[Toolkit(server)])
+    reply = agent.invoke({"messages": [{"role": "user", "content": "go"}]})
+    assert reply["messages"][-1].content == "done"
+    assert script.offered[0] == ["shout", "count"]
+    results = [str(call[-1]["content"]) for call in script.calls[1:]]
+    assert cast("JsonObject", json.loads(results[0]))["count"] == 1
+    assert results[1] == "HI"

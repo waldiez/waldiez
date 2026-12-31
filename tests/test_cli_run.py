@@ -242,17 +242,21 @@ def test_a_provider_that_gives_no_model_is_said() -> None:
         _ = prepare(REVIEW, llm="none")
 
 
+@pytest.mark.parametrize(
+    ("provider", "extra"),
+    [("anthropic", "anthropic"), ("openai", "openai"), ("nim", "openai"), ("gemini", "google")],
+)
 def test_a_provider_not_installed_says_what_to_install_and_how_to_choose_another(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, provider: str, extra: str
 ) -> None:
     def missing(_provider: str, _model: str | None) -> object:
         raise ImportError
 
     monkeypatch.setattr(waldiez.local, "create_provider", missing)
     with pytest.raises(LocalRunError) as caught:
-        _ = prepare(REVIEW, llm="anthropic")
+        _ = prepare(REVIEW, llm=provider)
     said = str(caught.value)
-    assert 'its package is not installed (pip install "wactorz[anthropic]")' in said
+    assert f'its package is not installed (pip install "wactorz[{extra}]")' in said
     assert said.endswith(waldiez.local.CHOOSING_A_MODEL)
     assert "--llm fake" in said
 

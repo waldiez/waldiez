@@ -55,7 +55,7 @@ from waldiez.engine.native import (
 )
 from waldiez.flow import Flow, FlowError, Problem, load
 from waldiez.flow.model import AgentParticipant, JsonObject, Model
-from waldiez.flow.needs import PROVIDER_KEYS, SHARED_KEY
+from waldiez.flow.needs import PROVIDER_EXTRAS, PROVIDER_KEYS, SHARED_KEY
 from waldiez.flow.replies import reply_problems
 from waldiez.run_keys import KEYED, with_keys
 from waldiez.tools import close_tools, open_tools, resolve
@@ -88,8 +88,9 @@ class LocalRunError(ValueError):
     @classmethod
     def provider_not_installed(cls, provider: str) -> "LocalRunError":
         """The provider's package is not installed here."""
+        extra = PROVIDER_EXTRAS.get(provider, provider)
         return cls.no_system_model(
-            provider, f'its package is not installed (pip install "wactorz[{provider}]")'
+            provider, f'its package is not installed (pip install "wactorz[{extra}]")'
         )
 
     @classmethod

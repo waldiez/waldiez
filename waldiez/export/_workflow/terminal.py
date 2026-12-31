@@ -188,8 +188,15 @@ def in_utf8(*streams: object) -> None:
             stream.reconfigure(errors="backslashreplace")
 
 
+#: The exit status of a run stopped with Ctrl+C, as a shell gives it (and ``waldiez run``).
+INTERRUPTED = 130
+
+
 def main(flow: Runs) -> NoReturn:
-    """Run ``flow`` once on the script's argument, and exit: 0 when it ends in success, else 1."""
+    """Run ``flow`` once on the script's argument, and exit.
+
+    0 when it ends in success, `INTERRUPTED` when it is stopped, else 1.
+    """
     in_utf8(sys.stdin, sys.stdout, sys.stderr)
     taken = argparse.ArgumentParser("run.py", description="Run the flow once, at the terminal.")
     _ = taken.add_argument(
@@ -200,7 +207,8 @@ def main(flow: Runs) -> NoReturn:
         given = read_input(flow.input_schema, typed)
         done = asyncio.run(flow.run(given, show))
     except KeyboardInterrupt:
-        sys.exit("\nstopped")
+        _ = sys.stderr.write("\nstopped\n")
+        sys.exit(INTERRUPTED)
     except Exception as problem:  # noqa: BLE001  # a model or a tool that broke: said, not a traceback
         sys.exit(f"{flow.name}: {type(problem).__name__}: {problem}")
     sys.exit(0 if done["outcome"] == "success" else 1)

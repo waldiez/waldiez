@@ -94,6 +94,14 @@ def run_text(flow: Flow, engine: EngineName) -> str:
         f"    from workflow.keys import require\n\n    require({keys})\n" if keys != "" else ""
     )
     imports = "import os\n" if on_wactorz else ""
+    flow_s = "    from flow import FLOW\n"
+    if not on_wactorz and providers != {}:  # its models are made as it is imported
+        imports = "import sys\n"
+        flow_s = (
+            "    from workflow.models import ModelError\n\n"
+            "    try:\n        from flow import FLOW\n"
+            "    except ModelError as problem:\n        sys.exit(str(problem))\n"
+        )
     only_this = (
         '    _ = os.environ.setdefault("WACTORZ_ENV_FILE", "")  # no .env but this one\n'
         if on_wactorz
@@ -114,8 +122,7 @@ from dotenv import load_dotenv
 if __name__ == "__main__":
     _ = load_dotenv(Path(__file__).resolve().with_name(".env"))
 {only_this}    # Only now: the environment is read as these are imported.
-{checked}    from flow import FLOW
-    from workflow.terminal import main
+{checked}{flow_s}    from workflow.terminal import main
 
     main(FLOW)
 '''

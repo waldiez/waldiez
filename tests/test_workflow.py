@@ -336,8 +336,10 @@ def test_main_exits_by_how_the_run_ends(
         raise KeyboardInterrupt
 
     monkeypatch.setattr(terminal, "read_input", stopped)
-    with pytest.raises(SystemExit, match="stopped"):
+    with pytest.raises(SystemExit) as ended:
         main(_flow())
+    assert ended.value.code == terminal.INTERRUPTED  # a run that failed exits with 1
+    assert capsys.readouterr().err == "\nstopped\n"
 
 
 # ── templates, and the code printer ───────────────────────────────────────────

@@ -360,3 +360,20 @@ def test_run_py_looks_for_every_models_key_before_anything_runs(code: Code, tmp_
     )
     assert (ran.returncode, ran.stdout) == (1, "")
     assert ran.stderr.startswith("gemini's key is not set (GEMINI_API_KEY or GOOGLE_API_KEY)\n")
+
+
+@pytest.mark.parametrize("engine", ["ag2", "langgraph"])
+def test_run_py_says_that_no_model_is_named(engine: "EngineName", tmp_path: Path) -> None:
+    folder = export(doc(ONE_TURN), tmp_path / "out", engine=engine).folder
+    _ = (folder / ".env").write_text("LLM_PROVIDER=openai\nOPENAI_API_KEY=x\nLLM_MODEL=\n", "utf-8")
+    ran = subprocess.run(  # noqa: S603  # the folder just written
+        [sys.executable, str(folder / "run.py"), "bees"],
+        capture_output=True,
+        encoding="utf-8",
+        env={k: v for k, v in os.environ.items() if k in HOMES},
+        timeout=60,
+        check=False,
+    )
+    assert (ran.returncode, ran.stdout) == (1, "")
+    said = "no model is named for openai: set LLM_MODEL, in .env or the environment\n"
+    assert ran.stderr == said

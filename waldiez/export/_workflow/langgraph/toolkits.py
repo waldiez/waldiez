@@ -5,13 +5,15 @@ They are listed once, when an agent's model is first asked. In a run of the flow
 server is connected to once (`workflow.servers`); elsewhere, for each call.
 """
 
-from collections.abc import Awaitable, Callable
+import asyncio
+from collections.abc import Awaitable, Callable, Coroutine
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, TypeVar, cast
 
 from langchain.agents.middleware import AgentMiddleware, ModelRequest, ModelResponse
 from langchain.agents.middleware.types import AgentState, ToolCallRequest
-from langchain_core.messages import ToolMessage
+from langchain_core.messages import ToolCall, ToolMessage
 from langchain_core.tools import BaseTool, StructuredTool
 from langgraph.types import Command
 from typing_extensions import override
@@ -22,6 +24,9 @@ from waldiez.export._workflow.templates import as_text
 
 if TYPE_CHECKING:
     from waldiez.export._workflow.parts import JsonObject
+
+
+T = TypeVar("T")
 
 
 class MissingToolError(LookupError):
@@ -49,6 +54,28 @@ class Toolkit(AgentMiddleware[AgentState[object], None, object]):
         return f"{self.server.tool}_toolkit"
 
     @override
+    def wrap_model_call(
+        self,
+        request: ModelRequest[None],
+        handler: Callable[[ModelRequest[None]], ModelResponse[object]],
+    ) -> ModelResponse[object]:
+        """The model's reply, as below: with ``invoke``, which is not async."""
+        if self._listed == {}:
+            self._listed = _now(self._list())
+        return handler(request.override(tools=[*request.tools, *self._listed.values()]))
+
+    @override
+    def wrap_tool_call(
+        self,
+        request: ToolCallRequest,
+        handler: Callable[[ToolCallRequest], ToolMessage | Command[object]],
+    ) -> ToolMessage | Command[object]:
+        """What the tool returns, as below."""
+        if request.tool_call["name"] not in self._listed:
+            return handler(request)
+        return _now(self._answer(request.tool_call))
+
+    @override
     async def awrap_model_call(
         self,
         request: ModelRequest[None],
@@ -66,9 +93,12 @@ class Toolkit(AgentMiddleware[AgentState[object], None, object]):
         handler: Callable[[ToolCallRequest], Awaitable[ToolMessage | Command[object]]],
     ) -> ToolMessage | Command[object]:
         """What one of the server's tools returns, or what went wrong: the model's to read."""
-        called = request.tool_call
-        if called["name"] not in self._listed:
+        if request.tool_call["name"] not in self._listed:
             return await handler(request)
+        return await self._answer(request.tool_call)
+
+    async def _answer(self, called: ToolCall) -> ToolMessage:
+        """What the tool ``called`` returns, or what went wrong."""
         status = "success"
         turn = TURN.get()
         try:
@@ -102,6 +132,12 @@ class Toolkit(AgentMiddleware[AgentState[object], None, object]):
                 metadata={OF: self.server.tool},
             )
         return found
+
+
+def _now(answer: Coroutine[object, object, T]) -> T:
+    """``answer``, waited for: in a thread, as this one may be running a loop of its own."""
+    with ThreadPoolExecutor(1) as pool:
+        return pool.submit(asyncio.run, answer).result()
 
 
 __all__ = ["MissingToolError", "Toolkit"]

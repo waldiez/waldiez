@@ -146,7 +146,7 @@ def test_a_cron_schedule_brings_what_reads_one(tmp_path: Path) -> None:
 def test_every_extra_named_is_one_wactorz_has() -> None:
     from importlib.metadata import metadata  # noqa: PLC0415  # read here, for this test alone
 
-    from waldiez.export.texts import PROVIDER_EXTRAS  # noqa: PLC0415
+    from waldiez.flow.needs import PROVIDER_EXTRAS  # noqa: PLC0415
 
     offered = metadata("wactorz").get_all("Provides-Extra")
     assert offered is not None
@@ -237,6 +237,7 @@ def test_module_tools_go_with_it_a_file_or_a_package(tmp_path: Path) -> None:
         "from .case import upper\n\ndef shout(t: str) -> str:\n    return upper(t)\n", "utf-8"
     )
     _ = (package / "__pycache__" / "text.cpython-311.pyc").write_bytes(b"")
+    _ = (package / ".env").write_text("OPENAI_API_KEY=not-to-be-shipped\n", "utf-8")
     done = export(flow_file(tmp_path, raw), tmp_path / "out", agent=True)
     assert done.written[-2:] == ["tools.py", "helpers"]
     assert sorted(p.name for p in (done.folder / "helpers").iterdir()) == [

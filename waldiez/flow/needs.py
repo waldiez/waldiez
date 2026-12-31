@@ -27,6 +27,13 @@ PROVIDER_KEYS: Mapping[str, tuple[str, ...]] = {
     "gemini": ("GEMINI_API_KEY", "GOOGLE_API_KEY"),
     "nim": ("NIM_API_KEY", "NVIDIA_API_KEY"),
 }
+#: The wactorz extra that brings a provider's SDK; a provider not here needs none.
+PROVIDER_EXTRAS: Mapping[str, str] = {
+    "anthropic": "anthropic",
+    "openai": "openai",
+    "nim": "openai",
+    "gemini": "google",
+}
 #: The system provider's key, which wactorz also uses for that provider alone.
 SHARED_KEY = "LLM_API_KEY"
 #: The system provider, and wactorz's default for it.

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """A scripted model as a LangChain chat model, asked as the engines ask theirs."""
 
+import asyncio
 from collections.abc import Callable, Sequence
 from typing import cast
 
@@ -50,8 +51,9 @@ class Chat(BaseChatModel):
         run_manager: CallbackManagerForLLMRun | None = None,
         **kwargs: object,
     ) -> ChatResult:
-        """Nothing is asked of it but in a running loop."""
-        raise NotImplementedError
+        """The next line, asked for with ``invoke``."""
+        _ = run_manager
+        return asyncio.run(self._agenerate(messages, stop, None, **kwargs))
 
     @override
     async def _agenerate(
