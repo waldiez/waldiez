@@ -27,6 +27,7 @@ import {
     memo,
     useCallback,
     useEffect,
+    useId,
     useMemo,
     useRef,
     useState,
@@ -75,7 +76,11 @@ export interface FlowCanvasProps {
     /** Makes edges pickable (clicked): told of the edge picked. */
     readonly onPickEdge?: (edge: GraphEdge) => void;
     /** Makes nodes draggable: told of the node dropped, and where (in its frame, for one inside a frame). */
-    readonly onMove?: (node: GraphNode, at: { readonly x: number; readonly y: number }) => void;
+    readonly onMove?: (
+        node: GraphNode,
+        at: { readonly x: number; readonly y: number },
+        nudged: boolean,
+    ) => void;
     /** Takes things dragged onto it from outside (`DROP_TYPE`): told what, and on which conversation's frame. */
     readonly onDrop?: OnDrop;
 }
@@ -125,11 +130,14 @@ export function FlowCanvas({
         [byId, onPick, dragging],
     );
     const drops = useMemo(() => (onDrop === undefined ? {} : dropping(byId, onDrop)), [byId, onDrop]);
+    const canvasId = useId().replaceAll(/[^\w-]/g, "");
     const pickNothing = useCallback(() => {
         onPick?.(undefined);
     }, [onPick]);
     return (
         <ReactFlow
+            // What it names its arrowheads by: another canvas on the page has its own.
+            id={canvasId}
             className={onPick === undefined ? "wz-canvas" : "wz-canvas wz-pickable"}
             nodes={nodes}
             edges={edges}
@@ -213,7 +221,7 @@ export function useDragging(
                     position !== undefined &&
                     !draggedRef.current.has(id)
                 ) {
-                    onMove?.(node, { x: Math.round(position.x), y: Math.round(position.y) });
+                    onMove?.(node, { x: Math.round(position.x), y: Math.round(position.y) }, true);
                 }
             }
         },
@@ -222,10 +230,8 @@ export function useDragging(
     const drop = useCallback(
         (_event: unknown, node: CanvasNode) => {
             // Only a node of the graph is drawn, so only one can be dropped.
-            onMove?.(known(byId, node.id), {
-                x: Math.round(node.position.x),
-                y: Math.round(node.position.y),
-            });
+            const at = { x: Math.round(node.position.x), y: Math.round(node.position.y) };
+            onMove?.(known(byId, node.id), at, false);
             setMoving(NOT_MOVING);
             draggedRef.current = new Set();
         },

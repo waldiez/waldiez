@@ -285,7 +285,8 @@ function McpFields({ doc, at, put, settle }: KindProps): ReactElement {
                         placeholder={"npx\n-y\n@modelcontextprotocol/server-filesystem"}
                         hint="One to a line."
                         onChange={next => {
-                            list("command", next);
+                            // Kept when emptied: it is what says the server is a program.
+                            put([...at, "command"], next ?? [""]);
                         }}
                     />
                     <ListField

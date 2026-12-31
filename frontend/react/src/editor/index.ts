@@ -24,6 +24,7 @@ export { useFileDrop } from "./fileDrop";
 export { NumberField, TextField, type NumberFieldProps, type Put, type TextFieldProps } from "./fields";
 export { useJudging, type EditorHost, type HostHistory, type Judging } from "./host";
 export { Inspector, type InspectorProps } from "./Inspector";
+export { letterOf } from "./keys";
 export { Library, type LibraryProps } from "./Library";
 export { Members, type MembersProps } from "./Members";
 export { RunButton, RunThisFlow, type RunButtonProps, type RunThisFlowProps } from "./RunThisFlow";

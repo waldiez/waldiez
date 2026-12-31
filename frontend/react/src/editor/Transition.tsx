@@ -11,13 +11,15 @@ import type { ReactElement } from "react";
 import type { Flow, Id, JsonObject } from "../flow";
 import type { Changed } from "./changes";
 import { ConditionEditor } from "./Condition";
-import { setIn, type Path } from "./doc";
+import { getIn, setIn, type Path } from "./doc";
 import { NumberField, TextField, type Put } from "./fields";
 import { SaidOf } from "./marks";
 import { wordsFor } from "./names";
+import { placesFollow } from "./rename";
 import { fieldOf } from "./routes";
 import { scopeOf, transitionsAt } from "./Routing";
 import type { Selection } from "./selection";
+import type { Follow } from "./store";
 import { TargetEditor } from "./Target";
 import { JsonField } from "./values";
 
@@ -28,12 +30,13 @@ export interface TransitionProps {
     readonly index: number;
     readonly put: Put;
     readonly settle: () => void;
+    readonly settleWith: (follow: Follow) => void;
     readonly select: (selection: Selection) => void;
     readonly change: (change: (doc: JsonObject) => Changed) => void;
 }
 
 export function TransitionFields(props: TransitionProps): ReactElement {
-    const { doc, flow, conversation, index, put, settle, select, change } = props;
+    const { doc, flow, conversation, index, put, settle, settleWith, select, change } = props;
     const value = transitionsAt(doc, conversation)[index];
     const path: Path = ["conversations", conversation, "routing", "transitions", index];
     const id = fieldOf(value, "id");
@@ -63,7 +66,20 @@ export function TransitionFields(props: TransitionProps): ReactElement {
                     path={[...path, "id"]}
                     value={typeof id === "string" ? id : undefined}
                     put={put}
-                    settle={settle}
+                    settle={() => {
+                        settleWith({
+                            at: [...path, "id"],
+                            change: (before, now) => {
+                                const [was, is] = [before, now].map(d => getIn(d, [...path, "id"]));
+                                return typeof was === "string" && typeof is === "string" && was !== is
+                                    ? {
+                                          doc: placesFollow(now, conversation, was, is),
+                                          selection: { kind: "transition", conversation, index },
+                                      }
+                                    : undefined;
+                            },
+                        });
+                    }}
                     required
                 />
                 <NumberField

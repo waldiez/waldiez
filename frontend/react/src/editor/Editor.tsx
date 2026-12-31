@@ -11,18 +11,19 @@
  * the document's history (`EditorHost.history`) is asked to undo and redo instead.
  */
 import { ReactFlowProvider } from "@xyflow/react";
-import { useCallback, useReducer, useState, type KeyboardEvent, type ReactElement } from "react";
+import { useCallback, useReducer, useRef, useState, type KeyboardEvent, type ReactElement } from "react";
 
 import {
     FlowCanvas,
     FlowChips,
     ProblemList,
+    Standing,
     Styles,
     type ColorScheme,
     type GraphEdge,
     type GraphNode,
 } from "../canvas";
-import { inputTemplates, type Id, type JsonObject, type JsonValue, type Problem } from "../flow";
+import { inputTemplates, type Id, type JsonObject, type JsonValue, type Point, type Problem } from "../flow";
 import type { Changed } from "./changes";
 import type { Path } from "./doc";
 import { DownloadButton } from "./DownloadButton";
@@ -74,7 +75,26 @@ export interface EditorProps {
     readonly onUnread?: ((unread: boolean) => void) | undefined;
 }
 
-export function Editor({ doc, colorMode = "system", host, onChange, onUnread }: EditorProps): ReactElement {
+/** A flow to edit; where it cannot be drawn, its document as it was last can still be saved. */
+export function Editor(props: EditorProps): ReactElement {
+    const { doc, host, onChange } = props;
+    const latestRef = useRef(doc);
+    const told = useCallback(
+        (now: JsonObject, isTyping: boolean) => {
+            latestRef.current = now;
+            onChange?.(now, isTyping);
+        },
+        [onChange],
+    );
+    const left = <DownloadButton doc={() => latestRef.current} host={host} />;
+    return (
+        <Standing given={doc} what="This flow" left={left}>
+            <Editing {...props} onChange={told} />
+        </Standing>
+    );
+}
+
+function Editing({ doc, colorMode = "system", host, onChange, onUnread }: EditorProps): ReactElement {
     const [state, dispatch] = useReducer(editorReducer, doc, opened);
     const { selection, flow } = state;
     const { loaded, refused, judgedBy } = useJudging(state, host);
@@ -124,8 +144,8 @@ export function Editor({ doc, colorMode = "system", host, onChange, onUnread }: 
         },
         [state.doc, change],
     );
-    const onMove = useCallback((node: GraphNode, at: { readonly x: number; readonly y: number }) => {
-        dispatch({ type: "place", node, at });
+    const onMove = useCallback((node: GraphNode, at: Point, nudged: boolean) => {
+        dispatch({ type: "place", node, at, nudged });
     }, []);
     const isPicked = useCallback((node: GraphNode) => isSelected(node, selection), [selection]);
     const onPickEdge = useCallback(
@@ -149,7 +169,11 @@ export function Editor({ doc, colorMode = "system", host, onChange, onUnread }: 
     );
     const place = useCallback((pointer: string) => placeWords(current, pointer), [current]);
     const [fieldsRef, focusAt] = useFocusOnPick<HTMLDivElement>();
-    const focusTold = useFocusKept(fieldsRef);
+    const { onFocus, onBlur: onLeft } = useFocusKept(fieldsRef);
+    const onBlur = (): void => {
+        onLeft();
+        settle(); // a node moved by its arrow keys has no blur of its own to tell
+    };
     const onProblem = useCallback(
         (problem: Problem) => {
             select(selectionOfPointer(problem.pointer));
@@ -175,7 +199,13 @@ export function Editor({ doc, colorMode = "system", host, onChange, onUnread }: 
     return (
         // The keys are the toolbar's buttons' too; this only listens for them, for those who type.
         // eslint-disable-next-line jsx-a11y/no-static-element-interactions
-        <div className="waldiez wz-editor" data-color-mode={colorMode} onKeyDown={onKeyDown} {...focusTold}>
+        <div
+            className="waldiez wz-editor"
+            data-color-mode={colorMode}
+            onKeyDown={onKeyDown}
+            onFocus={onFocus}
+            onBlur={onBlur}
+        >
             <Styles />
             <header className="wz-bar">
                 <h2 className="wz-title">{flow?.name ?? "Untitled flow"}</h2>
@@ -197,7 +227,7 @@ export function Editor({ doc, colorMode = "system", host, onChange, onUnread }: 
                     >
                         Reset layout
                     </button>
-                    <DownloadButton doc={state.doc} host={host} />
+                    <DownloadButton doc={() => state.doc} host={host} />
                     <ExportButton doc={state.doc} flow={loaded} host={host} />
                     <RunButton
                         doc={state.doc}

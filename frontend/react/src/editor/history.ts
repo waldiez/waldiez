@@ -9,7 +9,7 @@ import { useCallback, useEffect, useState, type ActionDispatch, type KeyboardEve
 
 import type { JsonObject } from "../flow";
 import type { EditorHost } from "./host";
-import { typing } from "./keys";
+import { letterOf, typing } from "./keys";
 import { canRedo, canUndo, type EditorAction, type EditorState } from "./store";
 
 type Dispatch = ActionDispatch<[EditorAction]>;
@@ -81,14 +81,14 @@ export function historyKey(event: Press & Pick<KeyboardEvent, "target">): "undo"
     return typing(event.target) ? undefined : pressed(event);
 }
 
-type Press = Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "shiftKey">;
+type Press = Pick<KeyboardEvent, "key" | "code" | "ctrlKey" | "metaKey" | "shiftKey">;
 
 /** The history step a key press is for, wherever it is made. */
 function pressed(event: Press): "undo" | "redo" | undefined {
     if (!(event.ctrlKey || event.metaKey)) {
         return undefined;
     }
-    const key = event.key.toLowerCase();
+    const key = letterOf(event);
     if (key === "y" || (key === "z" && event.shiftKey)) {
         return "redo";
     }

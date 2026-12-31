@@ -42,6 +42,7 @@ test.each([
     ["/conversations/gone/start", "gone → start"],
     ["/models/default/model", "model default → model"],
     ["/tools/search/include/0", "tool search → include → #1"],
+    ["/participants/writer/constructor", "writer → constructor"],
     ["/ui/conversations/review", "the layout → conversations → review"],
 ])("%s is said as %s", (pointer, words) => {
     expect(placeWords(review(), pointer)).toBe(words);

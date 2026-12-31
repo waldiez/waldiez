@@ -12,7 +12,7 @@ import { useId, useRef, type ReactElement } from "react";
 import type { Expression, JsonValue } from "../flow";
 import { completed } from "./completing";
 import { useCompletion } from "./Completion";
-import { fieldMarks, invalid, Said, useProblemsAt } from "./marks";
+import { fieldMarks, Hint, invalid, Said, useProblemsAt } from "./marks";
 import type { Path } from "./doc";
 
 /** Puts a value at a path; undefined removes it. */
@@ -67,6 +67,7 @@ export function TextField({
     // Puts ``next`` in, and the caret at ``caret`` in the box, once the new text is there.
     const putIn = (next: string, caret: number): void => {
         const at = boxRef.current;
+        settle(); // a step of its own: undo takes it back, and leaves what was typed before
         change(next);
         settle();
         requestAnimationFrame(() => {
@@ -92,7 +93,7 @@ export function TextField({
                     id={id}
                     type="text"
                     value={text}
-                    {...invalid(problems)}
+                    {...invalid(id, problems, hint)}
                     {...(placeholder === undefined ? {} : { placeholder })}
                     {...listOf(choices, choicesId)}
                     onChange={event => {
@@ -105,7 +106,7 @@ export function TextField({
                     id={id}
                     ref={boxRef}
                     value={text}
-                    {...invalid(problems)}
+                    {...invalid(id, problems, hint)}
                     rows={lines}
                     {...(placeholder === undefined ? {} : { placeholder })}
                     {...completing}
@@ -123,8 +124,8 @@ export function TextField({
                 />
             )}
             {completion.list}
-            <Said problems={problems} />
-            {hint === undefined ? null : <p className="wz-field-hint">{hint}</p>}
+            <Said problems={problems} of={id} />
+            <Hint id={id} hint={hint} />
             <Offers offers={offers} insert={insert} />
             <Choices id={choicesId} choices={choices} />
         </div>
@@ -226,7 +227,7 @@ export function NumberField({
                 id={id}
                 type="number"
                 value={value ?? ""}
-                {...invalid(problems)}
+                {...invalid(id, problems, hint)}
                 min={min}
                 step={step}
                 placeholder={empty}
@@ -236,8 +237,8 @@ export function NumberField({
                 }}
                 onBlur={settle}
             />
-            <Said problems={problems} />
-            {hint === undefined ? null : <p className="wz-field-hint">{hint}</p>}
+            <Said problems={problems} of={id} />
+            <Hint id={id} hint={hint} />
         </div>
     );
 }
@@ -265,7 +266,7 @@ export function Select({ label, value, options, onChange, unset, path }: SelectP
             <select
                 id={id}
                 value={value ?? ""}
-                {...invalid(problems)}
+                {...invalid(id, problems, undefined)}
                 onChange={event => {
                     onChange(event.target.value);
                 }}
@@ -285,7 +286,7 @@ export function Select({ label, value, options, onChange, unset, path }: SelectP
                     </option>
                 ))}
             </select>
-            <Said problems={problems} />
+            <Said problems={problems} of={id} />
         </div>
     );
 }

@@ -45,18 +45,53 @@ export function fieldMarks(
     return path === undefined ? { className } : { className, "data-at": pointerOf(path) };
 }
 
-/** Whether a box with ``problems`` is wrong, for assistive technology. */
-export function invalid(problems: readonly Problem[]): { "aria-invalid"?: true } {
-    return problems.some(p => p.severity === "error") ? { "aria-invalid": true } : {};
+/** The ids of what is said under the box ``id``: its problems, and its hint. */
+export function saidIds(id: string): { readonly problems: string; readonly hint: string } {
+    return { problems: `${id}-problems`, hint: `${id}-hint` };
 }
 
-/** What is said at a field: each problem's message. */
-export function Said({ problems }: { readonly problems: readonly Problem[] }): ReactElement | null {
+/** Whether the box ``id`` is wrong, and where what is said of it is, for assistive technology. */
+export function invalid(
+    id: string,
+    problems: readonly Problem[],
+    hint: string | undefined,
+): { "aria-invalid"?: true; "aria-describedby"?: string } {
+    const said = saidIds(id);
+    const by = [...(problems.length > 0 ? [said.problems] : []), ...(hint === undefined ? [] : [said.hint])];
+    return {
+        ...(problems.some(p => p.severity === "error") ? { "aria-invalid": true } : {}),
+        ...(by.length === 0 ? {} : { "aria-describedby": by.join(" ") }),
+    };
+}
+
+/** A field's hint, under its box ``id``. */
+export function Hint({
+    id,
+    hint,
+}: {
+    readonly id: string;
+    readonly hint: string | undefined;
+}): ReactElement | null {
+    return hint === undefined ? null : (
+        <p id={saidIds(id).hint} className="wz-field-hint">
+            {hint}
+        </p>
+    );
+}
+
+/** What is said at a field (its box ``of``, where it has one): each problem's message. */
+export function Said({
+    problems,
+    of,
+}: {
+    readonly problems: readonly Problem[];
+    readonly of?: string;
+}): ReactElement | null {
     if (problems.length === 0) {
         return null;
     }
     return (
-        <ul className="wz-field-problems">
+        <ul className="wz-field-problems" {...(of === undefined ? {} : { id: saidIds(of).problems })}>
             {problems.map((problem, i) => (
                 // A place can be told the same thing twice, so its place in the list keys it too.
                 <li key={`${String(i)}\n${problem.message}`} className={`wz-field-${problem.severity}`}>

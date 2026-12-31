@@ -103,3 +103,15 @@ test("JSON: what does not read stays through leaving the box, until the value ch
     expect(box.value).toBe('{\n  "b": 2\n}');
     expect(screen.queryByText(/^Not JSON yet/u)).toBeNull();
 });
+
+test("Enter that ends a composition adds nothing: the word is not finished", () => {
+    const told: (readonly string[])[] = [];
+    render(<List told={told} />);
+    const box = screen.getByLabelText("Topics");
+    fireEvent.change(box, { target: { value: "\u3068" } });
+    fireEvent.keyDown(box, { key: "Enter", isComposing: true });
+    expect(told).toEqual([]);
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(told).toEqual([["a", "\u3068"]]);
+    expect(box.getAttribute("aria-describedby")).toBe(screen.getByText("Some.").id);
+});

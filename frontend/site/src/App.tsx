@@ -20,7 +20,7 @@ export interface AppProps {
     /** How an address is read; the page's own `fetch` unless a test says otherwise. */
     readonly fetchText?: (url: string) => Promise<Response>;
     /** Where the theme is kept between visits; the page's `localStorage` unless a test says otherwise. */
-    readonly storage?: Pick<Storage, "getItem" | "setItem">;
+    readonly storage?: Pick<Storage, "getItem" | "setItem"> | undefined;
 }
 
 export function App({ search, fetchText, storage }: AppProps): ReactElement {

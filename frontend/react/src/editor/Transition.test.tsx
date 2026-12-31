@@ -46,6 +46,7 @@ function show(flow: JsonObject, conversation: string, index = 0, valid?: Flow): 
                 shown.puts.push([path, value]);
             }}
             settle={() => undefined}
+            settleWith={() => undefined}
             select={selection => {
                 shown.selects.push(selection);
             }}
@@ -332,4 +333,71 @@ test("a call runs one of the other conversations, its message offered what is in
 test("a choice's question is offered the same", () => {
     const { box } = then({ kind: "choose", among: ["writer"], by: { random: true } }, true);
     expect(within(box).getByRole("button", { name: "{last.text}" })).toBeDefined();
+});
+
+test("a transition's id edited: the place of the choice it hands to follows, in the same step", async () => {
+    const user = userEvent.setup();
+    const at = { x: 40, y: 50 };
+    const told: JsonObject[] = [];
+    const flow = doc("review.waldiez");
+    const nodes = ["ui", "conversations", "review", "nodes"];
+    const placedFlow = setIn(flow, nodes, {
+        "@choose:transition:approved": at,
+        "@choose:transition:approved:return": at,
+    });
+    render(
+        <Editor
+            doc={placedFlow}
+            onChange={now => {
+                told.push(now);
+            }}
+        />,
+    );
+    fireEvent.click(
+        within(screen.getByRole("navigation")).getByRole("button", { name: /^Draft review|^review/i }),
+    );
+    await user.click(screen.getByRole("button", { name: "Transition approved" }));
+    await user.type(screen.getByLabelText("Id"), "-now");
+    await user.tab();
+    expect(getIn(defined(told.at(-1)), nodes)).toEqual({
+        "@choose:transition:approved-now": at,
+        "@choose:transition:approved-now:return": at,
+    });
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    expect(told.at(-1)).toEqual(placedFlow);
+});
+
+test("a choice among someone gone shows who, to be taken out", async () => {
+    const { puts, box } = then({ kind: "choose", among: ["writer", "ghost"], by: { model: "default" } });
+    const gone = within(box).getByLabelText<HTMLInputElement>("ghost (not defined)");
+    expect(gone.checked).toBe(true);
+    await userEvent.click(gone);
+    expect(puts).toEqual([[[...THEN, "among"], ["writer"]]]);
+});
+
+test("an id typed back as it was, or made one that has a place already, moves no place", async () => {
+    const user = userEvent.setup();
+    const nodes = ["ui", "conversations", "review", "nodes"];
+    const places = {
+        "@choose:transition:approved": { x: 1, y: 2 },
+        "@choose:transition:approvedd": { x: 3, y: 4 },
+    };
+    const told: JsonObject[] = [];
+    render(
+        <Editor
+            doc={setIn(doc("review.waldiez"), nodes, places)}
+            onChange={now => {
+                told.push(now);
+            }}
+        />,
+    );
+    fireEvent.click(
+        within(screen.getByRole("navigation")).getByRole("button", { name: /^Draft review|^review/i }),
+    );
+    await user.click(screen.getByRole("button", { name: "Transition approved" }));
+    await user.type(screen.getByLabelText("Id"), "d{Backspace}");
+    await user.tab();
+    await user.type(screen.getByLabelText("Id"), "d");
+    await user.tab();
+    expect(getIn(defined(told.at(-1)), nodes)).toEqual(places);
 });

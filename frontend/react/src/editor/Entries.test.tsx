@@ -170,7 +170,7 @@ test("an MCP tool by a program: its arguments one to a line, repeats kept; its v
     const at = (key: string): Path => ["tools", "kb", key];
     expect(shown.puts).toEqual([
         [at("command"), ["npx", ""]],
-        [at("command"), undefined],
+        [at("command"), [""]], // still a program's, and the box with it
         [at("env"), ["GITHUB_TOKEN"]],
     ]);
 });

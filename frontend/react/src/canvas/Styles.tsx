@@ -11,8 +11,18 @@ import type { ReactElement } from "react";
 
 import ownStyles from "./waldiez.css?inline";
 
-/** Everything the views need drawn. */
-const STYLES = `${canvasStyles}\n${ownStyles}`;
+/** Rules that name an animation, which cannot be inside another rule. */
+const ANIMATIONS = /@keyframes[^{]+\{(?:[^{}]*\{[^{}]*\})*\s*\}/g;
+
+/**
+ * Everything the views need drawn. The canvas library's rules are put inside `.waldiez`, so
+ * that a canvas of the page's own keeps its looks; `:where`, so they weigh what they did.
+ */
+const STYLES = [
+    ...(canvasStyles.match(ANIMATIONS) ?? []),
+    `:where(.waldiez) {\n${canvasStyles.replaceAll(ANIMATIONS, "")}\n}`,
+    ownStyles,
+].join("\n");
 
 export function Styles(): ReactElement {
     return (

@@ -130,8 +130,14 @@ test("a node dropped inside a frame is kept by its name there; a frame beside wh
         type: "place",
         node: nodeOf(start, "participant:review:critic"),
         at: { x: 9, y: 70 },
+        nudged: false,
     });
-    const frame = after(card, { type: "place", node: nodeOf(card, "frame:review"), at: { x: -5, y: 4 } });
+    const frame = after(card, {
+        type: "place",
+        node: nodeOf(card, "frame:review"),
+        at: { x: -5, y: 4 },
+        nudged: false,
+    });
     expect(frame.doc["ui"]).toMatchObject({
         conversations: { review: { x: -5, y: 4, nodes: { critic: { x: 9, y: 70 } } } },
     });
@@ -141,7 +147,9 @@ test("a node dropped inside a frame is kept by its name there; a frame beside wh
 
 test("the agent's binding has no place to keep: dropping it changes nothing", () => {
     const start = opened(unplaced());
-    expect(after(start, { type: "place", node: nodeOf(start, "agent:in"), at: { x: 1, y: 2 } })).toBe(start);
+    expect(
+        after(start, { type: "place", node: nodeOf(start, "agent:in"), at: { x: 1, y: 2 }, nudged: false }),
+    ).toBe(start);
 });
 
 test("two drops of one node are two steps; forgetting every place is one", () => {
@@ -149,8 +157,8 @@ test("two drops of one node are two steps; forgetting every place is one", () =>
     const card = nodeOf(start, "participant:review:writer");
     const moved = after(
         start,
-        { type: "place", node: card, at: { x: 1, y: 70 } },
-        { type: "place", node: card, at: { x: 2, y: 70 } },
+        { type: "place", node: card, at: { x: 1, y: 70 }, nudged: false },
+        { type: "place", node: card, at: { x: 2, y: 70 }, nudged: false },
     );
     expect(moved.past).toHaveLength(2);
     const reset = after(moved, { type: "unplace" });
@@ -164,7 +172,7 @@ test("a frame's place replaces what was there when that was not an object", () =
     const frame = after(
         start,
         { type: "edit", path: ["ui", "conversations", "review"], value: 3 },
-        { type: "place", node: nodeOf(start, "frame:review"), at: { x: 1, y: 2 } },
+        { type: "place", node: nodeOf(start, "frame:review"), at: { x: 1, y: 2 }, nudged: false },
     );
     expect(frame.doc["ui"]).toMatchObject({ conversations: { review: { x: 1, y: 2 } } });
 });
@@ -283,4 +291,24 @@ test("a called conversation put back in the sequence stays there, with a warning
     expect(called.problems.map(p => `${p.pointer}: ${p.message}`)).toContain(
         "/agent/then/0: runs twice: called by 'review', and in the sequence",
     );
+});
+
+test("arrow presses on one node are one step; a drop, another node or a settle begins another", () => {
+    const start = opened(review());
+    const card = nodeOf(start, "participant:review:writer");
+    const other = nodeOf(start, "participant:review:critic");
+    const press = (node: GraphNode, x: number): EditorAction => ({
+        type: "place",
+        node,
+        at: { x, y: 70 },
+        nudged: true,
+    });
+    const pressed = after(start, press(card, 1), press(card, 2), press(card, 3));
+    expect(pressed.past).toHaveLength(1);
+    expect(after(pressed, { type: "undo" }).doc).toEqual(start.doc);
+    expect(after(pressed, press(other, 1)).past).toHaveLength(2);
+    expect(after(pressed, { type: "settle" }, press(card, 4)).past).toHaveLength(2);
+    expect(
+        after(pressed, { type: "place", node: card, at: { x: 9, y: 70 }, nudged: false }).past,
+    ).toHaveLength(2);
 });

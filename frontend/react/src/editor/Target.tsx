@@ -142,6 +142,8 @@ function ChooseFields(props: RuleProps): ReactElement {
     const { value, put, settle, scope } = props;
     const list = fieldOf(value, "among");
     const among = Array.isArray(list) ? (list as readonly JsonValue[]) : [];
+    // Who was deleted, or left the conversation: shown, to be taken out.
+    const gone = among.filter((id): id is string => typeof id === "string" && !scope.members.includes(id));
     return (
         <div className="wz-rule-nest">
             <div className="wz-rule-row" role="group" aria-label="Among">
@@ -153,6 +155,20 @@ function ChooseFields(props: RuleProps): ReactElement {
                         checked={among.includes(id)}
                         onChange={checked => {
                             put(at(props, "among"), checked ? [...among, id] : among.filter(m => m !== id));
+                            settle();
+                        }}
+                    />
+                ))}
+                {gone.map(id => (
+                    <Check
+                        key={id}
+                        label={`${id} (not defined)`}
+                        checked
+                        onChange={() => {
+                            put(
+                                at(props, "among"),
+                                among.filter(m => m !== id),
+                            );
                             settle();
                         }}
                     />

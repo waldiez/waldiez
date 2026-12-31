@@ -27,6 +27,16 @@ export function selectionKey(
     return event.key === "Delete" || event.key === "Backspace" ? "delete" : undefined;
 }
 
+/**
+ * The letter a key press is, as on a Latin layout: Ctrl+Z is the same key in Greek, which says
+ * `ζ`. What is typed in a Latin letter is that letter, wherever its key is.
+ */
+export function letterOf(event: Pick<KeyboardEvent, "key" | "code">): string {
+    const key = event.key.toLowerCase();
+    const place = /^Key([A-Z])$/.exec(event.code)?.[1];
+    return /^\p{Script=Latin}$/u.test(key) || place === undefined ? key : place.toLowerCase();
+}
+
 /** Whether ``target`` takes typing: a field, or text that can be edited. */
 export function typing(target: EventTarget | null): boolean {
     const element = target as Partial<HTMLElement> | null;

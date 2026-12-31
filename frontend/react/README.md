@@ -19,6 +19,12 @@ React 19 is a peer dependency. The library styles itself (its stylesheet goes in
 page once, inline), so there is no CSS to import, and it runs on pages whose content
 policy allows no `eval` and no stylesheet from elsewhere.
 
+It is an ES module; `require` loads it too, on Node 22.12 or later. In a framework with server
+components (Next.js), import it from a file that starts with `"use client"`.
+
+What the package exports by name is its API. A view that cannot draw what it is given says so in
+its own place, and the rest of your page stays.
+
 ## Draw a flow
 
 ```tsx

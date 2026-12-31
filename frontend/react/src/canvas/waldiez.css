@@ -805,7 +805,7 @@
 }
 
 .waldiez .wz-problem-refusal .wz-problem-severity {
-  color: var(--wz-agent);
+  color: var(--wz-warn);
 }
 
 .waldiez .wz-problems-note {
@@ -822,7 +822,7 @@
 }
 
 .waldiez .wz-runs-export {
-  color: var(--wz-agent);
+  color: var(--wz-warn);
 }
 
 .waldiez .wz-problem-at {
@@ -2100,4 +2100,10 @@
 .waldiez .wz-run-stage {
   flex: 1;
   min-height: 0;
+}
+
+.waldiez .wz-fallen {
+  margin: auto;
+  max-width: 60ch;
+  padding: 24px;
 }

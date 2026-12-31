@@ -22,6 +22,15 @@ function isScheme(value: string | null): value is ColorScheme {
     return THEMES.some(([scheme]) => scheme === value);
 }
 
+/** The browser's storage; undefined where it refuses it (reading it throws, with storage blocked). */
+export function visitorStore(): Storage | undefined {
+    try {
+        return window.localStorage;
+    } catch {
+        return undefined;
+    }
+}
+
 /** The theme kept from before, else the system's. */
 export function keptTheme(storage: Pick<Storage, "getItem"> | undefined): ColorScheme {
     try {

@@ -8,7 +8,7 @@
  * (`/conversations/review/routing/transitions/0/when/of/0/participant` is
  * "Review → transition approved → when → part 1 → participant").
  */
-import type { JsonObject, JsonValue } from "../flow";
+import { own, type JsonObject, type JsonValue } from "../flow";
 import { getIn, isObject, pathOf, type Path } from "./doc";
 import { wordsFor } from "./names";
 
@@ -35,7 +35,7 @@ const FIELDS: Readonly<Record<string, string>> = {
 
 /** The words for one step that is a key. */
 function field(key: string): string {
-    return FIELDS[key] ?? key.replaceAll("_", " ");
+    return own(FIELDS, key) ?? key.replaceAll("_", " ");
 }
 
 /** The words for a place in ``doc``: "the file" for the whole of it. */

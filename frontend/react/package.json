@@ -29,7 +29,7 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/waldiez.js"
+      "default": "./dist/waldiez.js"
     }
   },
   "scripts": {

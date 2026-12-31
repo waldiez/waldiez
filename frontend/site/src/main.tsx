@@ -6,12 +6,13 @@ import { createRoot } from "react-dom/client";
 
 import { App } from "./App";
 import "./site.css";
+import { visitorStore } from "./theme";
 
 const root = document.getElementById("root");
 if (root !== null) {
     createRoot(root).render(
         <StrictMode>
-            <App search={window.location.search} storage={window.localStorage} />
+            <App search={window.location.search} storage={visitorStore()} />
         </StrictMode>,
     );
 }

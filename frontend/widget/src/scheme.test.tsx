@@ -28,6 +28,11 @@ test.each([
     expect(schemeOf(document)).toBe(scheme);
 });
 
+test("VS Code's light high contrast says the plain one beside it, and is light", () => {
+    document.body.classList.add("vscode-high-contrast", "vscode-high-contrast-light");
+    expect(schemeOf(document)).toBe("light");
+});
+
 test.each([
     ["dark", "dark"],
     ["light", "light"],

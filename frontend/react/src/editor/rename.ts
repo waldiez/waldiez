@@ -242,6 +242,16 @@ function renamePart(
     return movePlaces(renamed, section, id, next);
 }
 
+/** ``doc``, where a transition of ``conversation`` was renamed: its choices' places on the canvas follow. */
+export function placesFollow(doc: JsonObject, conversation: Id, id: string, next: string): JsonObject {
+    const at: Path = ["ui", "conversations", conversation, "nodes"];
+    // `placeName` in canvas/layout.ts: the choice it hands to, and the one that is come back to.
+    return ["", ":return"].reduce((moved, rest) => {
+        const [from, to] = [id, next].map(each => `@choose:transition:${each}${rest}`) as [string, string];
+        return getIn(moved, [...at, to]) === undefined ? moveKey(moved, at, from, to) : moved;
+    }, doc);
+}
+
 /** ``doc`` with the look and places on the canvas of ``id`` (in ``section``) under ``next``. */
 function movePlaces(
     doc: JsonObject,

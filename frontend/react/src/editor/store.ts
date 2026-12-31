@@ -52,8 +52,8 @@ export interface EditorState {
     /** What is wrong with the document now, or worth saying. */
     readonly problems: readonly Problem[];
     /**
-     * The path of the last edit, while edits there go on: typing in one field
-     * is one step to undo, not one per key.
+     * The path of the last edit (or the node an arrow key moves), while edits there
+     * go on: typing in one field is one step to undo, not one per key.
      */
     readonly typing: string | undefined;
 }
@@ -75,8 +75,11 @@ export type EditorAction =
      * their step: told the document before them and now, it gives the change, or undefined for none.
      */
     | { readonly type: "settle"; readonly follow?: Follow }
-    /** Keep where ``node`` was dropped on the canvas (`ui.conversations`): one step to undo. */
-    | { readonly type: "place"; readonly node: GraphNode; readonly at: Point }
+    /**
+     * Keep where ``node`` was dropped on the canvas (`ui.conversations`): one step to undo.
+     * ``nudged`` there by an arrow key: one step with the presses before it on that node.
+     */
+    | { readonly type: "place"; readonly node: GraphNode; readonly at: Point; readonly nudged: boolean }
     /** Forget every place kept, so the canvas lays the flow out itself again: one step. */
     | { readonly type: "unplace" }
     /** A change larger than one field (`changes.ts`), from the document as it is: one step, and its selection. */
@@ -108,7 +111,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         case "settle":
             return { ...followed(state, action.follow), typing: undefined };
         case "place":
-            return placed(state, action.node, action.at);
+            return placed(state, action.node, action.at, action.nudged);
         case "unplace":
             return { ...edited(state, ["ui", "conversations"], undefined), typing: undefined };
         case "change": {
@@ -119,9 +122,13 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
 }
 
 /** ``state`` with where ``node`` was put kept, a step of its own; unchanged for a node with no place to keep. */
-function placed(state: EditorState, node: GraphNode, at: Point): EditorState {
+function placed(state: EditorState, node: GraphNode, at: Point, nudged: boolean): EditorState {
     const kept = placing(state.doc, node, at);
-    return kept === undefined ? state : { ...edited(state, ...kept), typing: undefined };
+    if (kept === undefined) {
+        return state;
+    }
+    const pressing = `nudging ${node.id}`;
+    return nudged ? edited(state, ...kept, pressing) : { ...edited(state, ...kept), typing: undefined };
 }
 
 /**
@@ -162,8 +169,12 @@ function followed(state: EditorState, follow: Follow | undefined): EditorState {
     return made === undefined ? state : { ...replaced(state, made.doc, true), selection: made.selection };
 }
 
-function edited(state: EditorState, path: Path, value: JsonValue | undefined): EditorState {
-    const at = JSON.stringify(path);
+function edited(
+    state: EditorState,
+    path: Path,
+    value: JsonValue | undefined,
+    at = JSON.stringify(path),
+): EditorState {
     // A run of edits at one path replaces its own step, rather than adding one a key.
     const doc = calledOnly(state.doc, setIn(state.doc, path, value));
     return { ...replaced(state, doc, state.typing === at), typing: at };

@@ -26,6 +26,7 @@ import { RunFigures } from "./RunFigures";
 import { RunPicker } from "./RunPicker";
 import { RunTimeline } from "./RunTimeline";
 import { StepPanel, type Stepping } from "./StepPanel";
+import { Standing } from "./Standing";
 import { Styles } from "./Styles";
 
 /** The run's turns and what it asks a person; questions no run shown asks, on their own. */
@@ -184,7 +185,16 @@ export interface FlowViewProps {
     readonly show?: string | undefined;
 }
 
-export function FlowView({
+/** A flow drawn, with its runs followed live. */
+export function FlowView(props: FlowViewProps): ReactElement {
+    return (
+        <Standing given={props.flow} what="This flow">
+            <View {...props} />
+        </Standing>
+    );
+}
+
+function View({
     flow,
     runs: latestRuns = NO_RUNS,
     colorMode = "system",

@@ -1,7 +1,7 @@
 /**
  * SPDX-License-Identifier: Apache-2.0
  */
-import { keepTheme, keptTheme, THEME_KEY } from "./theme";
+import { keepTheme, keptTheme, THEME_KEY, visitorStore } from "./theme";
 
 function store(kept: Record<string, string> = {}): Pick<Storage, "getItem" | "setItem"> {
     return {
@@ -38,4 +38,12 @@ test("a browser that keeps nothing: the system's theme, and keeping does nothing
     expect(() => {
         keepTheme(undefined, "light");
     }).not.toThrow();
+});
+
+test("a browser that refuses its storage has none", () => {
+    expect(visitorStore()).toBe(window.localStorage);
+    vi.spyOn(window, "localStorage", "get").mockImplementation(() => {
+        throw new DOMException("denied", "SecurityError");
+    });
+    expect(visitorStore()).toBeUndefined();
 });

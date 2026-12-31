@@ -9,7 +9,8 @@ import { download } from "./download";
 import type { EditorHost } from "./host";
 
 interface DownloadButtonProps {
-    readonly doc: JsonObject;
+    /** The document, as it is when the button is pressed. */
+    readonly doc: () => JsonObject;
     readonly host: EditorHost | undefined;
 }
 
@@ -21,8 +22,9 @@ export function DownloadButton({ doc, host }: DownloadButtonProps): ReactElement
         <button
             type="button"
             onClick={() => {
-                download(doc);
-                host?.onDownload?.(doc);
+                const now = doc();
+                download(now);
+                host?.onDownload?.(now);
             }}
         >
             Download

@@ -13,10 +13,11 @@ import { useEffect, useState } from "react";
 
 /** VS Code's body classes, by the scheme each says. */
 const VSCODE: readonly (readonly [string, ColorScheme])[] = [
+    // Before the plain one, which its light theme has beside it.
+    ["vscode-high-contrast-light", "light"],
     ["vscode-dark", "dark"],
     ["vscode-high-contrast", "dark"],
     ["vscode-light", "light"],
-    ["vscode-high-contrast-light", "light"],
 ];
 
 /** The scheme ``doc`` says it is in; "system" when it says nothing either way. */

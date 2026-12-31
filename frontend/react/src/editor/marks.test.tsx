@@ -90,3 +90,14 @@ test("with no problems given, a field says none", () => {
     );
     expect(field("Model").className).toBe("wz-field");
 });
+
+test("a box names what is said under it: its problems, then its hint", () => {
+    show(doc(["participants.triage.model", "missing"]), { kind: "participant", id: "triage" });
+    const said = (label: string): string[] =>
+        (within(field(label)).getByLabelText(label).getAttribute("aria-describedby") ?? "")
+            .split(" ")
+            .filter(Boolean)
+            .map(id => document.getElementById(id)?.textContent ?? "nothing there");
+    expect(said("Model")).toEqual(["no model 'missing'"]);
+    expect(said("Description")).toEqual([]);
+});

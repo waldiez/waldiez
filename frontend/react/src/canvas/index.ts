@@ -12,6 +12,7 @@ export { TICK_MS } from "./useNow";
 export { RunPicker, type RunPickerProps } from "./RunPicker";
 export { RunTimeline, type RunTimelineProps } from "./RunTimeline";
 export { StepPanel, type Stepping, type StepPanelProps } from "./StepPanel";
+export { Standing } from "./Standing";
 export { Styles } from "./Styles";
 export { FlowChips, flowChips } from "./FlowChips";
 export {

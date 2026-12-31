@@ -17,6 +17,9 @@ import { Editor } from "./Editor";
 vi.mock(import("../canvas"), async original => {
     const canvas = await original();
     function Dropping({ flow, onMove, onPickEdge, isEdgePicked }: FlowCanvasProps): ReactElement {
+        if (flow.name === "Undrawable") {
+            throw new Error("no place for it");
+        }
         const graph = canvas.flowGraph(flow);
         const triage = graph.nodes.find(n => n.id === "participant:desk:triage");
         const placed = flow.ui?.conversations?.["desk"]?.nodes?.["triage"];
@@ -37,7 +40,7 @@ vi.mock(import("../canvas"), async original => {
                     type="button"
                     onClick={() => {
                         if (triage !== undefined) {
-                            onMove?.(triage, { x: 300, y: 90 });
+                            onMove?.(triage, { x: 300, y: 90 }, false);
                         }
                     }}
                 >
@@ -70,4 +73,19 @@ test("an edge picked on the canvas opens its transition, and is drawn as picked"
     fireEvent.click(button("edge"));
     expect(screen.getByRole("heading", { name: "Transition outage-check" })).toBeDefined();
     expect(button("edge picked")).toBeDefined();
+});
+
+test("a flow the canvas cannot draw is said, and its document as it was last is still downloaded", () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const onDownload = vi.fn();
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    URL.createObjectURL = () => "blob:flow";
+    URL.revokeObjectURL = () => undefined;
+    render(<Editor doc={example("support.waldiez") as JsonObject} host={{ onDownload }} />);
+    fireEvent.click(button("laid out"));
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Undrawable" } });
+    expect(screen.getByRole("alert").textContent).toContain("This flow could not be drawn: no place for it");
+    fireEvent.click(button("Download"));
+    const [saved] = onDownload.mock.calls[0] as [JsonObject];
+    expect(saved["ui"]).toMatchObject({ conversations: { desk: { nodes: { triage: { x: 300, y: 90 } } } } });
 });

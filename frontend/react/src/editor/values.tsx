@@ -14,7 +14,7 @@ import { NumberError, readJson, type JsonObject, type JsonValue } from "../flow"
 import { isObject, type Path } from "./doc";
 import { shown, useDraft } from "./drafts";
 import type { Put } from "./fields";
-import { fieldMarks, invalid, Said, useProblemsAt } from "./marks";
+import { fieldMarks, Hint, invalid, Said, useProblemsAt } from "./marks";
 
 export interface ListFieldProps {
     readonly label: string;
@@ -74,13 +74,14 @@ export function ListField({
                     id={id}
                     type="text"
                     value={typed}
+                    {...invalid(id, problems, hint)}
                     placeholder={placeholder}
                     onChange={event => {
                         setTyped(event.target.value);
                     }}
                     onBlur={add}
                     onKeyDown={event => {
-                        if (event.key === "Enter") {
+                        if (event.key === "Enter" && !event.nativeEvent.isComposing) {
                             event.preventDefault();
                             add();
                         }
@@ -90,8 +91,8 @@ export function ListField({
                     Add
                 </button>
             </div>
-            <Said problems={problems} />
-            <p className="wz-field-hint">{hint}</p>
+            <Said problems={problems} of={id} />
+            <Hint id={id} hint={hint} />
         </div>
     );
 }
@@ -150,7 +151,7 @@ export function JsonField({
                 id={id}
                 className="wz-json-box"
                 value={text}
-                {...invalid(problems)}
+                {...invalid(id, problems, hint)}
                 rows={4}
                 placeholder={placeholder}
                 spellCheck={false}
@@ -172,8 +173,8 @@ export function JsonField({
                 }}
             />
             {"wrong" in reading ? <p className="wz-field-error">{reading.wrong}</p> : null}
-            <Said problems={problems} />
-            {hint === undefined ? null : <p className="wz-field-hint">{hint}</p>}
+            <Said problems={problems} of={id} />
+            <Hint id={id} hint={hint} />
         </div>
     );
 }
@@ -213,7 +214,7 @@ export function LinesField({
                 id={id}
                 className="wz-json-box"
                 value={values.join("\n")}
-                {...invalid(problems)}
+                {...invalid(id, problems, hint)}
                 rows={3}
                 placeholder={placeholder}
                 spellCheck={false}
@@ -223,8 +224,8 @@ export function LinesField({
                 }}
                 onBlur={settle}
             />
-            <Said problems={problems} />
-            <p className="wz-field-hint">{hint}</p>
+            <Said problems={problems} of={id} />
+            <Hint id={id} hint={hint} />
         </div>
     );
 }

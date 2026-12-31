@@ -194,6 +194,10 @@ test.each([
     [{ key: "z", ctrlKey: true }, "BUTTON", "undo"],
     [{ key: "Z", metaKey: true, shiftKey: true }, "DIV", "redo"],
     [{ key: "y", ctrlKey: true }, "DIV", "redo"],
+    [{ key: "\u03b6", code: "KeyZ", ctrlKey: true }, "DIV", "undo"], // Greek
+    [{ key: "\u043d", code: "KeyY", ctrlKey: true }, "DIV", "redo"], // Russian
+    [{ key: "w", code: "KeyZ", ctrlKey: true }, "DIV", undefined], // French: its Z is elsewhere
+    [{ key: "\u03b6", ctrlKey: true }, "DIV", undefined],
     [{ key: "x", ctrlKey: true }, "DIV", undefined],
     [{ key: "z" }, "DIV", undefined],
     [{ key: "z", ctrlKey: true }, "INPUT", undefined],
@@ -204,6 +208,7 @@ test.each([
         ctrlKey: false,
         metaKey: false,
         shiftKey: false,
+        code: "",
         ...keys,
         target: { tagName } as unknown as EventTarget,
     };
