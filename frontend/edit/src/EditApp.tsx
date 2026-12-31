@@ -24,23 +24,32 @@ import {
     type Flow,
     type JsonObject,
 } from "@waldiez/react";
-import { useCallback, useEffect, useId, useRef, useState, type ReactElement } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactElement } from "react";
 
-import logo from "../../assets/logo.svg";
 import { ANY_VERSION, ApiError, type Api, type FolderState } from "./api";
-import { openDropped, openFile, openNew, said, type Opened } from "./opening";
+import { Bar, Title } from "./Bar";
+import { ChangedOutside, Leaving, PolicyNote, type Outside } from "./Notes";
+import { freeName, openDropped, openFile, openNew, said, type Opened, type Shown } from "./opening";
 import { Starting } from "./Starting";
 import { useTools } from "./useTools";
 
 /** Said when the run socket is gone. */
-const LOST = "The connection to waldiez edit was lost: is it still running?";
+const LOST =
+    "The connection to waldiez edit was lost. If it was started again, open the address it printed:" +
+    " Download keeps your changes.";
 
 export interface EditAppProps {
     readonly api: Api;
 }
 
-/** The flow on show, and how many openings there have been: each starts the editor afresh. */
-type Shown = Opened & { readonly openings: number };
+/** The flow open to edit, as opened: its file, and the version a save goes over. New at each opening and save. */
+interface Open {
+    readonly name: string;
+    /** Null: a file not written yet. */
+    readonly over: string | null;
+    readonly doc: JsonObject;
+    readonly openings: number;
+}
 
 export function EditApp({ api }: EditAppProps): ReactElement {
     const [folder, setFolder] = useState<FolderState>();
@@ -58,11 +67,17 @@ export function EditApp({ api }: EditAppProps): ReactElement {
     const catalog = useTools(api);
     const savedRef = useRef<JsonObject>(undefined);
     const currentRef = useRef<JsonObject>(undefined);
-    // The version of the file a save goes over (null: a file not written yet), and whether one is under way.
-    const overRef = useRef<string | null>(null);
+    const openRef = useRef<Open>(undefined);
+    const openingsRef = useRef(0);
+    // Whether a save is under way, and one more was asked for meanwhile.
     const savingRef = useRef(false);
-    // A save refused: the file was changed outside the page since it was opened.
-    const [changedOutside, setChangedOutside] = useState(false);
+    const againRef = useRef(false);
+    // The open flow's file was changed or deleted outside the page since it was opened.
+    const [outside, setOutside] = useState<Outside>();
+
+    const setFiles = useCallback((change: (files: readonly string[]) => readonly string[]) => {
+        setFolder(before => (before === undefined ? before : { ...before, files: change(before.files) }));
+    }, []);
 
     const { clear } = running;
     const show = useCallback(
@@ -73,12 +88,16 @@ export function EditApp({ api }: EditAppProps): ReactElement {
             // What changes are measured from; a new flow untouched has none to lose (Save still writes it).
             savedRef.current = doc;
             currentRef.current = doc;
-            overRef.current = "version" in opened ? opened.version : null;
+            const openings = (openingsRef.current += 1);
+            openRef.current =
+                doc === undefined
+                    ? undefined
+                    : { name: opened.name, over: "version" in opened ? opened.version : null, doc, openings };
             setDirty(false);
             setUnread(false);
             setStatus("");
-            setChangedOutside(false);
-            setShown(before => ({ ...opened, openings: (before?.openings ?? 0) + 1 }));
+            setOutside(undefined);
+            setShown({ ...opened, openings });
         },
         [clear],
     );
@@ -117,45 +136,127 @@ export function EditApp({ api }: EditAppProps): ReactElement {
         setDirty(doc !== savedRef.current);
     }, []);
 
+    const saveOnce = useCallback(
+        async (open: Open, doc: JsonObject, over: string | undefined) => {
+            const left = (): boolean => openRef.current !== open; // for another flow, while it was saved
+            let written: Written;
+            try {
+                written = await write(api, open, fileText(doc), over);
+            } catch (error: unknown) {
+                const changed = error instanceof ApiError && error.why === "changed";
+                const became = changed ? await whatHappened(api, open.name) : undefined;
+                if (left()) {
+                    setStatus(`${open.name} was not saved: ${said(error)}`);
+                } else {
+                    setOutside(became);
+                    setStatus(
+                        changed
+                            ? "Not saved" // why is said below the bar
+                            : `Not saved (Download keeps your changes): ${said(error)}`,
+                    );
+                }
+                return;
+            }
+            setFiles(files => withFile(files, written.name));
+            if (left()) {
+                return;
+            }
+            openRef.current = { ...open, ...written };
+            savedRef.current = doc;
+            const newer = currentRef.current !== doc;
+            setDirty(newer);
+            setStatus(newer ? "" : savedAs(open.name, written.name));
+            setOutside(undefined);
+            setShown({
+                name: written.name,
+                written: true,
+                version: written.over,
+                doc: open.doc,
+                openings: open.openings,
+            });
+        },
+        [api, setFiles],
+    );
     const save = useCallback(
         async (over?: string) => {
-            const doc = currentRef.current;
-            // Ctrl+S with nothing to save (the folder still being read, no flow, a file that is not one), or again while saving.
-            if (
-                folder === undefined ||
-                shown === undefined ||
-                !("doc" in shown) ||
-                doc === undefined ||
-                savingRef.current
-            ) {
+            if (savingRef.current) {
+                againRef.current = true;
                 return;
             }
             savingRef.current = true;
-            let version: string;
-            try {
-                version = await api.write(shown.name, fileText(doc), over ?? overRef.current);
-            } catch (error: unknown) {
-                const changed = error instanceof ApiError && error.changed;
-                setStatus(changed ? "Not saved" : `Not saved: ${said(error)}`); // a change elsewhere: said below the bar
-                setChangedOutside(changed);
-                return;
-            } finally {
-                savingRef.current = false;
-            }
-            overRef.current = version;
-            savedRef.current = doc;
-            setDirty(currentRef.current !== doc);
-            setStatus(`Saved ${shown.name}`);
-            setChangedOutside(false);
-            setShown({ ...shown, written: true, version });
-            setFolder(withFile(folder, shown.name));
+            let version = over;
+            do {
+                const [open, doc] = [openRef.current, currentRef.current];
+                // Ctrl+S with nothing to save: the folder still being read, no flow, or a file that is not one.
+                if (open !== undefined && doc !== undefined) {
+                    await saveOnce(open, doc, version);
+                }
+                version = undefined;
+                // Asked for again meanwhile, and there is more to save than was.
+            } while (
+                taken(againRef) &&
+                (openRef.current?.over === null || currentRef.current !== savedRef.current)
+            );
+            savingRef.current = false;
         },
-        [api, folder, shown],
+        [saveOnce],
     );
 
     useSaveKey(save);
     const { unsaved, asksFirst } = useLeaveGuard(dirty, unread, running.state.going);
-    useFilesOnReturn(api, setFolder);
+    const asksRef = useRef(asksFirst);
+    useEffect(() => {
+        asksRef.current = asksFirst;
+    }, [asksFirst]);
+
+    // The open flow's file, read again: it may be another than was opened.
+    const reread = useCallback(
+        (open: Open, now: Opened) => {
+            if ("version" in now && now.version === open.over) {
+                setOutside(undefined);
+            } else if (asksRef.current) {
+                setOutside("changed");
+            } else if ("version" in now) {
+                // Nothing to lose: the editor takes it as a step, which can be undone.
+                openRef.current = { ...open, over: now.version, doc: now.doc };
+                savedRef.current = now.doc;
+                currentRef.current = now.doc;
+                setOutside(undefined);
+                setStatus(`${now.name} was changed outside this page: this is how it is now`);
+                setShown({ ...now, openings: open.openings });
+            } else {
+                show(now);
+            }
+        },
+        [show],
+    );
+    // Back on the page, with the folder's files as they are now.
+    const returned = useCallback(
+        async (files: readonly string[]) => {
+            setFiles(() => files);
+            const open = openRef.current;
+            if (open === undefined || savingRef.current) {
+                return; // a save says itself what it finds
+            }
+            const there = files.includes(open.name);
+            if (open.over !== null && there) {
+                const now = await openFile(api, files, open.name);
+                // Not once it was saved, or another opened, while it was read.
+                if (!saving(savingRef) && openRef.current === open) {
+                    reread(open, now);
+                }
+            } else if (open.over !== null) {
+                setOutside("deleted");
+            } else if (there) {
+                const { doc, openings } = open;
+                const name = freeName(files, open.name);
+                openRef.current = { ...open, name };
+                setShown({ name, written: false, doc, openings });
+            }
+        },
+        [api, reread, setFiles],
+    );
+    useFilesOnReturn(api, returned);
 
     const guarded = (then: () => void): void => {
         if (asksFirst) {
@@ -222,9 +323,10 @@ export function EditApp({ api }: EditAppProps): ReactElement {
                 }}
                 onSave={() => void save()}
             />
-            {changedOutside && shown !== undefined && (
+            {outside !== undefined && shown !== undefined && (
                 <ChangedOutside
                     name={shown.name}
+                    outside={outside}
                     onOverwrite={() => void save(ANY_VERSION)}
                     onReopen={() => {
                         void openFile(api, folder.files, shown.name).then(show);
@@ -279,15 +381,6 @@ function savable(shown: Shown | undefined, dirty: boolean): boolean {
     return shown !== undefined && "doc" in shown && (dirty || !shown.written);
 }
 
-function Title(): ReactElement {
-    return (
-        <h1>
-            <img src={logo} alt="" />
-            Waldiez canvas
-        </h1>
-    );
-}
-
 /** The page with nothing to edit yet: only what is happening, or what went wrong. */
 function Page({ message }: { readonly message: string }): ReactElement {
     return (
@@ -297,142 +390,6 @@ function Page({ message }: { readonly message: string }): ReactElement {
             </header>
             <p className="wz-edit-empty">{message}</p>
         </main>
-    );
-}
-
-function ChangedOutside({
-    name,
-    onOverwrite,
-    onReopen,
-}: {
-    readonly name: string;
-    readonly onOverwrite: () => void;
-    readonly onReopen: () => void;
-}): ReactElement {
-    return (
-        <div className="wz-edit-leaving" role="alert">
-            <span>{name} was changed outside this page since it was opened.</span>
-            <button type="button" onClick={onOverwrite}>
-                Save over it
-            </button>
-            <button type="button" onClick={onReopen}>
-                Open it as it is now
-            </button>
-        </div>
-    );
-}
-
-function Leaving({
-    name,
-    unsaved,
-    going,
-    onLeave,
-    onStay,
-}: {
-    readonly name: string | undefined;
-    readonly unsaved: boolean;
-    /** Whether a run of it is going, which stops when it is left. */
-    readonly going: boolean;
-    readonly onLeave: () => void;
-    readonly onStay: () => void;
-}): ReactElement {
-    return (
-        <div className="wz-edit-leaving" role="alert">
-            <span>
-                {unsaved ? <>{name} has changes not saved.</> : null}
-                {going ? " Its run is still going, and stops if you leave." : null}
-            </span>
-            <button type="button" onClick={onLeave}>
-                {unsaved ? "Discard them" : "Stop the run"}
-            </button>
-            <button type="button" onClick={onStay}>
-                {unsaved ? "Keep editing" : "Stay"}
-            </button>
-        </div>
-    );
-}
-
-/** Why this machine's settings were not read, when they were not: the defaults judge instead. */
-function PolicyNote({ problems }: { readonly problems: readonly string[] }): ReactElement | null {
-    if (problems.length === 0) {
-        return null;
-    }
-    const why = problems.join("; ");
-    return (
-        <p className="wz-edit-note">
-            {`This machine's WALDIEZ_* settings cannot be read (${why}), so a flow runner's defaults judge the flow.`}
-        </p>
-    );
-}
-
-interface BarProps {
-    readonly folder: FolderState;
-    readonly shown: Shown | undefined;
-    readonly canSave: boolean;
-    readonly status: string;
-    readonly onOpen: (name: string) => void;
-    readonly onNew: (called: string) => void;
-    readonly onSave: () => void;
-}
-
-function Bar({ folder, shown, canSave, status, onOpen, onNew, onSave }: BarProps): ReactElement {
-    const fileId = useId();
-    const [called, setCalled] = useState("");
-    const names = shown === undefined || shown.written ? folder.files : [...folder.files, shown.name].sort();
-    return (
-        <header className="wz-edit-bar">
-            <Title />
-            <span className="wz-edit-folder" title="The folder waldiez edit opened">
-                {folder.folder}/
-            </span>
-            <label htmlFor={fileId}>Flow</label>
-            <select
-                id={fileId}
-                value={shown?.name ?? ""}
-                disabled={names.length === 0}
-                onChange={event => {
-                    onOpen(event.target.value);
-                }}
-            >
-                {/* A folder with flows always has one open: only an empty one shows none. */}
-                {shown === undefined && (
-                    <option value="" disabled>
-                        none here yet
-                    </option>
-                )}
-                {names.map(name => (
-                    <option key={name} value={name}>
-                        {shown?.name === name && !shown.written ? `${name} (not saved yet)` : name}
-                    </option>
-                ))}
-            </select>
-            <form
-                className="wz-edit-new"
-                onSubmit={event => {
-                    event.preventDefault();
-                    onNew(called);
-                    setCalled("");
-                }}
-            >
-                <input
-                    aria-label="New flow's name"
-                    placeholder="New flow's name"
-                    value={called}
-                    onChange={event => {
-                        setCalled(event.target.value);
-                    }}
-                />
-                <button type="submit" disabled={called.trim() === ""}>
-                    New
-                </button>
-            </form>
-            <button type="button" className="wz-edit-save" disabled={!canSave} onClick={onSave}>
-                Save
-            </button>
-            <span className="wz-edit-status" role="status">
-                {status}
-            </span>
-        </header>
     );
 }
 
@@ -466,9 +423,56 @@ function Stage({
     );
 }
 
-/** ``state`` with ``name`` among its files, sorted, once. */
-function withFile(state: FolderState, name: string): FolderState {
-    return state.files.includes(name) ? state : { ...state, files: [...state.files, name].sort() };
+/** ``files`` with ``name`` among them, sorted, once. */
+function withFile(files: readonly string[], name: string): readonly string[] {
+    return files.includes(name) ? files : [...files, name].sort();
+}
+
+/** A save made: the file, which may be another than was asked for, and its version. */
+interface Written {
+    readonly name: string;
+    readonly over: string;
+}
+
+/** Whether a save is under way now: it may have begun since this was last asked. */
+function saving(flag: { readonly current: boolean }): boolean {
+    return flag.current;
+}
+
+/** Writes ``text`` as the flow ``open``; a new one whose name another file took since, under the next free one. */
+async function write(api: Api, open: Open, text: string, over: string | undefined): Promise<Written> {
+    try {
+        return { name: open.name, over: await api.write(open.name, text, over ?? open.over) };
+    } catch (error: unknown) {
+        if (!(error instanceof ApiError) || error.why !== "taken") {
+            throw error;
+        }
+    }
+    const { files } = await api.state();
+    const name = freeName([...files, open.name], open.name);
+    return { name, over: await api.write(name, text, null) };
+}
+
+function savedAs(asked: string, name: string): string {
+    return name === asked
+        ? `Saved ${name}`
+        : `Saved ${name}: another ${asked} was made in the folder meanwhile`;
+}
+
+/** What became of the file ``name``, which a save found to be another than was opened. */
+async function whatHappened(api: Api, name: string): Promise<Outside> {
+    try {
+        return (await api.state()).files.includes(name) ? "changed" : "deleted";
+    } catch {
+        return "changed";
+    }
+}
+
+/** Whether ``flag`` was up; it is down after. */
+function taken(flag: { current: boolean }): boolean {
+    const was = flag.current;
+    flag.current = false;
+    return was;
 }
 
 /** Ctrl+S (Cmd+S) saves, wherever the focus is. */
@@ -487,25 +491,20 @@ function useSaveKey(save: () => Promise<void>): void {
     }, [save]);
 }
 
-/** Coming back to the page reads the folder's files again: one made or deleted elsewhere shows. */
-function useFilesOnReturn(
-    api: Api,
-    setFolder: (change: (folder: FolderState | undefined) => FolderState | undefined) => void,
-): void {
+/** Coming back to the page reads the folder's files again, for ``returned``. */
+function useFilesOnReturn(api: Api, returned: (files: readonly string[]) => Promise<void>): void {
     useEffect(() => {
-        const returned = (): void => {
+        const onFocus = (): void => {
             api.state().then(
-                state => {
-                    setFolder(folder => (folder === undefined ? folder : { ...folder, files: state.files }));
-                },
+                state => returned(state.files),
                 () => undefined, // the next return asks again; a save says what is wrong
             );
         };
-        window.addEventListener("focus", returned);
+        window.addEventListener("focus", onFocus);
         return () => {
-            window.removeEventListener("focus", returned);
+            window.removeEventListener("focus", onFocus);
         };
-    }, [api, setFolder]);
+    }, [api, returned]);
 }
 
 /** While there are changes not saved, or a run is going (it would stop), closing or reloading asks first. */

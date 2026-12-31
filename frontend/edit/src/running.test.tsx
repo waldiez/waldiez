@@ -180,7 +180,9 @@ test("a run refused says why; a socket lost says so, and the next run opens anot
         "line one\nline two",
     );
     server.lose();
-    expect(screen.getByText("The connection to waldiez edit was lost: is it still running?")).toBeDefined();
+    expect(
+        screen.getByText(/^The connection to waldiez edit was lost\. .*Download keeps your changes\.$/u),
+    ).toBeDefined();
     await user.click(screen.getByRole("button", { name: "Start" }));
     expect(server.sockets).toBe(2);
 });

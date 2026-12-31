@@ -26,10 +26,10 @@ export interface FolderState {
 export class ApiError extends Error {
     override readonly name = "ApiError";
 
-    /** ``changed``: a save refused because the file changed since the version it was made over. */
+    /** ``why`` a save was refused: the file changed since the version it was made over, or a new one's name is taken. */
     constructor(
         message: string,
-        readonly changed = false,
+        readonly why?: "changed" | "taken",
     ) {
         super(message);
     }
@@ -56,7 +56,7 @@ export interface Api {
     /**
      * Writes ``text`` as the file ``name`` over the version ``over`` (`ANY_VERSION`:
      * whatever is there), or with null only if no file has the name; resolves to
-     * the version written. A file changed since is refused (`ApiError.changed`).
+     * the version written. A file changed since is refused (`ApiError.why`).
      */
     readonly write: (name: string, text: string, over: string | null) => Promise<string>;
 }
@@ -98,7 +98,7 @@ export function connect(
             const said = await response.text();
             throw new ApiError(
                 said === "" ? `the server answered ${String(response.status)}` : said,
-                response.status === PRECONDITION_FAILED,
+                REFUSALS.get(response.status),
             );
         }
         return response;
@@ -124,8 +124,11 @@ export function connect(
     };
 }
 
-/** The status a save over a version the file no longer is gets. */
-const PRECONDITION_FAILED = 412;
+/** Why a save was refused, by the status it gets. */
+const REFUSALS: ReadonlyMap<number, "changed" | "taken"> = new Map([
+    [412, "changed"],
+    [409, "taken"],
+]);
 
 /** The version a response names in its ``ETag``, unquoted; empty when it names none. */
 function versionOf(response: Response): string {

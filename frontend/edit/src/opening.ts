@@ -16,6 +16,9 @@ export type Opened =
     | { readonly name: string; readonly written: true; readonly doc: JsonObject; readonly version: string }
     | { readonly name: string; readonly written: true; readonly problem: string };
 
+/** The flow on show, and how many openings there have been: each starts the editor afresh. */
+export type Shown = Opened & { readonly openings: number };
+
 /** The file ``name`` of the folder whose files are ``files``: read if written, else a new flow named for it. */
 export async function openFile(api: Api, files: readonly string[], name: string): Promise<Opened> {
     if (!files.includes(name)) {
@@ -36,7 +39,7 @@ export async function openFile(api: Api, files: readonly string[], name: string)
 /** A new flow called ``called``, in a file named for its id that no file in ``files`` has. */
 export function openNew(files: readonly string[], called: string): Opened {
     const doc = blankFlow(called);
-    return { name: freeName(files, fileName(doc).replace(/\.waldiez$/u, "")), written: false, doc };
+    return { name: freeName(files, fileName(doc)), written: false, doc };
 }
 
 /**
@@ -63,12 +66,13 @@ export async function openDropped(api: Api, files: readonly string[], file: File
     }
     // The folder takes no hidden file, and only .waldiez ones.
     const base = file.name.replace(/\.(waldiez|json)$/u, "").replace(/^\.+/u, "");
-    return { name: freeName(files, base === "" ? "flow" : base), written: false, doc };
+    return { name: freeName(files, `${base === "" ? "flow" : base}.waldiez`), written: false, doc };
 }
 
-/** The file named ``base``, or ``base`` and the first number, that ``files`` does not have. */
-function freeName(files: readonly string[], base: string): string {
-    let name = `${base}.waldiez`;
+/** ``wanted``, a file's name, or with the first number after it that makes one ``files`` does not have. */
+export function freeName(files: readonly string[], wanted: string): string {
+    const base = wanted.replace(/\.waldiez$/u, "");
+    let name = wanted;
     for (let n = 2; files.includes(name); n++) {
         name = `${base}-${String(n)}.waldiez`;
     }

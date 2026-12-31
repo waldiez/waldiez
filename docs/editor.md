@@ -110,6 +110,9 @@ participants and routing, which edit like the rest.
 
 Save (or Ctrl+S) writes `support-desk.waldiez` into the folder.
 
+A file changed elsewhere (by git, say, or another editor) shows as it is now when you come back
+to the page. With changes of your own not saved, the page asks which to keep.
+
 ## Learn by building
 
 Every [example](examples.md)'s page ends with how to build it here, step by step, from a new

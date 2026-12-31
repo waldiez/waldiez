@@ -76,12 +76,12 @@ test("a refusal is said in the server's words, or by its status when it says non
     ]);
     const api = connect("t", fetchFn);
     await expect(api.write("a.waldiez", "{}", null)).rejects.toEqual(
-        new ApiError("'a.waldiez' is already in this folder"),
+        new ApiError("'a.waldiez' is already in this folder", "taken"),
     );
     await expect(api.read("a.waldiez")).rejects.toEqual(new ApiError("the server answered 500"));
     const changed = await api.write("a.waldiez", "{}", "v1").catch((error: unknown) => error);
-    expect(changed).toEqual(new ApiError("a.waldiez was changed outside this page", true));
-    expect((changed as ApiError).changed).toBe(true);
+    expect(changed).toEqual(new ApiError("a.waldiez was changed outside this page", "changed"));
+    expect((changed as ApiError).why).toBe("changed");
 });
 
 test("a server that cannot be reached is said so", async () => {
