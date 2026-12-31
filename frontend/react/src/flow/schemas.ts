@@ -187,7 +187,10 @@ function subschemas(root: JsonObject, key: string, value: JsonValue): readonly (
     return NAMED_SUBSCHEMAS.has(key) && isObject(value) ? Object.values(value) : [value];
 }
 
-/** The schema `ref` names inside `root`, if there is one. */
+/**
+ * The schema `ref` names inside `root`, if there is one: only what `keywords`
+ * walks as a schema, so not data, nor a map of names.
+ */
 function target(root: JsonObject, ref: JsonValue): JsonObject | boolean | undefined {
     if (ref === "#") {
         return root;
@@ -195,11 +198,27 @@ function target(root: JsonObject, ref: JsonValue): JsonObject | boolean | undefi
     if (typeof ref !== "string" || !ref.startsWith("#/")) {
         return undefined;
     }
-    let found: JsonValue | undefined = root;
-    for (const part of unquoted(ref.slice(2)).split("/")) {
-        found = inside(found, part.replaceAll("~1", "/").replaceAll("~0", "~"));
-    }
+    const path = unquoted(ref.slice(2))
+        .split("/")
+        .map(part => part.replaceAll("~1", "/").replaceAll("~0", "~"));
+    const found = schemaAt(root, path);
     return isObject(found) || typeof found === "boolean" ? found : undefined;
+}
+
+/** What is at `path` in `root`, unless the way goes into data, or ends at a map of names. */
+function schemaAt(root: JsonObject, path: readonly string[]): JsonValue | undefined {
+    let found: JsonValue | undefined = root;
+    let names = false; // whether what was found maps names to schemas
+    for (const name of path) {
+        if (isObject(found)) {
+            if (!names && DATA.has(name)) {
+                return undefined;
+            }
+            names = !names && NAMED_SUBSCHEMAS.has(name);
+        }
+        found = inside(found, name);
+    }
+    return names ? undefined : found;
 }
 
 function inside(value: JsonValue | undefined, name: string): JsonValue | undefined {

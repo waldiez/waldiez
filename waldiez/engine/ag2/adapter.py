@@ -50,7 +50,7 @@ from typing_extensions import override
 
 from waldiez.engine.ends import EndedError
 from waldiez.engine.tools import FINISH_TOOL, HANDOFF_TOOL
-from waldiez.flow.templates import Names, render_object
+from waldiez.flow.templates import Names, render_object, weighed
 
 from .graph import CALLED, EMPTY, NEXT, VALUE, WRITES, Setting
 from .tools import routed
@@ -214,7 +214,7 @@ class Adapter(WorkflowAdapter):
         if isinstance(then, Setting):
             names = {**self.plan.names(folded, envelope), "context": folded.context_vars}
             sets = render_object(then.sets, names)
-            folded.context_vars = {**folded.context_vars, **sets}
+            folded.context_vars = weighed({**folded.context_vars, **sets})
         return folded
 
     @override

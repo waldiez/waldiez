@@ -13,6 +13,10 @@ Which names exist where is the loader's business (`waldiez.flow.checks`); at
 run time a name is looked up in the mapping it is given, and a missing one is
 ``None`` alone or nothing inside text. That is what a context key written
 somewhere, but not yet, looks like.
+
+A value put in several times, turn after turn, grows past any machine's memory in
+a few turns. So what a template makes is at most `MOST` characters, and a run's
+context too (`weighed`); more is a `TooMuchTextError`.
 """
 
 import enum
@@ -28,6 +32,18 @@ PLACEHOLDER = re.compile(r"\{([a-z_]+(?:\.[A-Za-z0-9_-]+)*)\}")
 
 #: What templates are rendered against: the names in reach, by root.
 Names = Mapping[str, JsonValue]
+
+
+#: The most characters a template may make, or a context hold, each value counted as one more.
+MOST = 4_000_000
+
+
+class TooMuchTextError(ValueError):
+    """A template made more text than a run may hold."""
+
+    def __init__(self) -> None:
+        """The error, saying how much is too much."""
+        super().__init__(f"a template made more than {MOST} characters")
 
 
 class _Missing(enum.Enum):
@@ -69,7 +85,17 @@ def render(text: str, names: Names) -> JsonValue:
     whole = PLACEHOLDER.fullmatch(text)
     if whole is not None:
         return lookup(names, whole.group(1).split("."))
-    return PLACEHOLDER.sub(lambda m: as_text(lookup(names, m.group(1).split("."))), text)
+    left = MOST
+
+    def put_in(found: re.Match[str]) -> str:
+        nonlocal left
+        said = as_text(lookup(names, found.group(1).split(".")))
+        left -= len(said)
+        if left < 0:
+            raise TooMuchTextError
+        return said
+
+    return PLACEHOLDER.sub(put_in, text)
 
 
 def render_leaves(value: JsonValue, names: Names) -> JsonValue:
@@ -85,7 +111,26 @@ def render_leaves(value: JsonValue, names: Names) -> JsonValue:
 
 def render_object(value: Mapping[str, JsonValue], names: Names) -> dict[str, JsonValue]:
     """A JSON object with every string inside it rendered on its own."""
-    return {key: render_leaves(item, names) for key, item in value.items()}
+    return weighed({key: render_leaves(item, names) for key, item in value.items()})
+
+
+def weighed(value: dict[str, JsonValue]) -> dict[str, JsonValue]:
+    """``value``, if it is no more than `MOST` written out: one in it twice counts twice."""
+    left = MOST
+    waiting: list[JsonValue] = [value]
+    while waiting != []:
+        item = waiting.pop()
+        left -= 1
+        if isinstance(item, str):
+            left -= len(item)
+        elif isinstance(item, dict):
+            left -= sum(map(len, item))
+            waiting += item.values()
+        elif isinstance(item, list):
+            waiting += item
+        if left < 0:
+            raise TooMuchTextError
+    return value
 
 
 def _walk(value: JsonValue, parts: list[str]) -> JsonValue | _Missing:
@@ -128,8 +173,10 @@ def _escape(key: str) -> str:
 
 
 __all__ = [
+    "MOST",
     "PLACEHOLDER",
     "Names",
+    "TooMuchTextError",
     "as_text",
     "json_equal",
     "leaves",
@@ -139,4 +186,5 @@ __all__ = [
     "render",
     "render_leaves",
     "render_object",
+    "weighed",
 ]

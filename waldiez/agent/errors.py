@@ -52,13 +52,24 @@ class BusyError(RuntimeError):
     """A run started from outside (the runs route) while as many as the flow allows are going."""
 
     def __init__(self, actor_name: str, most: int) -> None:
-        """The error for actor ``actor_name``, which runs at most ``most`` such at once."""
+        """The error for actor ``actor_name``, which has at most ``most`` runs at once."""
         super().__init__(
-            f"{actor_name}: {most} run{'' if most == 1 else 's'} started this way"
-            f" {'is' if most == 1 else 'are'} going (its agent.concurrency);"
+            f"{actor_name}: {most} run{'' if most == 1 else 's'}"
+            f" {'is' if most == 1 else 'are'} going or waiting (its agent.concurrency);"
             " start another when one ends"
         )
         self.most: int = most
+
+
+class RunBudgetError(RuntimeError):
+    """A new run refused: the agent has started as many in the last hour as it may."""
+
+    def __init__(self, actor_name: str, an_hour: int) -> None:
+        """The error for actor ``actor_name``, which may start ``an_hour`` runs in an hour."""
+        super().__init__(
+            f"{actor_name}: {an_hour} runs started in the last hour, as many as this flow"
+            " runner allows (WALDIEZ_MAX_RUNS_PER_HOUR)"
+        )
 
 
 class StartingError(RuntimeError):
@@ -140,5 +151,6 @@ __all__ = [
     "NoSteppingError",
     "NoWordsError",
     "RecordingError",
+    "RunBudgetError",
     "StartingError",
 ]

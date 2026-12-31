@@ -140,12 +140,16 @@ function* modelRefusals(flow: Flow, policy: DataPathPolicy): Generator<Refusal> 
 
 const WITHOUT_BOUND = "can take time without bound to match: export only, refused by the flow runner";
 const REGEX_KEYWORDS: ReadonlySet<string> = new Set(["pattern", "patternProperties"]);
+/** The keywords that match all beside them again, so that a few nested take for ever. */
+const REMATCHING_KEYWORDS: ReadonlySet<string> = new Set(["unevaluatedItems", "unevaluatedProperties"]);
 
 function* schemaRefusals(flow: Flow): Generator<Refusal> {
     for (const [at, schema] of schemasOf(flow)) {
         for (const [where, key] of keywords(schema, at)) {
             if (REGEX_KEYWORDS.has(key)) {
                 yield [`${where}/${key}`, `a regex ${WITHOUT_BOUND}`];
+            } else if (REMATCHING_KEYWORDS.has(key)) {
+                yield [`${where}/${key}`, `${key} ${WITHOUT_BOUND}`];
             }
         }
         // One with a wrong reference is refused already, on every path.

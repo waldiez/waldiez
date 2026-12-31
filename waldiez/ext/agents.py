@@ -10,8 +10,8 @@ one for good: a run started so, or resumed (a run a message started is wactorz's
 has the debug runs' routes, and these helpers too.
 
 They are guarded as the dashboard's every route is (see `waldiez.ext.debug`): a
-started run calls models as a message's does, and is not held to the agent's
-``concurrency``, so a deployment whose dashboard others can reach sets its key.
+started run calls models as a message's does, so a deployment whose dashboard
+others can reach sets its key.
 """
 
 from typing import Protocol, cast, runtime_checkable
@@ -27,6 +27,7 @@ from waldiez.agent import (
     InvalidInputError,
     NoModelError,
     NoWordsError,
+    RunBudgetError,
     StartingError,
 )
 
@@ -85,7 +86,7 @@ async def start_run_handler(request: web.Request) -> web.Response:
         return refused(400, problem)
     except (NoModelError, NoWordsError) as problem:
         return refused(409, problem)
-    except BusyError as problem:
+    except (BusyError, RunBudgetError) as problem:
         return refused(429, problem)
     except StartingError as problem:
         return refused(503, problem)

@@ -15,6 +15,7 @@ import asyncio
 import itertools
 import logging
 import random
+from contextlib import AbstractAsyncContextManager, nullcontext
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol, cast
 
@@ -34,6 +35,7 @@ from .debug import DebugRun
 from .questions import Asks, RunOperator, close_questions
 from .runs import RunBook, whole
 from .scripted import answering_tools, scripted
+from .slots import Slots
 
 if TYPE_CHECKING:
     from waldiez.engine.ag2 import Ag2Engine
@@ -53,6 +55,7 @@ class RunHost(Asks, Protocol):
     completer: Completer | None
     models: dict[str, Completer]
     book: RunBook
+    slots: Slots
 
     @property
     def events_topic(self) -> str:
@@ -76,7 +79,8 @@ class RunHost(Asks, Protocol):
 class AgentRun:
     """The run ``run_id``, new or resumed, as its record has it; kept there until it ends.
 
-    A run that is cancelled keeps its record, to be resumed when the agent
+    It waits for one of the agent's slots first, its record already kept. A run
+    that is cancelled keeps its record, to be resumed when the agent
     starts again; one that ends, or fails, has it removed, and is recorded
     (`RunBook.record`). One that raises is told on the events topic as done with
     an ``error``, so whoever follows it does not wait for it, and the exception
@@ -109,7 +113,8 @@ class AgentRun:
         engine = self._engine()
         self._save()
         try:
-            outcome = await engine.run(cast("JsonObject", self.record["input"]))
+            async with self._slot():
+                outcome = await engine.run(cast("JsonObject", self.record["input"]))
         except asyncio.CancelledError:
             await self._cancelled()
             raise
@@ -121,6 +126,10 @@ class AgentRun:
         self._ended(_how(outcome))
         await self._close_questions("the run that asked this has ended")
         return outcome.output
+
+    def _slot(self) -> AbstractAsyncContextManager[None]:
+        """Its slot among the agent's runs; a debug run has none, held as it may be for long."""
+        return nullcontext() if self.debug is not None else self.agent.slots.held(self.run_id)
 
     async def cut_off(self) -> None:
         """Tell it as stopped, and keep it no longer: the agent stopped during it.

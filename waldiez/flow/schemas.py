@@ -168,21 +168,30 @@ def _children(root: JsonSchema, node: JsonObject) -> Iterator[tuple[JsonObject, 
 
 
 def _target(root: JsonSchema, ref: JsonValue) -> JsonValue:
-    """The schema ``ref`` names inside ``root``; None when there is none."""
+    """The schema ``ref`` names inside ``root``; None when there is none.
+
+    Only what `keywords` walks as a schema is one. Data (a ``default``) and a map
+    of names (all of ``properties``) are not, whatever they look like: what is
+    checked nowhere would be matched all the same.
+    """
     if ref == "#":
         return root
     if not isinstance(ref, str) or not ref.startswith("#/"):
         return None
     found: JsonValue = root
+    names = False  # whether what was found maps names to schemas
     for part in unquote(ref[2:]).split("/"):
         name = part.replace("~1", "/").replace("~0", "~")
         if isinstance(found, dict):
+            if not names and name in _DATA:
+                return None
             found = found.get(name)
+            names = not names and name in _NAMED_SUBSCHEMAS
         elif isinstance(found, list) and name.isdecimal() and int(name) < len(found):
             found = found[int(name)]
         else:
             return None
-    return found if isinstance(found, (dict, bool)) else None
+    return found if isinstance(found, (dict, bool)) and not names else None
 
 
 __all__ = ["MAX_DEPTH", "MAX_SIZE", "keywords", "ref_problems", "unbounded", "validator"]

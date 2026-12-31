@@ -41,6 +41,8 @@ from .schemas import keywords, ref_problems, unbounded
 
 #: The JSON Schema keywords that match a regex against the data.
 REGEX_KEYWORDS: frozenset[str] = frozenset({"pattern", "patternProperties"})
+#: The keywords that match all beside them again, so that a few nested take for ever.
+REMATCHING_KEYWORDS: frozenset[str] = frozenset({"unevaluatedItems", "unevaluatedProperties"})
 
 #: Tells whether a requirement is met where the flow would run.
 Installed = Callable[[Requirement], bool]
@@ -251,6 +253,8 @@ def schema_refusals(schema: JsonSchema) -> Iterator[tuple[list[str | int], str]]
     for parts, key, _ in keywords(schema):
         if key in REGEX_KEYWORDS:
             yield parts, f"a regex {without_bound}"
+        elif key in REMATCHING_KEYWORDS:
+            yield parts, f"{key} {without_bound}"
     if ref_problems(schema) == []:  # else refused already, on every path
         what = unbounded(schema)
         if what is not None:
@@ -267,6 +271,7 @@ def _package_refusals(flow: Flow, is_installed: Installed) -> Iterator[Problem]:
 
 __all__ = [
     "REGEX_KEYWORDS",
+    "REMATCHING_KEYWORDS",
     "WACTORZ_OWN_ACTORS",
     "DataPathPolicy",
     "Installed",

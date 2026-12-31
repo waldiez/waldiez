@@ -29,6 +29,7 @@ def test_each_variable_sets_its_field() -> None:
             "WALDIEZ_MAX_DEPTH": "0",
             "WALDIEZ_MAX_RUN_TURNS": "500",
             "WALDIEZ_MAX_CONCURRENCY": "8",
+            "WALDIEZ_MAX_RUNS_PER_HOUR": "30",
             "WALDIEZ_MIN_SCHEDULE_S": "60.5",
         }
     )
@@ -39,6 +40,7 @@ def test_each_variable_sets_its_field() -> None:
         max_depth=0,
         max_run_turns=500,
         max_concurrency=8,
+        max_runs_per_hour=30,
         min_schedule_s=60.5,
     )
 
@@ -49,13 +51,11 @@ def test_star_is_any_and_none_is_no_floor() -> None:
             "WALDIEZ_ALLOWED_ACTORS": "*",
             "WALDIEZ_ALLOWED_MODELS": "*",
             "WALDIEZ_MIN_SCHEDULE_S": "None",
+            "WALDIEZ_MAX_RUNS_PER_HOUR": "none",
         }
     )
-    assert (policy.actor_allowlist, policy.model_allowlist, policy.min_schedule_s) == (
-        None,
-        None,
-        None,
-    )
+    assert (policy.actor_allowlist, policy.model_allowlist) == (None, None)
+    assert (policy.min_schedule_s, policy.max_runs_per_hour) == (None, None)
 
 
 def test_every_setting_that_cannot_be_read_is_said_at_once() -> None:

@@ -2057,7 +2057,9 @@
     "problems": [
       "error /agent/subscribes/1: '+/reviewed' takes in what this flow publishes ('drafts/reviewed'): each run would start another, without end",
       "error /agent/subscribes/2: 'drafts/reviewed' takes in what this flow publishes ('drafts/reviewed'): each run would start another, without end",
-      "error /agent/subscribes/3: 'drafts/reviewed/#' takes in what this flow publishes ('drafts/reviewed'): each run would start another, without end"
+      "error /agent/subscribes/2: 'drafts/reviewed' takes in messages '+/reviewed' does: each would start a run twice",
+      "error /agent/subscribes/3: 'drafts/reviewed/#' takes in what this flow publishes ('drafts/reviewed'): each run would start another, without end",
+      "error /agent/subscribes/3: 'drafts/reviewed/#' takes in messages '+/reviewed' does: each would start a run twice"
     ]
   },
   {
@@ -2069,10 +2071,8 @@
         "value": [
           "drafts/new",
           "drafts",
-          "drafts/reviewed/late",
           "drafts/reviewed/late/#",
-          "+",
-          "drafts/+/+"
+          "+/x/y/+"
         ]
       },
       {
@@ -2095,5 +2095,90 @@
       }
     ],
     "problems": []
+  },
+  {
+    "name": "a $ref names no data, nor a map of names",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "agent.input_schema",
+        "value": {
+          "type": "object",
+          "required": [
+            "text"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            },
+            "a": {
+              "$ref": "#/default"
+            },
+            "b": {
+              "$ref": "#/$defs/x/const"
+            },
+            "c": {
+              "$ref": "#/$defs/x/properties"
+            },
+            "d": {
+              "$ref": "#/$defs/x/properties/default"
+            },
+            "e": {
+              "$ref": "#/$defs"
+            }
+          },
+          "default": {
+            "pattern": "^(a+)+$"
+          },
+          "$defs": {
+            "x": {
+              "const": {
+                "type": "nonsense"
+              },
+              "properties": {
+                "patternProperties": {
+                  "type": "string"
+                },
+                "default": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    ],
+    "problems": [
+      "error /agent/input_schema/properties/a/$ref: a $ref names a place in its own schema, as #/$defs/name does",
+      "error /agent/input_schema/properties/b/$ref: a $ref names a place in its own schema, as #/$defs/name does",
+      "error /agent/input_schema/properties/c/$ref: a $ref names a place in its own schema, as #/$defs/name does",
+      "error /agent/input_schema/properties/e/$ref: a $ref names a place in its own schema, as #/$defs/name does"
+    ]
+  },
+  {
+    "name": "topics that take in the same messages",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "agent.subscribes",
+        "value": [
+          "orders/new",
+          "orders/+",
+          "orders/#",
+          "orders",
+          "new",
+          "+/new/late"
+        ]
+      }
+    ],
+    "problems": [
+      "error /agent/subscribes/1: 'orders/+' takes in messages 'orders/new' does: each would start a run twice",
+      "error /agent/subscribes/2: 'orders/#' takes in messages 'orders/new' does: each would start a run twice",
+      "error /agent/subscribes/3: 'orders' takes in messages 'orders/#' does: each would start a run twice",
+      "error /agent/subscribes/5: '+/new/late' takes in messages 'orders/#' does: each would start a run twice"
+    ]
   }
 ]

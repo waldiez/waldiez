@@ -85,10 +85,8 @@ async def test_runs_started_this_way_go_no_more_than_the_flow_allows_at_once(
 
 
 def test_how_many_are_going_is_said_as_one_or_as_many() -> None:
-    assert str(BusyError("draft-review", 1)).startswith(
-        "draft-review: 1 run started this way is going"
-    )
-    assert "2 runs started this way are going" in str(BusyError("draft-review", 2))
+    assert str(BusyError("draft-review", 1)).startswith("draft-review: 1 run is going or waiting")
+    assert "2 runs are going or waiting" in str(BusyError("draft-review", 2))
 
 
 async def test_a_run_stopped_here_says_so_and_is_not_kept(client: Client, agent: FlowAgent) -> None:

@@ -64,12 +64,14 @@ from waldiez.flow.model import (
 from waldiez.flow.replies import mismatch, reply_problems
 from waldiez.flow.templates import (
     Names,
+    TooMuchTextError,
     as_text,
     json_equal,
     lookup,
     path_exists,
     render,
     render_object,
+    weighed,
 )
 from waldiez.flow.texts import says
 
@@ -291,6 +293,8 @@ class Engine:
             keeper = self.runtime
             if not isinstance(keeper, KeepsTimeouts) or not keeper.timed_out_here(timed_out):
                 return end
+        except TooMuchTextError as problem:
+            return EndedError.too_much_text(problem)
         except TimeoutError:
             if not deadline.expired():  # a turn's, not the conversation's own
                 raise
@@ -369,7 +373,7 @@ class Engine:
                 run.why = f"transition {tr.id}"
                 await self._halt(run, "transition", tr.id)
                 if tr.set is not None:
-                    run.context.update(render_object(tr.set, run.names()))
+                    run.context = weighed({**run.context, **render_object(tr.set, run.names())})
                 return await self._target(tr.then, run)
         if routing.default is not None:
             run.why = "default"

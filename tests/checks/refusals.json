@@ -239,6 +239,33 @@
     ]
   },
   {
+    "name": "what the rest of a schema left out, matched again at each level",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "agent.input_schema",
+        "value": {
+          "type": "object",
+          "unevaluatedProperties": false,
+          "properties": {
+            "list": {
+              "unevaluatedItems": {
+                "type": "string"
+              }
+            },
+            "unevaluatedItems": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    ],
+    "problems": [
+      "/agent/input_schema/unevaluatedProperties: unevaluatedProperties can take time without bound to match: export only, refused by the flow runner",
+      "/agent/input_schema/properties/list/unevaluatedItems: unevaluatedItems can take time without bound to match: export only, refused by the flow runner"
+    ]
+  },
+  {
     "name": "caps: a conversation's turns, a run's turns, the runs at once",
     "flow": "review.waldiez",
     "edits": [

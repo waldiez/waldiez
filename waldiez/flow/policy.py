@@ -16,6 +16,7 @@ strict default, and one that cannot be read refuses the whole policy
   key for. Default: none.
 - ``WALDIEZ_MAX_TURNS``, ``WALDIEZ_MAX_DEPTH``, ``WALDIEZ_MAX_RUN_TURNS``,
   ``WALDIEZ_MAX_CONCURRENCY``: whole numbers (depth from 0, the rest from 1).
+- ``WALDIEZ_MAX_RUNS_PER_HOUR``: a whole number from 1, or ``none``.
 - ``WALDIEZ_MIN_SCHEDULE_S``: seconds between scheduled runs, or ``none``.
 """
 
@@ -53,6 +54,7 @@ ENV_VARS: dict[str, str] = {
     "max_depth": "WALDIEZ_MAX_DEPTH",
     "max_run_turns": "WALDIEZ_MAX_RUN_TURNS",
     "max_concurrency": "WALDIEZ_MAX_CONCURRENCY",
+    "max_runs_per_hour": "WALDIEZ_MAX_RUNS_PER_HOUR",
     "min_schedule_s": "WALDIEZ_MIN_SCHEDULE_S",
 }
 #: The providers a model allowlist may name: the format's, but the system's (always allowed).
@@ -89,11 +91,17 @@ class DataPathPolicy:
     max_run_turns: int = 250
     #: The most runs the flow agent may take at once (``agent.concurrency``).
     max_concurrency: int = 4
+    #: The most runs a flow agent may start in an hour, whatever starts them: flows that
+    #: start each other would go on without end. None: any number.
+    max_runs_per_hour: int | None = 120
     #: The fewest seconds between two scheduled runs (`shortest_gap_s`). None: no floor.
     min_schedule_s: float | None = 300
 
     def as_json(self) -> JsonObject:
-        """The policy as the editor takes it (its ``DataPathPolicy``): sets sorted, None as null."""
+        """The policy as the editor takes it (its ``DataPathPolicy``): sets sorted, None as null.
+
+        Without ``max_runs_per_hour``, which refuses runs and no flow: the editor judges flows.
+        """
         return {
             "actor_allowlist": _sorted(self.actor_allowlist),
             "model_allowlist": _sorted(self.model_allowlist),
@@ -119,6 +127,7 @@ class DataPathPolicy:
             max_depth=read("max_depth", _at_least(0), default.max_depth),
             max_run_turns=read("max_run_turns", _at_least(1), default.max_run_turns),
             max_concurrency=read("max_concurrency", _at_least(1), default.max_concurrency),
+            max_runs_per_hour=read("max_runs_per_hour", _count_or_none, default.max_runs_per_hour),
             min_schedule_s=read("min_schedule_s", _seconds, default.min_schedule_s),
         )
         if read.problems != []:
@@ -212,6 +221,10 @@ def _at_least(least: int) -> Callable[[str], int]:
         return value
 
     return read
+
+
+def _count_or_none(raw: str) -> int | None:
+    return None if raw.lower() == "none" else _at_least(1)(raw)
 
 
 def _seconds(raw: str) -> float | None:

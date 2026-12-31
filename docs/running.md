@@ -278,9 +278,17 @@ the actors, models and MCP servers the deployment allows, within its limits:
 | `WALDIEZ_MAX_DEPTH` | how deep sub-conversations may nest | 3 |
 | `WALDIEZ_MAX_RUN_TURNS` | the most turns a run may take | 250 |
 | `WALDIEZ_MAX_CONCURRENCY` | the most runs a flow may have going at once | 4 |
+| `WALDIEZ_MAX_RUNS_PER_HOUR` | the most runs a flow may start in an hour, whatever starts them (`none`: any number) | 120 |
 | `WALDIEZ_MIN_SCHEDULE_S` | the fewest seconds between scheduled runs (`none`: no floor) | 300 |
 
-One that cannot be read stops the runner from being built, naming it.
+One that cannot be read stops the runner from being built, naming it. Each limit is for
+one flow: how many flows are spawned is wactorz's to say.
+
+The runner takes up after a restart only the runs it kept itself: it seals them with a key,
+made in wactorz's state folder (`waldiez-state.key`). An agent moved to another machine keeps
+its unfinished runs only if both have the same `WALDIEZ_STATE_KEY` (32 characters or more);
+otherwise they are dropped, and the log says so.
+
 `waldiez validate --data` loads a flow as the runner would:
 
 ```sh
@@ -305,8 +313,8 @@ A flow whose `agent` has a `schedule` starts its own runs once it is deployed, e
 | `cron` | when the expression `expr` says; export only |
 
 All but `interval` may name a `tz`; without one, it is the machine's. Each run takes
-`schedule_input` (`{}` without one) and its output goes to `publishes`. At most
-`concurrency` scheduled runs go at once, and a tick that finds them busy waits its turn.
+`schedule_input` (`{}` without one) and its output goes to `publishes`. A scheduled run
+that finds `concurrency` runs going waits its turn, and while one waits others are skipped.
 A time missed while wactorz was down is not made up for, but a `once` missed by no more
 than a few minutes still runs.
 

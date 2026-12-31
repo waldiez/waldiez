@@ -75,7 +75,7 @@ from waldiez.flow.model import (
     Summary,
     ToConversation,
 )
-from waldiez.flow.templates import Names, as_text, render, render_object
+from waldiez.flow.templates import Names, TooMuchTextError, as_text, render, render_object
 
 from .adapter import Adapter, Plan
 from .calls import ActorConfig, FunctionConfig
@@ -186,6 +186,8 @@ class Ag2Engine:
         try:
             async with deadline:
                 return await self._on_channel(run)
+        except TooMuchTextError as problem:
+            return EndedError.too_much_text(problem)
         except TimeoutError:
             if not deadline.expired():  # a turn's, not the conversation's own
                 raise

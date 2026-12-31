@@ -54,8 +54,9 @@ you would the data.
 **The flow runner takes flows as data.** A flow sent to a running wactorz may have been
 written by a model, so it cannot bring code, start a program, install a package or reach an
 address of its own. It may ask only the actors and call only the models the deployment
-allows, within its [limits](docs/running.md#send-it-as-data-the-flow-runner). A spawn cannot
-change those settings. A way around any of this is a vulnerability.
+allows, within its [limits](docs/running.md#send-it-as-data-the-flow-runner): on a run's
+turns and depth, and on how many runs a flow has at once and starts in an hour. A spawn cannot
+change those settings, nor bring a run's kept record of its own. A way around any of this is a vulnerability.
 
 **`waldiez edit` answers its own page only.** It listens on this machine, refuses requests
 made under another host's name or from another page, and asks for the token in the address it

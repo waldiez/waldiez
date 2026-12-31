@@ -2,6 +2,7 @@
 """How a conversation can end: each end the routing core can report, written once."""
 
 from waldiez.flow.model import Outcome, Terminate
+from waldiez.flow.templates import TooMuchTextError
 
 
 class EndedError(Exception):
@@ -66,6 +67,11 @@ class EndedError(Exception):
     def bad_pick(cls, picked: str, among: list[str]) -> "EndedError":
         """A choice named someone who was not a candidate."""
         return cls(f"the choice picked {picked!r}, not one of {among}", "failure")
+
+    @classmethod
+    def too_much_text(cls, problem: TooMuchTextError) -> "EndedError":
+        """A template made more text than a run may hold."""
+        return cls(str(problem), "failure")
 
     @classmethod
     def sub_failed(cls, conversation: str, reason: str) -> "EndedError":

@@ -3,10 +3,11 @@
 
 `FlowAgent` is a wactorz `FunctionAgent` whose specification comes from the
 flow's ``agent`` section (`binding`): its topics, schemas, requirements and
-``concurrency``. Each message on a subscribed topic, and each task sent to it,
-is one run. A run has its own state (histories, contexts, turns) in a fresh
-`Engine`, so ``concurrency: N`` is N independent conversations. A run's events
-(`waldiez.engine.events`) are published on the agent's own topic
+``concurrency`` (which holds for all its runs together: `slots`). Each message
+on a subscribed topic, and each task sent to it, is one run. A run has its own
+state (histories, contexts, turns) in a fresh `Engine`, so ``concurrency: N`` is N
+independent conversations. A run's events (`waldiez.engine.events`) are published on
+the agent's own topic
 (`events_topic`) for the live view, numbered in the run from 1 (``seq``, so a
 frame delivered twice is seen as one), and redacted as wactorz redacts its logs
 (`redacted`). Its ``agent.output`` is what the agent publishes or answers, as
@@ -65,6 +66,7 @@ from typing import TYPE_CHECKING, ClassVar, cast
 from pydantic import JsonValue
 from typing_extensions import override
 from wactorz.agents.function_agent import AgentSpec, FunctionAgent
+from wactorz.core.paths import resolve_state_dir
 from wactorz.llm_factory import ProviderUnavailableError
 
 from waldiez.engine.debug import Stepper, breakpoint_of
@@ -102,12 +104,15 @@ from .errors import (
     NoSteppingError,
     NoWordsError,
     RecordingError,
+    RunBudgetError,
     StartingError,
 )
 from .questions import close_questions, run_of
 from .run import AgentRun
 from .runs import RunBook, fingerprint, flow_input
 from .scripted import is_fake
+from .seal import Seal
+from .slots import RunBudget, Slots
 from .timer import RunTimer, schedule_refusals
 
 if TYPE_CHECKING:
@@ -220,20 +225,29 @@ class FlowAgent(FunctionAgent):
         #: The runs going that nothing waits on (resumed, or started by `start_run`): the
         #: agent stopping cancels them (and keeps their records), `stop_run` one for good.
         self._detached: DetachedRuns = DetachedRuns()
-        #: How many of those may go at once before `start_run` refuses another.
-        self._most: int = max(1, bound.concurrency)
+        #: Where its runs go, ``concurrency`` at once, whatever started them.
+        self.slots: Slots = Slots(bound.concurrency)
+        policy = self.data_policy() if self.DEPLOY_PATH == "data" else None
+        #: How many runs it may start in an hour: any number, but for the flow runner's.
+        self.budget: RunBudget = RunBudget(
+            self.name, None if policy is None else policy.max_runs_per_hour
+        )
         schedule = loaded.agent.schedule
         #: What starts a run at each tick of the flow's schedule, if it has one.
         self.timer: RunTimer | None = (
             None
             if schedule is None
             else RunTimer(
-                self.name, schedule, self._most, self._scheduled, self.recall, self.persist
+                self.name, schedule, self.slots, self._scheduled, self.recall, self.persist
             )
         )
-        #: Its runs as its state keeps them.
+        state = Path(resolve_state_dir(persistence_dir))
+        #: Its runs as its state keeps them: the flow runner's sealed, as a spawn may bring state.
         self.book: RunBook = RunBook(
-            self.recall, self.persist, self.RECORDED if self.journals else 0
+            self.recall,
+            self.persist,
+            self.RECORDED if self.journals else 0,
+            None if policy is None else Seal(self.name, os.environ, state),
         )
         #: Whether it has started: its tools are open, and what it kept is resumed.
         self.ready: bool = False
@@ -299,6 +313,7 @@ class FlowAgent(FunctionAgent):
     @override
     async def on_start(self) -> None:
         await open_tools(self.flow, self.tools)
+        self.book.drop_unsealed()
         kept = self.runs()  # read before it listens: a message's run is not one to resume
         await super().on_start()
         if self.journals:
@@ -345,7 +360,7 @@ class FlowAgent(FunctionAgent):
         """
         try:
             await super()._on_message(payload, topic)
-        except InvalidInputError as refused:
+        except (InvalidInputError, RunBudgetError) as refused:
             logger.warning("[%s] a message on %s was refused: %s", self.name, topic, refused)
         except Exception:
             logger.exception("[%s] the run of a message on %s failed", self.name, topic)
@@ -369,17 +384,17 @@ class FlowAgent(FunctionAgent):
 
         For a caller that follows the run by its events (``waldiez run --wactorz``,
         the runs route): it goes as a topic message's run does, kept to resume and
-        its output published, but nothing waits on it, and it is not one of the
-        ``concurrency`` wactorz holds messages to. Refused as `run` refuses, and
-        with `BusyError` while ``concurrency`` runs nothing waits on are going
-        (resumed ones too): what a caller can start is bounded, and so is what
+        its output published, but nothing waits on it. Refused as `run` refuses,
+        and with `BusyError` while ``concurrency`` runs are going or waiting,
+        whatever started them: what a caller can start is bounded, and so is what
         each event of a run rewrites of the unfinished runs' records. One asked
         for before the agent has started is refused with `StartingError`: wactorz
         lists an agent before that, while its tools are still being opened.
         """
         self._check_ready()
-        if len(self._detached) >= self._most:
-            raise BusyError(self.name, self._most)
+        # One just detached has not asked for its slot yet.
+        if len({*self._detached, *self.slots.going, *self.slots.waiting}) >= self.slots.most:
+            raise BusyError(self.name, self.slots.most)
         run_id = uuid.uuid4().hex
         self._detach(run_id, self._fresh(given))
         return run_id
@@ -409,6 +424,7 @@ class FlowAgent(FunctionAgent):
             raise NoModelError(self.name)
         if self.asks_words != [] and not self.takes_words:
             raise NoWordsError(self.name, self.asks_words)
+        self.budget.take()
         return {
             "input": given,
             "seed": random.getrandbits(64),
@@ -505,7 +521,7 @@ class FlowAgent(FunctionAgent):
         given = self.flow.agent.schedule_input
         try:
             record = self._fresh({} if given is None else dict(given))
-        except (NoModelError, NoWordsError):
+        except (NoModelError, NoWordsError, RunBudgetError):
             logger.exception("[%s] a scheduled run could not start", self.name)
             return None
         return await self._alone(run_id, record)

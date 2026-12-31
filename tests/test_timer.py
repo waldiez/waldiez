@@ -14,7 +14,7 @@ import waldiez
 import waldiez.agent.timer as timer_module
 from tests.conftest import PATIENCE, Published, drop, obj, put, read
 from tests.test_agent import REVIEW, built
-from waldiez.agent import RUNS_KEY, FlowAgent, FlowRunner
+from waldiez.agent import RUNS_KEY, BusyError, FlowAgent, FlowRunner
 from waldiez.agent.timer import TICK_KEY
 from waldiez.flow import FlowError
 
@@ -59,6 +59,7 @@ def ticking(monkeypatch: pytest.MonkeyPatch, count: int) -> list[datetime | None
         given.append(last)
         for _ in range(count):
             yield datetime.now(UTC)
+            await asyncio.sleep(0.01)
         await asyncio.sleep(60)
 
     monkeypatch.setattr(timer_module, "ticks", ticks)
@@ -143,36 +144,38 @@ async def test_the_last_tick_counts_for_the_schedule_it_was_of(
     assert given == [at, None]
 
 
-async def test_ticks_wait_for_a_slot_and_go_in_turn(monkeypatch: pytest.MonkeyPatch) -> None:
-    _ = ticking(monkeypatch, SLOTS + 1)
+async def test_one_tick_waits_for_a_slot_and_those_after_it_are_skipped(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    skipped = 2
+    _ = ticking(monkeypatch, SLOTS + 1 + skipped)
     agent = built(scheduled(EVERY_HOUR, concurrency=SLOTS))
     held = holding(agent)
     await agent.on_start()
-    await until(lambda: held.waiting == SLOTS)
-    await asyncio.sleep(0.02)
-    assert (held.waiting, len(agent.runs())) == (SLOTS, SLOTS)  # the third tick waits
-    _ = agent.start_run({"id": "asked", "text": "now"})  # not refused: its slots are others
-    await until(lambda: held.waiting == SLOTS + 1)
+    said = "skipped a scheduled run: one waits already"
+    await until(lambda: caplog.text.count(said) == skipped)
+    assert (held.waiting, len(agent.runs())) == (SLOTS, SLOTS + 1)  # the third tick waits
+    with pytest.raises(BusyError):
+        _ = agent.start_run({"id": "asked", "text": "now"})  # the slots are all runs' together
     held.go.set()
-    await until(lambda: len(outputs()) == SLOTS + 2)
+    await until(lambda: len(outputs()) == SLOTS + 1)
     await agent.on_stop()
 
 
-async def test_stopping_the_agent_keeps_the_runs_going_and_loses_the_ticks_waiting(
+async def test_stopping_the_agent_keeps_the_run_going_and_the_one_waiting(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _ = ticking(monkeypatch, 2)
     agent = built(scheduled(EVERY_HOUR))
     held = holding(agent)
     await agent.on_start()
-    await until(lambda: held.waiting == 1)
+    await until(lambda: (held.waiting, len(agent.runs())) == (1, SLOTS))
     await agent.on_stop()
-    [record] = agent.runs().values()
-    assert record["input"] == DRAFT
+    assert [record["input"] for record in agent.runs().values()] == [DRAFT, DRAFT]
     second = built(scheduled(EVERY_HOUR))
     second.persist(RUNS_KEY, agent.runs())
     await second.on_start()
-    await until(lambda: outputs() != [])  # resumed, as any run is
+    await until(lambda: len(outputs()) >= SLOTS)  # resumed, as any run is
     await second.on_stop()
 
 

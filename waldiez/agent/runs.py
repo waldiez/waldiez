@@ -9,6 +9,7 @@ never resumed or replayed on this one.
 
 import hashlib
 import json
+import logging
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -18,6 +19,10 @@ from pydantic import JsonValue
 
 from waldiez.flow import Flow
 from waldiez.flow.model import JsonObject
+
+from .seal import Seal
+
+logger = logging.getLogger(__name__)
 
 #: The persisted key of a flow agent's unfinished runs: run id to its record.
 RUNS_KEY = "waldiez_runs"
@@ -56,6 +61,26 @@ class RunBook:
     persist: Callable[[str, object], None]
     #: How many finished runs are kept to replay, the newest (0: none).
     recorded_at_most: int
+    #: What marks the records as written here, where the state may be brought by others.
+    seal: Seal | None = None
+
+    def drop_unsealed(self) -> None:
+        """Forget every record whose seal does not hold, and say so: another wrote it."""
+        seal = self.seal
+        if seal is None:
+            return
+        for run_id, record in self.runs().items():
+            if not seal.holds(run_id, record):
+                logger.warning("[%s] dropped run %s: not kept by this install", seal.name, run_id)
+                self.forget(run_id)
+        kept = self.recorded()
+        own = [entry for entry in kept if seal.holds(str(entry.get("run")), entry)]
+        if own != kept:
+            logger.warning("[%s] dropped recorded runs not kept by this install", seal.name)
+            self.persist(RECORDS_KEY, own)
+
+    def _sealed(self, run_id: str, record: JsonObject) -> JsonObject:
+        return dict(record) if self.seal is None else self.seal.sealed(run_id, record)
 
     def runs(self) -> dict[str, JsonObject]:
         """The unfinished runs, by run id."""
@@ -68,10 +93,10 @@ class RunBook:
     def keep(self, run_id: str, record: JsonObject) -> None:
         """Keep (or update) the unfinished run ``run_id``."""
         # All runs under one key: wactorz cannot delete a key, so a key per run
-        # would outlive every run. What is rewritten is the unfinished runs: at
-        # most ``concurrency`` that wactorz feeds, and as many started from
-        # outside (`FlowAgent.start_run` refuses more).
-        self.persist(RUNS_KEY, {**self.runs(), run_id: dict(record)})
+        # would outlive every run. What is rewritten is the unfinished runs: the
+        # ``concurrency`` that go, and those that wait for a slot, which are few
+        # (one tick, wactorz's workers of each topic; `FlowAgent.start_run` refuses more).
+        self.persist(RUNS_KEY, {**self.runs(), run_id: self._sealed(run_id, record)})
 
     def forget(self, run_id: str) -> None:
         """Keep run ``run_id`` no longer: it has ended, or cannot be resumed."""
@@ -96,7 +121,8 @@ class RunBook:
             "ended_at": time.time(),
             **{k: record[k] for k in ("input", "seed", "flow", "journal")},
         }
-        self.persist(RECORDS_KEY, [*self.recorded(), entry][-self.recorded_at_most :])
+        kept = [*self.recorded(), self._sealed(run_id, entry)]
+        self.persist(RECORDS_KEY, kept[-self.recorded_at_most :])
 
 
 __all__ = [

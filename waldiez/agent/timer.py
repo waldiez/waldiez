@@ -2,10 +2,11 @@
 """A flow agent's timer: a run for each tick of the flow's ``schedule``.
 
 wactorz says when a schedule fires (`wactorz.schedules`), and the timer starts a
-run at each tick, without waiting for it. Scheduled runs have slots of their
-own, as many as the flow's ``concurrency``: a tick that finds them all taken
-waits for one, in order, however many wait. The agent stopping loses the ticks
-that wait; a run that had started is kept, to be resumed as any run is.
+run at each tick, without waiting for it. A scheduled run takes one of the
+agent's slots, as any run does, and waits for it when they are all taken. One
+tick waits at most: another that comes meanwhile is skipped, and logged, so that
+a run held for days is not followed by one for every tick it took. The agent
+stopping keeps a run that waits, to be resumed as any run is.
 
 The last tick is kept in the agent's state, so that a restart neither runs a
 ``once`` again nor starts an interval over. It counts for the schedule it was
@@ -15,7 +16,7 @@ of: another one starts afresh. A tick missed while nothing ran is not made up fo
 import asyncio
 import logging
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable, Coroutine
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import cast
@@ -28,6 +29,7 @@ from waldiez.flow.model import JsonObject
 from waldiez.flow.schedules import Schedule
 
 from .detached import DetachedRuns
+from .slots import Slots
 
 #: The persisted key of the last tick: the schedule it was of, and its moment.
 TICK_KEY = "waldiez_last_tick"
@@ -53,19 +55,14 @@ class RunTimer:
     #: The agent's name, for what is logged.
     name: str
     schedule: Schedule
-    #: How many scheduled runs may go at once.
-    at_most: int
-    run: Callable[[str], Awaitable[JsonValue]]
+    #: The slots of the agent's runs.
+    slots: Slots
+    run: Callable[[str], Coroutine[object, object, JsonValue]]
     recall: Callable[[str, object], object]
     persist: Callable[[str, object], None]
-    #: The scheduled runs going, and the ticks waiting for a slot.
+    #: The scheduled runs going, and the one waiting for a slot.
     runs: DetachedRuns = field(default_factory=DetachedRuns, init=False)
-    _slots: asyncio.Semaphore = field(init=False)
     _ticking: "asyncio.Task[None] | None" = field(default=None, init=False)
-
-    def __post_init__(self) -> None:
-        """As many slots as runs may go at once."""
-        self._slots = asyncio.Semaphore(self.at_most)
 
     def start(self) -> None:
         """Wait for the first tick, and each after it."""
@@ -89,14 +86,13 @@ class RunTimer:
                 return
             async for moment in ticks(spec, last):
                 self.persist(TICK_KEY, {"schedule": spec, "at": moment.isoformat()})
+                if any(run_id not in self.slots.going for run_id in self.runs):
+                    logger.warning("[%s] skipped a scheduled run: one waits already", self.name)
+                    continue
                 run_id = uuid.uuid4().hex
-                self.runs.start(run_id, self._in_turn(run_id))
+                self.runs.start(run_id, self.run(run_id))
         except Exception:
             logger.exception("[%s] its schedule stopped: no more runs from it", self.name)
-
-    async def _in_turn(self, run_id: str) -> JsonValue:
-        async with self._slots:
-            return await self.run(run_id)
 
     def _last(self) -> datetime | None:
         """The last tick, if it was of this schedule."""

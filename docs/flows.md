@@ -249,14 +249,17 @@ its text, or the object of a structured reply, or what a tool returned.
 - `input_schema` checks a run's input before it starts; `output` is a template object,
   `{"result": "{result}"}` by default (`output_schema` can check it).
 - On wactorz, `subscribes` names the topics whose messages start runs, and `publishes`
-  where each run's output goes. `concurrency` is how many runs go at once;
+  where each run's output goes. No two of them may take in the same message, nor any of them
+  what the flow publishes. `concurrency` is how many runs go at once, whatever started them:
+  the others wait, so a flow that asks an agent which asks it back needs 2 or more.
   `max_run_turns` caps a run's turns over all its conversations.
 - `schedule` (`interval`, `daily`, `weekly`, `once`, `cron`) starts runs on a timer, with
   `schedule_input` as each run's input, once the flow is
   [on wactorz](running.md#on-a-schedule).
 - `requires.packages` are installed with an exported agent.
 - A `$ref` in any of a flow's schemas names a place in that schema (`#/$defs/order`), never an
-  address or a file. A flow runner also refuses a schema with a regex, or one that contains itself.
+  address or a file. A flow runner also refuses a schema with a regex, with `unevaluatedItems` or
+  `unevaluatedProperties`, or one that contains itself.
 
 `waldiez validate` says whether a flow loads, and everything it would refuse, with where:
 

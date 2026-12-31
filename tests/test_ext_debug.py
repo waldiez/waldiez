@@ -17,6 +17,7 @@ from tests.conftest import PATIENCE, obj, put, read
 from tests.test_agent import REVIEW, built, call
 from tests.test_ext import Registry
 from waldiez.agent import DebugRun, FlowAgent
+from waldiez.agent.slots import RunBudget
 from waldiez.engine.debug import Stepper
 from waldiez.ext import setup
 from waldiez.ext.debug import summary
@@ -216,3 +217,12 @@ async def test_a_flow_on_ag2_is_not_stepped() -> None:
         response = await client.post(f"{BASE}/debug", json={"input": DRAFT})
         assert response.status == HTTPStatus.CONFLICT
         assert "cannot be stepped yet" in str((await body_of(response))["error"])
+
+
+async def test_a_debug_run_is_one_of_the_runs_an_hour_allows(
+    client: Client, agent: FlowAgent
+) -> None:
+    agent.budget = RunBudget("draft-review", 0)
+    refused = await client.post(f"{BASE}/debug", json={"input": DRAFT})
+    assert refused.status == HTTPStatus.TOO_MANY_REQUESTS
+    assert agent.debug_runs == {}
