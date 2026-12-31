@@ -2,6 +2,7 @@
 """Detection and shape: what the JSON Schema refuses, the models refuse too."""
 
 import json
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import cast
@@ -168,13 +169,19 @@ def test_a_file_from_a_windows_editor_is_read_or_said(review: JsonObject, tmp_pa
         _ = waldiez.load(file)
 
 
-def test_what_nests_too_deep_to_be_checked_is_said(review: JsonObject) -> None:
+@pytest.mark.parametrize("room", [1, 20])
+def test_what_nests_too_deep_to_be_checked_is_said(review: JsonObject, room: int) -> None:
     deep: JsonObject = {"type": "object"}
-    for _ in range(MOST_NESTING // 2):
+    for _ in range(MOST_NESTING // 2 if room == 1 else 2 * MOST_NESTING):
         deep = {"not": deep}
     put(review, "agent.input_schema", deep)
-    with pytest.raises(FlowError, match="too much of it is inside something else"):
-        _ = waldiez.load(json.dumps(review))
+    usual = sys.getrecursionlimit()
+    sys.setrecursionlimit(room * usual)  # with more, pydantic's own limit is the one it meets
+    try:
+        with pytest.raises(FlowError, match="too much of it is inside something else"):
+            _ = waldiez.load(json.dumps(review) if room == 1 else review)
+    finally:
+        sys.setrecursionlimit(usual)
 
 
 @pytest.mark.parametrize(

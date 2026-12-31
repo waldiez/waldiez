@@ -132,6 +132,8 @@ def _shape(data: JsonValue) -> Flow:
     try:
         return Flow.model_validate(data)
     except ModelError as problem:
+        if any(e["type"] == "recursion_depth_exceeded" for e in problem.errors()):
+            raise FlowError.too_deep() from None  # pydantic's own limit, met first on Windows
         # What the schema cannot say: that a package's requirement reads as one, say.
         raise FlowError(
             [Problem(pointer(err["loc"]), err["msg"]) for err in problem.errors()]
