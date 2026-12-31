@@ -16,10 +16,11 @@ release notes unless you would rather we did not.
 
 | Version | Supported |
 | --- | --- |
-| 0.8.x | yes |
-| before 0.8 | no |
+| the latest release, and the newest pre-release after it | yes |
+| older than the latest release | no |
 
-Fixes are released on the latest 0.8 release.
+The latest release is the one `pip install waldiez` gives. A fix comes as a new release, not as
+a patch to an older one.
 
 ## What is yours to trust
 

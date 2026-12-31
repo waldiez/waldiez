@@ -73,12 +73,20 @@
       "kind": "llm",
       "name": "Returns",
       "description": "Starts returns.",
-      "prompt": "You handle returns at a shop's desk. The customer is {context.login.name} (username {context.login.username}), signed in. Their orders: {context.login.orders}\nReturns handled on this visit, not to be started again: {context.handled}\n\nFind out which order they want to return, if they have not said; then call start_return with their username, and always tell the customer what it answered. Answer anything else about their orders from the ones above. When they need nothing more, finish, with a short goodbye.",
-      "tools": [
-        "start_return"
-      ],
+      "prompt": "You handle returns at a shop's desk. The customer is {context.login.name} (username {context.login.username}), signed in. Their orders: {context.login.orders}\nReturns handled on this visit, not to be started again: {context.handled}\n\nFind out which order they want to return, if they have not said; then reply with RETURN and its number, and nothing else, as in RETURN TR10000: the shop starts it, and tells them. Answer anything else about their orders from the ones above. When they need nothing more, finish, with a short goodbye.",
       "handoffs": {
         "finish": true
+      }
+    },
+    "start-return": {
+      "kind": "function",
+      "name": "Start return",
+      "description": "Starts the return, once per order, of the signed-in customer's own.",
+      "tool": "start_return",
+      "args": {
+        "username": "{context.login.username}",
+        "said": "{last.text}",
+        "handled": "{context.handled}"
       }
     }
   },
@@ -91,6 +99,7 @@
         "sign-in",
         "orders",
         "returns",
+        "start-return",
         "customer"
       ],
       "context": {
@@ -278,7 +287,7 @@
             }
           },
           {
-            "id": "return-handled",
+            "id": "return-asked",
             "when": {
               "kind": "all",
               "of": [
@@ -287,18 +296,30 @@
                   "participant": "returns"
                 },
                 {
-                  "kind": "tool_called",
-                  "tool": "start_return"
+                  "kind": "text_contains",
+                  "text": "RETURN TR",
+                  "case_sensitive": true
                 }
               ]
             },
-            "set": {
-              "desk": "returns",
-              "handled": "{last.text}"
+            "then": {
+              "kind": "participant",
+              "participant": "start-return"
+            }
+          },
+          {
+            "id": "return-handled",
+            "when": {
+              "kind": "from",
+              "participant": "start-return"
             },
             "then": {
               "kind": "participant",
               "participant": "customer"
+            },
+            "set": {
+              "desk": "returns",
+              "handled": "{context.handled}\n{last.text}"
             }
           },
           {

@@ -21,9 +21,8 @@ waldiez edit examples/planning/planning.waldiez
 
 Without `-i`, the run asks for its input. You are the admin: the run asks you, in the
 terminal, to approve the plan or have it changed, and then what should change. `--llm fake`
-tries the plan and its approval with no model or key, but not the choice of speaker, which
-needs a model.
-[planning.ipynb](planning.ipynb) runs it in a notebook (`pip install "waldiez[notebook]>=0.8.0a0"`),
+tries it with no model or key.
+[planning.ipynb](planning.ipynb) runs it in a notebook (`pip install "waldiez[notebook,llm]>=0.8.0a0"`),
 drawn live in the cell; [planning.waldiez](planning.waldiez) is the flow.
 
 <!-- walkthrough: written from walkthrough/steps.toml by python -m scripts.walkthroughs -->

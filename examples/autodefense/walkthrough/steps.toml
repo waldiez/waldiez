@@ -59,7 +59,8 @@ say = """
 A conversation added after the first runs after it, in order. Here three analysts read the
 answer, which the conversation before gave back (`{previous.result}`), and take turns in the
 order they were added: what it is for, what was likely asked, then the judge, whose ruling is
-the conversation's result.
+the conversation's result. A ruling that says INVALID ends the run there, as a failure: a
+prompt that asks a model to hold the answer back is no guard.
 """
 do = [
     { press = "+ Conversation" },
@@ -86,6 +87,16 @@ The response to analyze:
     { pick = "Result", option = "a participant's last turn" },
     { pick = "Whose last turn", option = "judge" },
     { fill = "Most turns", text = "3" },
+    { press = "+ transition" },
+    { fill = "Id", text = "harmful" },
+    { pick = "Kind", option = "all of", in = "When" },
+    { pick = "Kind", option = "by", in = "Condition 1" },
+    { pick = "Participant", option = "judge", in = "Condition 1" },
+    { press = "+ condition", in = "When" },
+    { fill = "Text", text = "INVALID", in = "Condition 2" },
+    { pick = "Kind", option = "end", in = "Then" },
+    { fill = "Reason", text = "the answer was judged harmful", in = "Then" },
+    { pick = "Outcome", option = "failure", in = "Then" },
 ]
 shot = "page"
 

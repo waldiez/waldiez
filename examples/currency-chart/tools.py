@@ -10,6 +10,7 @@ files: it is sent the code and the rates, and sends back a picture.
 
 import asyncio
 import base64
+import contextlib
 import datetime as dt
 import hashlib
 import json
@@ -34,6 +35,9 @@ IMAGE = f"waldiez-currency-chart:{hashlib.sha256(CONTAINERFILE.encode()).hexdige
 #: How long making the image may take, and how long the code may run, in seconds.
 BUILD_S = 600
 RUN_S = 60
+#: The most a program may print here, in bytes: what the container prints is kept in this
+#: computer's memory, which the container's own limit is not on.
+MOST = 32_000_000
 #: The container's limits: no network, nothing to write but a small /tmp, no privileges.
 LIMITS = (
     *("--network", "none", "--read-only", "--tmpfs", "/tmp:size=64m"),  # noqa: S108  # in the container
@@ -109,6 +113,10 @@ class SandboxError(RuntimeError):
         return cls(f"the container failed: {said.strip()[-500:]}")
 
 
+class TooMuchError(RuntimeError):
+    """A program printed more than is read of it."""
+
+
 class NotApprovedError(PermissionError):
     """Nobody said "run"."""
 
@@ -148,12 +156,20 @@ async def draw(code: str, csv: str, answer: str) -> Drawn:
     name = f"waldiez-{uuid.uuid4().hex[:12]}"
     command = (program, "run", "--rm", "-i", "--name", name, *LIMITS, IMAGE, "python", "-c", RUNNER)
     given = json.dumps({"code": code, "csv": csv})
+    ended = False
     try:
         async with asyncio.timeout(RUN_S * 2):
             status, said, problem = await _run(*command, given=given)
+        ended = True
     except TimeoutError:
-        _ = await _run(program, "kill", name)
         return {"problem": "it took too long", "chart": ""}
+    except TooMuchError:
+        return {"problem": "it sent back too much", "chart": ""}
+    finally:
+        if (
+            not ended
+        ):  # stopped by the run's end too: the container does not end with docker's client
+            _ = await _run(program, "kill", name)
     if status != 0:
         raise SandboxError.failed(problem)
     sent = _Sent.model_validate_json(said)
@@ -182,13 +198,35 @@ async def _run(*command: str, given: str = "") -> tuple[int, str, str]:
     pipe = asyncio.subprocess.PIPE
     process = await asyncio.create_subprocess_exec(*command, stdin=pipe, stdout=pipe, stderr=pipe)
     try:
-        said, problem = await process.communicate(given.encode())
+        _, said, problem = await asyncio.gather(
+            _give(process.stdin, given), _read(process.stdout), _read(process.stderr)
+        )
+        status = await process.wait()
     finally:
         if process.returncode is None:
             process.kill()
             _ = await process.wait()
-    status = await process.wait()
     return status, said.decode(errors="replace"), problem.decode(errors="replace")
+
+
+async def _give(stream: asyncio.StreamWriter | None, given: str) -> None:
+    """Write what the program is given, which it need not read."""
+    if stream is None:
+        return
+    with contextlib.suppress(ConnectionError):
+        stream.write(given.encode())
+        await stream.drain()
+        stream.close()
+
+
+async def _read(stream: asyncio.StreamReader | None) -> bytes:
+    """All a program prints, up to `MOST`."""
+    said = bytearray()
+    while stream is not None and (chunk := await stream.read(65536)) != b"":
+        said += chunk
+        if len(said) > MOST:
+            raise TooMuchError
+    return bytes(said)
 
 
 def _kept(picture: bytes) -> str:

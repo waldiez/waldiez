@@ -30,11 +30,10 @@ waldiez edit examples/specialists/specialists.waldiez
 ```
 
 Say "bye" to end it; the result lists what was asked and who answered. Without `-i`, the run
-asks for its input. It takes a real model: `--llm fake` cannot reply with fields, so the run
-ends at the first turn. The answers are a model's, from memory: for money or health, check
-them.
+asks for its input. `--llm fake` tries it with no model or key. The answers are a model's,
+from memory: for money or health, check them.
 [specialists.ipynb](specialists.ipynb) runs it in a notebook
-(`pip install "waldiez[notebook]>=0.8.0a0"`), drawn live in the cell;
+(`pip install "waldiez[notebook,llm]>=0.8.0a0"`), drawn live in the cell;
 [specialists.waldiez](specialists.waldiez) is the flow.
 
 <!-- walkthrough: written from walkthrough/steps.toml by python -m scripts.walkthroughs -->

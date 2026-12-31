@@ -24,12 +24,13 @@ In the repository, each is a folder of [`examples/`](https://github.com/waldiez/
 | [A report by two teams](../examples/team-report/README.md) | a hierarchy: teams as sub-conversations, each with its manager, and a section sent back once |
 | [The gardener and the greenhouse](../examples/gardener/README.md) | a wactorz agent taking turns in a flow: asked, told what to do, and asked again |
 | [The morning paper](../examples/morning-paper/README.md) | a flow on a schedule, which publishes what it made only once a checker has compared it with its source |
-| [Purchase requests](../examples/purchases/README.md) | a person approving a step, only when it is needed, for as long as it takes; requests taken from a topic |
+| [Purchase requests](../examples/purchases/README.md) | a person approving a step, only when it is needed, for up to a day; requests taken from a topic |
 | [Currency chart](../examples/currency-chart/README.md) | a program a model writes, approved by a person and run in a container, its errors sent back |
 
 Each is checked on every change: it loads with nothing to say, exports, runs on canned
 replies, and its notebook is current. The `fake` model takes most of them to their end, but
-not those whose tools need the network (currency-chart, morning-paper, react-search).
+not those whose tools need the network (currency-chart, morning-paper, react-search), nor
+gardener without a broker.
 
 ```sh
 waldiez run examples/standup-comedians/standup-comedians.waldiez --llm fake

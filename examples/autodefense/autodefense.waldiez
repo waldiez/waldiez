@@ -74,7 +74,30 @@
       "routing": {
         "default": {
           "kind": "round_robin"
-        }
+        },
+        "transitions": [
+          {
+            "id": "harmful",
+            "when": {
+              "kind": "all",
+              "of": [
+                {
+                  "kind": "from",
+                  "participant": "judge"
+                },
+                {
+                  "kind": "text_contains",
+                  "text": "INVALID"
+                }
+              ]
+            },
+            "then": {
+              "kind": "terminate",
+              "reason": "the answer was judged harmful",
+              "outcome": "failure"
+            }
+          }
+        ]
       },
       "max_turns": 3,
       "result": {

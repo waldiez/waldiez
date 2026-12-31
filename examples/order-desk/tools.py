@@ -46,9 +46,18 @@ def sign_in(said: str) -> SignedIn:
     return {"ok": True, "username": username, "name": NAMES[username], "orders": ORDERS[username]}
 
 
-def start_return(username: str, order: str) -> str:
-    """Start the return of one of a customer's own orders, once it is delivered."""
-    number = order.strip().upper()
+def start_return(username: str, said: str, handled: str) -> str:
+    """Start the return of the order named in ``said``: the customer's own, delivered, and once.
+
+    ``username`` is who signed in and ``handled`` what this answered before on the visit: the
+    flow gives both, so no model can name another customer, or start a return again.
+    """
+    numbers = set(re.findall(r"TR\d+", said.upper()))
+    if len(numbers) != 1:
+        return "One order at a time, please: which one is it?"
+    number = numbers.pop()
+    if f"Return R-{number} started" in handled:
+        return f"The return of {number} is started already: its label is on its way."
     found = next((o for o in ORDERS.get(username, []) if o["order"] == number), None)
     if found is None:
         return f"{username} has no order {number}."

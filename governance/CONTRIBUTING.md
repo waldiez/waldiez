@@ -37,11 +37,11 @@ If you would like to contribute code changes, please follow these steps:
 
 ## Contributor License Agreement (CLA)
 
-By submitting code changes, you agree to the terms of our [Contributor License Agreement (CLA)](https://github.com/waldiez/waldiez/blob/main/governance/CLA.md). Please read the CLA carefully before submitting your changes. If you have any questions or concerns about the CLA, please contact us, and we will be happy to assist you.
+By submitting code changes, you agree to the terms of our [Contributor License Agreement (CLA)](https://github.com/waldiez/waldiez/blob/main/governance/CLA.md). Please read the CLA carefully before submitting your changes. You sign it once, online: on your first pull request, the `license/cla` check links to [CLA assistant](https://cla-assistant.io), where you sign in with GitHub and agree. If you contribute for an employer, have their permission first (section 4). If you have any questions or concerns about the CLA, please contact us, and we will be happy to assist you.
 
 ## Developer Certificate of Origin (DCO)
 
-By contributing to a project owned by Waldiez, you agree to the Developer Certificate of Origin ([DCO](https://github.com/waldiez/waldiez/blob/main/governance/DCO.md)). This document was created by the Linux Kernel community and is a simple statement that you, as a contributor, have the legal right to make the contribution.
+By contributing to a project owned by Waldiez, you agree to the Developer Certificate of Origin ([DCO](https://github.com/waldiez/waldiez/blob/main/governance/DCO.md)). This document was created by the Linux Kernel community and is a simple statement that you, as a contributor, have the legal right to make the contribution. Say so on each commit by signing it off, with `git commit -s`: it adds a `Signed-off-by:` line with your name and email.
 
 ## Security Policy
 

@@ -28,8 +28,8 @@ waldiez run examples/purchases/purchases.waldiez \
 waldiez edit examples/purchases/purchases.waldiez
 ```
 
-`--llm fake` cannot play the clerk, whose reply has fields.
-[purchases.ipynb](purchases.ipynb) runs it in a notebook (`pip install "waldiez[notebook]>=0.8.0a0"`),
+`--llm fake` tries it with no model or key: made-up replies, but the whole way round.
+[purchases.ipynb](purchases.ipynb) runs it in a notebook (`pip install "waldiez[notebook,llm]>=0.8.0a0"`),
 drawn live in the cell; [purchases.waldiez](purchases.waldiez) is the flow.
 
 ## Let it wait

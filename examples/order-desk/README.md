@@ -15,9 +15,9 @@ Signing in is a step of the routing, not a tool a model may forget: orders is re
 once the username is found, and is told that customer's orders and no others. The shop is
 made up, and a username is all it asks: a real one needs more.
 
-A model sees what was said before, not the tools it called. So a transition on the call
-(`tool_called`) keeps what returns told the customer in the context, its prompt reads it
-(`{context.handled}`), and no return is started twice.
+So is starting a return. The model says which order (`RETURN TR29384`), and a step of the flow
+starts it, given who signed in (`{context.login.username}`) and the returns of this visit
+(`{context.handled}`): no model can start one for somebody else, or start one twice.
 
 ## Run it
 
@@ -32,7 +32,7 @@ waldiez edit examples/order-desk/order-desk.waldiez
 You are the customer: sign in as `jane` or `john`. Without `-i`, the run asks for its input.
 `--llm fake` tries it with no model or key (say "bye" to end it).
 [order-desk.ipynb](order-desk.ipynb) runs it in a notebook
-(`pip install "waldiez[notebook]>=0.8.0a0"`), drawn live in the cell;
+(`pip install "waldiez[notebook,llm]>=0.8.0a0"`), drawn live in the cell;
 [order-desk.waldiez](order-desk.waldiez) is the flow.
 
 <!-- walkthrough: written from walkthrough/steps.toml by python -m scripts.walkthroughs -->
@@ -167,11 +167,25 @@ Orders and returns read the customer's login. Returns has the tool that starts o
 > {context.login.username}), signed in. Their orders: {context.login.orders}  
 > Returns handled on this visit, not to be started again: {context.handled}
 >
-> Find out which order they want to return, if they have not said; then call start_return with
-> their username, and always tell the customer what it answered. Answer anything else about
-> their orders from the ones above. When they need nothing more, finish, with a short goodbye.
+> Find out which order they want to return, if they have not said; then reply with RETURN and
+> its number, and nothing else, as in RETURN TR10000: the shop starts it, and tells them. Answer
+> anything else about their orders from the ones above. When they need nothing more, finish,
+> with a short goodbye.
 
-- Set **Add a tool** to *start_return*.
+- Select **Desk** in the Library.
+- Press **+ function**.
+- Set **Name** to `Start return`.
+- Set **Description** to:
+
+> Starts the return, once per order, of the signed-in customer's own.
+
+- Set **Calls** to *start_return*.
+- Set **With** to:
+
+```json
+{"username": "{context.login.username}", "said": "{last.text}", "handled": "{context.handled}"}
+```
+
 - Select **Desk** in the Library.
 - Press **+ human**.
 - Set **Name** to `Customer`.
@@ -279,8 +293,9 @@ back to the desk that spoke last, `desk` in the context.
 
 ### 9. Each desk speaks to the customer
 
-After each desk, the customer, with **Sets** noting which desk spoke. A return started,
-the `start_return` tool called on the turn, is noted as handled, so it is not started twice.
+After each desk, the customer, with **Sets** noting which desk spoke. When returns
+names an order to return, *Start return* starts it, and what it answers is added to the
+returns `handled`, which it is given the next time: so none is started twice.
 
 - Select **Desk** in the Library.
 - Press **+ transition**.
@@ -329,13 +344,20 @@ the `start_return` tool called on the turn, is noted as handled, so it is not st
 
 - Select **Desk** in the Library.
 - Press **+ transition**.
-- Set **Id** to `return-handled`.
+- Set **Id** to `return-asked`.
 - Under **When**, set **Kind** to *all of*.
 - Under **Condition 1**, set **Kind** to *by*.
 - Under **Condition 1**, set **Participant** to *Returns*.
 - Under **When**, press **+ condition**.
-- Under **Condition 2**, set **Kind** to *tool called*.
-- Under **Condition 2**, set **Tool** to *start_return*.
+- Under **Condition 2**, set **Text** to `RETURN TR`.
+- Under **Condition 2**, tick **Match case**.
+- Under **Then**, set **Kind** to *speaker*.
+- Under **Then**, set **Participant** to *Start return*.
+- Select **Desk** in the Library.
+- Press **+ transition**.
+- Set **Id** to `return-handled`.
+- Under **When**, set **Kind** to *by*.
+- Under **When**, set **Participant** to *Start return*.
 - Under **Then**, set **Kind** to *speaker*.
 - Under **Then**, set **Participant** to *Customer*.
 - Set **Sets** to:
@@ -343,7 +365,7 @@ the `start_return` tool called on the turn, is noted as handled, so it is not st
 ```json
 {
   "desk": "returns",
-  "handled": "{last.text}"
+  "handled": "{context.handled}\n{last.text}"
 }
 ```
 

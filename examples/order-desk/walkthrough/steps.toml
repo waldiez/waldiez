@@ -123,8 +123,13 @@ Answer what the customer asked, from those orders only, in one or two sentences,
 You handle returns at a shop's desk. The customer is {context.login.name} (username {context.login.username}), signed in. Their orders: {context.login.orders}
 Returns handled on this visit, not to be started again: {context.handled}
 
-Find out which order they want to return, if they have not said; then call start_return with their username, and always tell the customer what it answered. Answer anything else about their orders from the ones above. When they need nothing more, finish, with a short goodbye.""" },
-    { pick = "Add a tool", option = "start_return" },
+Find out which order they want to return, if they have not said; then reply with RETURN and its number, and nothing else, as in RETURN TR10000: the shop starts it, and tells them. Answer anything else about their orders from the ones above. When they need nothing more, finish, with a short goodbye.""" },
+    { select = "Desk" },
+    { press = "+ function" },
+    { fill = "Name", text = "Start return" },
+    { fill = "Description", text = "Starts the return, once per order, of the signed-in customer's own." },
+    { pick = "Calls", option = "start_return" },
+    { fill = "With", text = '{"username": "{context.login.username}", "said": "{last.text}", "handled": "{context.handled}"}' },
     { select = "Desk" },
     { press = "+ human" },
     { fill = "Name", text = "Customer" },
@@ -238,8 +243,9 @@ shot = "page"
 [[step]]
 title = "Each desk speaks to the customer"
 say = """
-After each desk, the customer, with **Sets** noting which desk spoke. A return started,
-the `start_return` tool called on the turn, is noted as handled, so it is not started twice.
+After each desk, the customer, with **Sets** noting which desk spoke. When returns
+names an order to return, *Start return* starts it, and what it answers is added to the
+returns `handled`, which it is given the next time: so none is started twice.
 """
 do = [
     { select = "Desk" },
@@ -277,19 +283,26 @@ do = [
 }""" },
     { select = "Desk" },
     { press = "+ transition" },
-    { fill = "Id", text = "return-handled" },
+    { fill = "Id", text = "return-asked" },
     { pick = "Kind", option = "all of", in = "When" },
     { pick = "Kind", option = "by", in = "Condition 1" },
     { pick = "Participant", option = "Returns", in = "Condition 1" },
     { press = "+ condition", in = "When" },
-    { pick = "Kind", option = "tool called", in = "Condition 2" },
-    { pick = "Tool", option = "start_return", in = "Condition 2" },
+    { fill = "Text", text = "RETURN TR", in = "Condition 2" },
+    { check = "Match case", in = "Condition 2" },
+    { pick = "Kind", option = "speaker", in = "Then" },
+    { pick = "Participant", option = "Start return", in = "Then" },
+    { select = "Desk" },
+    { press = "+ transition" },
+    { fill = "Id", text = "return-handled" },
+    { pick = "Kind", option = "by", in = "When" },
+    { pick = "Participant", option = "Start return", in = "When" },
     { pick = "Kind", option = "speaker", in = "Then" },
     { pick = "Participant", option = "Customer", in = "Then" },
     { fill = "Sets", text = """
 {
   "desk": "returns",
-  "handled": "{last.text}"
+  "handled": "{context.handled}\\n{last.text}"
 }""" },
     { select = "Desk" },
     { press = "+ transition" },

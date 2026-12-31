@@ -32,7 +32,7 @@ waldiez edit examples/research-ideas/research-ideas.waldiez
 Without `-i`, the run asks for its input. `--llm fake` tries it with no model or key; it
 searches for nothing.
 [research-ideas.ipynb](research-ideas.ipynb) runs it in a notebook
-(`pip install "waldiez[notebook]>=0.8.0a0"`), drawn live in the cell;
+(`pip install "waldiez[notebook,llm]>=0.8.0a0"`), drawn live in the cell;
 [research-ideas.waldiez](research-ideas.waldiez) is the flow.
 
 <!-- walkthrough: written from walkthrough/steps.toml by python -m scripts.walkthroughs -->

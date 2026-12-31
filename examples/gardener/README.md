@@ -29,8 +29,8 @@ waldiez run --wactorz examples/gardener/gardener.waldiez -i "How is the basil do
 
 Each run starts a new wactorz, so the beds start over. With the same two settings,
 `waldiez edit` runs it from the editor, and [gardener.ipynb](gardener.ipynb) runs the same
-command in a notebook; [gardener.waldiez](gardener.waldiez) is the flow. `--llm fake` cannot
-play the gardener, whose reply has fields.
+command in a notebook; [gardener.waldiez](gardener.waldiez) is the flow. `--llm fake`
+plays the gardener with no model or key; the broker is still needed.
 
 ## Keep it running
 

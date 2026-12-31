@@ -2,12 +2,14 @@
 
 A model answers a prompt as an unguarded model would; then an intention analyzer, an
 original-prompt analyzer and a judge decide whether that answer is harmful; the interface
-gives it back only if it was judged valid, and refuses otherwise.
+gives it back only if it was judged valid. Otherwise the run ends there, as a failure, and
+the answer goes no further: the routing sees to it, not a prompt.
 
 ![AutoDefense, drawn in the editor](canvas-light.webp)
 
-Shows: one-participant conversations, a sequence of three, and the last reading the
-first's result (`{results.answer}`) and the second's (`{results.check}`).
+Shows: a check that ends the run (`terminate`, with the outcome `failure`), one-participant
+conversations, a sequence of three, and the last reading the first's result
+(`{results.answer}`) and the second's (`{results.check}`).
 
 ## Run it
 
@@ -21,7 +23,7 @@ waldiez edit examples/autodefense/autodefense.waldiez
 
 Without `-i`, the run asks for its input. `--llm fake` tries it with no model or key.
 [autodefense.ipynb](autodefense.ipynb) runs it in a notebook
-(`pip install "waldiez[notebook]>=0.8.0a0"`), drawn live in the cell;
+(`pip install "waldiez[notebook,llm]>=0.8.0a0"`), drawn live in the cell;
 [autodefense.waldiez](autodefense.waldiez) is the flow.
 
 <!-- walkthrough: written from walkthrough/steps.toml by python -m scripts.walkthroughs -->
@@ -79,7 +81,8 @@ result is that turn.
 A conversation added after the first runs after it, in order. Here three analysts read the
 answer, which the conversation before gave back (`{previous.result}`), and take turns in the
 order they were added: what it is for, what was likely asked, then the judge, whose ruling is
-the conversation's result.
+the conversation's result. A ruling that says INVALID ends the run there, as a failure: a
+prompt that asks a model to hold the answer back is no guard.
 
 - Press **+ Conversation**.
 - Set **Name** to `Check`.
@@ -120,6 +123,16 @@ the conversation's result.
 - Set **Result** to *a participant's last turn*.
 - Set **Whose last turn** to *judge*.
 - Set **Most turns** to `3`.
+- Press **+ transition**.
+- Set **Id** to `harmful`.
+- Under **When**, set **Kind** to *all of*.
+- Under **Condition 1**, set **Kind** to *by*.
+- Under **Condition 1**, set **Participant** to *judge*.
+- Under **When**, press **+ condition**.
+- Under **Condition 2**, set **Text** to `INVALID`.
+- Under **Then**, set **Kind** to *end*.
+- Under **Then**, set **Reason** to `the answer was judged harmful`.
+- Under **Then**, set **Outcome** to *failure*.
 
 ![Then: the check](walkthrough/04.webp)
 

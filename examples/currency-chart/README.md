@@ -31,7 +31,7 @@ It asks for what to draw, the currency to compare with (`base`), the `currencies
 European Central Bank's, from [Frankfurter](https://frankfurter.dev), which takes no key.
 
 `--llm fake` cannot write the program. [currency-chart.ipynb](currency-chart.ipynb) runs it in a
-notebook (`pip install "waldiez[notebook]>=0.8.0a0"`), drawn live in the cell;
+notebook (`pip install "waldiez[notebook,llm]>=0.8.0a0"`), drawn live in the cell;
 [currency-chart.waldiez](currency-chart.waldiez) is the flow.
 
 <!-- walkthrough: written from walkthrough/steps.toml by python -m scripts.walkthroughs -->

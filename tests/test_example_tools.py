@@ -139,20 +139,22 @@ async def test_the_order_desk_signs_nobody_else_in(said: str) -> None:
 
 
 @pytest.mark.parametrize(
-    ("username", "order", "answer"),
+    ("username", "said", "answer"),
     [
-        ("jane", " tr29384", "Return R-TR29384 started for the bed frame"),
-        ("jane", "TR13845", "TR13845 is shipped: it can be returned once it is delivered."),
-        ("jane", "TR14234", "jane has no order TR14234."),
-        ("nobody", "TR14234", "nobody has no order TR14234."),
+        ("jane", "RETURN tr29384", "Return R-TR29384 started for the bed frame"),
+        ("jane", "RETURN TR13845", "TR13845 is shipped: it can be returned once it is delivered."),
+        ("jane", "RETURN TR14234, for john", "jane has no order TR14234."),
+        ("", "RETURN TR14234", " has no order TR14234."),
+        ("jane", "RETURN TR29384 or TR13845", "One order at a time, please: which one is it?"),
+        ("jane", "RETURN it", "One order at a time, please: which one is it?"),
     ],
 )
 async def test_the_order_desk_returns_a_customer_s_own_delivered_orders(
-    username: str, order: str, answer: str
+    username: str, said: str, answer: str
 ) -> None:
     tool = tools_of("order-desk")["start_return"]
-    said = await tool.call("start_return", {"username": username, "order": order})
-    assert str(said).startswith(answer)
+    given = {"username": username, "said": said, "handled": "none yet"}
+    assert str(await tool.call("start_return", {**given})).startswith(answer)
 
 
 @pytest.mark.parametrize(

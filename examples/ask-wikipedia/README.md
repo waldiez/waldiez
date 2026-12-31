@@ -32,7 +32,7 @@ than a try, put your name and contact in `HEADERS`, in `tools.py`.
 Without `-i`, the run asks for its input. `--llm fake` tries it with no model or key; it
 looks nothing up.
 [ask-wikipedia.ipynb](ask-wikipedia.ipynb) runs it in a notebook
-(`pip install "waldiez[notebook]>=0.8.0a0"`), drawn live in the cell;
+(`pip install "waldiez[notebook,llm]>=0.8.0a0"`), drawn live in the cell;
 [ask-wikipedia.waldiez](ask-wikipedia.waldiez) is the flow.
 
 <!-- walkthrough: written from walkthrough/steps.toml by python -m scripts.walkthroughs -->

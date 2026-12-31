@@ -51,6 +51,11 @@ def logged(docker: Path) -> list[str]:
     return [line for line in lines if line.startswith(words)]
 
 
+def made_from(docker: Path) -> str:
+    """The Containerfile docker was given."""
+    return Path(f"{docker}.image").read_text("utf-8")
+
+
 def now(docker: Path, state: str) -> None:
     """Have docker be ``broken``, ``stopped`` or ``slow`` from now on."""
     Path(f"{docker}.{state}").touch()
@@ -132,8 +137,12 @@ async def test_the_code_runs_in_a_container_cut_off_from_the_computer(docker: Pa
     commands = [line.split()[0] for line in log]
     assert commands == ["image", "build", "run", "image", "run"]  # the image is made once
     started = next(line for line in log if line.startswith("run "))
-    assert "--network none --read-only" in started
-    assert "--cap-drop ALL" in started
+    limits = (
+        *("--network none", "--read-only", "--tmpfs /tmp:size=64m", "--memory 512m"),
+        *("--cpus 1", "--pids-limit 64", "--cap-drop ALL", "--security-opt no-new-privileges"),
+    )
+    assert [limit for limit in limits if f" {limit} " not in started] == []
+    assert "\nUSER 65534\n" in made_from(docker)
     assert "-v" not in started.split()
     assert "--mount" not in started
 
@@ -180,6 +189,29 @@ async def test_a_container_that_hangs_is_stopped(
     monkeypatch.setattr(sys.modules[tool.function.__module__], "RUN_S", 0.1)
     given = {"code": DRAWS, "csv": "", "answer": "run"}
     assert await tool.call("draw", {**given}) == {"problem": "it took too long", "chart": ""}
+    assert logged(docker)[-1].startswith("kill waldiez-")
+
+
+async def test_a_container_that_prints_too_much_is_stopped(
+    docker: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tool = sandbox()
+    assert isinstance(tool, FunctionTool)
+    monkeypatch.setattr(sys.modules[tool.function.__module__], "MOST", 10)
+    given = {"code": DRAWS, "csv": "", "answer": "run"}
+    assert await tool.call("draw", {**given}) == {"problem": "it sent back too much", "chart": ""}
+    assert logged(docker)[-1].startswith("kill waldiez-")
+
+
+async def test_a_container_is_stopped_with_its_run(docker: Path) -> None:
+    now(docker, "slow")
+    drawing = asyncio.create_task(drawn(DRAWS))
+    async with asyncio.timeout(10):
+        while not any(line.startswith("run ") for line in logged(docker)):  # noqa: ASYNC110  # a file
+            await asyncio.sleep(0.01)
+    _ = drawing.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        _ = await drawing
     assert logged(docker)[-1].startswith("kill waldiez-")
 
 

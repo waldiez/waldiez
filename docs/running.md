@@ -75,7 +75,7 @@ view where the run is (each open conversation, its context and history), or quit
 ### On AG2
 
 ```sh
-pip install "waldiez[ag2]>=0.8.0a0"
+pip install "waldiez[ag2,llm]>=0.8.0a0"
 waldiez run examples/standup-comedians/standup-comedians.waldiez --engine ag2 --llm fake
 ```
 
@@ -100,7 +100,7 @@ or LangGraph, for a flow whose person may answer days later.
 ### On LangGraph
 
 ```sh
-pip install "waldiez[langgraph]>=0.8.0a0"
+pip install "waldiez[langgraph,llm]>=0.8.0a0"
 waldiez run examples/standup-comedians/standup-comedians.waldiez --engine langgraph --llm fake
 ```
 
@@ -193,7 +193,7 @@ tool the server's `url` or `command`, or export the flow with `--agent`.
 ## In a notebook
 
 ```sh
-pip install "waldiez[notebook]>=0.8.0a0"
+pip install "waldiez[notebook,llm]>=0.8.0a0"
 ```
 
 ```python

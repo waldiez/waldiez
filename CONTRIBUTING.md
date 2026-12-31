@@ -5,6 +5,10 @@ holds for all of them: the code of conduct, the contributor agreement and the si
 page is about this repository. Report a security problem [by email](SECURITY.md), not in an
 issue.
 
+Two things are asked of a contribution, both explained there: sign the
+[contributor agreement](governance/CLA.md), once, at the link the `license/cla` check gives on
+your first pull request; and sign off each commit, with `git commit -s`.
+
 ## Set up
 
 You need [uv](https://docs.astral.sh/uv/), [bun](https://bun.sh), GNU make, and
