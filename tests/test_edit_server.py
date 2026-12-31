@@ -3,6 +3,7 @@
 
 import io
 import json
+import sys
 from collections.abc import AsyncIterator
 from http import HTTPStatus
 from pathlib import Path
@@ -117,6 +118,14 @@ async def test_files_are_read_written_and_made_new(client: Client) -> None:
     )
     broken = await client.put("/api/files/review.waldiez", data="{", headers=KEY)
     assert broken.status == HTTPStatus.BAD_REQUEST
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows takes as many characters as asked")
+async def test_what_the_system_refuses_is_said(client: Client) -> None:
+    name = "\u00e9" * 200 + ".waldiez"  # characters enough, bytes too many
+    response = await client.put(f"/api/files/{name}", data="{}", headers=KEY)
+    assert response.status == HTTPStatus.INTERNAL_SERVER_ERROR
+    assert await response.text() == f"{name}: File name too long"
 
 
 async def test_the_api_wants_the_token(client: Client) -> None:

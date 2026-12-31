@@ -46,6 +46,7 @@ from waldiez.tools.catalog import CachedCatalog, catalog
 
 from .files import (
     ChangedError,
+    DiskError,
     Folder,
     FolderError,
     NameTakenError,
@@ -231,6 +232,8 @@ def _refused(error: FolderError) -> web.HTTPException:
         return web.HTTPConflict(text=str(error))
     if isinstance(error, ChangedError):
         return web.HTTPPreconditionFailed(text=str(error))
+    if isinstance(error, DiskError):
+        return web.HTTPInternalServerError(text=str(error))
     return web.HTTPBadRequest(text=str(error))
 
 

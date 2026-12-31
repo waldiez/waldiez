@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The folder `waldiez edit` opened: its flow files by name, and nothing outside it."""
 
+import errno
 import os
 import sys
 from pathlib import Path
@@ -10,6 +11,7 @@ import pytest
 from waldiez.edit.files import (
     ANY_VERSION,
     ChangedError,
+    DiskError,
     Folder,
     FolderError,
     NameTakenError,
@@ -165,3 +167,39 @@ def test_a_file_is_written_as_its_version_says_whatever_the_system_ends_lines_wi
     folder.write("a.waldiez", text)
     folder.write("a.waldiez", text, over=version_of(text.encode()))  # not "changed elsewhere"
     assert (tmp_path / "a.waldiez").read_bytes() == text.encode()
+
+
+def _no_links(_source: object, _target: object) -> None:
+    raise PermissionError(errno.EPERM, "Operation not permitted")
+
+
+def test_a_new_file_is_saved_on_a_disk_with_no_links(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(os, "link", _no_links)
+    folder = Folder(tmp_path)
+    folder.write("a.waldiez", "{}", new=True)
+    assert folder.read("a.waldiez") == "{}"
+    with pytest.raises(NameTakenError):
+        folder.write("a.waldiez", "[]", new=True)
+    assert [p.name for p in tmp_path.iterdir()] == ["a.waldiez"]
+
+
+def test_what_the_system_says_no_to_is_said_and_leaves_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = Folder(tmp_path)
+    folder.write("a.waldiez", "{}")
+
+    def full(*_: object) -> None:
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(os, "link", _no_links)
+    monkeypatch.setattr(Path, "replace", full)
+    with pytest.raises(DiskError, match=r"^b\.waldiez: No space left on device$"):
+        folder.write("b.waldiez", "{}", new=True)
+    monkeypatch.setattr(Path, "read_bytes", full)
+    with pytest.raises(DiskError, match=r"^a\.waldiez: No space left on device$"):
+        _ = folder.read("a.waldiez")
+    assert [p.name for p in tmp_path.iterdir()] == ["a.waldiez"]
+    assert str(FolderError.failed("a", OSError("odd"))) == "a: odd"

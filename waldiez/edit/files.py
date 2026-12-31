@@ -70,6 +70,15 @@ class FolderError(ValueError):
         """Text to write that is not JSON."""
         return cls(f"{name!r} is not written: the text is not JSON ({why})")
 
+    @classmethod
+    def failed(cls, name: str, why: OSError) -> "DiskError":
+        """A file the system would not read or write."""
+        return DiskError(f"{name}: {why if why.strerror is None else why.strerror}")
+
+
+class DiskError(FolderError):
+    """What the system said no to: a folder one may not write in, a full disk."""
+
 
 class NoSuchFileError(FolderError):
     """A file asked for by a name no file in the folder has."""
@@ -86,6 +95,23 @@ class ChangedError(FolderError):
 def version_of(data: bytes) -> str:
     """The version of a file's bytes: what they hash to."""
     return hashlib.sha256(data).hexdigest()
+
+
+def _add(written: Path, path: Path) -> None:
+    """Give the file ``written`` the name ``path``, unless a file has it (`FileExistsError`)."""
+    try:
+        os.link(written, path)
+    except FileExistsError:
+        raise
+    except OSError:
+        # A disk with no links (a memory card's, a share's): the name is taken first, then
+        # the file moved over it, so that it is never seen half written.
+        path.touch(exist_ok=False)
+        try:
+            _ = written.replace(path)
+        except OSError:
+            path.unlink()
+            raise
 
 
 class Folder:
@@ -105,13 +131,15 @@ class Folder:
 
         Raises `FolderError` for a name the folder refuses or a file not there.
         """
-        path = self.path(name)
-        if not path.is_file():
-            raise FolderError.missing(name)
         try:
+            path = self.path(name)
+            if not path.is_file():
+                raise FolderError.missing(name)
             return path.read_bytes().decode("utf-8")  # as it is: its version is of these bytes
         except UnicodeDecodeError:
             raise FolderError.not_text(name) from None
+        except OSError as why:
+            raise FolderError.failed(name, why) from None
 
     def write(self, name: str, text: str, *, new: bool = False, over: str | None = None) -> None:
         """Write ``text``, JSON, as the file ``name``: the whole of it or nothing.
@@ -123,8 +151,16 @@ class Folder:
         version is checked just before the write: this guards against an editor
         elsewhere, not against a race. Raises `FolderError` for a name the folder
         refuses, text that is not JSON, (with ``new``) a file already there, or
-        (with ``over``) a file changed or gone.
+        (with ``over``) a file changed or gone, and what the system said no to (`DiskError`).
         """
+        try:
+            self._write(name, text, new=new, over=over)
+        except FileExistsError:
+            raise FolderError.exists(name) from None
+        except OSError as why:
+            raise FolderError.failed(name, why) from None
+
+    def _write(self, name: str, text: str, *, new: bool, over: str | None) -> None:
         path = self.path(name)
         try:
             _ = strict_json(text)
@@ -143,11 +179,9 @@ class Folder:
             Path(temporary).chmod(_mode_of(target))
             if new:
                 # Linked in only if nothing took the name since: a link never replaces.
-                os.link(temporary, path)
+                _add(Path(temporary), path)
             else:
                 _ = Path(temporary).replace(target)
-        except FileExistsError:
-            raise FolderError.exists(name) from None
         finally:
             Path(temporary).unlink(missing_ok=True)
 
