@@ -295,7 +295,7 @@ the actors, models and MCP servers the deployment allows, within its limits:
 | `WALDIEZ_ALLOWED_MODELS` | models other than the system's (`provider` or `provider:model`, comma separated; `*`: any with a key) | none |
 | `WALDIEZ_MAX_TURNS` | the most turns a conversation may take | 25 |
 | `WALDIEZ_MAX_DEPTH` | how deep sub-conversations may nest | 3 |
-| `WALDIEZ_MAX_RUN_TURNS` | the most turns a run may take | 250 |
+| `WALDIEZ_MAX_RUN_TURNS` | the most turns a run may take; a turn that calls tools asks its model up to 10 times | 250 |
 | `WALDIEZ_MAX_CONCURRENCY` | the most runs a flow may have going at once | 4 |
 | `WALDIEZ_MAX_RUNS_PER_HOUR` | the most runs a flow may start in an hour, whatever starts them (`none`: any number) | 120 |
 | `WALDIEZ_MIN_SCHEDULE_S` | the fewest seconds between scheduled runs (`none`: no floor) | 300 |

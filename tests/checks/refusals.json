@@ -266,6 +266,25 @@
     ]
   },
   {
+    "name": "items compared with one another",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "agent.input_schema",
+        "value": {
+          "type": "object",
+          "properties": {
+            "list": { "type": "array", "uniqueItems": true },
+            "loose": { "type": "array", "uniqueItems": false }
+          }
+        }
+      }
+    ],
+    "problems": [
+      "/agent/input_schema/properties/list/uniqueItems: uniqueItems compares every item with every other, and can take time without bound to match: export only, refused by the flow runner"
+    ]
+  },
+  {
     "name": "caps: a conversation's turns, a run's turns, the runs at once",
     "flow": "review.waldiez",
     "edits": [

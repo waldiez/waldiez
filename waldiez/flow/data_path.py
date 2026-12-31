@@ -6,15 +6,16 @@ written by a model. So on that path a flow is data and nothing else: it
 cannot bring code, start a program, install a package, talk to an actor the
 deployment has not allowed, reach an address of its choosing (an MCP server is
 one the deployment names), or bring a schema that can take time without bound to
-match (a regex, or one that contains itself). It calls only the models the
-deployment allows: the system's, and others only when the policy names them
-(they are paid for with the system's keys). Nor can it ask for more than the
-deployment allows of what a run uses up: model calls (each conversation's turn
-cap, how deep sub-conversations nest, and the most turns a run can take with all
-of them) and slots (its ``concurrency``). Wall time is not capped: a run waiting
-on a person costs one slot, and a deadline would end the flows that wait on
-people. A schedule may not run the flow more often than the deployment allows,
-and a cron schedule, whose rate is not known without reading it, is export only.
+match (a regex, items compared with one another, or one that contains itself). It
+calls only the models the deployment allows: the system's, and others only when the
+policy names them (they are paid for with the system's keys). Nor can it ask for more
+than the deployment allows of what a run uses up: turns, each of which makes a bounded
+number of model calls (each conversation's turn cap, how deep sub-conversations nest,
+and the most turns a run can take with all of them) and slots (its ``concurrency``).
+Wall time is not capped: a run waiting on a person costs one slot, and a deadline
+would end the flows that wait on people. A schedule may not run the flow more often
+than the deployment allows, and a cron schedule, whose rate is not known without
+reading it, is export only.
 The same file stays valid for an export, where a person chose to ship the folder
 it lives in.
 (No flow, on any path, names a key, an endpoint or a price: wactorz has its own.)
@@ -43,6 +44,8 @@ from .schemas import keywords, ref_problems, unbounded
 REGEX_KEYWORDS: frozenset[str] = frozenset({"pattern", "patternProperties"})
 #: The keywords that match all beside them again, so that a few nested take for ever.
 REMATCHING_KEYWORDS: frozenset[str] = frozenset({"unevaluatedItems", "unevaluatedProperties"})
+#: The keyword that compares each item with every other: thousands of objects take a minute.
+COMPARING_KEYWORD = "uniqueItems"
 
 #: Tells whether a requirement is met where the flow would run.
 Installed = Callable[[Requirement], bool]
@@ -257,11 +260,13 @@ def _schema_refusals(flow: Flow) -> Iterator[Problem]:
 def schema_refusals(schema: JsonSchema) -> Iterator[tuple[list[str | int], str]]:
     """What in ``schema`` can take time without bound to match, each by its path."""
     without_bound = "can take time without bound to match: export only, refused by the flow runner"
-    for parts, key, _ in keywords(schema):
+    for parts, key, value in keywords(schema):
         if key in REGEX_KEYWORDS:
             yield parts, f"a regex {without_bound}"
         elif key in REMATCHING_KEYWORDS:
             yield parts, f"{key} {without_bound}"
+        elif key == COMPARING_KEYWORD and value is True:
+            yield parts, f"{key} compares every item with every other, and {without_bound}"
     if ref_problems(schema) == []:  # else refused already, on every path
         what = unbounded(schema)
         if what is not None:
@@ -277,6 +282,7 @@ def _package_refusals(flow: Flow, is_installed: Installed) -> Iterator[Problem]:
 
 
 __all__ = [
+    "COMPARING_KEYWORD",
     "REGEX_KEYWORDS",
     "REMATCHING_KEYWORDS",
     "WACTORZ_OWN_ACTORS",
