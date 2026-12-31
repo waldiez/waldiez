@@ -17,10 +17,12 @@ from typing import cast
 
 from pydantic import JsonValue
 
+from waldiez.engine.journal import Journal
 from waldiez.flow import Flow
 from waldiez.flow.model import JsonObject
+from waldiez.flow.values import MOST_NESTING
 
-from .errors import InvalidInputError
+from .errors import InvalidInputError, RecordingError
 from .seal import Seal
 
 logger = logging.getLogger(__name__)
@@ -29,6 +31,14 @@ logger = logging.getLogger(__name__)
 RUNS_KEY = "waldiez_runs"
 #: The persisted key of its finished runs' records, oldest first, to replay.
 RECORDS_KEY = "waldiez_recorded"
+#: The persisted key of its debug runs going: run id to how many events it was told by.
+HELD_KEY = "waldiez_held"
+
+#: The form records are written in, raised when another version could not read them.
+FORM = 1
+#: How much the finished runs' records may come to, as JSON: the agent's state is written whole,
+#: as often as every second a run is going, and holds them all.
+RECORDED_CHARS = 4_000_000
 
 
 #: What a flow says of itself that no run reads.
@@ -65,6 +75,31 @@ def message_input(payload: object) -> object:
     if isinstance(said, bytes):
         raise InvalidInputError(["it is neither JSON nor text in UTF-8"])
     return said if isinstance(said, str) else given
+
+
+def too_deep(value: JsonValue) -> bool:
+    """Whether ``value`` is nested deeper than JSON read as text may be (`MOST_NESTING`)."""
+    level = [value]
+    for _ in range(MOST_NESTING + 1):
+        inside: list[JsonValue] = []
+        for each in level:
+            if isinstance(each, dict):
+                inside += each.values()
+            elif isinstance(each, list):
+                inside += each
+        if inside == []:
+            return False
+        level = inside
+    return True
+
+
+def readable(record: JsonObject) -> bool:
+    """Whether a run can go on from, or replay, ``record``: another version may have written it."""
+    try:
+        _ = Journal.from_json(record.get("journal"))
+    except ValueError:
+        return False
+    return record.get("form", FORM) == FORM and isinstance(record.get("input"), dict)
 
 
 def whole(value: JsonValue) -> int:
@@ -124,9 +159,20 @@ class RunBook:
 
     def forget(self, run_id: str) -> None:
         """Keep run ``run_id`` no longer: it has ended, or cannot be resumed."""
-        runs = self.runs()
-        _ = runs.pop(run_id, None)
-        self.persist(RUNS_KEY, runs)
+        for key, runs in ((RUNS_KEY, self.runs()), (HELD_KEY, self.held())):
+            if run_id in runs:
+                self.persist(key, {k: v for k, v in runs.items() if k != run_id})
+
+    def hold(self, run_id: str, events: int) -> None:
+        """Note the debug run ``run_id`` as going: not to resume, but to say that it is over."""
+        self.persist(HELD_KEY, {**self.held(), run_id: events})
+
+    def held(self) -> dict[str, int]:
+        """The debug runs going, or that were when the agent was killed: how many events each."""
+        kept = self.recall(HELD_KEY, {})
+        if not isinstance(kept, dict):
+            return {}
+        return {k: whole(v) for k, v in cast("dict[str, JsonValue]", kept).items()}
 
     def recorded(self) -> list[JsonObject]:
         """The finished runs' records kept to replay, oldest first."""
@@ -135,26 +181,57 @@ class RunBook:
             return []
         return [cast("JsonObject", r) for r in cast("list[object]", kept) if isinstance(r, dict)]
 
+    def recording(self, run_id: str, flow: str) -> JsonObject:
+        """The finished run ``run_id``, to replay on the flow whose `fingerprint` is ``flow``."""
+        for kept in self.recorded():
+            if kept.get("run") == run_id:
+                if kept.get("flow") != flow:
+                    raise RecordingError.of_another_flow(run_id)
+                if not readable(kept):
+                    raise RecordingError.unreadable(run_id)
+                return {**kept, "events": 0}
+        raise RecordingError.missing(run_id)
+
     def record(self, run_id: str, record: JsonObject, outcome: str) -> None:
-        """Record the finished run ``run_id``, keeping the newest `recorded_at_most`."""
+        """Record the finished run ``run_id``, keeping the newest `recorded_at_most`.
+
+        Fewer are kept of long ones (`RECORDED_CHARS`), and none of one longer than that.
+        """
         if self.recorded_at_most <= 0:
             return
         entry: JsonObject = {
             "run": run_id,
             "outcome": outcome,
             "ended_at": time.time(),
-            **{k: record[k] for k in ("input", "seed", "flow", "journal")},
+            **{k: record[k] for k in ("form", "input", "seed", "flow", "journal") if k in record},
         }
         kept = [*self.recorded(), self._sealed(run_id, entry)]
-        self.persist(RECORDS_KEY, kept[-self.recorded_at_most :])
+        self.persist(RECORDS_KEY, _within(kept[-self.recorded_at_most :], RECORDED_CHARS))
+
+
+def _within(records: list[JsonObject], most: int) -> list[JsonObject]:
+    """The newest of ``records`` that come to at most ``most`` characters together."""
+    first = len(records)
+    for record in reversed(records):
+        most -= len(json.dumps(record))
+        if most < 0:
+            logger.info("recorded runs: the %s oldest are not kept, being too long", first)
+            break
+        first -= 1
+    return records[first:]
 
 
 __all__ = [
+    "FORM",
+    "HELD_KEY",
+    "RECORDED_CHARS",
     "RECORDS_KEY",
     "RUNS_KEY",
     "RunBook",
     "fingerprint",
     "flow_input",
     "message_input",
+    "readable",
+    "too_deep",
     "whole",
 ]

@@ -42,8 +42,9 @@ the tools it needs, and put what must not happen behind a person's approval or a
 tool's own code, as [Purchase requests](examples/purchases/README.md) does, not in a prompt.
 
 **What goes over the broker is readable there.** A flow agent publishes its runs' turns on
-MQTT. What looks like a secret is replaced first, which is best effort. Use a broker you
-trust, with TLS and credentials.
+MQTT. What looks like a secret is replaced first, which is best effort, and not in a flow's
+output, which goes out as the flow made it. Use a broker you trust, with TLS and
+credentials.
 
 **An agent keeps its runs.** Runs not finished, and the last finished ones, are kept with
 their input and replies in wactorz's state, to resume and to replay. Protect that folder as

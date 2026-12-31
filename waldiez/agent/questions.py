@@ -8,11 +8,13 @@ open (the person timed out, the run failed, was stopped or dropped) is closed
 """
 
 import logging
+import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
 from wactorz.core.questions import Question as AskedQuestion
+from wactorz.monitoring.log_redaction import redact
 
 from waldiez.engine.native import Question
 
@@ -79,15 +81,27 @@ class RunOperator:
     step: Callable[[], int]
 
     async def ask(self, question: Question, /) -> str:
-        """Ask ``question`` as this run's, at the step it has come to."""
+        """Ask ``question`` as this run's, at the step it has come to.
+
+        It goes over the broker, so what looks like a secret in it is replaced, as in the
+        run's events: the person sees that something was there.
+        """
+        named = question_id(self.run_id, self.step())
         return await self.agent.ask_operator(
-            question.text,
+            redact(question.text),
             options=question.options,
-            timeout=question.timeout_s,
-            context=question.context,
-            id=question_id(self.run_id, self.step()),
+            timeout=self._left(named, question.timeout_s),
+            context=redact(question.context),
+            id=named,
             free_text=question.words,
         )
+
+    def _left(self, named: str, timeout_s: float | None) -> float | None:
+        """How long the question may still wait: a restart does not start its time over."""
+        asked = self.agent.questions().get(named)
+        if timeout_s is None or asked is None or not asked.open or asked.asked_at <= 0:
+            return timeout_s  # one answered meanwhile is answered at once, however late
+        return min(timeout_s, max(0.0, asked.asked_at + timeout_s - time.time()))
 
 
 async def close_questions(agent: Asks, over: Callable[[str], bool], reason: str) -> None:

@@ -2,14 +2,18 @@
 """A flow agent's debug runs and recorded runs: held, stepped, recorded, replayed."""
 
 import asyncio
+import json
 from typing import TYPE_CHECKING, ClassVar
 
 import pytest
+from wactorz.core.subscriptions import SubscriptionHub
 
 import waldiez
 from tests.conftest import PATIENCE, Published, obj, put, read
 from tests.test_agent import REVIEW, Down, built, call
 from waldiez.agent import RECORDS_KEY, FlowAgent, InvalidInputError, RecordingError
+from waldiez.agent.run import KILLED
+from waldiez.agent.runs import HELD_KEY
 from waldiez.engine.debug import BreakpointError
 from waldiez.flow.model import JsonObject
 
@@ -17,6 +21,7 @@ if TYPE_CHECKING:
     from pydantic import JsonValue
 
 DRAFT: JsonObject = {"id": "d-1", "text": "a draft"}
+RECORD = ("form", "input", "seed", "flow", "journal")
 
 
 def events(of: str | None = None) -> list[JsonObject]:
@@ -38,6 +43,16 @@ async def finished(agent: FlowAgent, run: str) -> None:
     async with asyncio.timeout(PATIENCE):
         while run in agent.debug_runs:  # noqa: ASYNC110  # the run under test ends itself
             await asyncio.sleep(0.005)
+
+
+@pytest.fixture(autouse=True)
+def no_broker(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An agent that starts subscribes to nothing real: a broker may be listening here."""
+
+    async def connected(_self: object) -> None:
+        _ = await asyncio.Event().wait()
+
+    monkeypatch.setattr(SubscriptionHub, "run", connected)
 
 
 async def test_a_debug_run_is_held_at_its_first_stop_and_told_as_paused() -> None:
@@ -78,7 +93,7 @@ async def test_every_finished_run_is_recorded_the_newest_kept() -> None:
     kept = agent.recorded()
     assert [obj(r["input"])["id"] for r in kept] == ["d-1", "d-2"]
     assert [r["outcome"] for r in kept] == ["success", "success"]
-    assert set(kept[0]) == {"run", "outcome", "ended_at", "input", "seed", "flow", "journal"}
+    assert set(kept[0]) == {"run", "outcome", "ended_at", *RECORD}
 
 
 async def test_a_run_that_fails_or_breaks_is_recorded_too() -> None:
@@ -129,6 +144,51 @@ async def test_a_recording_that_is_not_kept_or_of_another_flow_is_refused() -> N
     agent.persist(RECORDS_KEY, other)
     with pytest.raises(RecordingError, match="run 'old' was recorded on another flow"):
         _ = agent.debug({}, [], replaying="old")
+
+
+async def test_a_recording_in_a_form_not_read_here_is_refused() -> None:
+    agent = built(waldiez.build(REVIEW))
+    _ = await call(agent, DRAFT)
+    [kept] = agent.recorded()
+    for wrong in ({"form": 2}, {"journal": [{"dreamt": 1}]}, {"input": "text"}):
+        agent.persist(RECORDS_KEY, [{**kept, **wrong}])
+        with pytest.raises(RecordingError, match="recorded by another version"):
+            _ = agent.debug({}, [], replaying=str(kept["run"]))
+
+
+async def test_long_runs_are_recorded_as_far_as_there_is_room(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    agent = built(waldiez.build(REVIEW))
+    for i in range(3):
+        _ = await call(agent, {"id": f"d-{i}", "text": "a draft"})
+    long = max(len(json.dumps(r)) for r in agent.recorded())
+    monkeypatch.setattr("waldiez.agent.runs.RECORDED_CHARS", 2 * long + 10)
+    _ = await call(agent, {"id": "d-3", "text": "a draft"})
+    assert [obj(r["input"])["id"] for r in agent.recorded()] == ["d-2", "d-3"]
+    monkeypatch.setattr("waldiez.agent.runs.RECORDED_CHARS", 10)
+    _ = await call(agent, {"id": "d-4", "text": "a draft"})
+    assert agent.recorded() == []
+
+
+async def test_a_debug_run_going_when_the_agent_was_killed_is_told_as_stopped() -> None:
+    first = built(waldiez.build(REVIEW))
+    run = first.debug(DRAFT, [])
+    _ = await paused(run, 1)
+    kept = first.book.held()
+    assert kept == {run: 1}
+    second = built(waldiez.build(REVIEW))
+    second.persist(HELD_KEY, dict(kept))  # as the disk has it: nothing else was said
+    Published.sent = []
+    await second.on_start()
+    [done] = events(run)
+    assert (done["outcome"], done["reason"], done["seq"]) == ("stopped", KILLED, 2)
+    assert second.book.held() == {}
+    await second.on_stop()
+    await first.on_stop()
+    assert first.book.held() == {}  # one stopped as it should be has been told already
+    first.persist(HELD_KEY, "not runs")
+    assert first.book.held() == {}
 
 
 async def test_a_debug_run_that_breaks_is_logged(caplog: pytest.LogCaptureFixture) -> None:

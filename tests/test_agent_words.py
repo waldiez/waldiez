@@ -2,6 +2,7 @@
 """A flow agent's questions to a person: answered in words, and closed once nobody waits."""
 
 import asyncio
+import time
 from typing import TYPE_CHECKING, cast
 
 import pytest
@@ -23,6 +24,8 @@ from tests.test_resume import (
     until,
 )
 from waldiez.agent import RUNS_KEY, FlowAgent, NoWordsError, fingerprint, question_id
+from waldiez.agent.questions import RunOperator
+from waldiez.engine.native import Question as Asking
 from waldiez.flow.model import JsonObject
 
 if TYPE_CHECKING:
@@ -235,3 +238,46 @@ async def test_a_question_that_cannot_be_closed_is_logged_and_the_run_ends(
     output = await agent.run({"id": "d-1", "text": "a draft"})
     assert "did not answer within" in str(output)
     assert f"could not close question {nth(1).id}" in caplog.text
+
+
+async def test_a_restart_does_not_start_a_persons_time_over(
+    closed: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    flow = approval({"participants.editor.timeout_s": 60})
+    agent = plugin_from(flow).build(llm_provider=FakeProvider(script=SCRIPT), mixin=Broker)
+    assert isinstance(agent, FlowAgent)
+    waited: list[float | None] = []
+
+    async def wait(_question_id: str, *, timeout: float | None = None) -> str:  # noqa: ASYNC109
+        waited.append(timeout)
+        await asyncio.sleep(0)
+        raise TimeoutError
+
+    monkeypatch.setattr(agent, "wait_for_answer", wait)
+    operator = RunOperator(agent, "r", lambda: 1)
+    asked = Asking("Is password=hunter2 right?", ("yes",), "why", 60)
+
+    async def ask() -> float:
+        with pytest.raises(TimeoutError):
+            _ = await operator.ask(asked)
+        left = waited[-1]
+        assert left is not None
+        return left
+
+    def put_back(**changed: object) -> None:
+        [question] = agent.questions().values()
+        agent.persist(QUESTIONS_KEY, {question.id: {**question.to_dict(), **changed}})
+
+    whole = 60
+    assert await ask() == whole
+    [question] = agent.questions().values()
+    assert "hunter2" not in question.text  # it went over the broker
+    put_back(asked_at=time.time() - 40)
+    assert 0 < await ask() <= whole - 40
+    put_back(asked_at=time.time() - 400)
+    assert await ask() == 0
+    put_back(asked_at=0)  # when is not known
+    assert await ask() == whole
+    put_back(asked_at=1.0, answer="yes", answered_at=2.0)  # while the agent was away
+    assert await ask() == whole
+    assert closed == []

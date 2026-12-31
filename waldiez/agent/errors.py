@@ -166,6 +166,11 @@ class RecordingError(LookupError):
         """Run ``run_id`` was recorded on another flow than this agent runs now."""
         return cls(f"run {run_id!r} was recorded on another flow")
 
+    @classmethod
+    def unreadable(cls, run_id: str) -> "RecordingError":
+        """Run ``run_id`` was recorded in a form this version does not read."""
+        return cls(f"run {run_id!r} was recorded by another version, in a form not read here")
+
 
 __all__ = [
     "AskSelfError",

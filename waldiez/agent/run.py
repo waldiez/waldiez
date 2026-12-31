@@ -33,7 +33,7 @@ from waldiez.tools import Toolset
 from .binding import redacted
 from .debug import DebugRun
 from .questions import Asks, RunOperator, close_questions
-from .runs import RunBook, whole
+from .runs import RunBook, fingerprint, readable, whole
 from .scripted import answering_tools, scripted
 from .slots import Slots
 
@@ -49,6 +49,30 @@ CUT_OFF = "the agent stopped during it, and a run on AG2 is not resumed"
 OTHER_FLOW = "the agent stopped during it, and its flow was changed before it started again"
 #: Why one that another flow asked for is.
 ASKED_AGAIN = "the agent stopped during it, and the flow that asked for it asks again"
+
+#: Why one is whose record cannot be read.
+UNREADABLE = "the agent stopped during it, and what it kept of it does not read"
+#: Why a debug run is that was going when wactorz was killed.
+KILLED = "the agent was stopped during it, and a debug run is not resumed"
+
+
+def not_resumed(record: JsonObject, flow: Flow) -> str | None:
+    """Why the run kept as ``record`` does not go on with ``flow``, or None if it does."""
+    if record.get("flow") != fingerprint(flow):
+        return OTHER_FLOW
+    if record.get("asked_again") is True:
+        return ASKED_AGAIN
+    return None if readable(record) else UNREADABLE
+
+
+async def cut_off(agent: "RunHost", run_id: str, events: JsonValue, why: str) -> None:
+    """Tell run ``run_id``, of which ``events`` were sent, as stopped, and keep it no longer.
+
+    For a run that is not to be resumed, once the agent has started again. What else its
+    record says is not read: it may be why.
+    """
+    agent.book.forget(run_id)
+    await AgentRun(agent, run_id, {"journal": [], "events": events}).tell_stopped(why)
 
 
 class RunHost(Asks, Protocol):
@@ -141,12 +165,8 @@ class AgentRun:
         """Its slot among the agent's runs; a debug run has none, held as it may be for long."""
         return nullcontext() if self.debug is not None else self.agent.slots.held(self.run_id)
 
-    async def cut_off(self, why: str = CUT_OFF) -> None:
-        """Tell it as stopped, and why, and keep it no longer: the agent stopped during it.
-
-        For a run that is not to be resumed, once the agent has started again.
-        """
-        self.agent.book.forget(self.run_id)
+    async def tell_stopped(self, why: str) -> None:
+        """Tell it as stopped, and why."""
         await self._tell_done(DoneEvent.stopped(why))
 
     def _engine(self) -> "Engine | Ag2Engine":
@@ -202,6 +222,8 @@ class AgentRun:
         self.record["events"] = max(self._sent, self._already)
         if self.debug is None:
             self.agent.book.keep(self.run_id, self.record)
+        else:
+            self.agent.book.hold(self.run_id, self._sent)
 
     async def _settle(self) -> None:
         if self.debug is None:  # a debug run is never kept to resume
@@ -216,6 +238,7 @@ class AgentRun:
     async def _cancelled(self) -> None:
         """Stopped for good, so told; or the agent is stopping, and it is kept to resume."""
         if self.debug is not None:
+            self.agent.book.forget(self.run_id)
             await self._tell_done(DoneEvent.stopped(self.debug.stopped_why))
         elif self.agent.stopping(self.run_id):
             self.agent.book.forget(self.run_id)
@@ -258,4 +281,14 @@ def _how(outcome: FlowOutcome) -> str:
     return "success" if outcome.failure is None else "failure"
 
 
-__all__ = ["ASKED_AGAIN", "CUT_OFF", "OTHER_FLOW", "AgentRun", "RunHost"]
+__all__ = [
+    "ASKED_AGAIN",
+    "CUT_OFF",
+    "KILLED",
+    "OTHER_FLOW",
+    "UNREADABLE",
+    "AgentRun",
+    "RunHost",
+    "cut_off",
+    "not_resumed",
+]
