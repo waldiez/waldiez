@@ -5,9 +5,14 @@
  * What a run waits on a person for, each question with the message it
  * answers: one of its options picked, or, with none, an answer in words.
  * The host asks and answers them (a flow agent's questions on wactorz, or a
- * run of its own); the view only shows them and says what was picked. The
- * first takes the keyboard's focus as it is asked; Enter sends words, and
- * Shift+Enter starts a new line.
+ * run of its own); the view only shows them and says what was picked. Enter
+ * sends words, and Shift+Enter starts a new line.
+ *
+ * An answer is what a person means to give, so a question never puts a key
+ * meant for something else on one. The first asked takes the keyboard's focus
+ * only when nothing outside the view has it, nor a field in it; and with
+ * options to pick, the question takes it, never an option. A screen reader is
+ * told of it either way.
  */
 import { useEffect, useId, useRef, useState, type ReactElement } from "react";
 
@@ -42,6 +47,16 @@ export function Questions({ questions, onAnswer }: QuestionsProps): ReactElement
     );
 }
 
+/** Whether the keyboard is in use: outside ``view``, or typing in a field of it. */
+function inUse(view: Element | null): boolean {
+    const active = document.activeElement;
+    if (active === null || active === document.body) {
+        return false;
+    }
+    // A field in a shadow root is said as what holds it, which is outside the view.
+    return view?.contains(active) !== true || active.matches("input, textarea, select");
+}
+
 function Question({
     question,
     onAnswer,
@@ -49,7 +64,7 @@ function Question({
 }: {
     readonly question: Asked;
     readonly onAnswer: (id: string, answer: string) => void;
-    /** The first asked: it takes the focus as it becomes so. */
+    /** The first asked: it takes the focus as it becomes so, if nothing else is using it. */
     readonly first: boolean;
 }): ReactElement {
     const wordsId = useId();
@@ -57,8 +72,9 @@ function Question({
     const formRef = useRef<HTMLFormElement>(null);
     // As it becomes the first asked (shown, or the one before it answered), not again after.
     useEffect(() => {
-        if (first) {
-            formRef.current?.querySelector<HTMLElement>("textarea, button")?.focus();
+        const form = formRef.current;
+        if (first && form !== null && !inUse(form.closest(".waldiez"))) {
+            (form.querySelector("textarea") ?? form).focus();
         }
     }, [first]);
     const send = (): void => {
@@ -70,13 +86,16 @@ function Question({
         <form
             ref={formRef}
             className="wz-question"
+            tabIndex={-1}
             aria-label={question.text}
             onSubmit={event => {
                 event.preventDefault();
                 send();
             }}
         >
-            <p className="wz-question-text">{question.text}</p>
+            <p className="wz-question-text" role="alert">
+                {question.text}
+            </p>
             {question.context === "" ? null : <blockquote>{question.context}</blockquote>}
             <div className="wz-question-answers">
                 {question.options.length > 0 ? (

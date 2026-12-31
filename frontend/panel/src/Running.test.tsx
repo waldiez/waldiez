@@ -153,7 +153,7 @@ test("while a run goes, its questions are read again and answered here", async (
     const { rerender } = show(host, GOING);
     const picking = await screen.findByRole("form", { name: "Approve?" });
     await user.click(within(picking).getByRole("button", { name: "no" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("Not answered: already answered");
+    expect(await screen.findByText("Not answered: already answered")).toBeDefined();
     answering = { ok: true, value: {} };
     const words = screen.getByRole("form", { name: "Why?" });
     await user.type(within(words).getByLabelText("Your answer"), "too long");
