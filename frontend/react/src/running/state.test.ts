@@ -53,6 +53,13 @@ test("a question no longer waiting goes; one in words has no options", () => {
     expect(state.questions).toEqual([{ id: "q2", text: "Say?", options: [], context: "" }]);
 });
 
+test("a question with a time limit is waited on until then, by the page's clock", () => {
+    const limited = heard(asked(NOTHING_RUN, "here", false), { ...question, timeout_s: 90 }, 1000);
+    expect(limited.questions[0]?.until).toBe(91_000);
+    const free = heard(asked(NOTHING_RUN, "here", false), { ...question, timeout_s: null }, 1000);
+    expect(free.questions[0]).not.toHaveProperty("until");
+});
+
 test("a refusal ends the run with why; what the server could not take is said", () => {
     const refused = after({ type: "refused", message: "no", problems: ["/a: b", 3] });
     expect([refused.going, refused.refused]).toEqual([false, { message: "no", problems: ["/a: b"] }]);
@@ -84,6 +91,17 @@ test("a link lost ends what was going, and says so", () => {
     const gone = lost(after(question), 0, "gone");
     expect([gone.going, gone.questions]).toEqual([false, []]);
     expect(gone.trouble).toBe("gone");
+    expect(gone.runs.byId.get("r1")?.ended).toBeUndefined(); // it had told nothing
+    const told = after({ type: "event", event: speaking });
+    const cut = lost(told, 0, "gone").runs.byId.get("r1");
+    expect([cut?.ended?.outcome, cut?.ended?.reason, cut?.speaking]).toEqual([
+        "stopped",
+        "connection lost",
+        undefined,
+    ]);
+    // One already done ended as it did.
+    const over = after({ type: "event", event: speaking }, { type: "event", event: done });
+    expect(lost(over, 0, "gone").runs.byId.get("r1")).toBe(over.runs.byId.get("r1"));
 });
 
 test("each run is timed by the page, from its first event to its done; a lost link ends them", () => {

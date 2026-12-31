@@ -16,6 +16,9 @@
  */
 import { useEffect, useId, useRef, useState, type ReactElement } from "react";
 
+import { elapsed } from "./RunFigures";
+import { useNow } from "./useNow";
+
 /** A question a person is asked. */
 export interface Asked {
     readonly id: string;
@@ -26,6 +29,8 @@ export interface Asked {
     readonly options: readonly string[];
     /** The message they are answering. */
     readonly context: string;
+    /** When it is no longer waited on (`Date.now()`'s clock), where its host says. */
+    readonly until?: number;
 }
 
 export interface QuestionsProps {
@@ -63,6 +68,15 @@ function inUse(view: Element | null): boolean {
     }
     // A field in a shadow root is said as what holds it, which is outside the view.
     return view?.contains(active) !== true || active.matches("input, textarea, select");
+}
+
+function TimeLeft({ until }: { readonly until: number }): ReactElement {
+    const now = useNow(true);
+    return (
+        <p className="wz-question-left" role="timer">
+            {`Time left to answer: ${elapsed(until - now)}`}
+        </p>
+    );
 }
 
 function Question({
@@ -104,6 +118,7 @@ function Question({
             <p className="wz-question-text" role="alert">
                 {question.text}
             </p>
+            {question.until === undefined ? null : <TimeLeft until={question.until} />}
             {question.context === "" ? null : <blockquote>{question.context}</blockquote>}
             <div className="wz-question-answers">
                 {question.options.length > 0 ? (

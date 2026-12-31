@@ -1858,6 +1858,12 @@
   font-weight: 600;
 }
 
+.waldiez .wz-question-left {
+  margin: 0 0 6px;
+  color: var(--wz-dim);
+  font-variant-numeric: tabular-nums;
+}
+
 .waldiez .wz-question blockquote {
   margin: 0 0 8px;
   padding: 4px 10px;

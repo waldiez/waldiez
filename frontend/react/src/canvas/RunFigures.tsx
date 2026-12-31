@@ -6,11 +6,12 @@
  * that conversation's most, what it has cost, and, when its host timed it, how
  * long it has taken (counting on while it goes).
  */
-import { useEffect, useState, type ReactElement } from "react";
+import type { ReactElement } from "react";
 
 import { maxTurns, own, type Flow } from "../flow";
 import type { Run, RunTimes } from "../run";
 import { dollars } from "./RunTimeline";
+import { useNow } from "./useNow";
 
 /** The turn ``run`` is taking (or took last, or is held after), and the most its conversation takes. */
 export function runTurn(flow: Flow, run: Run): { readonly turn: number; readonly max: number } | undefined {
@@ -33,9 +34,6 @@ export function elapsed(ms: number): string {
 function two(n: number): string {
     return String(n).padStart(2, "0");
 }
-
-/** How often a run going is retimed, in milliseconds. */
-export const TICK_MS = 1000;
 
 export interface RunFiguresProps {
     readonly flow: Flow;
@@ -65,21 +63,4 @@ export function RunFigures({ flow, run, times }: RunFiguresProps): ReactElement 
             )}
         </dl>
     );
-}
-
-/** The time now, renewed every `TICK_MS` while ``ticking``. */
-function useNow(ticking: boolean): number {
-    const [now, setNow] = useState(() => Date.now());
-    useEffect(() => {
-        if (!ticking) {
-            return undefined;
-        }
-        const timer = setInterval(() => {
-            setNow(Date.now());
-        }, TICK_MS);
-        return () => {
-            clearInterval(timer);
-        };
-    }, [ticking]);
-    return now;
 }

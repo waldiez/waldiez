@@ -7,7 +7,8 @@ import { defined, example } from "../../../testing/flows";
 import { parseFlow, type Flow } from "../flow";
 import { follow, NO_RUNS, type RunEvent, type TurnEvent } from "../run";
 import { FlowView } from "./FlowView";
-import { elapsed, RunFigures, runTurn, TICK_MS } from "./RunFigures";
+import { elapsed, RunFigures, runTurn } from "./RunFigures";
+import { TICK_MS } from "./useNow";
 
 function review(): Flow {
     const parsed = parseFlow(example("review.waldiez"));

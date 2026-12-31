@@ -261,9 +261,11 @@ async def test_a_question_past_its_time_is_no_longer_waited_on(tmp_path: Path) -
         sent.append(message)
 
     session = Session(send, tmp_path)
+    question = Question("Approve?", ("yes", "no"), "the draft", timeout_s=0.01)
     with pytest.raises(TimeoutError):
-        _ = await session.ask(Question("Approve?", ("yes", "no"), "the draft", timeout_s=0.01))
+        _ = await session.ask(question)
     assert [m["type"] for m in sent] == ["question", "asked"]
+    assert sent[0]["timeout_s"] == question.timeout_s
     assert session.waiting == {}
 
 
@@ -508,6 +510,24 @@ async def test_a_wactorz_that_cannot_start_is_refused_with_why(tmp_path: Path) -
 def test_input_nested_too_deep_is_the_text() -> None:
     deep = '{"text": ' + "[" * 300 + "]" * 300 + "}"
     assert given_input(deep) == {"text": deep}
+
+
+@pytest.mark.parametrize("where", ["here", ON_WACTORZ])
+async def test_a_run_stopped_as_it_is_asked_for_says_its_end(
+    tmp_path: Path, there: There, where: str
+) -> None:
+    there.hangs = True
+    sent: list[Message] = []
+
+    async def send(message: "JsonObject") -> None:
+        sent.append(message)
+
+    session = Session(send, tmp_path, Launch({}, llm="fake"))
+    doc = with_editor()
+    await session.take(json.dumps({"type": "run", "doc": doc, "input": "hi", "where": where}))
+    await session.take(json.dumps({"type": "stop"}))
+    await session.close()
+    assert events(sent)[-1]["outcome"] == "stopped"
 
 
 async def test_a_second_stop_does_not_cut_the_first_ones_closing_short(

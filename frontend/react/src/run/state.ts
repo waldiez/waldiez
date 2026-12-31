@@ -196,6 +196,22 @@ function withEnd(run: Run, event: EndEvent): Run {
     return { ...settled(run), cost: run.cost + event.cost_usd, conversations };
 }
 
+/** The runs once nothing more will be heard of them: each one going was stopped, ``reason`` said. */
+export function cutOff(runs: Runs, reason: string): Runs {
+    const byId = new Map(
+        [...runs.byId].map(([id, run]) => [
+            id,
+            run.ended === undefined
+                ? {
+                      ...settled(run),
+                      ended: { conversation: null, reason, outcome: "stopped" as const, output: null },
+                  }
+                : run,
+        ]),
+    );
+    return { ...runs, byId };
+}
+
 function withDone(run: Run, event: DoneEvent): Run {
     const { conversation, reason, outcome, output, total_cost_usd: total } = event;
     const cost = total ?? run.cost;

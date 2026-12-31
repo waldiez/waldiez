@@ -7,7 +7,7 @@
  * a run did not start. A pure reducer, as `follow` is.
  */
 import type { Asked } from "../canvas";
-import { allEnded, clocked, follow, NO_RUNS, readEvent, type Runs, type RunTimes } from "../run";
+import { allEnded, clocked, cutOff, follow, NO_RUNS, readEvent, type Runs, type RunTimes } from "../run";
 
 /** Where a run goes: in the host's own process, or on a wactorz started for it. */
 export type Where = "here" | "wactorz";
@@ -73,7 +73,7 @@ export function heard(state: RunState, message: unknown, now: number): RunState 
         case "event":
             return withEvent(state, said["event"], now);
         case "question":
-            return withQuestion(state, said);
+            return withQuestion(state, said, now);
         case "asked":
             return { ...state, questions: state.questions.filter(q => q.id !== said["id"]) };
         case "refused":
@@ -99,6 +99,7 @@ export function reached(message: unknown): boolean | undefined {
 export function lost(state: RunState, now: number, why: string): RunState {
     return {
         ...state,
+        runs: cutOff(state.runs, "connection lost"),
         times: allEnded(state.times, now),
         going: false,
         starting: false,
@@ -119,13 +120,20 @@ function withEvent(state: RunState, payload: unknown, now: number): RunState {
     return event.event === "done" ? { ...told, going: false, questions: [] } : told;
 }
 
-function withQuestion(state: RunState, said: Readonly<Record<string, unknown>>): RunState {
+function withQuestion(state: RunState, said: Readonly<Record<string, unknown>>, now: number): RunState {
     const { id, options } = said;
     if (typeof id !== "string") {
         return state;
     }
     const picks = Array.isArray(options) ? options.filter((o): o is string => typeof o === "string") : [];
-    const question = { id, text: text(said["text"]), options: picks, context: text(said["context"]) };
+    const limit = said["timeout_s"];
+    const question = {
+        id,
+        text: text(said["text"]),
+        options: picks,
+        context: text(said["context"]),
+        ...(typeof limit === "number" ? { until: now + limit * 1000 } : {}),
+    };
     return { ...state, questions: [...state.questions, question] };
 }
 

@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 /** Whose the keyboard is when a question is asked: an answer is never given by a key meant for something else. */
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactElement } from "react";
 
@@ -95,4 +95,19 @@ test("a question takes the focus from a button of the view, but not from a field
     render(view(questions));
     expect(host.shadowRoot?.activeElement).toBe(field);
     host.remove();
+});
+
+test("a question with a time limit says how long is left, counting down", () => {
+    vi.useFakeTimers({ now: 1000 });
+    try {
+        const asked = { id: "q1", text: "Pay?", options: [], context: "", until: 91_000 };
+        render(<FlowView flow={REVIEW} questions={[asked]} onAnswer={() => undefined} />);
+        expect(screen.getByRole("timer").textContent).toBe("Time left to answer: 1:30");
+        act(() => {
+            vi.advanceTimersByTime(31_000);
+        });
+        expect(screen.getByRole("timer").textContent).toBe("Time left to answer: 0:59");
+    } finally {
+        vi.useRealTimers();
+    }
 });

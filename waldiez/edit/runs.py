@@ -37,7 +37,7 @@ The server says:
 import asyncio
 import contextlib
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Coroutine
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Protocol, cast, get_args
@@ -173,6 +173,7 @@ class Session:
                 "text": question.text,
                 "options": list(question.options),
                 "context": question.context,
+                "timeout_s": question.timeout_s,
             }
         )
         try:
@@ -198,7 +199,7 @@ class Session:
             return
         self.ended = False
         if asked.where == "wactorz":
-            self.running = asyncio.create_task(self._run_there(asked))
+            await self._begin(self._run_there(asked))
             return
         try:
             prepared = prepare(
@@ -214,7 +215,12 @@ class Session:
         except LocalRunError as refused:
             await self._refuse(str(refused))
             return
-        self.running = asyncio.create_task(self._run(prepared, asked))
+        await self._begin(self._run(prepared, asked))
+
+    async def _begin(self, run: Coroutine[None, None, None]) -> None:
+        """Have ``run`` going: a task stopped before its first step would never say its end."""
+        self.running = asyncio.create_task(run)
+        await asyncio.sleep(0)  # its first step comes before this goes on
 
     async def _tell(self, event: JsonObject) -> None:
         """Tell the page one of the run's events."""
