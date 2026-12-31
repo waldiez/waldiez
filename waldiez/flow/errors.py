@@ -57,9 +57,22 @@ class FlowError(ValueError):
         )
 
     @classmethod
-    def model_disagrees(cls, problems: list[Problem]) -> "FlowError":
-        """The error for a flow the JSON Schema passed and the models refused (a waldiez bug)."""
-        return cls(problems, "flow passed the schema but not its model (a waldiez bug)")
+    def not_text(cls) -> "FlowError":
+        """The error for a file in another encoding, as some Windows programs write."""
+        return cls([Problem("", "it is not text in UTF-8: save it as UTF-8")], "not a flow")
+
+    @classmethod
+    def too_deep(cls) -> "FlowError":
+        """The error for a flow with more inside one another than can be followed."""
+        return cls(
+            [
+                Problem(
+                    "",
+                    "too much of it is inside something else to be checked: a schema or a"
+                    " condition nested too deep, or conversations that call one another too far",
+                )
+            ]
+        )
 
 
 class LegacyFlowError(FlowError):

@@ -270,7 +270,10 @@ WHERE = {
         (
             "start",
             "{inputs.text}",
-            "unknown name; templates know input, context, last, previous, results, result",
+            (
+                "unknown name; templates know input, context, last, previous, results, result"
+                " (a space inside the braces makes them text: { inputs.text })"
+            ),
         ),
         ("start", "{last.text}", "no turn has been taken here yet"),
         ("start", "{result}", "{result} is the flow's result, only in agent.output"),

@@ -40,11 +40,15 @@ function error(pointer: string, message: string): Problem {
     return { pointer, message, severity: "error" };
 }
 
-/** Whether ``tz`` names a time zone this browser knows. */
+/**
+ * Whether ``tz`` names a time zone this browser knows, written as its name is. The browser
+ * takes an offset too (`+02:00`), and any case; the Python that runs the flow takes neither.
+ */
 export function isTimeZone(tz: string): boolean {
     try {
         new Intl.DateTimeFormat("en", { timeZone: tz }).format(0);
-        return true;
+        const named = Intl.supportedValuesOf("timeZone").find(n => n.toLowerCase() === tz.toLowerCase());
+        return /^[A-Z]/.test(tz) && (named === undefined || named === tz);
     } catch (failed: unknown) {
         if (failed instanceof RangeError) {
             return false;

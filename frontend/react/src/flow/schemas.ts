@@ -239,3 +239,27 @@ function unquoted(text: string): string {
 function isObject(value: JsonValue | undefined): value is JsonObject {
     return typeof value === "object" && value !== null && !Array.isArray(value);
 }
+
+const REGEX_KEYWORDS: ReadonlySet<string> = new Set(["pattern", "patternProperties"]);
+/** The keywords that match all beside them again, so that a few nested take for ever. */
+const REMATCHING_KEYWORDS: ReadonlySet<string> = new Set(["unevaluatedItems", "unevaluatedProperties"]);
+/** The keyword that compares each item with every other: thousands of objects take a minute. */
+const COMPARING_KEYWORD = "uniqueItems";
+
+/** What in `schema` can take time without bound to match, each with its pointer in it. */
+export function* slowParts(schema: JsonObject): Generator<[where: string, what: string]> {
+    for (const [at, key, value] of keywords(schema, "")) {
+        if (REGEX_KEYWORDS.has(key)) {
+            yield [`${at}/${key}`, "a regex"];
+        } else if (REMATCHING_KEYWORDS.has(key)) {
+            yield [`${at}/${key}`, key];
+        } else if (key === COMPARING_KEYWORD && value === true) {
+            yield [`${at}/${key}`, `${key} compares every item with every other, and`];
+        }
+    }
+    // One with a wrong reference is refused already, on every path.
+    const what = refProblems(schema).length === 0 ? unbounded(schema) : undefined;
+    if (what !== undefined) {
+        yield ["", what];
+    }
+}

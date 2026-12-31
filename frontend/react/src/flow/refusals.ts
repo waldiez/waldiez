@@ -14,7 +14,7 @@ import { modelRefs } from "./needs";
 import type { Problem } from "./problems";
 import { quoted } from "./problems";
 import { maxTurns, modelFor, sequence } from "./rules";
-import { keywords, refProblems, unbounded } from "./schemas";
+import { slowParts } from "./schemas";
 import type { Conversation, Flow, Id, Model, Schedule } from "./types";
 import { callsOf, schemasOf } from "./walk";
 
@@ -139,30 +139,11 @@ function* modelRefusals(flow: Flow, policy: DataPathPolicy): Generator<Refusal> 
 }
 
 const WITHOUT_BOUND = "can take time without bound to match: export only, refused by the flow runner";
-const REGEX_KEYWORDS: ReadonlySet<string> = new Set(["pattern", "patternProperties"]);
-/** The keywords that match all beside them again, so that a few nested take for ever. */
-const REMATCHING_KEYWORDS: ReadonlySet<string> = new Set(["unevaluatedItems", "unevaluatedProperties"]);
-/** The keyword that compares each item with every other: thousands of objects take a minute. */
-const COMPARING_KEYWORD = "uniqueItems";
 
 function* schemaRefusals(flow: Flow): Generator<Refusal> {
     for (const [at, schema] of schemasOf(flow)) {
-        for (const [where, key, value] of keywords(schema, at)) {
-            if (REGEX_KEYWORDS.has(key)) {
-                yield [`${where}/${key}`, `a regex ${WITHOUT_BOUND}`];
-            } else if (REMATCHING_KEYWORDS.has(key)) {
-                yield [`${where}/${key}`, `${key} ${WITHOUT_BOUND}`];
-            } else if (key === COMPARING_KEYWORD && value === true) {
-                yield [
-                    `${where}/${key}`,
-                    `${key} compares every item with every other, and ${WITHOUT_BOUND}`,
-                ];
-            }
-        }
-        // One with a wrong reference is refused already, on every path.
-        const what = refProblems(schema).length === 0 ? unbounded(schema) : undefined;
-        if (what !== undefined) {
-            yield [at, `${what} ${WITHOUT_BOUND}`];
+        for (const [where, what] of slowParts(schema)) {
+            yield [at + where, `${what} ${WITHOUT_BOUND}`];
         }
     }
 }

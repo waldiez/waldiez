@@ -33,9 +33,7 @@
       },
       {
         "put": "participants.writer.tools",
-        "value": [
-          "nope"
-        ]
+        "value": ["nope"]
       },
       {
         "append": "conversations.review.participants",
@@ -43,9 +41,7 @@
       },
       {
         "put": "agent.then",
-        "value": [
-          "later"
-        ]
+        "value": ["later"]
       }
     ],
     "problems": [
@@ -72,9 +68,7 @@
         "value": "step"
       }
     ],
-    "problems": [
-      "error /participants/step/tool: no tool 'nothing'"
-    ]
+    "problems": ["error /participants/step/tool: no tool 'nothing'"]
   },
   {
     "name": "a function participant calls one tool of an MCP server",
@@ -90,9 +84,7 @@
           "one": {
             "kind": "mcp",
             "server": "kb",
-            "include": [
-              "a"
-            ]
+            "include": ["a"]
           }
         }
       },
@@ -135,18 +127,13 @@
           "type": "object",
           "properties": {
             "verdict": {
-              "enum": [
-                "approved",
-                "revise"
-              ]
+              "enum": ["approved", "revise"]
             },
             "problems": {
               "type": "string"
             }
           },
-          "required": [
-            "verdict"
-          ]
+          "required": ["verdict"]
         }
       },
       {
@@ -167,17 +154,37 @@
       {
         "put": "participants.writer.handoffs",
         "value": {
-          "to": [
-            "writer",
-            "ghost",
-            "critic"
-          ]
+          "to": ["writer", "ghost", "critic"]
         }
       }
     ],
     "problems": [
       "error /participants/writer/handoffs/to/0: a participant cannot hand off to itself",
       "error /participants/writer/handoffs/to/1: no participant 'ghost'"
+    ]
+  },
+  {
+    "name": "a handoff to one who is in no conversation with them is never offered",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "participants.away",
+        "value": {
+          "kind": "llm",
+          "name": "Away",
+          "prompt": "Help."
+        }
+      },
+      {
+        "put": "participants.writer.handoffs",
+        "value": {
+          "to": ["away"]
+        }
+      }
+    ],
+    "problems": [
+      "warning /participants/writer/handoffs/to/0: never offered: 'away' is in no conversation with 'writer'",
+      "warning /participants/away: takes part in no conversation"
     ]
   },
   {
@@ -304,10 +311,7 @@
           },
           "then": {
             "kind": "choose",
-            "among": [
-              "writer",
-              "ghost"
-            ],
+            "among": ["writer", "ghost"],
             "by": {
               "model": "nope"
             }
@@ -323,9 +327,7 @@
           },
           "then": {
             "kind": "choose",
-            "among": [
-              "writer"
-            ],
+            "among": ["writer"],
             "by": {
               "participant": "nobody"
             }
@@ -400,9 +402,7 @@
       {
         "put": "conversations.inner",
         "value": {
-          "participants": [
-            "critic"
-          ],
+          "participants": ["critic"],
           "start": {
             "speaker": "critic",
             "message": "hi"
@@ -437,9 +437,7 @@
     "edits": [
       {
         "put": "agent.then",
-        "value": [
-          "review"
-        ]
+        "value": ["review"]
       }
     ],
     "problems": [
@@ -453,9 +451,7 @@
       {
         "put": "conversations.inner",
         "value": {
-          "participants": [
-            "critic"
-          ],
+          "participants": ["critic"],
           "start": {
             "speaker": "critic",
             "message": "hi"
@@ -465,9 +461,7 @@
       {
         "put": "conversations.other",
         "value": {
-          "participants": [
-            "critic"
-          ],
+          "participants": ["critic"],
           "start": {
             "speaker": "critic",
             "message": "hi"
@@ -483,9 +477,7 @@
       {
         "put": "conversations.last",
         "value": {
-          "participants": [
-            "critic"
-          ],
+          "participants": ["critic"],
           "start": {
             "speaker": "critic",
             "message": "hi"
@@ -500,11 +492,7 @@
       },
       {
         "put": "agent.then",
-        "value": [
-          "inner",
-          "other",
-          "last"
-        ]
+        "value": ["inner", "other", "last"]
       }
     ],
     "problems": [
@@ -565,6 +553,137 @@
       }
     ],
     "problems": []
+  },
+  {
+    "name": "a schedule's input is not matched against a regex, which may never end",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "agent.schedule",
+        "value": {
+          "type": "interval",
+          "seconds": 600
+        }
+      },
+      {
+        "put": "agent.schedule_input",
+        "value": {
+          "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!"
+        }
+      },
+      {
+        "put": "agent.input_schema",
+        "value": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "pattern": "^(a+)+$"
+            },
+            "id": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    ],
+    "problems": [
+      "warning /agent/schedule_input: not checked against input_schema, which can take time without bound to match: a run whose input breaks it is refused as it starts"
+    ]
+  },
+  {
+    "name": "a schedule with no input is not matched against a regex either",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "agent.schedule",
+        "value": {
+          "type": "interval",
+          "seconds": 600
+        }
+      },
+      {
+        "put": "agent.input_schema",
+        "value": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "pattern": "^a$"
+            },
+            "id": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    ],
+    "problems": [
+      "warning /agent/schedule: not checked against input_schema, which can take time without bound to match: a run whose input breaks it is refused as it starts"
+    ]
+  },
+  {
+    "name": "a schema's format is a remark, and a property may be called one",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "agent.schedule",
+        "value": {
+          "type": "interval",
+          "seconds": 600
+        }
+      },
+      {
+        "put": "agent.schedule_input",
+        "value": {
+          "text": "no address",
+          "format": "x"
+        }
+      },
+      {
+        "put": "agent.input_schema",
+        "value": {
+          "type": "object",
+          "required": ["format"],
+          "properties": {
+            "text": {
+              "type": "string",
+              "format": "email"
+            },
+            "format": {
+              "enum": ["x"]
+            },
+            "id": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    ],
+    "problems": []
+  },
+  {
+    "name": "a time zone is written as its name is",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "agent.schedule",
+        "value": {
+          "type": "daily",
+          "at": "09:00",
+          "tz": "+02:00"
+        }
+      },
+      {
+        "put": "agent.schedule_input",
+        "value": {
+          "text": "go"
+        }
+      }
+    ],
+    "problems": [
+      "error /agent/schedule/tz: '+02:00' is not a time zone (IANA, Europe/Athens)"
+    ]
   },
   {
     "name": "schedule input without a schedule is ignored",
@@ -688,7 +807,7 @@
       }
     ],
     "problems": [
-      "error /conversations/review/start/message: {nope}: unknown name; templates know input, context, last, previous, results, result"
+      "error /conversations/review/start/message: {nope}: unknown name; templates know input, context, last, previous, results, result (a space inside the braces makes them text: { nope })"
     ]
   },
   {
@@ -794,9 +913,7 @@
       {
         "put": "conversations.after",
         "value": {
-          "participants": [
-            "writer"
-          ],
+          "participants": ["writer"],
           "start": {
             "speaker": "writer",
             "message": "-"
@@ -805,9 +922,7 @@
       },
       {
         "put": "agent.then",
-        "value": [
-          "after"
-        ]
+        "value": ["after"]
       },
       {
         "put": "conversations.after.start.message",
@@ -825,9 +940,7 @@
       {
         "put": "conversations.after",
         "value": {
-          "participants": [
-            "writer"
-          ],
+          "participants": ["writer"],
           "start": {
             "speaker": "writer",
             "message": "-"
@@ -836,9 +949,7 @@
       },
       {
         "put": "agent.then",
-        "value": [
-          "after"
-        ]
+        "value": ["after"]
       },
       {
         "put": "conversations.review.start.message",
@@ -894,18 +1005,13 @@
           "type": "object",
           "properties": {
             "verdict": {
-              "enum": [
-                "approved",
-                "revise"
-              ]
+              "enum": ["approved", "revise"]
             },
             "problems": {
               "type": "string"
             }
           },
-          "required": [
-            "verdict"
-          ]
+          "required": ["verdict"]
         }
       },
       {
@@ -918,9 +1024,7 @@
       {
         "put": "conversations.after",
         "value": {
-          "participants": [
-            "writer"
-          ],
+          "participants": ["writer"],
           "start": {
             "speaker": "writer",
             "message": "-"
@@ -929,9 +1033,7 @@
       },
       {
         "put": "agent.then",
-        "value": [
-          "after"
-        ]
+        "value": ["after"]
       },
       {
         "put": "conversations.after.start.message",
@@ -962,18 +1064,13 @@
           "type": "object",
           "properties": {
             "verdict": {
-              "enum": [
-                "approved",
-                "revise"
-              ]
+              "enum": ["approved", "revise"]
             },
             "problems": {
               "type": "string"
             }
           },
-          "required": [
-            "verdict"
-          ]
+          "required": ["verdict"]
         }
       },
       {
@@ -992,9 +1089,7 @@
       {
         "put": "conversations.after",
         "value": {
-          "participants": [
-            "writer"
-          ],
+          "participants": ["writer"],
           "start": {
             "speaker": "writer",
             "message": "-"
@@ -1003,9 +1098,7 @@
       },
       {
         "put": "agent.then",
-        "value": [
-          "after"
-        ]
+        "value": ["after"]
       },
       {
         "put": "conversations.after.start.message",
@@ -1026,18 +1119,13 @@
           "type": "object",
           "properties": {
             "verdict": {
-              "enum": [
-                "approved",
-                "revise"
-              ]
+              "enum": ["approved", "revise"]
             },
             "problems": {
               "type": "string"
             }
           },
-          "required": [
-            "verdict"
-          ]
+          "required": ["verdict"]
         }
       },
       {
@@ -1057,9 +1145,7 @@
       {
         "put": "conversations.after",
         "value": {
-          "participants": [
-            "writer"
-          ],
+          "participants": ["writer"],
           "start": {
             "speaker": "writer",
             "message": "-"
@@ -1068,9 +1154,7 @@
       },
       {
         "put": "agent.then",
-        "value": [
-          "after"
-        ]
+        "value": ["after"]
       },
       {
         "put": "conversations.after.start.message",
@@ -1169,18 +1253,13 @@
           "type": "object",
           "properties": {
             "verdict": {
-              "enum": [
-                "approved",
-                "revise"
-              ]
+              "enum": ["approved", "revise"]
             },
             "problems": {
               "type": "string"
             }
           },
-          "required": [
-            "verdict"
-          ]
+          "required": ["verdict"]
         }
       },
       {
@@ -1206,18 +1285,13 @@
           "type": "object",
           "properties": {
             "verdict": {
-              "enum": [
-                "approved",
-                "revise"
-              ]
+              "enum": ["approved", "revise"]
             },
             "problems": {
               "type": "string"
             }
           },
-          "required": [
-            "verdict"
-          ]
+          "required": ["verdict"]
         }
       },
       {
@@ -1230,9 +1304,7 @@
       {
         "put": "conversations.inner",
         "value": {
-          "participants": [
-            "critic"
-          ],
+          "participants": ["critic"],
           "start": {
             "speaker": "critic",
             "message": "hi"
@@ -1280,9 +1352,7 @@
           "set": {
             "x": "{last.text}",
             "deep": {
-              "y": [
-                "{nope}"
-              ]
+              "y": ["{nope}"]
             }
           }
         }
@@ -1293,7 +1363,7 @@
       }
     ],
     "problems": [
-      "error /conversations/review/routing/transitions/1/set/deep/y/0: {nope}: unknown name; templates know input, context, last, previous, results, result"
+      "error /conversations/review/routing/transitions/1/set/deep/y/0: {nope}: unknown name; templates know input, context, last, previous, results, result (a space inside the braces makes them text: { nope })"
     ]
   },
   {
@@ -1303,9 +1373,7 @@
       {
         "put": "conversations.inner",
         "value": {
-          "participants": [
-            "critic"
-          ],
+          "participants": ["critic"],
           "start": {
             "speaker": "critic",
             "message": "hi"
@@ -1315,9 +1383,7 @@
       {
         "put": "conversations.after",
         "value": {
-          "participants": [
-            "writer"
-          ],
+          "participants": ["writer"],
           "start": {
             "speaker": "writer",
             "message": "-"
@@ -1326,9 +1392,7 @@
       },
       {
         "put": "agent.then",
-        "value": [
-          "after"
-        ]
+        "value": ["after"]
       },
       {
         "put": "conversations.after.routing",
@@ -1369,9 +1433,7 @@
           "name": "step",
           "tool": "step",
           "args": {
-            "q": [
-              "{nope}"
-            ]
+            "q": ["{nope}"]
           }
         }
       },
@@ -1397,9 +1459,7 @@
           },
           "then": {
             "kind": "choose",
-            "among": [
-              "writer"
-            ],
+            "among": ["writer"],
             "by": {
               "random": true
             },
@@ -1410,9 +1470,7 @@
       {
         "put": "conversations.inner",
         "value": {
-          "participants": [
-            "critic"
-          ],
+          "participants": ["critic"],
           "start": {
             "speaker": "critic",
             "message": "hi"
@@ -1440,11 +1498,11 @@
       }
     ],
     "problems": [
-      "error /conversations/review/routing/transitions/1/then/prompt: {nope}: unknown name; templates know input, context, last, previous, results, result",
-      "error /conversations/review/routing/transitions/2/then/message: {nope}: unknown name; templates know input, context, last, previous, results, result",
-      "error /conversations/review/routing/transitions/2/then/return_to/message: {nope}: unknown name; templates know input, context, last, previous, results, result",
-      "error /conversations/review/result/summary/prompt: {nope}: unknown name; templates know input, context, last, previous, results, result",
-      "error /participants/step/args/q/0: {nope}: unknown name; templates know input, context, last, previous, results, result (in conversation 'review')"
+      "error /conversations/review/routing/transitions/1/then/prompt: {nope}: unknown name; templates know input, context, last, previous, results, result (a space inside the braces makes them text: { nope })",
+      "error /conversations/review/routing/transitions/2/then/message: {nope}: unknown name; templates know input, context, last, previous, results, result (a space inside the braces makes them text: { nope })",
+      "error /conversations/review/routing/transitions/2/then/return_to/message: {nope}: unknown name; templates know input, context, last, previous, results, result (a space inside the braces makes them text: { nope })",
+      "error /conversations/review/result/summary/prompt: {nope}: unknown name; templates know input, context, last, previous, results, result (a space inside the braces makes them text: { nope })",
+      "error /participants/step/args/q/0: {nope}: unknown name; templates know input, context, last, previous, results, result (a space inside the braces makes them text: { nope }) (in conversation 'review')"
     ]
   },
   {
@@ -1465,15 +1523,12 @@
       },
       {
         "put": "participants.critic.prompt",
-        "value": [
-          "fine",
-          "{nope}"
-        ]
+        "value": ["fine", "{nope}"]
       }
     ],
     "problems": [
-      "error /participants/critic/prompt/1: {nope}: unknown name; templates know input, context, last, previous, results, result (in conversation 'review')",
-      "error /participants/you/prompt: {nope}: unknown name; templates know input, context, last, previous, results, result (in conversation 'review')"
+      "error /participants/critic/prompt/1: {nope}: unknown name; templates know input, context, last, previous, results, result (a space inside the braces makes them text: { nope }) (in conversation 'review')",
+      "error /participants/you/prompt: {nope}: unknown name; templates know input, context, last, previous, results, result (a space inside the braces makes them text: { nope }) (in conversation 'review')"
     ]
   },
   {
@@ -1497,9 +1552,7 @@
           },
           "then": {
             "kind": "choose",
-            "among": [
-              "writer"
-            ],
+            "among": ["writer"],
             "by": {
               "participant": "lead"
             }
@@ -1518,9 +1571,7 @@
       {
         "put": "conversations.inner",
         "value": {
-          "participants": [
-            "critic"
-          ],
+          "participants": ["critic"],
           "start": {
             "speaker": "critic",
             "message": "hi"
@@ -1549,9 +1600,7 @@
         "value": {
           "type": "weekly",
           "at": "09:00",
-          "days": [
-            "mon"
-          ]
+          "days": ["mon"]
         }
       },
       {
@@ -1598,9 +1647,7 @@
         }
       }
     ],
-    "problems": [
-      "error /agent/input_schema: not a valid JSON Schema: …"
-    ]
+    "problems": ["error /agent/input_schema: not a valid JSON Schema: …"]
   },
   {
     "name": "a flow with no output publishes its result",
@@ -1622,16 +1669,12 @@
       },
       {
         "put": "agent.then",
-        "value": [
-          "after"
-        ]
+        "value": ["after"]
       },
       {
         "put": "conversations.after",
         "value": {
-          "participants": [
-            "writer"
-          ],
+          "participants": ["writer"],
           "start": {
             "speaker": "writer",
             "message": "-"
@@ -1655,9 +1698,7 @@
       {
         "put": "conversations.idle",
         "value": {
-          "participants": [
-            "writer"
-          ],
+          "participants": ["writer"],
           "start": {
             "speaker": "writer",
             "message": "{results.review} {previous.result}"
@@ -1676,9 +1717,7 @@
       {
         "put": "conversations.inner",
         "value": {
-          "participants": [
-            "critic"
-          ],
+          "participants": ["critic"],
           "start": {
             "speaker": "critic",
             "message": "hi"
@@ -1710,9 +1749,7 @@
     "edits": [
       {
         "put": "agent.then",
-        "value": [
-          "later"
-        ]
+        "value": ["later"]
       },
       {
         "put": "conversations.review.start.message",
@@ -1797,10 +1834,7 @@
     "edits": [
       {
         "put": "participants.writer.prompt",
-        "value": [
-          "",
-          " "
-        ]
+        "value": ["", " "]
       }
     ],
     "problems": [
@@ -1815,9 +1849,7 @@
         "put": "agent.input_schema",
         "value": {
           "type": "object",
-          "required": [
-            "text"
-          ],
+          "required": ["text"],
           "properties": {
             "id": {
               "type": "string"
@@ -1882,9 +1914,7 @@
         "put": "agent.input_schema",
         "value": {
           "type": "object",
-          "required": [
-            "text"
-          ],
+          "required": ["text"],
           "properties": {
             "id": {
               "type": "string"
@@ -1944,9 +1974,7 @@
         "put": "agent.input_schema",
         "value": {
           "type": "object",
-          "required": [
-            "text"
-          ],
+          "required": ["text"],
           "properties": {
             "id": {
               "type": "string"
@@ -1979,9 +2007,7 @@
         "put": "agent.input_schema",
         "value": {
           "type": "object",
-          "required": [
-            "text"
-          ],
+          "required": ["text"],
           "properties": {
             "id": {
               "type": "string"
@@ -2068,12 +2094,7 @@
     "edits": [
       {
         "put": "agent.subscribes",
-        "value": [
-          "drafts/new",
-          "drafts",
-          "drafts/reviewed/late/#",
-          "+/x/y/+"
-        ]
+        "value": ["drafts/new", "drafts", "drafts/reviewed/late/#", "+/x/y/+"]
       },
       {
         "put": "agent.publishes",
@@ -2104,9 +2125,7 @@
         "put": "agent.input_schema",
         "value": {
           "type": "object",
-          "required": [
-            "text"
-          ],
+          "required": ["text"],
           "properties": {
             "id": {
               "type": "string"
@@ -2187,15 +2206,7 @@
     "edits": [
       {
         "put": "agent.subscribes",
-        "value": [
-          "a/#/b",
-          "a+/b",
-          "good/+/x",
-          "#/",
-          "b#",
-          "+",
-          "good/1/x"
-        ]
+        "value": ["a/#/b", "a+/b", "good/+/x", "#/", "b#", "+", "good/1/x"]
       },
       {
         "put": "agent.publishes",

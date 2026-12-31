@@ -15,7 +15,7 @@ import { Reach } from "./names";
 import { quoted, type Problem } from "./problems";
 import { own, sequence } from "./rules";
 import { scheduleProblems } from "./schedule";
-import { refProblems } from "./schemas";
+import { refProblems, slowParts } from "./schemas";
 import { bare } from "./text";
 import { topicProblems } from "./topics";
 import type {
@@ -104,8 +104,20 @@ class Checker {
                     this.error(here, "a participant cannot hand off to itself");
                 } else {
                     this.need(here, to, this.flow.participants, "participant");
+                    this.warnApart(here, pid, to);
                 }
             });
+        }
+    }
+
+    /** A warning for a handoff to one who is in none of the conversations ``pid`` takes part in. */
+    private warnApart(at: string, pid: Id, to: Id): void {
+        const shared = Object.values(this.flow.conversations)
+            .map(conv => conv.participants)
+            .filter(members => members.includes(pid));
+        const there = Object.hasOwn(this.flow.participants, to);
+        if (there && shared.length > 0 && !shared.some(members => members.includes(to))) {
+            this.warn(at, `never offered: ${quoted(to)} is in no conversation with ${quoted(pid)}`);
         }
     }
 
@@ -300,6 +312,15 @@ class Checker {
         }
         const given = agent.schedule_input ?? {};
         const at = agent.schedule_input === undefined ? "/agent/schedule" : "/agent/schedule_input";
+        if (slowParts(agent.input_schema).next().done !== true) {
+            // A flow is checked as it is opened, whoever wrote it: that may not go on for ever.
+            this.warn(
+                at,
+                "not checked against input_schema, which can take time without bound to match:" +
+                    " a run whose input breaks it is refused as it starts",
+            );
+            return;
+        }
         const errors = valueProblems(agent.input_schema, given);
         if (errors.length > 0) {
             this.error(at, `a scheduled run's input breaks input_schema: ${errors.join("; ")}`);

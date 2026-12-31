@@ -120,7 +120,7 @@ def schedule_problems(at: str, schedule: Schedule) -> list[Problem]:
     if tz is not None:
         try:
             _ = ZoneInfo(tz)
-        except (ZoneInfoNotFoundError, ValueError):
+        except (ZoneInfoNotFoundError, ValueError, OSError):  # a folder's name, or too long
             problems.append(Problem(f"{at}/tz", f"{tz!r} is not a time zone (IANA, Europe/Athens)"))
     if isinstance(schedule, OnceSchedule):
         try:

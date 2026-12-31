@@ -21,8 +21,11 @@ from typing import Literal, cast
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import ValidationError
 from jsonschema.protocols import Validator
+from packaging.version import InvalidVersion, Version
 from pydantic import JsonValue
 from pydantic import ValidationError as ModelError
+
+from waldiez._version import __version__
 
 from .checks import check
 from .data_path import DataPathPolicy, Installed, installed, refusals
@@ -76,10 +79,13 @@ def load(
     ``policy``. Raises `FlowError` (or one of its kinds) listing every problem
     found.
     """
-    flow = _shape(_read(source))
-    problems = check(flow, match_unbounded=path != "data")
-    if path == "data":
-        problems += refusals(flow, policy, is_installed)
+    try:
+        flow = _shape(_read(source))
+        problems = check(flow)
+        if path == "data":
+            problems += refusals(flow, policy, is_installed)
+    except RecursionError:
+        raise FlowError.too_deep() from None
     if any(p.severity == "error" for p in problems):
         raise FlowError(problems)
     return Loaded(flow, [p for p in problems if p.severity == "warning"])
@@ -95,7 +101,10 @@ def _read(source: Source) -> JsonValue:
     if isinstance(source, str) and source.lstrip()[:1] in {"{", "["}:
         text = source
     else:
-        text = Path(source).read_text("utf-8")
+        try:
+            text = Path(source).read_text("utf-8-sig")  # Windows editors mark a file's start
+        except UnicodeDecodeError:
+            raise FlowError.not_text() from None
     try:
         return strict_json(text)
     except ValueError as problem:
@@ -119,14 +128,28 @@ def _shape(data: JsonValue) -> Flow:
         for e in _explain(top)
     ]
     if problems != []:
-        raise FlowError(_unique(problems))
+        raise FlowError(_unique(problems), _summary(data.get("version")))
     try:
         return Flow.model_validate(data)
     except ModelError as problem:
-        # The schema passed it, so this is the models and the schema disagreeing.
-        raise FlowError.model_disagrees(
+        # What the schema cannot say: that a package's requirement reads as one, say.
+        raise FlowError(
             [Problem(pointer(err["loc"]), err["msg"]) for err in problem.errors()]
         ) from problem
+
+
+def _summary(written_by: JsonValue) -> str:
+    """What a file of the wrong shape is, which one from a newer waldiez may be for its keys."""
+    try:
+        newer = isinstance(written_by, str) and Version(written_by) > Version(__version__)
+    except InvalidVersion:
+        newer = False
+    if not newer:
+        return "invalid flow"
+    return (
+        f"invalid flow for waldiez {__version__}: waldiez {written_by} wrote it, which may know"
+        " more than this one (pip install --upgrade waldiez)"
+    )
 
 
 def _explain(error: ValidationError) -> Iterator[ValidationError]:

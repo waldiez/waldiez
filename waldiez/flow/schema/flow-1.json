@@ -41,11 +41,11 @@
     },
     "createdAt": {
       "type": "string",
-      "format": "date-time"
+      "description": "a moment, as ISO 8601 writes it"
     },
     "updatedAt": {
       "type": "string",
-      "format": "date-time"
+      "description": "a moment, as ISO 8601 writes it"
     },
     "engine": {
       "enum": [

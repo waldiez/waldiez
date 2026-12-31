@@ -114,7 +114,10 @@ export class Reach {
             const [root = "", ...rest] = parts;
             const judge = own(this.judges, root);
             const message =
-                judge === undefined ? `unknown name; templates know ${ROOTS.join(", ")}` : judge(rest, scope);
+                judge === undefined
+                    ? `unknown name; templates know ${ROOTS.join(", ")}` +
+                      ` (a space inside the braces makes them text: { ${parts.join(".")} })`
+                    : judge(rest, scope);
             if (message !== undefined) {
                 found.push({
                     pointer: at,

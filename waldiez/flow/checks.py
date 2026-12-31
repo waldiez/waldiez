@@ -75,10 +75,9 @@ class Scope:
 @dataclass
 class _Checker:
     flow: Flow
-    #: Whether a value may be matched against a schema that can take time without
-    #: bound (`data_path.schema_refusals`).
-    match_unbounded: bool = True
     problems: list[Problem] = field(default_factory=list[Problem])
+    #: Each conversation's `context_writers`, once worked out.
+    writers: dict[str, Writers] = field(default_factory=dict[str, Writers])
 
     def error(self, pointer: str, message: str) -> None:
         self.problems.append(Problem(pointer, message))
@@ -145,6 +144,13 @@ class _Checker:
                     self.error(f"{at}/handoffs/to/{i}", "a participant cannot hand off to itself")
                 else:
                     self.need(f"{at}/handoffs/to/{i}", to, self.flow.participants, "participant")
+                    self.warn_apart(f"{at}/handoffs/to/{i}", pid, to)
+
+    def warn_apart(self, at: str, pid: str, to: str) -> None:
+        """Warn of a handoff to one who is in none of the conversations ``pid`` takes part in."""
+        shared = [c.participants for c in self.flow.conversations.values() if pid in c.participants]
+        if to in self.flow.participants and shared != [] and not any(to in c for c in shared):
+            self.warn(at, f"never offered: {to!r} is in no conversation with {pid!r}")
 
     def check_conversation(self, cid: str, conv: Conversation) -> None:
         at = f"/conversations/{cid}"
@@ -281,6 +287,7 @@ class _Checker:
                 judge(parts[1:], scope)
                 if judge is not None
                 else f"unknown name; templates know {', '.join(ROOTS)}"
+                f" (a space inside the braces makes them text: {{ {'.'.join(parts)} }})"
             )
             if message is not None:
                 self.error(at, f"{{{'.'.join(parts)}}}: {message}{suffix}")
@@ -407,8 +414,14 @@ class _Checker:
             return
         if ref_problems(agent.input_schema) != []:
             return
-        if not self.match_unbounded and next(schema_refusals(agent.input_schema), None) is not None:
-            return  # refused where it is (`data_path.refusals`)
+        if next(schema_refusals(agent.input_schema), None) is not None:
+            # A flow is checked as it is opened, whoever wrote it: that may not go on for ever.
+            self.warn(
+                at,
+                "not checked against input_schema, which can take time without bound to match:"
+                " a run whose input breaks it is refused as it starts",
+            )
+            return
         errors = reply_problems(agent.input_schema, given)
         if errors != []:
             self.error(at, "a scheduled run's input breaks input_schema: " + "; ".join(errors))
@@ -430,7 +443,9 @@ class _Checker:
 
     def context_problem(self, cid: str, parts: list[str]) -> str | None:
         key, rest = parts[0], parts[1:]
-        writers = self.context_writers(self.flow.conversations[cid])
+        if cid not in self.writers:  # asked again for every template that reads one
+            self.writers[cid] = self.context_writers(self.flow.conversations[cid])
+        writers = self.writers[cid]
         if key not in writers:
             return (
                 "nothing in this conversation writes this key"
@@ -572,13 +587,9 @@ def _participant_texts(pid: str, part: Participant) -> Iterator[tuple[str, str]]
         yield from leaves(part.call_args, f"{at}/args")
 
 
-def check(flow: Flow, *, match_unbounded: bool = True) -> list[Problem]:
-    """Every cross-reference problem in ``flow``, errors and warnings.
-
-    Without ``match_unbounded``, no value is matched against a schema that can take
-    time without bound: the flow runner refuses those, and matching one could block it first.
-    """
-    return _Checker(flow, match_unbounded).run()
+def check(flow: Flow) -> list[Problem]:
+    """Every cross-reference problem in ``flow``, errors and warnings."""
+    return _Checker(flow).run()
 
 
 __all__ = ["ROOTS", "Scope", "check"]

@@ -42,8 +42,23 @@ export function schemaProblem(schema: JsonObject): string | undefined {
 
 /** What ``value`` breaks in ``schema`` (a valid one), each at its JSON pointer. */
 export function valueProblems(schema: JsonObject, value: JsonValue): string[] {
-    const result = new Validator(schema, "2020-12", false).validate(value);
+    const result = new Validator(withoutFormats(schema) as Schema, "2020-12", false).validate(value);
     return result.valid ? [] : said(result.errors);
+}
+
+/** ``schema`` with no `format`: a remark in 2020-12, which this validator would hold a value to. */
+function withoutFormats(schema: JsonValue): JsonValue {
+    if (Array.isArray(schema)) {
+        return (schema as readonly JsonValue[]).map(withoutFormats);
+    }
+    if (typeof schema !== "object" || schema === null) {
+        return schema;
+    }
+    // A property may be called `format`: its schema is an object, the keyword's value a name.
+    const kept = Object.entries(schema).filter(
+        ([key, value]) => key !== "format" || typeof value !== "string",
+    );
+    return Object.fromEntries(kept.map(([key, value]) => [key, withoutFormats(value)]));
 }
 
 function said(units: readonly OutputUnit[]): string[] {

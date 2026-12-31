@@ -216,7 +216,8 @@ else in braces is left as it is, so JSON in a prompt is safe:
 | `{results.<conversation>}` | a finished conversation's result |
 | `{previous.result}` | the result of the conversation before, in a sequence |
 
-A name the flow cannot have is an error when it loads, not a blank at run time. A template
+A name the flow cannot have is an error when it loads, not a blank at run time. A word in
+braces that is meant as text takes a space inside them: `{ name }`, `\frac{ a }{ b }`. A template
 that is only one name keeps the value's type: `"{input.id}"` stays a number.
 
 ## Results

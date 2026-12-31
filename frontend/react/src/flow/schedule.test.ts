@@ -34,6 +34,11 @@ test("a time zone is one the browser knows", () => {
     expect(isTimeZone("Mars/Olympus")).toBe(false);
 });
 
+test("a time zone is written as its name is, as Python reads it", () => {
+    expect(["UTC", "Asia/Kolkata", "Asia/Calcutta"].map(isTimeZone)).toEqual([true, true, true]);
+    expect(["utc", "+02:00", "EUROPE/ATHENS"].map(isTimeZone)).toEqual([false, false, false]);
+});
+
 test("anything but a refused time zone is not this check's to explain", () => {
     // A function, not an arrow: `new Intl.DateTimeFormat(...)` calls it as a constructor.
     const spy = vi.spyOn(Intl, "DateTimeFormat").mockImplementation(function broken() {

@@ -3,6 +3,7 @@
 
 import json
 from collections.abc import Callable
+from pathlib import Path
 from typing import cast
 
 import pytest
@@ -158,6 +159,47 @@ def test_an_unknown_schema_version_is_refused(review: JsonObject, schema: JsonVa
         _ = waldiez.load(review)
 
 
+def test_a_file_from_a_windows_editor_is_read_or_said(review: JsonObject, tmp_path: Path) -> None:
+    file = tmp_path / "f.waldiez"
+    _ = file.write_text(json.dumps(review), "utf-8-sig")
+    assert waldiez.load(file).flow.id == review["id"]
+    _ = file.write_text(json.dumps(review), "utf-16")
+    with pytest.raises(FlowError, match="not text in UTF-8: save it as UTF-8"):
+        _ = waldiez.load(file)
+
+
+def test_what_nests_too_deep_to_be_checked_is_said(review: JsonObject) -> None:
+    deep: JsonObject = {"type": "object"}
+    for _ in range(MOST_NESTING // 2):
+        deep = {"not": deep}
+    put(review, "agent.input_schema", deep)
+    with pytest.raises(FlowError, match="too much of it is inside something else"):
+        _ = waldiez.load(json.dumps(review))
+
+
+@pytest.mark.parametrize(
+    ("version", "newer"),
+    [("99.1", True), ("0.7.1", False), ("tomorrow's", False), (None, False)],
+)
+def test_a_file_a_newer_waldiez_wrote_says_so_where_it_does_not_fit(
+    review: JsonObject, version: str | None, *, newer: bool
+) -> None:
+    if version is not None:
+        review["version"] = version
+    review["later"] = 1
+    with pytest.raises(FlowError, match="'later' does not match") as caught:
+        _ = waldiez.load(review)
+    assert ("waldiez 99.1 wrote it" in str(caught.value)) is newer
+
+
+@pytest.mark.parametrize("tz", ["Europe", "a" * 300])
+def test_a_time_zone_the_system_cannot_open_is_none(review: JsonObject, tz: str) -> None:
+    put(review, "agent.schedule", {"type": "daily", "at": "09:00", "tz": tz})
+    put(review, "agent.schedule_input", {"text": "go"})
+    with pytest.raises(FlowError, match="is not a time zone"):
+        _ = waldiez.load(review)
+
+
 def test_not_json_and_not_an_object() -> None:
     with pytest.raises(FlowError, match="not JSON"):
         _ = waldiez.load("{nope")
@@ -216,7 +258,7 @@ def test_every_shape_problem_is_reported_at_once(review: JsonObject) -> None:
     assert {"/participants/writer/writes", "/conversations/review/max_turns"} <= pointers
 
 
-def test_a_schema_and_model_disagreement_is_a_waldiez_bug(
+def test_what_only_the_models_refuse_is_said_where_it_is(
     review: JsonObject, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     accept_all: Validator = Draft202012Validator({})
@@ -226,7 +268,7 @@ def test_a_schema_and_model_disagreement_is_a_waldiez_bug(
 
     monkeypatch.setattr(loader, "_validator", accepting)
     put(review, "participants.writer.kind", "robot")
-    with pytest.raises(FlowError, match="a waldiez bug") as caught:
+    with pytest.raises(FlowError, match="invalid flow") as caught:
         _ = waldiez.load(review)
     assert any(m.startswith("/participants/writer") for m in messages(caught.value))
 
