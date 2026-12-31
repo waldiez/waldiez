@@ -79,7 +79,7 @@ from waldiez.flow.templates import Names, TooMuchTextError, as_text, render, ren
 
 from .adapter import Adapter, Plan
 from .calls import ActorConfig, FunctionConfig
-from .channel import Closed, Detour, Failed, Feed, Run, bookkeeping, ignored
+from .channel import Closed, Detour, Failed, Feed, Run, TurnLostError, bookkeeping, ignored, no_cap
 from .detours import DetourConfig, Detoured, returning
 from .graph import CHOOSER, EMPTY, VALUE, Setting, ended, graph, turn_text
 from .graph import Detour as GraphDetour
@@ -224,14 +224,16 @@ class Ag2Engine:
         """Run ``run``'s conversation on a hub and channel of its own, to its end."""
         conv = run.conv
         hub = await Hub.open(MemoryKnowledgeStore(), expectation_sweep_interval=0)
-        plan = Plan(lambda _state, envelope: self._names(run, envelope), run.called)
+        labels = self.labels
+        voices = frozenset({*labels.participants.values(), *labels.conversations.values()})
+        plan = Plan(lambda _state, envelope: self._names(run, envelope), run.called, voices)
         adapter = Adapter(plan)
         hub.register_adapter(adapter)
         feed = Feed()
         hub.register_listener(feed)
         client = await HubClient(LocalLink(hub), hub=hub).open()
         try:
-            start = await client.register(Agent(START), attach_plugin=False)
+            start = await client.register(Agent(START), rule=no_cap(), attach_plugin=False)
             start.on_envelope(ignored)  # it opens and speaks first, then only listens
             ids = {pid: await self._register(client, run, plan, pid) for pid in conv.participants}
             run.pids = {aid: pid for pid, aid in ids.items()}
@@ -316,7 +318,7 @@ class Ag2Engine:
         taken = {START, *(each.agent.name for each in run.clients.values())}
         while agent.name in taken:
             agent.name += "_"
-        registered = await client.register(agent, attach_plugin=False)
+        registered = await client.register(agent, rule=no_cap(), attach_plugin=False)
         aid = registered.agent_id
         run.called[aid] = called
         registered.on_envelope(bookkeeping(registered))
@@ -395,9 +397,9 @@ class Ag2Engine:
                     run.cid, run.depth, run.turn + 1, run.pids[following], run.meter.take()
                 )
                 await self._tell(speaking)
-            self._give(run, following, item)
+            self._give(run, feed, following, item)
 
-    def _give(self, run: Run, aid: str, trigger: Envelope) -> None:
+    def _give(self, run: Run, feed: Feed, aid: str, trigger: Envelope) -> None:
         """Agent ``aid``'s turn, on the envelope that made it the next speaker.
 
         An agent left to itself takes a turn on any envelope that reaches it once
@@ -405,10 +407,20 @@ class Ag2Engine:
         does not send an agent what it said): a speaker could answer twice, or,
         speaking again right after itself, wait for ever. So the engine gives each
         turn, once, as AG2's own handler would take it.
+
+        A turn that ends with nothing told of it (its task cancelled from within)
+        is a failed one: nothing more would come, and the run would wait for ever.
         """
+        told = feed.count
+
+        def over(task: asyncio.Task[None]) -> None:
+            run.given.discard(task)
+            if feed.count == told:
+                feed.put(Failed(TurnLostError(run.called[aid])))
+
         task = asyncio.create_task(default_handler(trigger, run.clients[aid]))
         run.given.add(task)
-        task.add_done_callback(run.given.discard)
+        task.add_done_callback(over)
 
     async def _turn(self, run: Run, packet: Envelope) -> None:
         """A packet taken: a participant's turn, or a sub-conversation's result posted back.
@@ -510,10 +522,7 @@ class Ag2Engine:
     def _now(self, run: Run) -> Now:
         """What the turn about to be taken sees: the names, and the last message, as natively."""
         entry = run.history[-1]
-        said = (
-            entry.text if entry.kind == "start" else f"{self.labels.speaker(entry)}: {entry.text}"
-        )
-        return Now(run.names(), said, entry.text)
+        return Now(run.names(), self.labels.quoted(entry, entry.text), entry.text)
 
     def _names(self, run: Run, packet: Envelope) -> Names:
         """The names a template renders with once ``packet``'s turn is taken (native's)."""

@@ -18,7 +18,7 @@ from ag2 import Agent
 from waldiez.engine.history import Labels, transcript
 from waldiez.engine.native import Asker, Completer, ModelResolver, Operator
 from waldiez.engine.native.picks import person_question, pick_again, pick_system, picked
-from waldiez.engine.native.runtime import REPLY_RETRIES, ask_actor, completer_for
+from waldiez.engine.native.runtime import REPLY_RETRIES, ask_actor, call_function, completer_for
 from waldiez.engine.native.support import UnsupportedTurnError
 from waldiez.engine.runtime import ChooseRequest, TurnFailedError
 from waldiez.engine.tools import Toolset
@@ -29,7 +29,7 @@ from waldiez.flow.model import (
     HumanParticipant,
     LlmParticipant,
 )
-from waldiez.flow.templates import as_text, render_object
+from waldiez.flow.templates import as_text
 
 from .graph import EMPTY
 from .models import CompleterConfig, Meter
@@ -70,8 +70,7 @@ class Picker:
         toolset = self.tools.get(part.tool)
         if toolset is None:
             raise UnsupportedTurnError.missing_tool(part.tool)
-        args = render_object(part.call_args, request.names)
-        return as_text(await toolset.call(str(toolset.specs[0]["name"]), args)).strip()
+        return as_text(await call_function(part, toolset, request.names)).strip()
 
     async def _model_pick(
         self, model_id: str | None, prompts: list[str], request: ChooseRequest, meter: Meter

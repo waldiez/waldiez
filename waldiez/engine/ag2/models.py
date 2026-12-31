@@ -63,7 +63,7 @@ from waldiez.engine.native.runtime import (
 )
 from waldiez.engine.native.support import FINISH_OPTION, HAND_OFF_TO, own_options, person_options
 from waldiez.engine.runtime import TurnFailedError
-from waldiez.engine.tools import ENGINE_TOOL_NAMES, FINISH_TOOL, HANDOFF_TOOL, ToolSpec
+from waldiez.engine.tools import FINISH_TOOL, HANDOFF_TOOL, ToolSpec
 from waldiez.flow.model import HumanParticipant, JsonSchema
 from waldiez.flow.replies import NAMED_PROBLEMS, mismatch
 from waldiez.flow.templates import Names, as_text, render
@@ -110,6 +110,12 @@ class Seat:
     #: given back before the calls' results (`ToolCompletion.assistant_message`).
     replies: dict[str, Mapping[str, object]] = field(
         default_factory=dict[str, Mapping[str, object]]
+    )
+
+    #: What the model was told of its replies that did not match, in the turn being
+    #: taken: each after so many of AG2's messages, which know nothing of it.
+    told: list[tuple[int, list[ToolMessage]]] = field(
+        default_factory=list[tuple[int, list[ToolMessage]]]
     )
 
     def leaves(self, name: str, arguments: Mapping[str, object]) -> bool:
@@ -213,10 +219,10 @@ class CompleterClient(LLMClient):
         """The model's reply to ``messages``: its tool calls, or its text (an object's JSON)."""
         seat = self.config.seat
         specs = [_spec(t) for t in tools]
-        again: list[Message] = []
-        retries = 0
+        if not any(isinstance(m, ToolResultsEvent) for m in messages):
+            seat.told = []  # the turn begins; after a tool's results, it goes on
         while True:
-            text, calls = await self._ask(messages, again, specs, context)
+            text, calls = await self._ask(messages, specs, context)
             if calls != []:
                 message = ModelMessage(text) if text != "" else None
                 return ModelResponse(message, tool_calls=ToolCallsEvent(calls))
@@ -225,22 +231,21 @@ class CompleterClient(LLMClient):
             value, problems = structured_value(seat.schema, text)
             if problems == []:
                 return await _said(json.dumps(value, ensure_ascii=False), context)
-            if retries == REPLY_RETRIES:
+            if len(seat.told) == REPLY_RETRIES:
                 raise TurnFailedError(mismatch(seat.who, problems))  # each call is metered
-            retries += 1
             said = text.strip()
-            again += [
+            again: list[ToolMessage] = [
                 {"role": "assistant", "content": said if said != "" else NO_REPLY},
                 {
                     "role": "user",
                     "content": REPLY_AGAIN.format("; ".join(problems[:NAMED_PROBLEMS])),
                 },
             ]
+            seat.told.append((len(messages), again))
 
     async def _ask(
         self,
         messages: Sequence[BaseEvent],
-        again: list[Message],
         specs: list[ToolSpec],
         context: ConversationContext,
     ) -> tuple[str, list[ToolCallEvent]]:
@@ -253,12 +258,17 @@ class CompleterClient(LLMClient):
         system = "\n\n".join(context.prompt)
         if specs == []:
             text, usage = await config.completer.complete(
-                [*chat(messages), *again], system=system, **config.params
+                [*chat(messages), *self._corrections()], system=system, **config.params
             )
             config.meter.spent += usage_cost(usage)
             config.seat.voice.said = text
             return text, []
-        asked = [*tool_chat(messages, config.seat.replies), *(dict[str, object](m) for m in again)]
+        asked: list[ToolMessage] = []
+        since = 0
+        for until, again in config.seat.told:
+            asked += [*tool_chat(messages[since:until], config.seat.replies), *again]
+            since = until
+        asked += tool_chat(messages[since:], config.seat.replies)
         reply = await config.completer.complete_with_tools(
             asked, specs, system=system, **config.params
         )
@@ -267,8 +277,10 @@ class CompleterClient(LLMClient):
         rounds = sum(isinstance(m, ToolResultsEvent) for m in messages)
         if len(reply.tool_calls) == 0:
             return reply.content, []
-        if rounds + 1 >= MAX_TOOL_ROUNDS and ENGINE_TOOL_NAMES.isdisjoint(
-            call.name for call in reply.tool_calls
+        # As natively, a reply asked for again has as many rounds as the first.
+        lately = sum(isinstance(m, ToolResultsEvent) for m in messages[since:])
+        if lately + 1 >= MAX_TOOL_ROUNDS and not any(
+            config.seat.leaves(call.name, call.arguments) for call in reply.tool_calls
         ):
             raise TurnFailedError.still_calling(config.seat.who, MAX_TOOL_ROUNDS)
         calls: list[ToolCallEvent] = []
@@ -281,6 +293,14 @@ class CompleterClient(LLMClient):
         if reply.assistant_message is not None:
             config.seat.replies[calls[0].id] = reply.assistant_message
         return reply.content, calls
+
+    def _corrections(self) -> list[Message]:
+        """What a model with no tools was told of its replies so far, in this turn."""
+        return [
+            {"role": str(m["role"]), "content": str(m["content"])}
+            for _, again in self.config.seat.told
+            for m in again
+        ]
 
 
 class PersonConfig(EngineConfig):

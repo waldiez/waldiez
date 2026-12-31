@@ -12,6 +12,7 @@ raising or exiting, a return value that is not JSON) is a `ToolError`, which the
 sends back to the model as the call's result rather than ending the run.
 """
 
+import asyncio
 import inspect
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
@@ -20,7 +21,7 @@ from typing import Any, ClassVar, cast
 
 from pydantic import BaseModel, ConfigDict, JsonValue, ValidationError, create_model
 
-from waldiez.engine.tools import ToolError, Toolset, ToolSpec
+from waldiez.engine.tools import ToolError, Toolset, ToolSpec, being_cancelled
 
 from .calling import as_json, in_a_thread
 
@@ -109,6 +110,10 @@ class FunctionTool:
                 result = await in_a_thread(partial(self.function, **kwargs))
                 if inspect.isawaitable(result):
                     result = await cast("Awaitable[object]", result)
+        except asyncio.CancelledError:
+            if being_cancelled():
+                raise
+            raise ToolError.cancelled() from None  # its own doing: the run goes on
         except (Exception, SystemExit) as problem:
             # The model's to read. A program's own `main` used as a tool ends by exiting,
             # which would end the process, and every other agent in it.

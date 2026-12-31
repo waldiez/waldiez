@@ -17,7 +17,7 @@ from langgraph.types import Command
 from typing_extensions import override
 
 from waldiez.export._workflow.langgraph.speaking import OF, TURN
-from waldiez.export._workflow.servers import Server, returned
+from waldiez.export._workflow.servers import Server, offered_name, returned
 from waldiez.export._workflow.templates import as_text
 
 if TYPE_CHECKING:
@@ -40,6 +40,8 @@ class Toolkit(AgentMiddleware[AgentState[object], None, object]):
         super().__init__()
         self.server: Server = server
         self._listed: dict[str, BaseTool] = {}
+        #: The server's name for each, by the one it is offered under.
+        self._names: dict[str, str] = {}
 
     @property
     @override
@@ -75,7 +77,9 @@ class Toolkit(AgentMiddleware[AgentState[object], None, object]):
                 self.server.connected() as client,
             ):
                 arguments = cast("JsonObject", called["args"])
-                text = as_text(returned(await client.call_tool(called["name"], arguments)))
+                text = as_text(
+                    returned(await client.call_tool(self._names[called["name"]], arguments))
+                )
         except Exception as problem:  # noqa: BLE001  # whatever went wrong is the model's to read
             status, text = "error", f"{type(problem).__name__}: {problem}"
         return ToolMessage(text, tool_call_id=called["id"], name=called["name"], status=status)
@@ -89,8 +93,10 @@ class Toolkit(AgentMiddleware[AgentState[object], None, object]):
             if name not in listed:
                 raise MissingToolError(self.server.tool, name)
             about = listed[name].description
-            found[name] = StructuredTool(
-                name=name,
+            offered = offered_name(name)
+            self._names[offered] = name
+            found[offered] = StructuredTool(
+                name=offered,
                 description=name if about is None else about,
                 args_schema=dict(listed[name].input_schema),
                 metadata={OF: self.server.tool},

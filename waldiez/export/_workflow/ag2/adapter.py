@@ -14,12 +14,12 @@ own with a few of its hooks overridden:
 """
 
 import json
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, cast
 
 from ag2 import tool
-from ag2.events import BaseEvent, ModelMessage, ModelResponse, TextInput
+from ag2.events import BaseEvent, Input, ModelMessage, ModelResponse, TextInput
 from ag2.events.tool_events import ToolResult
 from ag2.network import AdapterResult, WorkflowAdapter, WorkflowState
 from ag2.network.channel import ChannelMetadata
@@ -47,7 +47,7 @@ from waldiez.export._workflow.ag2.graph import (
 )
 from waldiez.export._workflow.ag2.speaking import TURN, Speaker, reply_schema
 from waldiez.export._workflow.parts import Chooser, End, JsonObject, Participant
-from waldiez.export._workflow.runs import FINISHING, handing_off
+from waldiez.export._workflow.runs import FINISHING, apart, handing_off
 from waldiez.export._workflow.templates import as_text, render_object
 
 if TYPE_CHECKING:
@@ -78,6 +78,8 @@ class Plan:
     speaking: Mapping[str, Participant]
     #: What templates see besides the conversation itself.
     base: JsonObject
+    #: The names of all who speak in the flow.
+    voices: frozenset[str] = frozenset()
     #: Each participant, by its agent's id; and each id, by the participant.
     participants: dict[str, str] = field(default_factory=dict[str, str])
     ids: dict[str, str] = field(default_factory=dict[str, str])
@@ -235,7 +237,7 @@ class Adapter(WorkflowAdapter):
     @override
     def default_view_policy(self, metadata: ChannelMetadata, participant_id: str) -> ViewPolicy:
         """The whole conversation: AG2's default view leaves out all but its last messages."""
-        return _OwnTurnsKept(NamedTranscript(), self.plan.called)
+        return _OwnTurnsKept(NamedTranscript(), self.plan.called, self.plan.voices)
 
 
 class NotOfferedError(ValueError):
@@ -269,7 +271,10 @@ class _OwnTurnsKept:
     the model is sent: a speaker would never see what it said.
     """
 
-    def __init__(self, inner: ViewPolicy, called: Mapping[str, str]) -> None:
+    def __init__(
+        self, inner: ViewPolicy, called: Mapping[str, str], voices: frozenset[str]
+    ) -> None:
+        self.voices: frozenset[str] = voices
         self.inner: ViewPolicy = inner
         self.called: Mapping[str, str] = called
         self.name: str = "own_turns_kept"
@@ -283,11 +288,21 @@ class _OwnTurnsKept:
         render_envelope: EnvelopeRenderer,
         name_for: NameResolver = default_name_resolver,
     ) -> list[BaseEvent]:
+        def render(envelope: Envelope) -> Sequence[Input] | None:
+            parts = render_envelope(envelope)
+            if parts is None or envelope.sender_id == participant_id:
+                return parts
+            others = self.voices - {self.called.get(envelope.sender_id, "")}
+            return [
+                TextInput(apart(p.content, others)) if isinstance(p, TextInput) else p
+                for p in parts
+            ]
+
         events = await self.inner.project(
             wal,
             participant_id=participant_id,
             channel=channel,
-            render_envelope=render_envelope,
+            render_envelope=render,
             name_for=lambda aid: self.called.get(aid, name_for(aid)),
         )
         return [ModelResponse(e) if type(e) is ModelMessage else e for e in events]

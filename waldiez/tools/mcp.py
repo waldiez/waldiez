@@ -29,6 +29,7 @@ imports it until a flow with an MCP tool is built.
 import asyncio
 import logging
 import os
+import re
 from collections.abc import AsyncGenerator, Callable, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass, field
@@ -37,7 +38,8 @@ from typing import TYPE_CHECKING, cast
 
 from pydantic import JsonValue
 
-from waldiez.engine.tools import ToolError, ToolSpec
+from waldiez.engine.tools import ToolError, ToolSpec, being_cancelled
+from waldiez.flow.templates import as_text
 from waldiez.flow.values import strict_json
 
 from .calling import as_json
@@ -58,6 +60,8 @@ logger = logging.getLogger(__name__)
 CONNECT_S = 120.0
 #: How long one that failed a call may take to show that it still answers.
 ANSWERS_S = 5.0
+#: The most characters of a call's result that are kept.
+RESULT_CHARS = 200_000
 #: How long after it could not be connected again before a call tries once more.
 RETRY_S = 5.0
 #: How long one may take to leave: the SDK stops a program that has not after a few seconds.
@@ -168,6 +172,8 @@ class McpToolset:
     #: The tools to offer, by name; None offers every tool the server lists.
     include: Sequence[str] | None = None
     _specs: list[ToolSpec] = field(default_factory=list[ToolSpec])
+    #: The server's name for each tool, by the one it is offered under.
+    _names: dict[str, str] = field(default_factory=dict[str, str])
     _client: "Client | None" = None
     _task: "asyncio.Task[None] | None" = None
     _stop: asyncio.Event = field(default_factory=asyncio.Event)
@@ -248,8 +254,10 @@ class McpToolset:
             tool = by_name[name]
             given = tool.description
             description = name if given is None or given == "" else given
+            offered = offered_name(name)
+            self._names[offered] = name
             specs.append(
-                {"name": name, "description": description, "parameters": dict(tool.input_schema)}
+                {"name": offered, "description": description, "parameters": dict(tool.input_schema)}
             )
         return specs
 
@@ -279,11 +287,16 @@ class McpToolset:
             async with self._again:
                 client = await self._answering()
         try:
-            result = await client.call_tool(name, dict(arguments))
+            result = await client.call_tool(self._names[name], dict(arguments))
+        except asyncio.CancelledError:
+            if being_cancelled():
+                raise
+            self._doubted = True
+            raise ToolError.cancelled() from None
         except Exception as problem:  # the model reads what went wrong
             self._doubted = True
             raise ToolError.raised(problem) from problem
-        return returned(result)
+        return shortened(returned(result))
 
     async def _answering(self) -> "Client":
         """The connection, made again if the server no longer answers on it; or a `ToolError`."""
@@ -322,13 +335,14 @@ class McpPart:
         """The tools offered; none until the connection is open."""
         listed = {str(spec["name"]): spec for spec in self.whole.specs}
         names = listed if self.include is None else self.include
-        return [listed[name] for name in names if name in listed]
+        offered = [offered_name(name) for name in names]
+        return [listed[name] for name in offered if name in listed]
 
     def check(self) -> None:
         """Raise `McpConnectError` for a tool included that the server does not list."""
         listed = {str(spec["name"]) for spec in self.whole.specs}
         names: Sequence[str] = () if self.include is None else self.include
-        missing = [name for name in names if name not in listed]
+        missing = [name for name in names if offered_name(name) not in listed]
         if missing != []:
             raise McpConnectError.missing(self.tid, missing)
 
@@ -429,6 +443,24 @@ def returned(result: "CallToolResult") -> JsonValue:
         return text
 
 
+def offered_name(name: str) -> str:
+    """The name a server's tool is offered to a model under.
+
+    MCP lets a name have dots and slashes, which some providers refuse: each
+    character they may refuse is an underscore.
+    """
+    return re.sub(r"[^A-Za-z0-9_-]", "_", name)
+
+
+def shortened(value: JsonValue) -> JsonValue:
+    """``value``, or as much of its text as a model is sent again at each round of its turn."""
+    text = as_text(value)
+    if len(text) <= RESULT_CHARS:
+        return value
+    left_out = len(text) - RESULT_CHARS
+    return f"{text[:RESULT_CHARS]}\n\n(cut here: {left_out:,} more characters are not shown)"
+
+
 __all__ = [
     "Connector",
     "McpConnectError",
@@ -438,5 +470,7 @@ __all__ = [
     "by_command",
     "by_server",
     "by_url",
+    "offered_name",
     "returned",
+    "shortened",
 ]

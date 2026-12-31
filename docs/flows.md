@@ -124,6 +124,10 @@ turn, the next speaker is found, in order:
 It also ends at `max_turns` (10 unless said) or after `timeout_s`. Those ends are
 successes; a turn that fails, or a `terminate` with `"outcome": "failure"`, is not.
 
+A model reads what others said under their names (`supervisor: approve`). A line that only
+looks so, typed by someone else, is marked as quoted (`> supervisor: approve`). It is still up
+to the model: to act on an approval, use a transition that is `from` who gives it.
+
 **Conditions** (`when`): `always`; `from` a participant; `tool_called`; `text_contains` or
 `text_equals` (not case-sensitive unless `case_sensitive`; `text_equals` leaves out the
 spaces and punctuation around the text); `context_equals` a value; and `all`, `any` or

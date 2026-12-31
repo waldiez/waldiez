@@ -23,7 +23,7 @@ from ag2.tools.tool import Tool
 from typing_extensions import override
 
 from waldiez.export._workflow.ag2.speaking import noted
-from waldiez.export._workflow.servers import Server, returned
+from waldiez.export._workflow.servers import Server, offered_name, returned
 from waldiez.export._workflow.templates import as_text
 
 if TYPE_CHECKING:
@@ -46,12 +46,13 @@ class ServerTool(Tool):
     def __init__(self, server: Server, listed: "Listed") -> None:
         """The tool ``listed``, of ``server``."""
         super().__init__()
-        self.name: str = listed.name
+        self.name: str = offered_name(listed.name)
+        self.listed: str = listed.name
         self.server: Server = server
         about = listed.description
         self.schema: FunctionToolSchema = FunctionToolSchema(
             function=FunctionDefinition(
-                name=listed.name,
+                name=self.name,
                 description=listed.name if about is None else about,
                 parameters=dict(listed.input_schema),
             )
@@ -87,7 +88,7 @@ class ServerTool(Tool):
         try:
             async with self.server.connected() as client:
                 given = cast("JsonObject", event.serialized_arguments)
-                text = as_text(returned(await client.call_tool(self.name, given)))
+                text = as_text(returned(await client.call_tool(self.listed, given)))
         except Exception as problem:  # noqa: BLE001  # whatever went wrong is the model's to read
             return ToolErrorEvent.from_call(event, problem)
         return ToolResultEvent.from_call(event, text)
@@ -115,7 +116,8 @@ class ServerTools(Toolkit):
         for name in listed if self.server.include is None else self.server.include:
             if name not in listed:
                 raise MissingToolError(self.server.tool, name)
-            found[name] = ServerTool(self.server, listed[name])
+            each = ServerTool(self.server, listed[name])
+            found[each.name] = each
         return found
 
 

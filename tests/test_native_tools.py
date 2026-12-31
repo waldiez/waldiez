@@ -27,7 +27,7 @@ from waldiez.engine.native import (
 )
 from waldiez.engine.runtime import TurnFailedError
 from waldiez.flow.model import Flow, JsonObject
-from waldiez.tools import FunctionTool, ToolError, Toolset
+from waldiez.tools import FunctionTool, Toolset
 
 USAGE = {"cost_usd": 0.25}
 #: How a provider wants a reply with tool calls back, as a marker the tests can find.
@@ -389,7 +389,7 @@ async def test_a_function_turn_calls_its_tool_on_the_last_message_by_default() -
     assert unsupported(flow) == []
 
 
-async def test_a_function_turn_renders_its_args_and_fails_the_run_when_its_tool_fails() -> None:
+async def test_a_function_turn_renders_its_args_and_fails_when_its_tool_fails() -> None:
     flow = function_flow({"text": "{input.text} and more"})
     req = SpeakRequest(
         "review", "counter", flow.participants["counter"], (), {"input": {"text": "a b c"}}
@@ -397,5 +397,5 @@ async def test_a_function_turn_renders_its_args_and_fails_the_run_when_its_tool_
     reply = await NativeRuntime(flow, Tooling([]), tools=TOOLS).speak(req)
     assert reply.value == len(["a", "b", "c", "and", "more"])
     broken = NativeRuntime(flow, Tooling([]), tools={"count": TOOLS["fails"]})
-    with pytest.raises(ToolError, match="ValueError: a b c and more"):
+    with pytest.raises(TurnFailedError, match="counter: ValueError: a b c and more"):
         _ = await broken.speak(req)

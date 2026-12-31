@@ -193,17 +193,17 @@ async def call(run: Run[M], talk: Talk[M], called: Call) -> End | None:
     return End(f"{cid}: {end.reason}", "failure") if end.outcome == "failure" else None
 
 
-def seen_by(pid: str, said: Sequence[Said]) -> list[dict[str, object]]:
+def seen_by(pid: str, said: Sequence[Said], voices: frozenset[str]) -> list[dict[str, object]]:
     """The conversation as participant ``pid``'s model reads it: its own turns, and the others'.
 
     Messages of one side in a row are one, and the last is never its own: some providers
-    take no other conversation.
+    take no other conversation. ``voices`` are the names of all who may speak (`Said.quoted`).
     """
     sides: list[tuple[str, list[str]]] = []
     for message in said:
         mine = message.by == pid
         words = message.text if message.text.strip() != "" else NO_REPLY
-        text = words if mine or message.name == "" else f"{message.name}: {words}"
+        text = words if mine else message.quoted(voices, words)
         role = "assistant" if mine else "user"
         if sides != [] and sides[-1][0] == role:
             sides[-1][1].append(text)

@@ -28,10 +28,10 @@ from pydantic import JsonValue
 from typing_extensions import override
 
 from waldiez.engine.native import Asker
-from waldiez.engine.native.runtime import ask_actor
+from waldiez.engine.native.runtime import ask_actor, call_function
 from waldiez.engine.tools import Toolset
 from waldiez.flow.model import AgentParticipant, FunctionParticipant
-from waldiez.flow.templates import as_text, render_object
+from waldiez.flow.templates import as_text
 
 from .graph import CALLED, EMPTY, VALUE
 from .models import EngineConfig, Seeing
@@ -74,8 +74,7 @@ class FunctionClient(LLMClient):
         """What the tool returned, as text; the value itself, and the tool, in its metadata."""
         config = self.config
         now = await config.seeing()
-        arguments = render_object(config.part.call_args, now.names)
-        value = await config.toolset.call(str(config.toolset.specs[0]["name"]), arguments)
+        value = await call_function(config.part, config.toolset, now.names)
         return await _answered(value, {CALLED: [config.part.tool]}, context)
 
 
@@ -123,9 +122,14 @@ class ActorClient(LLMClient):
 async def _answered(
     value: JsonValue, said: dict[str, object], context: ConversationContext
 ) -> ModelResponse:
-    """``value`` as the turn's reply: its text (an empty one as `EMPTY`), itself in ``said``."""
+    """``value`` as the turn's reply: its text (an empty one as `EMPTY`), itself in ``said``.
+
+    None is no words, as natively.
+    """
     text = as_text(value)
-    message = ModelMessage(text if text != "" else EMPTY, metadata={**said, VALUE: value})
+    message = ModelMessage(
+        text if text != "" else EMPTY, metadata={**said, VALUE: text if value is None else value}
+    )
     await context.send(message)
     return ModelResponse(message, usage=Usage())
 

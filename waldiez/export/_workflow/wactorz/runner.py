@@ -149,7 +149,7 @@ async def _turn(run: Run[Model], talk: Talk[Model], pid: str) -> Taken:
         return await without_model(run, talk, part)
     prompt = as_text(render(part.agent.prompt, talk.names()))
     exits = exits_of(talk, part)
-    reply = await part.agent.ask(seen_by(pid, talk.said), prompt=prompt, exits=exits)
+    reply = await part.agent.ask(seen_by(pid, talk.said, talk.voices), prompt=prompt, exits=exits)
     if reply.exit is None:
         return Taken(reply.value, reply.tools)
     return Taken.by_exit(reply.text, reply.tools, reply.exit)

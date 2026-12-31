@@ -16,6 +16,7 @@ from ag2.network.channel import ChannelMetadata
 from ag2.network.client.handlers import default_handler
 from ag2.network.envelope import Envelope
 from ag2.network.hub.listener import BaseHubListener
+from ag2.network.rule import InboxBlock, LimitsBlock, Rule
 from pydantic import JsonValue
 from typing_extensions import override
 
@@ -40,6 +41,14 @@ class Failed:
     problem: BaseException
 
 
+class TurnLostError(RuntimeError):
+    """A turn AG2 ended without a word: neither taken, nor reported as failed."""
+
+    def __init__(self, who: str) -> None:
+        """The error for a turn of ``who``."""
+        super().__init__(f"{who}'s turn was cut off: AG2 gave neither a reply nor an error")
+
+
 @dataclass(frozen=True)
 class Closed:
     """The channel closed, with AG2's reason."""
@@ -59,7 +68,14 @@ class Feed(BaseHubListener):
         """An empty feed, which the hub it is registered with fills."""
         super().__init__()
         self.items: asyncio.Queue[Envelope | Failed | Closed] = asyncio.Queue()
+        #: How many it was ever given.
+        self.count: int = 0
         self._cancelled: int = _cancellations()
+
+    def put(self, item: Envelope | Failed | Closed) -> None:
+        """One more of them."""
+        self.count += 1
+        self.items.put_nowait(item)
 
     async def next(self) -> Envelope | Failed | Closed:
         """The next of them, or the cancellation this task was sent and AG2 lost.
@@ -75,7 +91,7 @@ class Feed(BaseHubListener):
     @override
     async def on_envelope_posted(self, envelope: Envelope, metadata: ChannelMetadata) -> None:
         """An envelope the hub accepted."""
-        await self.items.put(envelope)
+        self.put(envelope)
 
     @override
     async def on_channel_event(
@@ -86,14 +102,14 @@ class Feed(BaseHubListener):
     ) -> None:
         """The channel closed (or expired: it is given no time to live, so it does not)."""
         if kind in {"closed", "expired"}:
-            await self.items.put(Closed(str(payload.get("reason", ""))))
+            self.put(Closed(str(payload.get("reason", ""))))
 
     @override
     async def on_turn_failed(
         self, channel_id: str, agent_id: str, envelope_id: str, exc: BaseException
     ) -> None:
         """A turn that raised."""
-        await self.items.put(Failed(exc))
+        self.put(Failed(exc))
 
 
 @dataclass(frozen=True)
@@ -154,6 +170,14 @@ class Run:
         _ = await asyncio.gather(*self.given, return_exceptions=True)
 
 
+def no_cap() -> Rule:
+    """AG2's rule for an agent, its inbox with no cap: ``max_turns`` is what ends a run.
+
+    An agent that never answers, as the start's, keeps in it all that is said.
+    """
+    return Rule(limits=LimitsBlock(inbox=InboxBlock(max_pending=0)))
+
+
 async def ignored(_envelope: Envelope) -> None:
     """The start's handler: it takes no turn after the first."""
 
@@ -175,6 +199,8 @@ __all__ = [
     "Failed",
     "Feed",
     "Run",
+    "TurnLostError",
     "bookkeeping",
     "ignored",
+    "no_cap",
 ]

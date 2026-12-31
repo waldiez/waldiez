@@ -15,6 +15,7 @@ import re
 from abc import ABC, abstractmethod
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from functools import lru_cache
 from typing import Generic, cast
 
 from pydantic import JsonValue
@@ -85,6 +86,13 @@ class Flow(ABC, Generic[M]):
         if problems != []:
             raise InputError(problems)
 
+    @property
+    def voices(self) -> frozenset[str]:
+        """The names of all who speak in it: its participants, and its conversations' results."""
+        named = {cid if c.name is None else c.name for cid, c in self.conversations.items()}
+        people = [p for c in self.conversations.values() for p in c.participants.values()]
+        return frozenset(named | {p.known_as for p in people})
+
     @abstractmethod
     async def take_turns(self, run: "Run[M]", talk: "Talk[M]") -> End:
         """The turns of ``talk``, until something ends it."""
@@ -104,10 +112,25 @@ class Said:
     #: The participant; "" for a message that is not a turn.
     by: str = ""
 
-    @property
-    def quoted(self) -> str:
-        """The message as someone else reads it."""
-        return self.text if self.name == "" else f"{self.name}: {self.text}"
+    def quoted(self, voices: frozenset[str], text: str | None = None) -> str:
+        """The message, or ``text`` for it, as others read it: no line of it reads as another's.
+
+        ``voices`` are the names of all who may speak.
+        """
+        said = apart(self.text if text is None else text, voices - {self.name})
+        return said if self.name == "" else f"{self.name}: {said}"
+
+
+@lru_cache(maxsize=256)
+def _opening(names: frozenset[str]) -> re.Pattern[str]:
+    any_name = "|".join(re.escape(name) for name in sorted(names))
+    return re.compile(rf"^(?=[^\w\n]*(?:{any_name})[^\w\n]*:)", re.IGNORECASE | re.MULTILINE)
+
+
+def apart(text: str, names: frozenset[str]) -> str:
+    """``text``, each line of it that begins as one of ``names`` speaking marked as quoted."""
+    known = frozenset(name for name in names if name.strip() != "")
+    return text if len(known) == 0 or ":" not in text else _opening(known).sub("> ", text)
 
 
 @dataclass
@@ -128,6 +151,8 @@ class Talk(Generic[M]):
     latest: dict[str, JsonValue] = field(default_factory=dict[str, JsonValue])
     #: The sub-conversation running now.
     inner: "Talk[M] | None" = None
+    #: The names of all who speak in the flow, sub-conversations too.
+    voices: frozenset[str] = frozenset()
 
     def names(self) -> Names:
         """What a template sees now."""
@@ -137,7 +162,7 @@ class Talk(Generic[M]):
 
     def transcript(self) -> str:
         """The whole conversation, as someone outside it reads it."""
-        return "\n\n".join(message.quoted for message in self.said)
+        return "\n\n".join(message.quoted(self.voices) for message in self.said)
 
 
 @dataclass(frozen=True)
@@ -232,6 +257,7 @@ class Run(Generic[M]):
         """
         conv = self.flow.conversations[cid]
         talk = Talk(cid, conv, 0 if within is None else within.depth + 1, base, dict(conv.context))
+        talk.voices = self.flow.voices
         opening = as_text(render(conv.message, talk.names())) if message is None else message
         talk.said.append(Said(opening))
         if within is not None:
@@ -320,7 +346,7 @@ class Run(Generic[M]):
 
     async def _asked(self, talk: Talk[M], who: Person, text: str, options: tuple[str, ...]) -> str:
         """What ``who`` answered; one who does not in time fails the turn."""
-        question = Question(text, options, talk.said[-1].quoted, who.timeout_s)
+        question = Question(text, options, talk.said[-1].quoted(talk.voices), who.timeout_s)
         try:
             return (await self.ask(question)).strip()
         except TimeoutError:

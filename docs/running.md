@@ -113,7 +113,9 @@ the native engine: the route, what each model is shown, the output and the cost.
 
 What it adds is LangGraph's own tools. With `LANGSMITH_TRACING=true` and a
 `LANGSMITH_API_KEY`, each run is traced in LangSmith, node by node: that sends LangSmith
-all that was said in it. Nothing is sent without them.
+all that was said in it. LangChain's older `LANGCHAIN_TRACING_V2=true` turns the same on, even
+beside `LANGSMITH_TRACING=false`: unset it, if another project left it set. With neither,
+nothing is sent.
 
 `waldiez export --engine langgraph --agent` writes an
 [agent for wactorz](#deploy-it-as-an-agent) that runs the flow on LangGraph; without

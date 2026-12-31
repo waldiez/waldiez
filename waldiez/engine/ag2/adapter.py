@@ -29,11 +29,18 @@ its last turn called, then ends.
 """
 
 import json
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, cast
 
-from ag2.events import BaseEvent, ModelMessage, ModelResponse, ToolCallEvent
+from ag2.events import (
+    BaseEvent,
+    Input,
+    ModelMessage,
+    ModelResponse,
+    TextInput,
+    ToolCallEvent,
+)
 from ag2.network import AdapterResult, WorkflowAdapter, WorkflowState
 from ag2.network.channel import ChannelMetadata
 from ag2.network.envelope import EV_PACKET, Envelope
@@ -49,6 +56,7 @@ from pydantic import JsonValue
 from typing_extensions import override
 
 from waldiez.engine.ends import EndedError
+from waldiez.engine.history import apart
 from waldiez.engine.tools import FINISH_TOOL, HANDOFF_TOOL
 from waldiez.flow.templates import Names, render_object, weighed
 
@@ -68,6 +76,8 @@ class Plan:
     names: Callable[[WorkflowState, Envelope], Names]
     #: Each agent's name in the flow, by its id: the hub may have it under another.
     called: Mapping[str, str]
+    #: Every name a transcript of the flow may give a speaker.
+    voices: frozenset[str] = frozenset()
     #: Each participant's agent id.
     ids: dict[str, str] = field(default_factory=dict[str, str])
     #: The context key each speaker ``writes`` its turn to.
@@ -94,9 +104,12 @@ class _KeptReplies:
     ``ModelResponse`` it was, it is sent, as natively.
     """
 
-    def __init__(self, inner: ViewPolicy, called: Mapping[str, str]) -> None:
+    def __init__(
+        self, inner: ViewPolicy, called: Mapping[str, str], voices: frozenset[str]
+    ) -> None:
         """AG2's ``inner`` view, its own replies kept, and the others' under their names."""
         self.inner: ViewPolicy = inner
+        self.voices: frozenset[str] = voices
         self.called: Mapping[str, str] = called
         self.name: str = "waldiez_kept_replies"
 
@@ -109,12 +122,26 @@ class _KeptReplies:
         render_envelope: EnvelopeRenderer,
         name_for: NameResolver = default_name_resolver,
     ) -> list[BaseEvent]:
-        """The inner view's events, each own reply a ``ModelResponse``."""
+        """The inner view's events, each own reply a ``ModelResponse``.
+
+        What others said is quoted as natively (`waldiez.engine.history.apart`).
+        """
+
+        def render(envelope: Envelope) -> Sequence[Input] | None:
+            parts = render_envelope(envelope)
+            if parts is None or envelope.sender_id == participant_id:
+                return parts
+            others = self.voices - {self.called.get(envelope.sender_id, "")}
+            return [
+                TextInput(apart(p.content, others)) if isinstance(p, TextInput) else p
+                for p in parts
+            ]
+
         events = await self.inner.project(
             wal,
             participant_id=participant_id,
             channel=channel,
-            render_envelope=render_envelope,
+            render_envelope=render,
             name_for=lambda aid: self.called.get(aid, name_for(aid)),
         )
         return [ModelResponse(e) if type(e) is ModelMessage else e for e in events]
@@ -223,7 +250,7 @@ class Adapter(WorkflowAdapter):
     @override
     def default_view_policy(self, metadata: ChannelMetadata, participant_id: str) -> ViewPolicy:
         """Every message, as on the other engines: AG2's default view drops the older ones."""
-        return _KeptReplies(NamedTranscript(), self.plan.called)
+        return _KeptReplies(NamedTranscript(), self.plan.called, self.plan.voices)
 
     @override
     def on_accepted(

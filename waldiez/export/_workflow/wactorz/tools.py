@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING, cast
 
-from pydantic import JsonValue, ValidationError
+from pydantic import JsonValue
 
 from waldiez.export._workflow.kept import KEPT
 from waldiez.export._workflow.parts import arguments, call, described
@@ -78,7 +78,10 @@ class MissingToolError(LookupError):
 
 async def _of_server(server: "Server", client: "Client") -> dict[str, Offered]:
     """The tools a connected ``server`` has, those the flow takes."""
-    from waldiez.export._workflow.servers import returned  # noqa: PLC0415  # there if one is used
+    from waldiez.export._workflow.servers import (  # noqa: PLC0415  # there if one is used
+        offered_name,
+        returned,
+    )
 
     listed = {each.name: each for each in (await client.list_tools()).tools}
     found: dict[str, Offered] = {}
@@ -94,23 +97,12 @@ async def _of_server(server: "Server", client: "Client") -> dict[str, Offered]:
                 return returned(await now.call_tool(name, dict(given)))
 
         spec: Spec = {
-            "name": name,
+            "name": offered_name(name),
             "description": name if about is None else about,
             "parameters": dict(listed[name].input_schema),
         }
-        found[name] = Offered(server.tool, spec, call_it)
+        found[offered_name(name)] = Offered(server.tool, spec, call_it)
     return found
 
 
-def failure(problem: Exception) -> str:
-    """What a model is told of a call that failed."""
-    if not isinstance(problem, ValidationError):
-        return f"{type(problem).__name__}: {problem}"
-    wrong = [
-        f"{'.'.join(str(part) for part in error['loc'])}: {error['msg']}"
-        for error in problem.errors(include_url=False, include_input=False)
-    ]
-    return f"the arguments do not fit: {'; '.join(wrong)}"
-
-
-__all__ = ["MissingToolError", "Offered", "Tool", "failure", "offered", "tool"]
+__all__ = ["MissingToolError", "Offered", "Tool", "offered", "tool"]

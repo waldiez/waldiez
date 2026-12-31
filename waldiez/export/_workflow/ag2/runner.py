@@ -23,6 +23,7 @@ from ag2.network.channel import ChannelMetadata
 from ag2.network.client.handlers import default_handler
 from ag2.network.envelope import EV_PACKET, EV_TEXT, Envelope
 from ag2.network.hub.listener import BaseHubListener
+from ag2.network.rule import InboxBlock, LimitsBlock, Rule
 from ag2.network.transitions import TransitionGraph, TransitionTarget
 from typing_extensions import override
 
@@ -76,7 +77,9 @@ class Flow(runs.Flow[ModelConfig]):
     async def take_turns(self, run: Run[ModelConfig], talk: Talk[ModelConfig]) -> End:
         """The conversation on a hub and a channel of its own."""
         conv = self.conversations[talk.cid]
-        return await _Channel(self, run, talk, conv, Plan(conv.participants, talk.base)).go()
+        return await _Channel(
+            self, run, talk, conv, Plan(conv.participants, talk.base, talk.voices)
+        ).go()
 
     @override
     async def complete(self, model: ModelConfig, prompt: str, text: str) -> str:
@@ -96,7 +99,13 @@ class _Feed(BaseHubListener):
     def __init__(self) -> None:
         super().__init__()
         self.items: asyncio.Queue[Envelope | End | BaseException] = asyncio.Queue()
+        #: How many it was ever given.
+        self.count: int = 0
         self._cancelled: int = _cancellations()
+
+    def put(self, item: Envelope | End | BaseException) -> None:
+        self.count += 1
+        self.items.put_nowait(item)
 
     async def next(self) -> Envelope | End | BaseException:
         """The next of them, or the cancellation this task was sent and AG2 lost.
@@ -111,20 +120,20 @@ class _Feed(BaseHubListener):
 
     @override
     async def on_envelope_posted(self, envelope: Envelope, metadata: ChannelMetadata) -> None:
-        await self.items.put(envelope)
+        self.put(envelope)
 
     @override
     async def on_channel_event(
         self, channel_id: str, kind: str, payload: dict[str, object]
     ) -> None:
         if kind == "closed":
-            await self.items.put(read_end(str(payload["reason"])))
+            self.put(read_end(str(payload["reason"])))
 
     @override
     async def on_turn_failed(
         self, channel_id: str, agent_id: str, envelope_id: str, exc: BaseException
     ) -> None:
-        await self.items.put(exc)
+        self.put(exc)
 
 
 class _Seat(Agent):
@@ -208,7 +217,8 @@ class _Channel:
         called = agent.name
         while agent.name in {each.agent.name for each in self.clients.values()}:
             agent.name += "_"
-        joined = await client.register(agent, attach_plugin=False)
+        no_cap = Rule(limits=LimitsBlock(inbox=InboxBlock(max_pending=0)))  # max_turns is the cap
+        joined = await client.register(agent, rule=no_cap, attach_plugin=False)
         self.plan.called[joined.agent_id] = called
 
         async def handle(envelope: Envelope) -> None:
@@ -243,7 +253,7 @@ class _Channel:
             elif self.run.used_up:
                 return End("max_run_turns", "failure")
             else:
-                await self._give(adapter, following, item)
+                await self._give(adapter, feed, following, item)
 
     async def _taken(self, packet: Envelope) -> None:
         """A packet accepted: a participant's turn, or a sub-conversation's result."""
@@ -254,7 +264,7 @@ class _Channel:
             name = self.plan.called[packet.sender_id]
             self.talk.said.append(Said(turn_text(packet), name))
 
-    async def _give(self, adapter: Adapter, aid: str, trigger: Envelope) -> None:
+    async def _give(self, adapter: Adapter, feed: _Feed, aid: str, trigger: Envelope) -> None:
         """Agent ``aid``'s turn, on the envelope that made it the next.
 
         Left to itself an AG2 agent answers any envelope that reaches it once it is
@@ -268,7 +278,14 @@ class _Channel:
             task = asyncio.create_task(default_handler(trigger, self.clients[aid]))
             TURN.reset(token)
             self.given.add(task)
-            task.add_done_callback(self.given.discard)
+            told = feed.count
+
+            def over(task: asyncio.Task[None]) -> None:
+                self.given.discard(task)
+                if feed.count == told:  # cancelled from within: nothing more would come of it
+                    feed.put(RuntimeError(f"{part.known_as}'s turn was cut off"))
+
+            task.add_done_callback(over)
             return
         if isinstance(part, Worker):
             value = await part.work(self.talk.names(), self.talk.said[-1].text)

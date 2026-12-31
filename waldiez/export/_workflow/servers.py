@@ -8,6 +8,7 @@ started by a command is started each time, and keeps nothing between calls.
 
 import asyncio
 import os
+import re
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -20,11 +21,14 @@ from pydantic import JsonValue
 
 from .kept import KEPT
 from .parts import read_json
+from .templates import as_text
 
 #: Where a command is started: the flow's folder.
 FOLDER = Path(__file__).resolve().parent.parent
 #: How long a server has to answer, after a call that broke, before it is connected to again.
 ANSWERS_S = 5.0
+#: The most characters of a tool's result that are kept.
+RESULT_CHARS = 200_000
 
 
 class ServerError(RuntimeError):
@@ -138,11 +142,25 @@ def returned(result: CallToolResult) -> JsonValue:
     structured = cast("JsonValue", cast("object", result.structured_content))
     says = any(isinstance(block, TextContent) for block in result.content)
     if result.content == [] or (structured is not None and not says):
-        return structured
+        return shortened(structured)
     try:
-        return read_json(text)
+        return shortened(read_json(text))
     except ValueError:
-        return text
+        return shortened(text)
 
 
-__all__ = ["FOLDER", "Server", "ServerError", "returned"]
+def offered_name(name: str) -> str:
+    """The name a server's tool is offered under: some models refuse the dots MCP allows."""
+    return re.sub(r"[^A-Za-z0-9_-]", "_", name)
+
+
+def shortened(value: JsonValue) -> JsonValue:
+    """``value``, or as much of its text as a model is sent again at each round of its turn."""
+    text = as_text(value)
+    if len(text) <= RESULT_CHARS:
+        return value
+    left_out = len(text) - RESULT_CHARS
+    return f"{text[:RESULT_CHARS]}\n\n(cut here: {left_out:,} more characters are not shown)"
+
+
+__all__ = ["FOLDER", "Server", "ServerError", "offered_name", "returned"]

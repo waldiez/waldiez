@@ -84,7 +84,7 @@ def said_last(history: tuple[Entry, ...], labels: Labels) -> str:
     if history == ():
         return ""
     entry = history[-1]
-    return entry.text if entry.kind == "start" else f"{labels.speaker(entry)}: {entry.text}"
+    return labels.quoted(entry, entry.text)
 
 
 def person_question(

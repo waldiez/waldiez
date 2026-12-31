@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from functools import partial
 from typing import Generic, Literal, TypeVar, cast
 
-from pydantic import ConfigDict, JsonValue, TypeAdapter, validate_call
+from pydantic import ConfigDict, JsonValue, TypeAdapter, ValidationError, validate_call
 from pydantic_core import to_jsonable_python
 from typing_extensions import override
 
@@ -61,6 +61,11 @@ class TurnFailedError(Exception):
     def still_calling(cls, who: str, rounds: int) -> "TurnFailedError":
         """A model that goes on calling tools, and never says anything."""
         return cls(f"{who} was still calling tools at its {rounds}th reply, and gave no answer")
+
+    @classmethod
+    def tool_failed(cls, who: str, why: str) -> "TurnFailedError":
+        """A step whose function failed."""
+        return cls(f"{who}: {why}")
 
     @classmethod
     def bad_pick(cls, who: str, among: Sequence[str]) -> "TurnFailedError":
@@ -192,8 +197,14 @@ class Step(Worker):
 
     @override
     async def work(self, names: Names, said: str, among: Sequence[str] = ()) -> JsonValue:
-        """What the function returns."""
-        return await call(self.function, render_object(self.args, names))
+        """What the function returns; one that fails fails the turn."""
+        given = render_object(self.args, names)
+        try:
+            return await call(self.function, given)
+        except Exception as problem:
+            if type(problem).__module__.startswith("langgraph."):  # its own: a person is asked
+                raise
+            raise TurnFailedError.tool_failed(self.name, failure(problem)) from problem
 
 
 async def call(function: Callable[..., object], given: Mapping[str, object]) -> JsonValue:
@@ -206,6 +217,17 @@ async def call(function: Callable[..., object], given: Mapping[str, object]) -> 
     if inspect.isawaitable(result):
         result = cast("object", await result)
     return in_json(result)
+
+
+def failure(problem: Exception) -> str:
+    """What is said of a call that failed."""
+    if not isinstance(problem, ValidationError):
+        return f"{type(problem).__name__}: {problem}"
+    wrong = [
+        f"{'.'.join(str(part) for part in error['loc'])}: {error['msg']}"
+        for error in problem.errors(include_url=False, include_input=False)
+    ]
+    return f"the arguments do not fit: {'; '.join(wrong)}"
 
 
 def held_to_its_types(function: Callable[..., object]) -> Callable[..., object]:

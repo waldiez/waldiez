@@ -313,7 +313,8 @@ async def _turn(run: Run[Model], talk: Talk[Model], pid: str) -> Taken:
     part = talk.conversation.participants[pid]
     if not isinstance(part, Speaker):
         return await without_model(run, talk, part)
-    return await part.speak(seen_by(pid, talk.said), talk.names(), exits_of(talk, part))
+    said = seen_by(pid, talk.said, talk.voices)
+    return await part.speak(said, talk.names(), exits_of(talk, part))
 
 
 __all__ = ["Flow", "by_interrupt", "graph_of"]

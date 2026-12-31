@@ -244,7 +244,7 @@ def _env_example(folder: Folder, engine: EngineName) -> str:
         lines += [
             "",
             "# Under `langgraph dev`, whether its runs are traced in LangSmith, which is sent",
-            "# all that is said in them.",
+            "# all that is said in them. An older LANGCHAIN_TRACING_V2=true would win over it.",
             "LANGSMITH_TRACING=false",
         ]
     return "\n".join(lines + need_lines(folder.needs)) + "\n"

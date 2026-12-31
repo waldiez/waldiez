@@ -14,7 +14,6 @@ import waldiez
 from scripts import notebooks
 from waldiez.engine.engines import EngineName
 from waldiez.engine.native import Question
-from waldiez.engine.tools import ToolError
 from waldiez.export import export
 from waldiez.flow import load
 from waldiez.flow.model import AgentParticipant
@@ -26,9 +25,8 @@ FLOWS = sorted(notebooks.EXAMPLES.glob("*/*.waldiez"))
 CANNOT_GO_ON = {
     "currency-chart": "there are no exchange rates",
     "morning-paper": "there is no news to write from",
+    "react-search": "Search: ",  # a step of the flow, which fails with no network (or key)
 }
-#: Where a search the model asks for is a step of the flow, which fails with no network (or key).
-SEARCHES = {"react-search"}
 
 
 def test_every_example_is_in_a_folder_of_its_own_with_a_readme() -> None:
@@ -102,10 +100,6 @@ async def test_an_example_runs_to_its_end(flow: Path, monkeypatch: pytest.Monkey
     if any(isinstance(part, AgentParticipant) for part in loaded.participants.values()):
         with pytest.raises(LocalRunError, match="--wactorz"):
             _ = await waldiez.run(flow, given, llm="fake", show=False)
-        return
-    if flow.parent.name in SEARCHES:
-        with pytest.raises(ToolError):
-            _ = await waldiez.run(flow, given, llm="fake", show=False, ask=person)
         return
     outcome = await waldiez.run(flow, given, llm="fake", show=False, ask=person)
     ended = CANNOT_GO_ON.get(flow.parent.name)

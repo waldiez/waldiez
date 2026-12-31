@@ -14,7 +14,7 @@ carries what it cost (a turn, a pick, a summary, and a turn that failed), so
 the run's events can say all of it.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal, Protocol, runtime_checkable
 
 from pydantic import JsonValue
@@ -138,6 +138,11 @@ class TurnFailedError(Exception):
         return cls(why, cost_usd=cost_usd)
 
     @classmethod
+    def tool_failed(cls, who: str, problem: Exception) -> "TurnFailedError":
+        """A `function` participant whose tool failed."""
+        return cls(f"{who}: {problem}")
+
+    @classmethod
     def actor_silent(cls, who: str, actor: str) -> "TurnFailedError":
         """An actor that did not answer in time."""
         return cls(f"{who}: {actor!r} did not answer in time")
@@ -155,6 +160,8 @@ class TimedOut:
     conversation: str
     depth: int
     summary: bool = False
+    #: What had been paid for the answer it cut off.
+    cost_usd: float = field(default=0.0, compare=False)
 
 
 class KeptTimeoutError(Exception):
@@ -182,6 +189,15 @@ class KeepsTimeouts(Protocol):
         ...
 
 
+@runtime_checkable
+class CountsUnanswered(Protocol):
+    """A runtime that knows what it paid for an answer it was stopped from giving."""
+
+    def take_unanswered(self) -> float:
+        """What was paid for it since the last take."""
+        ...
+
+
 class Runtime(Protocol):
     """Makes turns, choices and summaries for the routing core."""
 
@@ -200,6 +216,7 @@ class Runtime(Protocol):
 
 __all__ = [
     "ChooseRequest",
+    "CountsUnanswered",
     "Entry",
     "EntryKind",
     "KeepsTimeouts",

@@ -36,6 +36,7 @@ from waldiez.flow.model import JsonObject
 
 from .runtime import (
     ChooseRequest,
+    CountsUnanswered,
     KeptTimeoutError,
     Picked,
     Reply,
@@ -99,6 +100,7 @@ class Journal:
             str(kept.get("conversation")),
             depth if isinstance(depth, int) else 0,
             summary=kept.get("summary") is True,
+            cost_usd=_cost_of(kept),
         )
 
     def pass_timeout(self) -> None:
@@ -112,7 +114,10 @@ class Journal:
         than it first ended: what was kept after it is not what happens now.
         """
         del self.entries[self.replayed :]
-        self.entries.append({TIMEOUT: cast("JsonObject", asdict(timed_out))})
+        kept = cast("JsonObject", asdict(timed_out))
+        if timed_out.cost_usd == 0:
+            del kept["cost_usd"]
+        self.entries.append({TIMEOUT: kept})
         self.replayed = len(self.entries)
 
     def keep(self, asked: Ask, answer: JsonValue) -> None:
@@ -266,6 +271,10 @@ class JournalRuntime:
         """Keep that this ran out, at this step."""
         self.journal.keep_timeout(timed_out)
         self.saved()
+
+    def take_unanswered(self) -> float:
+        """What ``inner`` paid for an answer it was stopped from giving."""
+        return self.inner.take_unanswered() if isinstance(self.inner, CountsUnanswered) else 0.0
 
     def timed_out_here(self, timed_out: TimedOut) -> bool:
         """Whether this is what the journal has next; if so, it is passed."""

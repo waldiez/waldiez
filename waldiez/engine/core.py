@@ -31,7 +31,7 @@ each one and routing it: LangGraph's does (`waldiez.engine.langgraph`).
 import asyncio
 import dataclasses
 import random
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import NoReturn
 
 from pydantic import JsonValue
@@ -80,6 +80,7 @@ from .ends import EndedError
 from .events import DoneEvent, EndEvent, Event, Listener, SpeakingEvent, TurnEvent
 from .runtime import (
     ChooseRequest,
+    CountsUnanswered,
     Entry,
     KeepsTimeouts,
     KeptTimeoutError,
@@ -149,6 +150,14 @@ class Run:
     why: str = "start"
     #: Its ``timeout_s`` deadline while it runs, which a pause moves on.
     deadline: asyncio.Timeout | None = None
+
+    @property
+    def innermost(self) -> "Run":
+        """The conversation that is taking turns: this one, or the one it waits on at the last."""
+        run = self
+        while run.inner is not None:
+            run = run.inner
+        return run
 
     def take_spent(self) -> float:
         """What it spent since its last event, which the next event reports."""
@@ -275,10 +284,11 @@ class Engine:
         except TimeoutError:
             if not deadline.expired():
                 raise
-            self._keep_timeout(timed_out)
+            self._keep_timeout(run, timed_out)
         except KeptTimeoutError as kept:
             if kept.timed_out != timed_out:
                 raise
+            run.spent += kept.timed_out.cost_usd
         return "", EndedError.summary_timeout()
 
     async def _until_ended(self, run: Run) -> EndedError:
@@ -298,17 +308,22 @@ class Engine:
         except TimeoutError:
             if not deadline.expired():  # a turn's, not the conversation's own
                 raise
-            self._keep_timeout(timed_out)
+            self._keep_timeout(run, timed_out)
         except KeptTimeoutError as kept:
             if kept.timed_out != timed_out:  # an outer conversation's, which cut this one off
                 raise
+            run.innermost.spent += kept.timed_out.cost_usd
         finally:
             run.deadline = None
         return EndedError.timeout()
 
-    def _keep_timeout(self, timed_out: TimedOut) -> None:
-        if isinstance(self.runtime, KeepsTimeouts):
-            self.runtime.keep_timeout(timed_out)
+    def _keep_timeout(self, run: Run, timed_out: TimedOut) -> None:
+        """Keep that it ran out, and what was paid for the answer it cut off."""
+        runtime = self.runtime
+        paid = runtime.take_unanswered() if isinstance(runtime, CountsUnanswered) else 0.0
+        run.innermost.spent += paid
+        if isinstance(runtime, KeepsTimeouts):
+            runtime.keep_timeout(replace(timed_out, cost_usd=paid))
 
     async def _loop(self, run: Run) -> NoReturn:
         """Its turns, each passed to the next speaker, until one ends it."""

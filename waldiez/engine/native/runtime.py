@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 """The native runtime itself: each kind of turn, choice and summary."""
 
+import asyncio
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Awaitable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cached_property
-from typing import cast
+from typing import TypeVar, cast
 
 from pydantic import JsonValue
 
@@ -46,6 +47,8 @@ from .support import (
     own_options,
     person_options,
 )
+
+T = TypeVar("T")
 
 #: How many replies one turn may ask of its model when it calls tools. Each
 #: round answers the calls of the one before; a turn whose model is still
@@ -91,9 +94,35 @@ class NativeRuntime:
     operator: Operator | None = None
     #: Asks an `agent` participant's actor; None refuses such turns.
     asker: Asker | None = None
+    #: What the answer being given has cost so far; what one that was cut off did.
+    _paid: float = field(default=0.0, init=False)
+    _unanswered: float = field(default=0.0, init=False)
 
     async def speak(self, request: SpeakRequest) -> Reply:
         """One participant's turn."""
+        return await self._answer(self._turn(request))
+
+    def take_unanswered(self) -> float:
+        """What was paid for an answer that was cut off, once."""
+        paid, self._unanswered = self._unanswered, 0.0
+        return paid
+
+    async def _answer(self, answer: Awaitable[T]) -> T:
+        """``answer``; what it had cost is kept if it is cut off."""
+        self._paid = 0.0
+        try:
+            return await answer
+        except asyncio.CancelledError:
+            self._unanswered = self._paid
+            raise
+
+    def _cost(self, usage: Mapping[str, object]) -> float:
+        """What a model call cost, counted towards the answer being given."""
+        cost = usage_cost(usage)
+        self._paid += cost
+        return cost
+
+    async def _turn(self, request: SpeakRequest) -> Reply:
         part = request.participant
         if isinstance(part, FunctionParticipant):
             return await self._function(part, request)
@@ -169,7 +198,7 @@ class NativeRuntime:
                 {"role": str(m["role"]), "content": str(m["content"])} for m in messages
             ]
             text, usage = await ask.completer.complete(said, ask.system, **ask.params)
-            return Reply(text=text, cost_usd=usage_cost(usage))
+            return Reply(text=text, cost_usd=self._cost(usage))
         return await self._with_tools(ask, messages)
 
     async def _function(self, part: FunctionParticipant, request: SpeakRequest) -> Reply:
@@ -179,9 +208,7 @@ class NativeRuntime:
 
     async def _call_function(self, part: FunctionParticipant, names: Names) -> JsonValue:
         """A `function` participant's tool, called once with its args rendered on ``names``."""
-        toolset = self._toolset(part.tool)
-        args = render_object(part.call_args, names)
-        return await toolset.call(str(toolset.specs[0]["name"]), args)
+        return await call_function(part, self._toolset(part.tool), names)
 
     async def _human(self, part: HumanParticipant, request: SpeakRequest) -> Reply:
         """A `human` participant's turn: a question, answered with an option or in words."""
@@ -234,7 +261,7 @@ class NativeRuntime:
             reply = await ask.completer.complete_with_tools(
                 messages, ask.tools, ask.system, **ask.params
             )
-            cost += usage_cost(reply.usage)
+            cost += self._cost(reply.usage)
             text = reply.content
             if len(reply.tool_calls) == 0:
                 return Reply(text=text, cost_usd=cost, tools=turn.called())
@@ -264,6 +291,9 @@ class NativeRuntime:
 
     async def choose(self, request: ChooseRequest) -> Picked:
         """The next speaker, picked by a model or a participant (the core checks the pick)."""
+        return await self._answer(self._pick(request))
+
+    async def _pick(self, request: ChooseRequest) -> Picked:
         by = request.by
         if isinstance(by, ByModel):
             return await self._model_pick(by.model, [], request)
@@ -290,7 +320,7 @@ class NativeRuntime:
             text, usage = await completer.complete(
                 [{"role": "user", "content": content + again}], system, **params
             )
-            cost += usage_cost(usage)
+            cost += self._cost(usage)
             pick = picked(text, request.among, self.labels)
             if pick in request.among:
                 break
@@ -310,6 +340,9 @@ class NativeRuntime:
 
     async def summarize(self, request: SummaryRequest) -> Written:
         """A conversation's result, written by a model from its transcript."""
+        return await self._answer(self._written(request))
+
+    async def _written(self, request: SummaryRequest) -> Written:
         summary = request.summary
         prompt = DEFAULT_SUMMARY_PROMPT if summary.prompt is None else summary.prompt
         system = as_text(render(prompt, request.names))
@@ -318,7 +351,7 @@ class NativeRuntime:
         text, usage = await completer.complete(
             [{"role": "user", "content": content}], system, **params
         )
-        return Written(text, usage_cost(usage))
+        return Written(text, self._cost(usage))
 
     def model(self, model_id: str | None) -> tuple[Completer, dict[str, float]]:
         """The provider and call parameters for a model id (None: the flow's default)."""
@@ -333,6 +366,18 @@ class NativeRuntime:
 def _last_text(history: tuple[Entry, ...]) -> str:
     """The text of the last message, or nothing before the first."""
     return history[-1].text if history != () else ""
+
+
+async def call_function(part: FunctionParticipant, toolset: Toolset, names: Names) -> JsonValue:
+    """What ``part``'s tool returns for its args, rendered on ``names``.
+
+    One that fails fails the turn (`TurnFailedError`).
+    """
+    args = render_object(part.call_args, names)
+    try:
+        return await toolset.call(str(toolset.specs[0]["name"]), args)
+    except ToolError as problem:
+        raise TurnFailedError.tool_failed(part.name, problem) from problem
 
 
 async def ask_actor(asker: Asker | None, part: AgentParticipant, payload: JsonValue) -> JsonValue:

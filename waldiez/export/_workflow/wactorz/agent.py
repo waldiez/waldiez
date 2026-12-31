@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, cast
 
 from pydantic import JsonValue
 
-from waldiez.export._workflow.parts import JsonObject, TurnFailedError
+from waldiez.export._workflow.parts import JsonObject, TurnFailedError, failure
 from waldiez.export._workflow.replies import (
     MAX_TOOL_ROUNDS,
     NO_REPLY,
@@ -25,7 +25,7 @@ from waldiez.export._workflow.replies import (
 from waldiez.export._workflow.routing import Exit
 from waldiez.export._workflow.templates import as_text
 from waldiez.export._workflow.wactorz.models import Message, Model, Spec, cost
-from waldiez.export._workflow.wactorz.tools import Offered, Tool, failure, offered
+from waldiez.export._workflow.wactorz.tools import Offered, Tool, offered
 
 if TYPE_CHECKING:
     from wactorz.agents.llm.base import ToolCall

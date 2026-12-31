@@ -83,6 +83,10 @@ class Turn:
     finish: bool = False
     #: What the model said in its latest reply: what a turn that hands off says.
     said: str = ""
+    #: What the model was told of its replies that did not match: each after so many events.
+    corrections: list[tuple[int, list[BaseEvent]]] = field(
+        default_factory=list[tuple[int, list[BaseEvent]]]
+    )
     #: The tools it called, by the flow's names for them.
     called: list[str] = field(default_factory=list[str])
     #: Held by the tool being called: AG2 calls those of one reply all at once.
@@ -166,11 +170,12 @@ class InTurn(BaseMiddleware):
         self, call_next: LLMCall, events: Sequence[BaseEvent], context: Context
     ) -> ModelResponse:
         """The model's reply, asked for again while it does not match the schema."""
-        rounds = sum(isinstance(e, ToolResultsEvent) for e in events)
+        told = TURN.get().corrections
         schema = reply_schema(self.agent)
-        retries = 0
         while True:
-            response = await call_next(events, context)
+            response = await call_next(_corrected(events, told), context)
+            since = told[-1][0] if told != [] else 0
+            rounds = sum(isinstance(e, ToolResultsEvent) for e in events[since:])
             text = "" if response.content is None else response.content
             TURN.get().said = text
             if len(response.tool_calls) > 0:
@@ -186,11 +191,22 @@ class InTurn(BaseMiddleware):
             value, problems = read_reply(schema, text)
             if problems == []:
                 return _saying(json.dumps(value, ensure_ascii=False), response)
-            if retries == REPLY_RETRIES:
+            if len(told) == REPLY_RETRIES:
                 raise mismatch(self.agent.name, problems)
-            retries += 1
             said = _saying(text if text.strip() != "" else NO_REPLY, response)
-            events = [*events, said, ModelRequest([TextInput(again(problems))])]
+            told.append((len(events), [said, ModelRequest([TextInput(again(problems))])]))
+
+
+def _corrected(
+    events: Sequence[BaseEvent], told: Sequence[tuple[int, list[BaseEvent]]]
+) -> list[BaseEvent]:
+    """The turn's ``events``, each correction the model was ``told`` where it was made."""
+    whole: list[BaseEvent] = []
+    since = 0
+    for until, correction in told:
+        whole += [*events[since:until], *correction]
+        since = until
+    return [*whole, *events[since:]]
 
 
 def reply_schema(agent: Agent) -> JsonObject | None:

@@ -7,6 +7,7 @@ is found or connected. The names `ENGINE_TOOL_NAMES` are the engine's own
 (handing off, finishing), which no tool offered beside them may take.
 """
 
+import asyncio
 from collections.abc import Mapping
 from typing import Protocol
 
@@ -46,10 +47,21 @@ class ToolError(Exception):
         return cls(f"{type(problem).__name__}: {problem}")
 
     @classmethod
+    def cancelled(cls) -> "ToolError":
+        """The error for a tool that was cancelled from within, the run going on."""
+        return cls("it was cancelled before it returned")
+
+    @classmethod
     def not_json(cls, value: object) -> "ToolError":
         """The error for a return value that is not JSON."""
         kind = type(value).__name__
         return cls(f"it returned a {kind} that is not JSON (as bytes, NaN and Infinity are not)")
+
+
+def being_cancelled() -> bool:
+    """Whether the task running now was itself cancelled, not only something it waited for."""
+    task = asyncio.current_task()
+    return task is not None and task.cancelling() > 0
 
 
 class Toolset(Protocol):
@@ -72,4 +84,5 @@ __all__ = [
     "ToolError",
     "ToolSpec",
     "Toolset",
+    "being_cancelled",
 ]
