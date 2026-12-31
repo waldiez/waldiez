@@ -30,7 +30,7 @@ async def test_a_run_cut_off_is_resumed_and_asks_nobody_twice() -> None:
     answer(1, "APPROVED")
     second = on("langgraph")
     second.persist(RUNS_KEY, kept)
-    assert second.resume_runs() == [run_id]
+    assert await second.resume_runs() == [run_id]
     _ = await asyncio.gather(*second.detached)
     assert len(Operated.book) == 1
     assert ("drafts/reviewed", {"id": "d-1", "text": "v1"}) in Published.sent

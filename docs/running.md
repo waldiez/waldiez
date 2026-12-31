@@ -238,10 +238,15 @@ to be the one for 0.8: `waldiez-jupyter` 0.7 brings waldiez 0.7 back.
 On wactorz, a flow is an agent: it starts a run for each message on the topics it
 `subscribes` to, publishes each run's output, takes tasks, and is listed, followed and
 answered on the dashboard. A run that was going when its agent stopped, or that waits on a
-person, goes on when the agent starts again (unless its flow was changed): turns already
-taken are not taken again, and the person is not asked twice. The turn it was in the middle of
-is taken again from its beginning, the tools it had called included. There are three ways to
-get a flow there.
+person, goes on when the agent starts again: turns already taken are not taken again, and the
+person is not asked twice. The turn it was in the middle of is taken again from its beginning,
+the tools it had called included: give a tool that orders or pays something to know a repeated
+call by. This holds after a crash too, as each turn is on the disk before the next. A run is
+told as stopped instead when its flow was changed (moving its boxes, or its description,
+changes nothing), and when another flow asked for it, as that one goes on and asks again.
+
+A message that is JSON is the run's input; one that is text is `{"text": ...}`, as with `-i`.
+There are three ways to get a flow there.
 
 ### Try it: `--wactorz`
 
@@ -249,12 +254,13 @@ get a flow there.
 waldiez run examples/reflection/reflection.waldiez --wactorz --llm fake -i "A post about bees."
 ```
 
-exports the flow, starts a wactorz for the run with the flow's agent in it, runs it there,
-and follows it in the terminal (`--step` steps it through wactorz). That wactorz is a
-guest on your MQTT broker: it needs the broker's address (`MQTT_HOST`, `MQTT_PORT`, and
-TLS settings if it uses TLS), writes none of its files, and keeps its topics under a
-namespace of its own. A flow whose `agent` participants ask actors needs those actors
-running on that wactorz.
+exports the flow, starts a wactorz for the run with the flow's agent in it, runs it there, and
+follows it in the terminal (`--step` steps it through wactorz). That wactorz is a guest on your
+MQTT broker: it needs the broker's address (`MQTT_HOST`, `MQTT_PORT`, and TLS settings if it
+uses TLS), writes none of its files, and keeps its topics under a namespace of its own. It is
+one run: the flow's schedule and its topics (`subscribes`, `publishes`) are left out, so the
+agent deployed beside it is not disturbed. A flow whose `agent` participants ask actors needs
+those actors running on that wactorz.
 
 ### Deploy it as an agent
 

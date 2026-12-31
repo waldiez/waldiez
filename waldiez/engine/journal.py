@@ -26,7 +26,7 @@ conversation still open counts again from the resume), and anything a tool did, 
 not done again: its result is in the journal.
 """
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import asdict, dataclass, field
 from typing import Literal, cast
 
@@ -204,6 +204,10 @@ def replay(journal: Journal) -> "JournalRuntime":
     return JournalRuntime(_Ended(journal), journal)
 
 
+async def _at_once() -> None:
+    """Nothing to wait for: what is saved is kept as it is saved."""
+
+
 @dataclass
 class JournalRuntime:
     """A runtime that answers from ``journal`` while it can, then from ``inner``, keeping each."""
@@ -212,6 +216,8 @@ class JournalRuntime:
     journal: Journal
     #: Called after each new answer is kept, to save the journal.
     saved: Callable[[], None] = lambda: None
+    #: Awaited then, before the run goes on: once it is over, the answer outlives a crash.
+    settled: Callable[[], Awaitable[None]] = _at_once
 
     @property
     def replaying(self) -> bool:
@@ -225,9 +231,9 @@ class JournalRuntime:
         try:
             reply = await self.inner.speak(request)
         except TurnFailedError as failed:
-            self._keep_failed("speak", failed)
+            await self._keep_failed("speak", failed)
             raise
-        self._keep("speak", reply_json(reply))
+        await self._keep("speak", reply_json(reply))
         return reply
 
     async def choose(self, request: ChooseRequest) -> Picked:
@@ -238,9 +244,9 @@ class JournalRuntime:
         try:
             picked = await self.inner.choose(request)
         except TurnFailedError as failed:
-            self._keep_failed("choose", failed)
+            await self._keep_failed("choose", failed)
             raise
-        self._keep("choose", {"id": picked.id, "cost_usd": picked.cost_usd})
+        await self._keep("choose", {"id": picked.id, "cost_usd": picked.cost_usd})
         return picked
 
     async def summarize(self, request: SummaryRequest) -> Written:
@@ -251,9 +257,9 @@ class JournalRuntime:
         try:
             written = await self.inner.summarize(request)
         except TurnFailedError as failed:
-            self._keep_failed("summarize", failed)
+            await self._keep_failed("summarize", failed)
             raise
-        self._keep("summarize", {"text": written.text, "cost_usd": written.cost_usd})
+        await self._keep("summarize", {"text": written.text, "cost_usd": written.cost_usd})
         return written
 
     def keep_timeout(self, timed_out: TimedOut) -> None:
@@ -280,13 +286,14 @@ class JournalRuntime:
             raise TurnFailedError(failed, cost_usd=_cost_of(kept))
         return kept
 
-    def _keep_failed(self, asked: Ask, failed: TurnFailedError) -> None:
+    async def _keep_failed(self, asked: Ask, failed: TurnFailedError) -> None:
         """Keep ``failed`` as the answer to ``asked``."""
-        self._keep(asked, {"failed": failed.reason, "cost_usd": failed.cost_usd})
+        await self._keep(asked, {"failed": failed.reason, "cost_usd": failed.cost_usd})
 
-    def _keep(self, asked: Ask, answer: JsonValue) -> None:
+    async def _keep(self, asked: Ask, answer: JsonValue) -> None:
         self.journal.keep(asked, answer)
         self.saved()
+        await self.settled()
 
 
 __all__ = [

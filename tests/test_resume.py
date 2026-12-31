@@ -17,6 +17,7 @@ from wactorz.plugins import plugin_from
 import waldiez
 from tests.conftest import HERE, Published, drop, obj, put
 from waldiez.agent import RUNS_KEY, AskSelfError, FlowAgent, fingerprint, question_id, run_of
+from waldiez.agent.run import OTHER_FLOW
 from waldiez.flow.model import JsonObject
 
 #: The writer drafts, the editor (a person) approves or asks for a revision.
@@ -186,7 +187,7 @@ async def test_a_run_stopped_while_waiting_resumes_and_asks_nobody_twice() -> No
 
     second = agent_of(approval())
     second.persist(RUNS_KEY, kept)  # what the restarted agent reads back from its state
-    assert second.resume_runs() == [run_id]
+    assert await second.resume_runs() == [run_id]
     _ = await asyncio.gather(*second.detached)
     assert len(Operated.book) == 1  # named by its run and step, so not asked again
     assert second.runs() == {}
@@ -213,7 +214,7 @@ async def test_a_question_still_open_on_resume_is_waited_for() -> None:
     _ = await asyncio.gather(running, return_exceptions=True)
     second = agent_of(cls)
     second.persist(RUNS_KEY, first.runs())
-    _ = second.resume_runs()
+    _ = await second.resume_runs()
     await asyncio.sleep(0.02)
     assert second.runs() != {}
     answer(1, "APPROVED")
@@ -235,7 +236,7 @@ async def test_a_stop_cancels_resumed_runs_and_keeps_them(
     _ = await asyncio.gather(running, return_exceptions=True)
     second = agent_of(approval())
     second.persist(RUNS_KEY, first.runs())
-    _ = second.resume_runs()
+    _ = await second.resume_runs()
     await asyncio.sleep(0.02)
 
     async def stopped(_self: object) -> None:
@@ -325,27 +326,30 @@ async def test_a_resumed_run_that_fails_is_logged_and_dropped(
 
     monkeypatch.setattr(second, "wait_for_answer", broken)
     second.persist(RUNS_KEY, first.runs())
-    _ = second.resume_runs()
+    _ = await second.resume_runs()
     _ = await asyncio.gather(*second.detached)
     assert second.runs() == {}
     assert "failed" in caplog.text
 
 
-async def test_runs_of_another_flow_or_with_no_model_are_dropped(
+async def test_runs_of_another_flow_are_dropped_and_ones_with_no_model_wait(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     agent = agent_of(approval())
     record: JsonObject = {"input": {}, "seed": 1, "flow": "other", "journal": [], "events": 0}
     agent.persist(RUNS_KEY, {"old": record})
-    assert agent.resume_runs() == []
+    assert await agent.resume_runs() == []
     assert agent.runs() == {}
     assert "dropped run old" in caplog.text
+    [told] = events("old")
+    assert (told["event"], told["outcome"], told["reason"]) == ("done", "stopped", OTHER_FLOW)
     no_model = agent_of(approval(), model=False)
     kept = {**record, "flow": fingerprint(no_model.flow)}
     no_model.persist(RUNS_KEY, {"r": kept, "not-a-record": 3})
     assert no_model.runs() == {"r": kept}
-    assert no_model.resume_runs() == []
-    assert no_model.runs() == {}
+    assert await no_model.resume_runs() == []
+    assert no_model.runs() == {"r": kept}  # for a start with a model
+    assert "run r waits" in caplog.text
     no_model.persist(RUNS_KEY, ["not", "a", "book"])
     assert no_model.runs() == {}
 
@@ -373,7 +377,7 @@ async def test_a_flow_that_calls_no_model_runs_and_resumes_without_one() -> None
         await running
     second = agent_of(people_only(), model=False)
     second.persist(RUNS_KEY, first.runs())
-    assert second.resume_runs() == list(first.runs())
+    assert await second.resume_runs() == list(first.runs())
     answer(2, "APPROVED")
     assert await asyncio.gather(*second.detached) == [{"id": "d-9", "text": "v1"}]
 
@@ -382,7 +386,7 @@ async def test_an_agent_starts_by_resuming_its_runs(monkeypatch: pytest.MonkeyPa
     agent = agent_of(approval())
     resumed: list[str] = []
 
-    def resume(_kept: object) -> list[str]:
+    async def resume(_kept: object) -> list[str]:
         resumed.append("yes")
         return []
 
@@ -505,7 +509,7 @@ async def test_a_resumed_run_waits_on_wactorzs_own_question_and_asks_it_once() -
     second = on_broker("flow-1")  # the same agent, started again from its state
     second.persist(RUNS_KEY, first.runs())
     second.persist(QUESTIONS_KEY, cast("JsonValue", first.recall(QUESTIONS_KEY)))
-    [run_id] = second.resume_runs()
+    [run_id] = await second.resume_runs()
     topic = answer_topic("flow-1")
     await until(lambda: topic in Broker.heard)
     [question] = second.questions().values()

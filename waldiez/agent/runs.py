@@ -20,6 +20,7 @@ from pydantic import JsonValue
 from waldiez.flow import Flow
 from waldiez.flow.model import JsonObject
 
+from .errors import InvalidInputError
 from .seal import Seal
 
 logger = logging.getLogger(__name__)
@@ -30,9 +31,18 @@ RUNS_KEY = "waldiez_runs"
 RECORDS_KEY = "waldiez_recorded"
 
 
+#: What a flow says of itself that no run reads.
+_NOT_READ = frozenset({"ui", "name", "description", "tags", "version", "createdAt", "updatedAt"})
+
+
 def fingerprint(flow: Flow) -> str:
-    """What a run's record says it ran, so a run of another flow is never resumed on this one."""
-    text = json.dumps(flow.to_json(), sort_keys=True, separators=(",", ":"))
+    """What a run's record says it ran, so a run of another flow is never resumed on this one.
+
+    Only what a run can read counts: a box moved on the canvas, or the flow's own
+    description, makes no other flow of it.
+    """
+    read = {k: v for k, v in flow.to_json().items() if k not in _NOT_READ}
+    text = json.dumps(read, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(text.encode()).hexdigest()
 
 
@@ -41,6 +51,20 @@ def flow_input(payload: object) -> JsonObject:
     if isinstance(payload, dict):
         return cast("JsonObject", payload)
     return {"text": payload if isinstance(payload, str) else json.dumps(payload)}
+
+
+def message_input(payload: object) -> object:
+    """What a topic's message says: text, which wactorz hands over as ``{"raw": text}``, as text.
+
+    Raises `InvalidInputError` for bytes that are neither JSON nor text.
+    """
+    if not isinstance(payload, dict):
+        return payload
+    given = cast("dict[str, object]", payload)
+    said = given["raw"] if [*given] == ["raw"] else None
+    if isinstance(said, bytes):
+        raise InvalidInputError(["it is neither JSON nor text in UTF-8"])
+    return said if isinstance(said, str) else given
 
 
 def whole(value: JsonValue) -> int:
@@ -131,5 +155,6 @@ __all__ = [
     "RunBook",
     "fingerprint",
     "flow_input",
+    "message_input",
     "whole",
 ]

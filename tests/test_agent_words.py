@@ -79,7 +79,7 @@ async def test_where_words_cannot_be_taken_a_run_that_asks_for_them_is_refused()
     assert await running == {"id": "d-3", "text": "v1"}
 
 
-async def test_where_words_cannot_be_taken_a_kept_run_is_dropped(
+async def test_where_words_cannot_be_taken_a_kept_run_waits_for_a_start_that_can(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     first = agent_of(approval(IN_WORDS))
@@ -89,9 +89,9 @@ async def test_where_words_cannot_be_taken_a_kept_run_is_dropped(
     _ = await asyncio.gather(running, return_exceptions=True)
     second = no_words(IN_WORDS)
     second.persist(RUNS_KEY, first.runs())
-    assert second.resume_runs() == []
-    assert second.runs() == {}
-    assert "cannot be resumed here" in caplog.text
+    assert await second.resume_runs() == []
+    assert second.runs() == first.runs()
+    assert "it cannot go on here yet" in caplog.text
 
 
 def words_on_broker() -> FlowAgent:
@@ -112,7 +112,7 @@ async def test_words_asked_before_a_restart_are_asked_once_and_taken_after() -> 
     second = words_on_broker()
     second.persist(RUNS_KEY, first.runs())
     second.persist(QUESTIONS_KEY, cast("JsonValue", first.recall(QUESTIONS_KEY)))
-    [run_id] = second.resume_runs()
+    [run_id] = await second.resume_runs()
     await until(lambda: second.questions() != {} and second.detached != ())
     await asyncio.sleep(0.02)  # the resumed run is waiting on the question
     [question] = second.questions().values()

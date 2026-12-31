@@ -60,6 +60,7 @@ import os
 import random
 import uuid
 from collections.abc import Mapping
+from contextvars import ContextVar
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, cast
 
@@ -67,7 +68,6 @@ from pydantic import JsonValue
 from typing_extensions import override
 from wactorz.agents.function_agent import AgentSpec, FunctionAgent
 from wactorz.core.paths import resolve_state_dir
-from wactorz.llm_factory import ProviderUnavailableError
 
 from waldiez.engine.debug import Stepper, breakpoint_of
 from waldiez.engine.engines import (
@@ -80,13 +80,11 @@ from waldiez.engine.engines import (
 from waldiez.engine.native import (
     Completer,
     asks_for_words,
-    other_models_used,
     uses_system_model,
 )
 from waldiez.flow import DataPathPolicy, Flow, FlowError, load
-from waldiez.flow.errors import Problem
 from waldiez.flow.loader import DeployPath
-from waldiez.flow.model import AgentParticipant, JsonObject, Model
+from waldiez.flow.model import AgentParticipant, JsonObject
 from waldiez.flow.schemas import validator
 from waldiez.tools import Toolset, close_tools, open_tools, resolve
 
@@ -107,20 +105,24 @@ from .errors import (
     RunBudgetError,
     StartingError,
 )
+from .other_models import built_models
 from .questions import close_questions, run_of
-from .run import AgentRun
-from .runs import RunBook, fingerprint, flow_input
-from .scripted import is_fake
+from .run import ASKED_AGAIN, OTHER_FLOW, AgentRun
+from .runs import RunBook, fingerprint, flow_input, message_input
 from .seal import Seal
 from .slots import RunBudget, Slots
 from .timer import RunTimer, schedule_refusals
 
 if TYPE_CHECKING:
     from jsonschema.protocols import Validator
+    from wactorz.core.actor import Message
     from wactorz.core.questions import Question as AskedQuestion
     from wactorz.core.subscriptions import SubscriptionHub
 
 logger = logging.getLogger(__name__)
+
+#: Whether the task at hand is of another flow, which resumes and asks again after a restart.
+_ASKS_AGAIN: ContextVar[bool] = ContextVar("waldiez_asks_again", default=False)
 
 
 async def run_flow(payload: object, me: FunctionAgent) -> JsonValue:
@@ -219,7 +221,9 @@ class FlowAgent(FunctionAgent):
         #: Where a run asks a person for words, so must be refused where wactorz takes none.
         self.asks_words: list[str] = asks_for_words(loaded)
         #: The flow's other models by id, as this agent meters them (``me.llm_for``).
-        self.models: dict[str, Completer] = self._other_models(loaded)
+        self.models: dict[str, Completer] = cast(
+            "dict[str, Completer]", built_models(loaded, self.completer, self.llm_for)
+        )
         schema = loaded.agent.input_schema
         self._input: Validator | None = None if schema is None else validator(schema)
         #: The runs going that nothing waits on (resumed, or started by `start_run`): the
@@ -253,35 +257,6 @@ class FlowAgent(FunctionAgent):
         self.ready: bool = False
         #: The debug runs going, by run id.
         self.debug_runs: DebugRuns = DebugRuns(type(self).DEBUG_RUNS)
-
-    def _other_models(self, flow: Flow) -> dict[str, Completer]:
-        """Every model other than the system's a run of ``flow`` can call, built here.
-
-        One that cannot be built (no key, no SDK, on a node) is a problem at
-        the model; all of them are raised together, as `FlowError`. On the fake
-        provider each is the agent's own: nothing is built.
-        """
-        others = {mid: model for _at, mid, model in other_models_used(flow)}
-        own = self.completer
-        if own is not None and is_fake(own):
-            # An agent on the fake calls no model at all: it answers for every one the flow names.
-            return dict.fromkeys(others, own)
-        models: dict[str, Completer] = {}
-        problems: list[Problem] = []
-        for mid, model in others.items():
-            try:
-                models[mid] = self._model(model)
-            except ProviderUnavailableError as why:
-                problems.append(Problem(f"/models/{mid}", str(why)))
-        if problems != []:
-            raise FlowError(problems, "this flow's models cannot be made here")
-        return models
-
-    def _model(self, model: Model) -> Completer:
-        # The format requires a model name for every provider but the system's;
-        # an empty one would be refused by wactorz all the same.
-        name = "" if model.model is None else model.model
-        return cast("Completer", self.llm_for(model.provider, name))
 
     def _flow(self, flow: object) -> Flow:
         bound = type(self).FLOW
@@ -317,7 +292,7 @@ class FlowAgent(FunctionAgent):
         kept = self.runs()  # read before it listens: a message's run is not one to resume
         await super().on_start()
         if self.journals:
-            _ = self.resume_runs(kept)
+            _ = await self.resume_runs(kept)
         else:
             for run_id, record in kept.items():
                 await AgentRun(self, run_id, record).cut_off()
@@ -359,11 +334,28 @@ class FlowAgent(FunctionAgent):
         messages, or a model that is out, would stop every other run.
         """
         try:
-            await super()._on_message(payload, topic)
+            await super()._on_message(message_input(payload), topic)
         except (InvalidInputError, RunBudgetError) as refused:
             logger.warning("[%s] a message on %s was refused: %s", self.name, topic, refused)
         except Exception:
             logger.exception("[%s] the run of a message on %s failed", self.name, topic)
+
+    @override
+    async def _answer_now(self, msg: "Message") -> None:
+        """A task, noting whether another flow asked for it: that one asks again after a restart."""
+        asker = None if self._registry is None else self._registry.get(msg.sender_id)
+        token = _ASKS_AGAIN.set(isinstance(asker, FlowAgent) and asker.journals)
+        try:
+            await super()._answer_now(msg)
+        finally:
+            _ASKS_AGAIN.reset(token)
+
+    async def settle(self) -> None:
+        """Have what this agent keeps on the disk now, rather than wactorz's moment later.
+
+        It is written on the loop, as when an agent stops: a few milliseconds, once a turn.
+        """
+        await self._save_persistent_state()
 
     @property
     def events_topic(self) -> str:
@@ -431,6 +423,7 @@ class FlowAgent(FunctionAgent):
             "flow": fingerprint(self.flow),
             "journal": [],
             "events": 0,
+            "asked_again": _ASKS_AGAIN.get(),
         }
 
     def stopping(self, run_id: str) -> bool:
@@ -495,22 +488,29 @@ class FlowAgent(FunctionAgent):
     def _unfinished(self, run_id: str) -> bool:
         return run_id in self.runs() or run_id in self.debug_runs
 
-    def resume_runs(self, kept: Mapping[str, JsonObject] | None = None) -> list[str]:
+    async def resume_runs(self, kept: Mapping[str, JsonObject] | None = None) -> list[str]:
         """Resume every unfinished run kept for this flow (``kept``: these); the ids resumed.
 
-        A record of another flow (the agent was given a new one) is dropped and
-        logged, and so is every record when a run could not start here either:
-        its flow calls the system's model and there is none, or asks a person
-        for words and this agent may not.
+        A record of another flow (the agent was given a new one) is dropped, and
+        told as stopped. So is one that another flow asked for: that flow resumes
+        too, and asks again. When a run could not start here either (its flow
+        calls the system's model and there is none, or asks a person for words
+        and this agent may not), every record is left as it is, for a start that can.
         """
         resumed: list[str] = []
         cannot_run = (self.completer is None and self.needs_model) or (
             self.asks_words != [] and not self.takes_words
         )
         for run_id, record in (self.runs() if kept is None else kept).items():
-            if record.get("flow") != fingerprint(self.flow) or cannot_run:
-                logger.warning("[%s] dropped run %s: it cannot be resumed here", self.name, run_id)
-                self.book.forget(run_id)
+            if record.get("flow") != fingerprint(self.flow):
+                logger.warning("[%s] dropped run %s: its flow was changed", self.name, run_id)
+                await AgentRun(self, run_id, record).cut_off(OTHER_FLOW)
+                continue
+            if record.get("asked_again") is True:
+                await AgentRun(self, run_id, record).cut_off(ASKED_AGAIN)
+                continue
+            if cannot_run:
+                logger.warning("[%s] run %s waits: it cannot go on here yet", self.name, run_id)
                 continue
             self._detach(run_id, record)
             resumed.append(run_id)

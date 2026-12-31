@@ -36,7 +36,7 @@ from .errors import (
 )
 from .flow_agent import FlowAgent, FlowRunner, run_flow
 from .questions import question_id, run_of
-from .runs import RECORDS_KEY, RUNS_KEY, fingerprint, flow_input
+from .runs import RECORDS_KEY, RUNS_KEY, fingerprint, flow_input, message_input
 
 __all__ = [
     "RECORDS_KEY",
@@ -62,6 +62,7 @@ __all__ = [
     "events_topic",
     "fingerprint",
     "flow_input",
+    "message_input",
     "question_id",
     "redacted",
     "run_flow",

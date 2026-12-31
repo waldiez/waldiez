@@ -45,6 +45,10 @@ logger = logging.getLogger(__name__)
 
 #: Why a run on AG2 that was going when its agent stopped is done.
 CUT_OFF = "the agent stopped during it, and a run on AG2 is not resumed"
+#: Why one of a flow that is no longer the agent's is.
+OTHER_FLOW = "the agent stopped during it, and its flow was changed before it started again"
+#: Why one that another flow asked for is.
+ASKED_AGAIN = "the agent stopped during it, and the flow that asked for it asks again"
 
 
 class RunHost(Asks, Protocol):
@@ -68,6 +72,10 @@ class RunHost(Asks, Protocol):
 
     async def publish(self, topic: str, payload: JsonValue) -> None:
         """Publish ``payload`` on ``topic``."""
+        ...
+
+    async def settle(self) -> None:
+        """Have what is kept on the disk: a crash after it loses none of it."""
         ...
 
     async def ask_actor(self, actor: str, payload: JsonValue, timeout_s: float | None) -> object:
@@ -112,6 +120,7 @@ class AgentRun:
         """Run (or resume) it; its output."""
         engine = self._engine()
         self._save()
+        await self._settle()  # accepted: from here a crash does not lose it
         try:
             async with self._slot():
                 outcome = await engine.run(cast("JsonObject", self.record["input"]))
@@ -124,6 +133,7 @@ class AgentRun:
             await self._close_questions("the run that asked this failed")
             raise
         self._ended(_how(outcome))
+        await self._settle()  # before its output is published, so that is not done twice
         await self._close_questions("the run that asked this has ended")
         return outcome.output
 
@@ -131,13 +141,13 @@ class AgentRun:
         """Its slot among the agent's runs; a debug run has none, held as it may be for long."""
         return nullcontext() if self.debug is not None else self.agent.slots.held(self.run_id)
 
-    async def cut_off(self) -> None:
-        """Tell it as stopped, and keep it no longer: the agent stopped during it.
+    async def cut_off(self, why: str = CUT_OFF) -> None:
+        """Tell it as stopped, and why, and keep it no longer: the agent stopped during it.
 
-        For a run that cannot be resumed (on AG2), once the agent has started again.
+        For a run that is not to be resumed, once the agent has started again.
         """
         self.agent.book.forget(self.run_id)
-        await self._tell_done(DoneEvent.stopped(CUT_OFF))
+        await self._tell_done(DoneEvent.stopped(why))
 
     def _engine(self) -> "Engine | Ag2Engine":
         """The flow's engine, for this run."""
@@ -179,7 +189,7 @@ class AgentRun:
             operator=RunOperator(self.agent, self.run_id, lambda: self.journal.step),
             asker=self.agent.ask_actor,
         )
-        return JournalRuntime(native, self.journal, self._save)
+        return JournalRuntime(native, self.journal, self._save, self._settle)
 
     def _resolve(self, model_id: str, _model: Model) -> Completer:
         """The provider of the flow's model ``model_id``, built with the agent."""
@@ -192,6 +202,10 @@ class AgentRun:
         self.record["events"] = max(self._sent, self._already)
         if self.debug is None:
             self.agent.book.keep(self.run_id, self.record)
+
+    async def _settle(self) -> None:
+        if self.debug is None:  # a debug run is never kept to resume
+            await self.agent.settle()
 
     def _ended(self, how: str) -> None:
         """It is over: not kept to resume, and recorded (a replay is not recorded again)."""
@@ -244,4 +258,4 @@ def _how(outcome: FlowOutcome) -> str:
     return "success" if outcome.failure is None else "failure"
 
 
-__all__ = ["CUT_OFF", "AgentRun", "RunHost"]
+__all__ = ["ASKED_AGAIN", "CUT_OFF", "OTHER_FLOW", "AgentRun", "RunHost"]
