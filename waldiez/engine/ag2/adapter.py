@@ -38,7 +38,13 @@ from ag2.network import AdapterResult, WorkflowAdapter, WorkflowState
 from ag2.network.channel import ChannelMetadata
 from ag2.network.envelope import EV_PACKET, Envelope
 from ag2.network.transitions import TransitionGraph, TransitionTarget
-from ag2.network.views import EnvelopeRenderer, NameResolver, ViewPolicy, default_name_resolver
+from ag2.network.views import (
+    EnvelopeRenderer,
+    NamedTranscript,
+    NameResolver,
+    ViewPolicy,
+    default_name_resolver,
+)
 from pydantic import JsonValue
 from typing_extensions import override
 
@@ -213,8 +219,8 @@ class Adapter(WorkflowAdapter):
 
     @override
     def default_view_policy(self, metadata: ChannelMetadata, participant_id: str) -> ViewPolicy:
-        """AG2's own view, with the speaker's earlier replies kept (a view of our own)."""
-        return _KeptReplies(super().default_view_policy(metadata, participant_id))
+        """Every message, as on the other engines: AG2's default view drops the older ones."""
+        return _KeptReplies(NamedTranscript())
 
     @override
     def on_accepted(

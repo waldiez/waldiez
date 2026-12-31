@@ -84,7 +84,7 @@ class Feed(BaseHubListener):
         kind: str,
         payload: dict[str, object],
     ) -> None:
-        """The channel closed (or expired: it is given no TTL, so it does not)."""
+        """The channel closed (or expired: it is given no time to live, so it does not)."""
         if kind in {"closed", "expired"}:
             await self.items.put(Closed(str(payload.get("reason", ""))))
 

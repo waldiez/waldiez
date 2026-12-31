@@ -25,7 +25,13 @@ from ag2.network import AdapterResult, WorkflowAdapter, WorkflowState
 from ag2.network.channel import ChannelMetadata
 from ag2.network.envelope import EV_PACKET, Envelope
 from ag2.network.transitions import TransitionTarget
-from ag2.network.views import EnvelopeRenderer, NameResolver, ViewPolicy, default_name_resolver
+from ag2.network.views import (
+    EnvelopeRenderer,
+    NamedTranscript,
+    NameResolver,
+    ViewPolicy,
+    default_name_resolver,
+)
 from ag2.tools.tool import Tool
 from pydantic import JsonValue
 from typing_extensions import override
@@ -226,8 +232,8 @@ class Adapter(WorkflowAdapter):
 
     @override
     def default_view_policy(self, metadata: ChannelMetadata, participant_id: str) -> ViewPolicy:
-        """AG2's view of the conversation, the speaker's own turns kept."""
-        return _OwnTurnsKept(super().default_view_policy(metadata, participant_id))
+        """The whole conversation: AG2's default view leaves out all but its last messages."""
+        return _OwnTurnsKept(NamedTranscript())
 
 
 class NotOfferedError(ValueError):

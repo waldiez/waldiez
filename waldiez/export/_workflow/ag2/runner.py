@@ -182,6 +182,7 @@ class _Channel:
                 type=WORKFLOW_TYPE,
                 target=[*plan.ids.values(), *plan.stand_ins],
                 knobs={"graph": graph.to_dict(), "context_vars": dict(conv.context)},
+                ttl=0,  # AG2 would close it after two hours, whoever it waits on
             )
             self.channel = channel.channel_id
             _ = await channel.send(self.talk.said[0].text)

@@ -243,7 +243,7 @@ class Ag2Engine:
                 "context_vars": dict(conv.context),
             }
             agents = [*ids.values(), *detours.values()]
-            channel = await start.open(type=WORKFLOW_TYPE, target=agents, knobs=knobs)
+            channel = await start.open(type=WORKFLOW_TYPE, target=agents, knobs=knobs, ttl=0)
             run.channel = channel.channel_id
             _ = await channel.send(run.history[0].text)
             return await self._follow(run, feed, adapter, channel.metadata, detours)

@@ -314,7 +314,7 @@ async def test_a_named_participant_speaks_next_even_after_itself() -> None:
     assert run.events == []
 
 
-async def test_a_speaker_sees_its_own_earlier_turns_and_what_the_window_left_out() -> None:
+async def test_a_speaker_sees_every_message_its_own_earlier_turns_too() -> None:
     raw = doc({"transitions": [], "default": {"kind": "round_robin"}}, max_turns=12)
     lines: dict[str, list[Line]] = {"writer": [f"w{n}" for n in range(6)]}
     run = scripted(raw, {**lines, "critic": [f"c{n}" for n in range(6)]})
@@ -323,6 +323,6 @@ async def test_a_speaker_sees_its_own_earlier_turns_and_what_the_window_left_out
     assert [m["role"] for m in second] == ["user", "assistant", "user"]
     assert second[1]["content"] == "w0"  # its own first turn, as natively
     last = run.llms["writer"].calls[-1]
-    assert "w4" in [m["content"] for m in last]
-    assert "bees" not in str(last[-1])  # the opening is out of AG2's window:
-    assert str(last[0]["content"]) != "[start]: bees"  # its summary stands for it
+    said = [str(m["content"]) for m in last]
+    assert said[0] == "[start]: bees"  # the opening, however long ago
+    assert said[1::2] == ["w0", "w1", "w2", "w3", "w4"]

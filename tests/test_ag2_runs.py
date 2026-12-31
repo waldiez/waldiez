@@ -296,3 +296,28 @@ async def test_a_deadline_ag2_loses_still_ends_its_conversation(
     _ = await run.engine().run({"text": "bees"})
     said = [(e["event"], e.get("reason")) for e in run.said()]
     assert said == [("end", "timeout"), ("done", "timeout")]
+
+
+async def test_a_conversation_has_no_time_limit_of_ag2s_own(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # AG2 closes a channel after two hours unless told not to, whoever it waits on.
+    opened: list[object] = []
+    real = AgentClient.open
+
+    async def noted(
+        self: AgentClient,
+        *,
+        type: str,  # noqa: A002  # AG2's name for it
+        target: list[str],
+        knobs: Mapping[str, "JsonValue"],
+        ttl: int | None = None,
+    ) -> object:
+        channel = await real(self, type=type, target=target, knobs=knobs, ttl=ttl)
+        opened.append(channel.metadata.expires_at)
+        return channel
+
+    monkeypatch.setattr(AgentClient, "open", noted)
+    raw = doc({"transitions": [], "default": {"kind": "round_robin"}}, max_turns=2)
+    _ = await scripted(raw, {"writer": ["a"], "critic": ["b"]}).engine().run({"text": "bees"})
+    assert opened == [None]
