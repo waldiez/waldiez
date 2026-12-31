@@ -1,0 +1,4 @@
+[install]
+# In seconds: a release younger than a week is not taken (a compromised one is usually found
+# and pulled within days). `bun install --frozen-lockfile` installs what bun.lock has.
+minimumReleaseAge = 604800

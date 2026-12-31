@@ -1,12 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 """The release script (`scripts.release`): one version everywhere, and its notes."""
 
+import io
+import re
 import runpy
 import sys
 
 import pytest
 
-from scripts.release import main, notes, npm_version, problems, section
+from scripts.release import ROOT, channel, main, notes, npm_version, problems, section
 from waldiez import __version__
 
 CHANGELOG = """# Changelog
@@ -50,6 +52,37 @@ def test_npm_writes_the_version_its_own_way(version: str, npm: str) -> None:
 def test_a_version_npm_has_no_way_to_write_is_refused() -> None:
     with pytest.raises(ValueError, match=r"0\.8\.0\.dev1: not a version like"):
         _ = npm_version("0.8.0.dev1")
+
+
+@pytest.mark.parametrize(
+    ("version", "under"),
+    [
+        ("0.9.0", "latest"),
+        ("0.9.1", "latest"),
+        ("0.10.0", "latest"),
+        ("0.8.5", "release-0.8"),
+        ("0.9.1rc1", "next"),
+        ("0.8.5a1", "next"),
+    ],
+)
+def test_only_the_newest_full_release_is_npm_s_latest(version: str, under: str) -> None:
+    tags = ["v0.7.1\n", "v0.8.4", "v0.9.0", "v0.10.0a1", "v1", "nightly"]
+    assert channel(version, tags) == under
+
+
+def test_the_channel_of_this_checkout_is_printed(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(sys, "stdin", io.StringIO("v0.7.1\n"))
+    assert main(["--channel"]) == 0
+    assert capsys.readouterr().out.strip() == channel(__version__, ["v0.7.1"])
+
+
+def test_a_release_is_built_with_the_image_s_uv() -> None:
+    workflow = (ROOT / ".github" / "workflows" / "publish.yaml").read_text("utf-8")
+    pinned = re.search(r"astral-sh/uv:([\d.]+)@", (ROOT / "Containerfile").read_text("utf-8"))
+    assert pinned is not None
+    assert f'version: "{pinned.group(1)}"' in workflow
 
 
 def test_a_section_goes_up_to_the_next_version_or_the_links_at_the_end() -> None:

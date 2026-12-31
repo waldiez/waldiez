@@ -1,5 +1,6 @@
 [build-system]
-requires = ["hatchling", "hatch-fancy-pypi-readme>=25.1"]
+# What builds a release and the image: the versions in uv.lock (the group `build`, below).
+requires = ["hatchling>=1.27,<2", "hatch-fancy-pypi-readme>=25.1,<26"]
 build-backend = "hatchling.build"
 
 [project]
@@ -28,7 +29,7 @@ classifiers = [
 dependencies = [
     # The runtime every flow runs on; waldiez is one of its extension packages.
     "wactorz>=0.8.3,<0.9",
-    "pydantic>=2.11",
+    "pydantic>=2.12",
     # The flow format's shape is its JSON Schema; the loader checks against it first.
     "jsonschema>=4.23",
     # Where that looks a $ref up: nowhere, for a flow's own schemas.
@@ -37,8 +38,11 @@ dependencies = [
     "packaging>=24.0",
     # `override` before Python 3.12.
     "typing-extensions>=4.12",
-    # The dashboard tab's route (waldiez.ext); wactorz's web server, at wactorz's own floor.
-    "aiohttp>=3.13.3",
+    # The dashboard tab's route (waldiez.ext); wactorz's web server. wactorz 0.8.3 asks for
+    # 3.13.3, on which it cannot be imported.
+    "aiohttp>=3.14",
+    # The settings file, read before wactorz is (waldiez.command).
+    "python-dotenv>=1.2.2",
     # The `waldiez` command (waldiez.cli); 0.29 validates options with pydantic, as we do.
     "typer>=0.29,<1",
 ]
@@ -108,6 +112,10 @@ all = [
     "waldiez[llm]",
 ]
 
+[dependency-groups]
+# What `[build-system]` names, so that uv.lock pins it and its hashes (`make package`, Containerfile).
+build = ["hatchling>=1.27,<2", "hatch-fancy-pypi-readme>=25.1,<26"]
+
 [project.scripts]
 # Its settings file read first: wactorz reads the environment once, on import (`waldiez.command`).
 waldiez = "waldiez.command:main"
@@ -145,11 +153,9 @@ pattern = '(src|srcset)="(?!https?://)([^"]+)"'
 replacement = '\1="https://raw.githubusercontent.com/waldiez/waldiez/v$HFPR_VERSION/\2"'
 
 [tool.hatch.build.targets.sdist]
+# The package alone: its tests read the examples and the frontend, which are in the repository.
 include = [
   "/waldiez",
-  "/tests",
-  "/scripts",
-  "/docs",
   "/LICENSE",
   "/NOTICE.md",
   "/README.md",
@@ -385,6 +391,5 @@ forbidden_modules = ["wactorz"]
 # implicit-bool; basedpyright's `all` mode is the stricter on Any.
 project-includes = ["waldiez", "tests", "scripts", "examples/*/*.py"]
 python-version = "3.11.0"
-python-interpreter-path = ".venv/bin/python"
 preset = "all"
 infer-with-first-use = false

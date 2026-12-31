@@ -19,7 +19,19 @@ COPY waldiez/ waldiez/
 WORKDIR /src/frontend
 RUN bun install --frozen-lockfile && bun run build
 
-FROM docker.io/library/python:3.14-slim@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e
+FROM docker.io/library/python:3.14-slim@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e AS python
+
+# The package, built with the backend uv.lock pins: nothing is taken that it has no hash for.
+FROM python AS wheel
+WORKDIR /build
+COPY pyproject.toml uv.lock README.md LICENSE NOTICE.md ./
+RUN --mount=from=uv,source=/uv,target=/bin/uv \
+    uv export --quiet --frozen --only-group build --format requirements.txt --output-file build.txt \
+    && pip install --no-cache-dir --require-hashes -r build.txt
+COPY --from=pages /src/waldiez/ waldiez/
+RUN pip wheel --no-cache-dir --no-deps --no-build-isolation --wheel-dir /wheel /build
+
+FROM python
 
 # Debian's fixes since the base was made: a newer base brings them only when it is next built.
 RUN apt-get update && apt-get upgrade --yes && rm -rf /var/lib/apt/lists/*
@@ -33,11 +45,10 @@ RUN --mount=from=uv,source=/uv,target=/bin/uv \
         --extra ag2 --extra langgraph --format requirements.txt --output-file requirements.txt \
     && pip install --no-cache-dir --require-hashes -r requirements.txt
 
-COPY README.md LICENSE NOTICE.md ./
-COPY --from=pages /src/waldiez/ waldiez/
 WORKDIR /flows
-# Nothing is left to resolve; the sources go, so that the package installed is the one used.
-RUN pip install --no-cache-dir --no-deps /build && rm -rf /build \
+# Nothing is left to resolve, nor to build.
+RUN --mount=from=wheel,source=/wheel,target=/wheel \
+    pip install --no-cache-dir --no-deps --no-index /wheel/*.whl && rm -rf /build \
     && useradd --uid 1000 --no-create-home waldiez \
     && install -d -m 1777 /state
 

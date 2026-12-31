@@ -1,6 +1,7 @@
 # Run with prek (`make hooks` installs it as the git hook); plain pre-commit
-# reads this file too. The same gated checks as CI, so a commit that passes
-# here passes there.
+# reads this file too. CI runs the same checks, and what takes too long for a
+# commit: the docs site, the journeys (e2e/), the packages and the image tried,
+# the scans, the other Pythons and systems.
 repos:
   # Secrets first: a commit that leaks a credential is not made better by being
   # well formatted, and rewriting history afterwards does not unpublish it.
@@ -22,18 +23,19 @@ repos:
       - id: mixed-line-ending
         args: [--fix=lf]
 
-  # Every Python hook runs the project's .venv, so a commit made without the
-  # environment activated is checked with the locked versions of the tools.
+  # Every Python hook runs the project's .venv (`uv run`, which knows where its
+  # programs are on Windows too), so a commit made without the environment
+  # activated is checked with the locked versions of the tools.
   - repo: local
     hooks:
       - id: ruff-format
         name: ruff format
-        entry: .venv/bin/python -m ruff format
+        entry: uv run --no-sync python -m ruff format
         language: system
         types: [python]
       - id: ruff-check
         name: ruff check
-        entry: .venv/bin/python -m ruff check --fix
+        entry: uv run --no-sync python -m ruff check --fix
         language: system
         types: [python]
       - id: py-lines
@@ -44,7 +46,7 @@ repos:
         types: [python]
       - id: py-imports
         name: no layer imports one above it (import-linter)
-        entry: .venv/bin/lint-imports
+        entry: uv run --no-sync lint-imports
         language: system
         pass_filenames: false
         types: [python]
@@ -52,22 +54,29 @@ repos:
       # the callers, staged or not.
       - id: basedpyright
         name: basedpyright
-        entry: .venv/bin/python -m basedpyright
+        entry: uv run --no-sync python -m basedpyright
         language: system
         pass_filenames: false
         types: [python]
       - id: pyrefly
         name: pyrefly
-        entry: .venv/bin/pyrefly check
+        entry: uv run --no-sync pyrefly check
         language: system
         pass_filenames: false
         types: [python]
       - id: pytest
         name: pytest (100% branch coverage)
-        entry: .venv/bin/python -m pytest
+        entry: uv run --no-sync python -m pytest
         language: system
         pass_filenames: false
         types_or: [python, json]
+      # What the tests above hold the pages and the examples to, when only those change.
+      - id: pytest-pages
+        name: pytest (the docs and the examples)
+        entry: uv run --no-sync python -m pytest --no-cov -k "test_docs or test_example or test_walkthroughs or test_release"
+        language: system
+        pass_filenames: false
+        files: ^(docs|examples)/|^[A-Z]+\.md$
       - id: uv-lock
         name: uv.lock is current
         entry: uv lock --check
@@ -95,4 +104,4 @@ repos:
         entry: bun --cwd=frontend run test
         language: system
         pass_filenames: false
-        files: ^(frontend/|tests/flows/|tests/conformance/|waldiez/flow/schema/)
+        files: ^(frontend/|tests/flows/|tests/conformance/|tests/checks/|waldiez/flow/schema/|waldiez/_version\.py)

@@ -36,10 +36,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0 # the branches and the tags, which the next step and the notes look at
+      - name: The tag is on main or dev
+        if: github.event_name == 'push'
+        run: |
+          git merge-base --is-ancestor HEAD origin/main || git merge-base --is-ancestor HEAD origin/dev \
+            || { echo "::error::$GITHUB_REF_NAME is on neither main nor dev"; exit 1; }
       # Nothing restored from a cache may end up in what is published.
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           python-version: "3.13"
+          version: "0.13.13" # the Containerfile's
           enable-cache: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
@@ -56,6 +63,9 @@ jobs:
         run: |
           .venv/bin/python -m scripts.release ${TAG:+"$TAG"} > notes.md
           cat notes.md
+          git tag --list 'v*' > tags.txt
+          .venv/bin/python -m scripts.release --channel < tags.txt > channel.txt
+          cat channel.txt
       - run: make package-check
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -63,6 +73,7 @@ jobs:
           path: |
             dist
             notes.md
+            channel.txt
           if-no-files-found: error
 
   # npm before PyPI: whatever goes wrong here, nothing that cannot be taken back is out yet.
@@ -85,15 +96,15 @@ jobs:
         with:
           node-version: "24"
           package-manager-cache: false
-      # A pre-release goes under `next`, so `npm install @waldiez/react` keeps giving the last
-      # full one. A version already there is left alone, so a failed run can be run again.
+      # A pre-release goes under `next` and an older line's fix under a tag of its own, so
+      # `npm install @waldiez/react` keeps giving the newest full one. A version already there is left alone, so a failed run can be run again.
       - name: Publish
         env:
           REHEARSAL: ${{ github.event_name != 'push' }}
         run: |
           package=$(echo ./dist/npm/*.tgz)
           version=$(tar -xzOf "$package" package/package.json | jq -r .version)
-          case "$version" in *-*) tag=next ;; *) tag=latest ;; esac
+          tag=$(cat channel.txt)
           if [ "$REHEARSAL" = true ]; then
             npm publish "$package" --access public --tag "$tag" --dry-run
           elif [ -n "$(npm view "@waldiez/react@$version" version 2> /dev/null)" ]; then
@@ -138,7 +149,11 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
         run: |
-          case "$TAG" in *a*|*b*|*rc*) stage=--prerelease ;; *) stage=--latest ;; esac
+          case "$(cat channel.txt)" in
+            next) stage=--prerelease ;;
+            latest) stage=--latest ;;
+            *) stage=--latest=false ;;
+          esac
           if gh release view "$TAG" > /dev/null 2>&1; then
             gh release upload "$TAG" dist/python/* dist/npm/* --clobber
             gh release edit "$TAG" --notes-file notes.md

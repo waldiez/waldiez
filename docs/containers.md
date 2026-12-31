@@ -9,7 +9,8 @@ docker build -f Containerfile -t waldiez .
 ```
 
 The commands below say `docker`. With podman, use `podman`, and add `--userns=keep-id` beside
-`--user`.
+`--user`. Where SELinux is on (Fedora, RHEL), end each folder's `-v` with `:z`, as in
+`-v "$PWD:/flows:z"`, or the container may not read it.
 
 ## Edit a folder of flows
 

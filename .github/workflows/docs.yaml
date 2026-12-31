@@ -9,9 +9,12 @@ on:
     branches: [main]
     paths:
       - "docs/**"
-      - "scripts/docs/**"
+      - "examples/**"
+      - "scripts/**"
       - "waldiez/**"
       - "frontend/react/**"
+      - "frontend/bun.lock"
+      - "uv.lock"
       - ".github/workflows/docs.yaml"
   workflow_dispatch:
 

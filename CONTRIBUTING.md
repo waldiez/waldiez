@@ -7,7 +7,8 @@ issue.
 
 ## Set up
 
-You need [uv](https://docs.astral.sh/uv/), [bun](https://bun.sh) and GNU make. On Windows,
+You need [uv](https://docs.astral.sh/uv/), [bun](https://bun.sh), GNU make, and
+[Node](https://nodejs.org) 24 or newer, which markdownlint and `npm pack` run on. On Windows,
 install Git for Windows too: the recipes run in Git's bash wherever `make` is started
 (PowerShell, cmd or Git Bash). WSL2 works as well.
 
@@ -35,8 +36,12 @@ make help          # every target
 
 ```sh
 make fmt
-make check         # what CI runs: lint, types, tests and docs, both sides
+make check         # lint, types, tests and docs, both sides
 ```
+
+CI also runs the journeys (`make e2e`), tries the packages (`make package-check`) and the image
+(`make image-check`), scans for known vulnerabilities, and tests on Windows, on macOS, on each
+Python and on the oldest dependencies the package allows.
 
 The Python tests run in a new order each time, so that none leans on another. The seed is in
 the first lines of the output: `pytest --randomly-seed=<seed>` runs that order again.
@@ -81,8 +86,11 @@ For maintainers. The Python package and `@waldiez/react` are released together, 
    `python -m scripts.release v0.8.0a1` says what is missing, or shows the release's notes.
 2. Once that is on GitHub, run the `publish` workflow by hand on it: a rehearsal, which does
    everything but publish.
-3. Tag that commit `v0.8.0a1` and push the tag. npm gets a pre-release under `next`. If a step
-   fails, run the failed jobs again: what is already published is left alone.
+3. Tag that commit `v0.8.0a1` and push the tag. It must be on `main` or `dev`. npm gets a
+   pre-release under `next`, and a fix to an older line under that line's own tag
+   (`release-0.8`), so `latest` stays the newest. Known vulnerabilities the scans find do not
+   stop a release: they are in its log. If a step fails, run the failed jobs again: what is
+   already published is left alone.
 
 Neither registry has a token here. Each trusts `.github/workflows/publish.yaml` by its name, with
 the environment `npmi` on npm and `pypi` on PyPI.

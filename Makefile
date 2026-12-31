@@ -70,7 +70,7 @@ help:
 	@echo "docs-check    build the docs site and keep nothing; fails on any problem"
 	@echo "docs-serve    build the docs site and serve it on :8001"
 	@echo "md-lint       lint the Markdown (markdownlint-cli2, from the frontend's packages)"
-	@echo "check         what CI runs: py-check, js-check, md-lint and docs-check"
+	@echo "check         most of what CI runs: py-check, js-check, md-lint and docs-check"
 	@echo "e2e-setup     what e2e needs, once: its extra, and a browser"
 	@echo "e2e           what a person does with waldiez, on the real thing (e2e/README.md)"
 	@echo "try-examples  every example on a real model, judged: it costs (EXAMPLES=, LLM=, MODEL=, ENGINE=, MOST_USD=)"
@@ -180,7 +180,10 @@ e2e: js-build
 # What a release uploads, into dist/; `package-check` installs and tries it.
 package: js-build
 	rm -rf dist
-	uv build --quiet --out-dir dist/python
+	mkdir -p dist
+	uv export --quiet --locked --only-group build --output-file dist/build.txt
+	uv build --quiet --build-constraints dist/build.txt --require-hashes --out-dir dist/python
+	rm dist/build.txt
 	mkdir -p dist/npm
 	cd frontend/react && npm pack --silent --pack-destination ../../dist/npm
 

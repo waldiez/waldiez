@@ -48,6 +48,26 @@ jobs:
           parallel: true
       - run: uv lock --check
 
+  lowest:
+    # The oldest versions the package says it runs on, under the locked test tools.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: "3.11"
+      - run: uv sync --locked --extra dev
+      - run: |
+          uv pip compile --quiet --no-deps --resolution lowest-direct --python-version 3.11 \
+            --extra mcp --extra cron --extra notebook --extra ag2 --extra langgraph \
+            pyproject.toml --output-file lowest.txt
+          uv pip install -r lowest.txt
+      # An anyio as old as these ask for has a pytest plugin that pytest 9 warns of; none is used.
+      - run: uv run --no-sync pytest --no-cov -p no:anyio
+
   # Where people also use it: the tests, and the package as they install it. Lint, types and
   # the coverage floor are the same everywhere, so the job above has them.
   systems:
@@ -117,7 +137,9 @@ jobs:
       - run: .venv/bin/python -m playwright install-deps chromium
       - run: make e2e
       - run: make image-check
+      # On a release it is a remark: a vulnerability found this morning must not stop a fix.
       - run: make image-scan
+        continue-on-error: ${{ startsWith(github.ref, 'refs/tags/') }}
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -180,12 +202,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Offline on a release: today's advisories must not stop it.
       - env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ !startsWith(github.ref, 'refs/tags/') && github.token || '' }}
         run: make lint-ci
       # Known vulnerabilities in the lock files: Dependabot's alerts cover only
       # the default branch.
       - run: make deps-scan
+        continue-on-error: ${{ startsWith(github.ref, 'refs/tags/') }}
 
   coverage:
     # Both halves are in: Coveralls can add them up.

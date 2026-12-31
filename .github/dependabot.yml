@@ -4,9 +4,7 @@
 # `cooldown` holds a release back for a week: a compromised one is usually found within days.
 # `groups` makes one pull request of each kind a week.
 #
-# The frontend is not here: Dependabot cannot read the lockfile bun 1.4 writes
-# (https://github.com/dependabot/dependabot-core/issues/16026). `bun outdated`, in frontend/,
-# lists what is newer.
+# The same week is asked of `uv lock` (pyproject.toml) and of bun (frontend/bunfig.toml).
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -35,6 +33,18 @@ updates:
       # Another Python is moved to by hand, with the versions CI tests.
       - dependency-name: "*python"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
+
+  - package-ecosystem: bun
+    directory: /frontend
+    target-branch: dev
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      frontend:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
 
   - package-ecosystem: uv
     directory: /

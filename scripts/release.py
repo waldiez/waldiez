@@ -9,11 +9,15 @@ its link at the end (``## [0.8.0a0] - 2027-01-31``, ``[0.8.0a0]: <address>``,
 as Keep a Changelog has them). With no tag it is a rehearsal: the version is
 the checkout's own, and its notes are what ``## [Unreleased]`` has until the
 version has a section of its own.
+
+``python -m scripts.release --channel``, given the repository's tags (one a line),
+prints the npm tag the checkout's version goes out under (`channel`).
 """
 
 import json
 import re
 import sys
+from collections.abc import Iterable
 from pathlib import Path
 from typing import cast
 
@@ -24,6 +28,8 @@ REPOSITORY = "https://github.com/waldiez/waldiez"
 #: How npm writes what Python writes as a suffix: ``0.8.0a1`` is ``0.8.0-alpha.1`` there.
 STAGES = {"a": "alpha", "b": "beta", "rc": "rc"}
 VERSION = re.compile(r"(\d+\.\d+\.\d+)(?:(a|b|rc)(\d+))?")
+#: A full release's version.
+FULL = re.compile(r"\d+\.\d+\.\d+")
 #: A section's heading: its version (or ``Unreleased``) in brackets, then `` - `` and its date.
 HEADING = re.compile(r"^## \[([^\]\n]+)\](?: - (.+))?$", re.MULTILINE)
 #: A link's address, as the changelog ends with one for each version: ``[0.8.0a0]: https://…``.
@@ -43,6 +49,26 @@ def npm_version(version: str) -> str:
         raise ValueError(message)
     release, stage, number = cast("tuple[str, str | None, str | None]", match.groups())
     return release if stage is None else f"{release}-{STAGES[stage]}.{number}"
+
+
+def channel(version: str, tags: Iterable[str]) -> str:
+    """What npm offers ``version`` as, ``tags`` being those of the releases there are.
+
+    ``latest`` for the newest full release, ``next`` for a pre-release, and for a fix to an
+    older line that line's own (``release-0.8``), so nobody is moved back to it.
+    """
+    match = VERSION.fullmatch(version)
+    if match is None or match.group(2) is not None:
+        return "next"
+    mine = _numbers(version)
+    released = [tag.strip().removeprefix("v") for tag in tags]
+    if all(_numbers(each) <= mine for each in released if FULL.fullmatch(each) is not None):
+        return "latest"
+    return f"release-{mine[0]}.{mine[1]}"
+
+
+def _numbers(release: str) -> tuple[int, ...]:
+    return tuple(int(number) for number in release.split("."))
 
 
 def section(changelog: str, version: str) -> tuple[str | None, str] | None:
@@ -102,6 +128,9 @@ def notes(changelog: str, version: str) -> str:
 
 def main(args: list[str]) -> int:
     """Print the notes for the tag given, or what is wrong; the exit code."""
+    if args == ["--channel"]:
+        print(channel(__version__, sys.stdin))  # noqa: T201  # a script's output
+        return 0
     manifest = (ROOT / "frontend" / "react" / "package.json").read_text("utf-8")
     package = cast("dict[str, str]", json.loads(manifest))["version"]
     changelog = (ROOT / "CHANGELOG.md").read_text("utf-8")
