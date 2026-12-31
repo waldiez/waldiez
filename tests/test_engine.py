@@ -25,9 +25,12 @@ from waldiez.engine import (
     TurnFailedError,
     Written,
 )
+from waldiez.engine.ag2 import Ag2Engine
+from waldiez.engine.langgraph import LangGraphEngine
 from waldiez.flow.model import JsonObject
 
 R = Reply
+ROUND: JsonObject = {"default": {"kind": "round_robin"}}
 
 
 def flow_of(conversations: JsonObject, **agent: JsonValue) -> JsonObject:
@@ -89,6 +92,18 @@ async def test_a_conversation_without_max_turns_stops_at_the_default() -> None:
     _, events = await run(flow, Scripted({"a": [R("a")], "b": [R("b")]}))
     assert len(speakers(events)) == DEFAULT_MAX_TURNS
     assert ends(events) == [("c", "max_turns", "success")]
+
+
+@pytest.mark.parametrize("kind", [Engine, Ag2Engine, LangGraphEngine])
+async def test_out_of_turns_is_a_failure_where_the_conversation_says_so(kind: type[Engine]) -> None:
+    first = conv(["a", "b"], ROUND, max_turns=3, max_turns_outcome="failure")
+    flow = flow_of({"c": first, "after": conv(["b"])}, then=["after"])
+    runtime = Scripted({"a": [R("a")], "b": [R("b")]})
+    outcome = await kind(waldiez.load(flow).flow, runtime, runtime.listen).run({"text": "go"})
+    events = [e.to_json() for e in runtime.events]
+    assert speakers(events) == ["a", "b", "a"]
+    assert ends(events) == [("c", "max_turns", "failure")]  # what comes after it does not run
+    assert outcome.output == {"error": {"conversation": "c", "reason": "max_turns"}}
 
 
 @dataclass

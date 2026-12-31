@@ -19,6 +19,7 @@ const FIELDS: Readonly<Record<string, string>> = {
     condition: "not",
     by: "chosen by",
     max_turns: "most turns",
+    max_turns_outcome: "out of turns",
     max_run_turns: "most turns a run",
     timeout_s: "time limit",
     input_schema: "input schema",

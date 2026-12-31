@@ -286,6 +286,7 @@
         ]
       },
       "max_turns": 20,
+      "max_turns_outcome": "failure",
       "result": {
         "from": "participant",
         "participant": "sandbox"

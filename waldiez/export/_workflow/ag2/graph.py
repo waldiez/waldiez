@@ -74,10 +74,10 @@ def written(end: End) -> str:
     return json.dumps({"reason": end.reason, "outcome": end.outcome})
 
 
-def read_end(close_reason: str) -> End:
-    """The end AG2 closed the channel with: ours, or its own ``max_turns``."""
+def read_end(close_reason: str, own: Outcome = "success") -> End:
+    """The end AG2 closed the channel with: ours, or its ``max_turns``, ``own`` its outcome."""
     if not close_reason.startswith("{"):
-        return End(close_reason)
+        return End(close_reason, own)
     said = cast("dict[str, str]", json.loads(close_reason))
     return End(said["reason"], cast("Outcome", said["outcome"]))
 

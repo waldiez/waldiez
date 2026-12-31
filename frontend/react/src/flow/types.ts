@@ -260,6 +260,8 @@ export interface Conversation {
     readonly start: Start;
     readonly routing?: Routing;
     readonly max_turns?: number;
+    /** How it ends when it has taken its most turns; absent, a success. */
+    readonly max_turns_outcome?: "success" | "failure";
     readonly timeout_s?: number;
     readonly context?: JsonObject;
     readonly result?: Result;

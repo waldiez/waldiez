@@ -12,11 +12,14 @@ import pytest
 
 import waldiez
 from scripts import notebooks
+from tests.conftest import obj
+from tests.scripted import Scripted
+from waldiez.engine import Engine, Reply
 from waldiez.engine.engines import EngineName
 from waldiez.engine.native import Question
 from waldiez.export import export
 from waldiez.flow import load
-from waldiez.flow.model import AgentParticipant
+from waldiez.flow.model import AgentParticipant, JsonObject
 from waldiez.ipynb import example_input
 from waldiez.local import LocalRunError
 
@@ -26,6 +29,32 @@ CANNOT_GO_ON = {
     "currency-chart": "there are no exchange rates",
     "morning-paper": "there is no news to write from",
     "react-search": "Search: ",  # a step of the flow, which fails with no network (or key)
+}
+
+#: What each participant of a flow that goes round says, for the work never to be done.
+NEVER_DONE: dict[str, dict[str, JsonObject | str]] = {
+    "currency-chart": {
+        "rates": {"problem": "", "csv": "day,USD"},
+        "coder": {"code": "draw()", "say": "Another try."},
+        "reader": "run",
+        "sandbox": {"problem": "it does not run", "chart": ""},
+    },
+    "purchases": {
+        "catalogue": "paper, 5 euros",
+        "clerk": {"items": [], "say": "An order."},
+        "till": {"problem": "", "lines": "a monitor", "total": 900, "costly": True},
+        "manager": "change",
+        "changes": "a smaller one",
+    },
+    "react-search": {
+        "reasoner": {"thought": "look again", "query": "olympics", "answer": ""},
+        "search": "nothing new",
+    },
+    "research-ideas": {
+        "researcher": "the papers",
+        "inventor": "an idea",
+        "reviewer": "VERDICT: DONE",
+    },
 }
 
 
@@ -108,6 +137,20 @@ async def test_an_example_runs_to_its_end(flow: Path, monkeypatch: pytest.Monkey
     else:
         assert outcome.failure is not None
         assert outcome.failure.reason.startswith(ended)
+
+
+@pytest.mark.parametrize("name", NEVER_DONE)
+async def test_an_example_that_runs_out_of_turns_has_failed(name: str) -> None:
+    flow = load(notebooks.EXAMPLES / name / f"{name}.waldiez").flow
+    script = {
+        pid: [Reply(text=said) if isinstance(said, str) else Reply(text="{}", value=said)]
+        for pid, said in NEVER_DONE[name].items()
+    }
+    runtime = Scripted(script)
+    outcome = await Engine(flow, runtime).run(obj(example_input(flow)))
+    assert outcome.failure is not None
+    assert outcome.failure.reason == "max_turns"
+    assert len(runtime.requests) == flow.conversations[flow.agent.entry].turn_cap
 
 
 def test_the_notebooks_are_current() -> None:

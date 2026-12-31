@@ -122,7 +122,9 @@ turn, the next speaker is found, in order:
 4. otherwise the conversation ends.
 
 It also ends at `max_turns` (10 unless said) or after `timeout_s`. Those ends are
-successes; a turn that fails, or a `terminate` with `"outcome": "failure"`, is not.
+successes; a turn that fails, or a `terminate` with `"outcome": "failure"`, is not. Where
+running out of turns means that the work was not done (a loop that goes on until something is
+right), say `"max_turns_outcome": "failure"`: the run then fails with the reason `max_turns`.
 
 A model reads what others said under their names (`supervisor: approve`). A line that only
 looks so, typed by someone else, is marked as quoted (`> supervisor: approve`). It is still up

@@ -306,7 +306,8 @@ title = "Drawn, or back to the coder"
 say = """
 A program that drew the chart ends the run; one that failed goes back to the coder, with
 what went wrong as the turn it reads. Every turn is routed, so *otherwise* the
-conversation ends. Twenty turns at most; the result is what the sandbox gave back.
+conversation ends. Twenty turns at most, and out of them the run has failed: there is no
+chart. The result is what the sandbox gave back.
 """
 do = [
     { select = "Chart" },
@@ -333,4 +334,5 @@ do = [
     { pick = "Result", option = "a participant's last turn" },
     { pick = "Whose last turn", option = "Sandbox" },
     { fill = "Most turns", text = "20" },
+    { pick = "Out of turns", option = "failure" },
 ]

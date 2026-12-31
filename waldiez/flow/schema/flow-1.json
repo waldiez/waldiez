@@ -913,6 +913,14 @@
           "type": "integer",
           "minimum": 1
         },
+        "max_turns_outcome": {
+          "enum": [
+            "success",
+            "failure"
+          ],
+          "default": "success",
+          "description": "How it ends when it has taken its most turns; failure stops an agent.then sequence"
+        },
         "timeout_s": {
           "type": "number",
           "exclusiveMinimum": 0

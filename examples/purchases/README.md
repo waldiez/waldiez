@@ -405,15 +405,16 @@ asked for, then back to the clerk. Once settled, the request ends.
 ### 11. Requests from a topic, ten at once
 
 Every turn is routed, so *otherwise* the conversation ends; the result is what `settle`
-returned. A run starts for each message on `purchases/new`, its input the message; ten run
-at once, as many people ask, and the manager may take a day. Each run's output is
-published on `purchases/done`.
+returned. Out of turns, the run has failed: nothing was settled. A run starts for each
+message on `purchases/new`, its input the message; ten run at once, as many people ask, and
+the manager may take a day. Each run's output is published on `purchases/done`.
 
 - Select **Purchase** in the Library.
 - Under **Otherwise**, set **Kind** to *the conversation ends (no route)*.
 - Set **Result** to *a participant's last turn*.
 - Set **Whose last turn** to *Orders*.
 - Set **Most turns** to `30`.
+- Set **Out of turns** to *failure*.
 - Select **Flow settings** in the Library.
 - Set **Runs at once** to `10`.
 - Add `purchases/new` to **Listens on**.

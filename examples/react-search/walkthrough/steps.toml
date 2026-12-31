@@ -146,8 +146,9 @@ shot = "page"
 title = "Eleven turns at most, and the answer"
 say = """
 Every turn is routed by a transition, so *otherwise* the conversation ends. Eleven turns
-are five searches and the answer; the result is the reasoner's last reply, an object, and
-the run's output is its `answer` (`{result.answer}`).
+are five searches and the answer; out of them, the run has failed, as there is no answer.
+The result is the reasoner's last reply, an object, and the run's output is its `answer`
+(`{result.answer}`).
 """
 do = [
     { select = "Steps" },
@@ -155,6 +156,7 @@ do = [
     { pick = "Result", option = "a participant's last turn" },
     { pick = "Whose last turn", option = "Reasoner" },
     { fill = "Most turns", text = "11" },
+    { pick = "Out of turns", option = "failure" },
     { select = "Flow settings" },
     { fill = "Input schema", text = """
 {

@@ -19,9 +19,9 @@ class EndedError(Exception):
         self.outcome: Outcome = outcome
 
     @classmethod
-    def max_turns(cls) -> "EndedError":
+    def max_turns(cls, outcome: Outcome = "success") -> "EndedError":
         """The turn cap was reached."""
-        return cls("max_turns")
+        return cls("max_turns", outcome)
 
     @classmethod
     def run_cap(cls) -> "EndedError":

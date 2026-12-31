@@ -176,7 +176,7 @@ async def keep(run: Run[M], talk: Talk[M], pid: str, taken: Taken) -> Turn:
 def over(run: Run[M], talk: Talk[M], max_turns: int) -> End | None:
     """Why no further turn may be taken, if so."""
     if talk.turn >= max_turns:
-        return End("max_turns")
+        return End("max_turns", talk.conversation.max_turns_outcome)
     return End("max_run_turns", "failure") if run.used_up else None
 
 

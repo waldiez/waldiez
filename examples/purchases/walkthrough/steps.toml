@@ -349,9 +349,9 @@ do = [
 title = "Requests from a topic, ten at once"
 say = """
 Every turn is routed, so *otherwise* the conversation ends; the result is what `settle`
-returned. A run starts for each message on `purchases/new`, its input the message; ten run
-at once, as many people ask, and the manager may take a day. Each run's output is
-published on `purchases/done`.
+returned. Out of turns, the run has failed: nothing was settled. A run starts for each
+message on `purchases/new`, its input the message; ten run at once, as many people ask, and
+the manager may take a day. Each run's output is published on `purchases/done`.
 """
 do = [
     { select = "Purchase" },
@@ -359,6 +359,7 @@ do = [
     { pick = "Result", option = "a participant's last turn" },
     { pick = "Whose last turn", option = "Orders" },
     { fill = "Most turns", text = "30" },
+    { pick = "Out of turns", option = "failure" },
     { select = "Flow settings" },
     { fill = "Runs at once", text = "10" },
     { add = "purchases/new", to = "Listens on" },

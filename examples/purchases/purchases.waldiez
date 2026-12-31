@@ -337,6 +337,7 @@
         ]
       },
       "max_turns": 30,
+      "max_turns_outcome": "failure",
       "result": {
         "from": "participant",
         "participant": "orders"

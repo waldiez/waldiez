@@ -10,7 +10,8 @@ One mechanism runs every pattern of the format. After each turn, in order:
 4. otherwise the conversation ends (``no_route``).
 
 A conversation also ends at ``max_turns`` or ``timeout_s``; those ends, and
-``no_route``, are successes. A ``terminate`` target says its own outcome. A
+``no_route``, are successes, but for ``max_turns`` where the conversation says it is
+a failure (``max_turns_outcome``). A ``terminate`` target says its own outcome. A
 turn or pick the runtime could not make (`TurnFailedError`), a structured reply whose
 value does not match its ``response_schema``, and a run that has taken its
 ``agent.max_run_turns`` (counted over all its conversations), are failures. A
@@ -333,7 +334,7 @@ class Engine:
     async def _turn(self, run: Run) -> None:
         """``run.speaker``'s turn, routed: the next speaker is ``run.speaker`` after it."""
         if run.turn >= run.conv.turn_cap:
-            raise EndedError.max_turns()
+            raise EndedError.max_turns(run.conv.max_turns_outcome)
         run_cap = self.flow.agent.max_run_turns
         if run_cap is not None and self.turns >= run_cap:
             raise EndedError.run_cap()

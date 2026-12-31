@@ -312,6 +312,8 @@ class Conversation(Generic[M]):
     #: What opens it, a template.
     message: str
     context: JsonObject = field(default_factory=dict[str, JsonValue])
+    #: How it ends when it has taken its most turns.
+    max_turns_outcome: Outcome = "success"
     timeout_s: float | None = None
     #: What it yields: its last turn, this participant's last one, or a summary.
     result: str | Summary[M] | None = None

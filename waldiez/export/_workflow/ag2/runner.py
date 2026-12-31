@@ -40,7 +40,7 @@ from waldiez.export._workflow.ag2.graph import (
     turn_text,
 )
 from waldiez.export._workflow.ag2.speaking import TURN, InTurn, Speaker, Turn
-from waldiez.export._workflow.parts import End, JsonObject, Participant, Person, Worker
+from waldiez.export._workflow.parts import End, JsonObject, Outcome, Participant, Person, Worker
 from waldiez.export._workflow.runs import Run, Said, Talk
 from waldiez.export._workflow.templates import as_text, render
 
@@ -96,8 +96,9 @@ def _cancellations() -> int:
 class _Feed(BaseHubListener):
     """What the hub reports of the channel: each envelope, a turn that failed, its close."""
 
-    def __init__(self) -> None:
+    def __init__(self, max_turns_outcome: Outcome) -> None:
         super().__init__()
+        self.max_turns_outcome: Outcome = max_turns_outcome
         self.items: asyncio.Queue[Envelope | End | BaseException] = asyncio.Queue()
         #: How many it was ever given.
         self.count: int = 0
@@ -127,7 +128,7 @@ class _Feed(BaseHubListener):
         self, channel_id: str, kind: str, payload: dict[str, object]
     ) -> None:
         if kind == "closed":
-            self.put(read_end(str(payload["reason"])))
+            self.put(read_end(str(payload["reason"]), self.max_turns_outcome))
 
     @override
     async def on_turn_failed(
@@ -173,7 +174,7 @@ class _Channel:
         hub = await Hub.open(MemoryKnowledgeStore(), expectation_sweep_interval=0)
         adapter = Adapter(plan)
         hub.register_adapter(adapter)
-        feed = _Feed()
+        feed = _Feed(conv.max_turns_outcome)
         hub.register_listener(feed)
         client = await HubClient(LocalLink(hub), hub=hub).open()
         try:

@@ -153,6 +153,7 @@ def _conversation(flow: Flow, conv: Conversation, besides: Mapping[str, object])
         "message": conv.start.message,
         **besides,
         "context": None if conv.context == {} else conv.context,
+        "max_turns_outcome": None if conv.max_turns_outcome == "success" else "failure",
         "timeout_s": conv.timeout_s,
         "result": _result(flow, conv),
         "name": conv.name,

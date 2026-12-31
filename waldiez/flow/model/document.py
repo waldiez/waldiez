@@ -23,6 +23,7 @@ from .base import (
     JsonSchema,
     MissingFieldError,
     NonEmpty,
+    Outcome,
     PackageRequirement,
     Strict,
 )
@@ -86,6 +87,8 @@ class Conversation(Strict):
     start: Start
     routing: Routing = Field(default_factory=Routing)
     max_turns: int | None = Field(default=None, ge=1)
+    #: How it ends when it has taken its most turns.
+    max_turns_outcome: Outcome = "success"
     timeout_s: float | None = Field(default=None, gt=0)
     context: dict[ContextKey, JsonValue] = Field(default_factory=dict)
     result: Result = Field(default_factory=lambda: Result.model_validate({"from": "last"}))

@@ -174,14 +174,16 @@ Transitions are tried in their order, so the end is checked first.
 ### 7. Eleven turns at most, and the answer
 
 Every turn is routed by a transition, so *otherwise* the conversation ends. Eleven turns
-are five searches and the answer; the result is the reasoner's last reply, an object, and
-the run's output is its `answer` (`{result.answer}`).
+are five searches and the answer; out of them, the run has failed, as there is no answer.
+The result is the reasoner's last reply, an object, and the run's output is its `answer`
+(`{result.answer}`).
 
 - Select **Steps** in the Library.
 - Under **Otherwise**, set **Kind** to *the conversation ends (no route)*.
 - Set **Result** to *a participant's last turn*.
 - Set **Whose last turn** to *Reasoner*.
 - Set **Most turns** to `11`.
+- Set **Out of turns** to *failure*.
 - Select **Flow settings** in the Library.
 - Set **Input schema** to:
 

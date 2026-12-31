@@ -122,6 +122,7 @@
         ]
       },
       "max_turns": 11,
+      "max_turns_outcome": "failure",
       "result": {
         "from": "participant",
         "participant": "reasoner"

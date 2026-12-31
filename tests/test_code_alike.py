@@ -74,6 +74,17 @@ async def test_a_step_whose_function_fails_fails_its_conversation(
     assert str(events[-1]["reason"]).startswith("Checker: the arguments do not fit: q: ")
 
 
+async def test_out_of_turns_is_a_failure_where_the_conversation_says_so(
+    code: Code, tmp_path: Path
+) -> None:
+    raw = doc(ROUND, max_turns=2)
+    lines: dict[str, list[Line]] = {"writer": ["v1"], "critic": ["not yet"]}
+    for outcome in ("success", "failure"):
+        put(raw, "conversations.c.max_turns_outcome", outcome)
+        _, events = await code.same_as_native(raw, tmp_path / outcome, lines)
+        assert (events[-1]["outcome"], events[-1]["reason"]) == (outcome, "max_turns")
+
+
 async def test_a_step_that_asks_a_person_through_langgraph_is_left_to_it() -> None:
     def asks() -> str:
         raise GraphInterrupt

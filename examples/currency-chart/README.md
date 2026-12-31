@@ -347,7 +347,8 @@ coder writes; without, the run fails. The reader reads each program: "run" runs 
 
 A program that drew the chart ends the run; one that failed goes back to the coder, with
 what went wrong as the turn it reads. Every turn is routed, so *otherwise* the
-conversation ends. Twenty turns at most; the result is what the sandbox gave back.
+conversation ends. Twenty turns at most, and out of them the run has failed: there is no
+chart. The result is what the sandbox gave back.
 
 - Select **Chart** in the Library.
 - Press **+ transition**.
@@ -373,5 +374,6 @@ conversation ends. Twenty turns at most; the result is what the sandbox gave bac
 - Set **Result** to *a participant's last turn*.
 - Set **Whose last turn** to *Sandbox*.
 - Set **Most turns** to `20`.
+- Set **Out of turns** to *failure*.
 
 <!-- walkthrough: end -->

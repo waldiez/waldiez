@@ -153,7 +153,8 @@ shot = "page"
 title = "Seven turns at most, the last idea the answer"
 say = """
 Every turn is routed by a transition, so *otherwise* the conversation ends. Seven turns
-give the inventor three tries; the result is the inventor's last idea.
+give the inventor three tries; out of them, the run has failed, as every idea had been done.
+The result is the inventor's last idea.
 """
 do = [
     { select = "Ideas" },
@@ -161,6 +162,7 @@ do = [
     { pick = "Result", option = "a participant's last turn" },
     { pick = "Whose last turn", option = "Inventor" },
     { fill = "Most turns", text = "7" },
+    { pick = "Out of turns", option = "failure" },
     { select = "Flow settings" },
     { fill = "Input schema", text = """
 {

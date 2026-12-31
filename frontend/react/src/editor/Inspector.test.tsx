@@ -218,6 +218,13 @@ test("a conversation's fields", async () => {
     expect(field("Most turns").value).toBe("6");
     expect(field("Name").getAttribute("placeholder")).toBe("review");
     expect(field("Time limit (s)").getAttribute("placeholder")).toBe("none");
+    expect(field("Out of turns").value).toBe("success");
+    await userEvent.selectOptions(field("Out of turns"), "failure");
+    await userEvent.selectOptions(field("Out of turns"), "success");
+    expect(shown.puts).toEqual([
+        [["conversations", "review", "max_turns_outcome"], "failure"],
+        [["conversations", "review", "max_turns_outcome"], undefined],
+    ]);
     await userEvent.click(screen.getByRole("button", { name: "critic" }));
     await userEvent.click(screen.getByRole("button", { name: "Transition approved" }));
     expect(shown.picks).toEqual([

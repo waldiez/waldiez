@@ -193,13 +193,15 @@ that holds wins.
 ### 8. Seven turns at most, the last idea the answer
 
 Every turn is routed by a transition, so *otherwise* the conversation ends. Seven turns
-give the inventor three tries; the result is the inventor's last idea.
+give the inventor three tries; out of them, the run has failed, as every idea had been done.
+The result is the inventor's last idea.
 
 - Select **Ideas** in the Library.
 - Under **Otherwise**, set **Kind** to *the conversation ends (no route)*.
 - Set **Result** to *a participant's last turn*.
 - Set **Whose last turn** to *Inventor*.
 - Set **Most turns** to `7`.
+- Set **Out of turns** to *failure*.
 - Select **Flow settings** in the Library.
 - Set **Input schema** to:
 

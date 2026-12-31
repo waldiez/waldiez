@@ -225,6 +225,7 @@ test("conversations and their parts", () => {
         start: true,
         routing: true,
         max_turns: true,
+        max_turns_outcome: true,
         timeout_s: true,
         context: true,
         result: true,

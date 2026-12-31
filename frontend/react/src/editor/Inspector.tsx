@@ -468,6 +468,19 @@ function ConversationFields({
                     min={1}
                     empty="default"
                 />
+                <Select
+                    label="Out of turns"
+                    path={at("max_turns_outcome")}
+                    value={text(doc, at("max_turns_outcome")) ?? "success"}
+                    options={[
+                        ["success", "success"],
+                        ["failure", "failure"],
+                    ]}
+                    onChange={outcome => {
+                        put(at("max_turns_outcome"), outcome === "success" ? undefined : outcome);
+                        settle();
+                    }}
+                />
                 <NumberField
                     {...common}
                     label="Time limit (s)"
