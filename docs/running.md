@@ -208,17 +208,20 @@ outcome = await running  # how it ended; StoppedError if it was stopped
 outcome.output
 ```
 
-`running.stop()` stops it from code. `waldiez.run(...)` is the plain version: it prints
-each turn in the cell, asks a person in the notebook's input box, and returns the outcome
-when awaited. Both take `llm=` and `model=`, `engine=` (`"ag2"` or `"langgraph"`, as
-`--engine`), and `ask=`, a function answering a person's questions in their place (for a
-notebook run by no one, as in CI).
+`running.stop()` stops it from code, and so does running its cell again: the cell's earlier
+run stops as the new one starts. (Where the notebook does not say which cell runs, the
+earlier run goes on: stop it first.) A kernel older than ipykernel 7.4 hears nothing from a
+view while a cell runs. If a cell awaits a run that asks a person there, it says so:
+interrupt it (the run goes on), answer in the view, and run it again. `waldiez.run(...)` is
+the plain version: it prints each turn in the cell, asks a person in the notebook's input
+box, and returns the outcome when awaited. Both take `llm=` and `model=`, `engine=` (`"ag2"`
+or `"langgraph"`, as `--engine`), and `ask=`, a function answering a person's questions in
+their place (for a notebook run by no one, as in CI).
 
 Both take `step=True` too, to go through a run [step by step](#step-by-step). With
 `waldiez.start` the view shows where the run is paused, with Step, Go on and Pause beside
-it; await `running` in a later cell, once the run is over, as a notebook hears no button
-while a cell is running. With `waldiez.run` you type what next in the input box, as in the
-terminal.
+it; before ipykernel 7.4, await `running` once the run is over. With `waldiez.run` you type
+what next in the input box, as in the terminal.
 
 Each [example](examples.md) comes with a notebook that runs it.
 

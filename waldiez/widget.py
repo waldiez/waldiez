@@ -7,22 +7,25 @@ alike) and runs it in the background, as `waldiez.run` does: in this process,
 the models from the environment wactorz reads. The cell returns at once with a
 `Running`, awaited (``outcome = await running``) for how the run ended. The run
 goes on while the kernel is idle, so the view takes a person's answers and a
-Stop, and with ``step`` steps the run: a kernel handles no widget message while a
-cell runs, so a run the cell awaits could not hear them. Without
+Stop, and with ``step`` steps the run. A kernel older than ipykernel 7.4 handles no
+widget message while a cell runs, so a run a cell awaits cannot hear them there: the
+cell then says so. A cell run again stops the run it started before. Without
 ``waldiez[notebook]``, `waldiez.run` tells the run as text instead.
 """
 
 import asyncio
 import json
+import sys
 import time
 import uuid
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import cast, final, get_args
 
 import anywidget
 import traitlets
+from IPython import get_ipython  # pyright: ignore[reportAny]  # as below
 from IPython.display import display  # pyright: ignore[reportUnknownVariableType]  # IPython has no types for it
 
 from waldiez.agent import flow_input
@@ -43,6 +46,21 @@ UNBUILT = (
     "export default { render({ el }) {"
     " el.textContent = 'The waldiez view is not built here: run make build.'; } };"
 )
+
+
+#: The first ipykernel that handles a widget's messages while a cell runs.
+HEARING_KERNEL = (7, 4)
+#: Said in a cell that awaits a run waiting on its view, in a kernel that hears no view meanwhile.
+UNHEARD = (
+    "The run waits on its view, which this kernel does not hear while a cell runs (ipykernel"
+    " 7.4 does): interrupt this cell (the run goes on), answer in the view, then run it again."
+)
+
+
+def _hears_while_a_cell_runs() -> bool:
+    """Whether what is pressed in a view is heard while a cell awaits: not in an older ipykernel."""
+    version: object = getattr(sys.modules.get("ipykernel"), "version_info", None)
+    return not isinstance(version, tuple) or version[:2] >= HEARING_KERNEL
 
 
 @final
@@ -163,6 +181,15 @@ class Running:
         return self._outcome().__await__()
 
     async def _outcome(self) -> FlowOutcome:
+        hearing = _hears_while_a_cell_runs()
+
+        def waits(_change: object = None) -> None:
+            waiting = self.widget.stepped is True or self.widget.questions != []
+            if waiting and not hearing and not self.done:
+                print(UNHEARD)  # noqa: T201  # said in the cell that waits
+
+        waits()
+        self.widget.observe(waits, "questions")
         # Shielded: the cell awaiting it being interrupted does not stop the run.
         try:
             return await asyncio.shield(self.task)
@@ -170,6 +197,8 @@ class Running:
             if self.task.cancelled():
                 raise StoppedError from None
             raise
+        finally:
+            self.widget.unobserve(waits, "questions")
 
     def stop(self) -> None:
         """Stop the run, as the view's Stop does."""
@@ -213,9 +242,9 @@ def start(  # noqa: PLR0913  # each is one of the run's settings, given by name 
     As `waldiez.run` takes them: ``input`` (a JSON object, None as ``{}``, else
     text), ``llm`` and ``model``, ``folder``, and ``ask`` to answer in a person's
     place (else they answer in the view). ``step`` holds the run at its every stop,
-    until the view's Step or Go on is pressed: leave the cell free, as awaiting the
-    run in it keeps the view from being heard. ``engine`` runs it on that engine in
-    place of the flow's own (``"ag2"``: on AG2, which is not stepped;
+    until the view's Step or Go on is pressed (before ipykernel 7.4, leave the cell
+    free: awaiting the run in it keeps the view from being heard). ``engine`` runs it
+    on that engine in place of the flow's own (``"ag2"``: on AG2, which is not stepped;
     ``"langgraph"``: on LangGraph). What cannot run is refused here, before anything
     is shown: a flow that does not load, input that breaks its schema.
     Called from a notebook's cell (its event loop running).
@@ -241,13 +270,47 @@ def start(  # noqa: PLR0913  # each is one of the run's settings, given by name 
     given = flow_input({} if input is None else input)
     check_input(prepared, given)
     loop = asyncio.get_running_loop()
+    cell = _cell()
+    _stop_earlier(cell)
     view = LiveView(FlowWidget(flow=document), stepper=Stepper() if step else None)
     operator: Operator = view if ask is None else AskedBy(ask)
     task = loop.create_task(_run(view, prepared, given, operator))
     task.add_done_callback(_seen)
     view.stop = task
     _ = display(view.widget)
-    return Running(view.widget, task)
+    running = Running(view.widget, task)
+    if cell is not None:
+        _started.setdefault(cell, []).append(running)
+    return running
+
+
+@dataclass(frozen=True)
+class _Cell:
+    """A cell being run: which, and which running of it."""
+
+    id: str
+    execution: str
+
+
+#: The runs each cell started, the last time it was run.
+_started: dict[_Cell, list[Running]] = {}
+
+
+def _cell() -> _Cell | None:
+    """The cell this is called from, where the notebook says which it is (JupyterLab, VS Code)."""
+    shell = cast("object", get_ipython())
+    asked = cast("Callable[[], object]", getattr(shell, "get_parent", dict))()
+    said = cast("dict[str, dict[str, object]]", asked) if isinstance(asked, dict) else {}
+    cell = said.get("metadata", {}).get("cellId")
+    execution = said.get("header", {}).get("msg_id")
+    return _Cell(cell, str(execution)) if isinstance(cell, str) else None
+
+
+def _stop_earlier(cell: _Cell | None) -> None:
+    """Stop what ``cell`` started when it was run before: its view is gone from the notebook."""
+    for earlier in [c for c in _started if cell is not None and c.id == cell.id and c != cell]:
+        for running in _started.pop(earlier):
+            running.stop()
 
 
 def _seen(task: "asyncio.Task[FlowOutcome]") -> None:

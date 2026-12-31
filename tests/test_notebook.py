@@ -147,7 +147,8 @@ async def test_a_question_that_times_out_leaves_its_box_for_the_next() -> None:
     operator = CellOperator(slow)
     with pytest.raises(TimeoutError):
         _ = await operator.ask(Question("Why?", (), "", timeout_s=0.01))
-    typed.set()  # typed in the box left open, while the next question is asked
+    # Typed in the box left open, once the next question is asked.
+    _ = asyncio.get_running_loop().call_later(0.05, typed.set)
     assert await operator.ask(WORDS) == "late"
 
 

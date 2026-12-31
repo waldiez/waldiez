@@ -22,7 +22,7 @@ import functools
 import inspect
 import json
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 from pydantic import JsonValue
@@ -44,12 +44,10 @@ from waldiez.telling import (
     question_lines,
     step_of,
 )
+from waldiez.typing_box import LineReader, next_line, typed_line
 
 #: Answers a person's question in their place: the option picked, or the words.
 Ask = Callable[[Question], str | Awaitable[str]]
-
-#: Reads one line the person types, after showing the prompt (``input``): it blocks.
-LineReader = Callable[[str], str]
 
 
 def _say(*lines: str) -> None:
@@ -81,14 +79,11 @@ class StoppedError(Exception):
 class CellOperator:
     """Asks a person in the cell, a line read in a thread so the loop goes on.
 
-    A question that times out leaves its box open (a thread reading a line
-    cannot be stopped): what is asked next while it still is (a question, or what
-    to do at a pause) takes the line typed there, and one typed after its
-    question ended is not used.
+    One box is open at a time, whichever run asks, and one whose question ended
+    (it timed out, its cell was interrupted) is not read any more (`waldiez.typing_box`).
     """
 
-    read: LineReader = input
-    _pending: "asyncio.Task[str] | None" = field(default=None, init=False, repr=False)
+    read: LineReader = typed_line
 
     async def ask(self, question: Question, /) -> str:
         """The option picked (by number or by name), or the words typed."""
@@ -125,17 +120,10 @@ class CellOperator:
                 return
 
     async def _line(self, prompt: str) -> str:
-        if self._pending is None or self._pending.done():
-            # One left done was typed after its question ended: not this one's answer.
-            self._pending = asyncio.ensure_future(asyncio.to_thread(self.read, prompt))
-        else:
-            _say(prompt)  # the box left open still says what was asked before
         try:
-            line = await asyncio.shield(self._pending)
+            return await next_line(self.read, prompt, _say)
         except (EOFError, NotImplementedError):  # IPython's StdinNotImplementedError is the latter
             raise NoOneToAskError from None
-        self._pending = None
-        return line
 
 
 @dataclass

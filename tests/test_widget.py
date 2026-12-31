@@ -3,8 +3,10 @@
 
 import asyncio
 import json
+import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol, cast
+from types import ModuleType
+from typing import TYPE_CHECKING, Protocol, cast, final
 
 import pytest
 from wactorz.agents.llm.providers.fake import FakeProvider
@@ -229,3 +231,64 @@ async def test_a_held_run_is_stopped_and_one_not_stepped_is_never_held() -> None
     assert (await plain).failure is None
     assert not plain.widget.stepped
     assert paused_in(plain) == 0
+
+
+@final
+class Shell:
+    """A notebook's shell, as `start` asks it which cell is run."""
+
+    def __init__(self) -> None:
+        """Running the cell ``one`` for the first time."""
+        self.cell: str | None = "one"
+        self.execution = "first"
+
+    def get_parent(self) -> dict[str, dict[str, object]]:
+        metadata: dict[str, object] = {} if self.cell is None else {"cellId": self.cell}
+        return {"header": {"msg_id": self.execution}, "metadata": metadata}
+
+
+async def test_a_cell_run_again_stops_what_it_started_before_and_nothing_else(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    shell = Shell()
+    monkeypatch.setattr(waldiez.widget, "get_ipython", lambda: shell)
+    flow = with_editor(tmp_path)  # it waits for its person
+    first = [waldiez.start(flow, "hi", llm="fake") for _ in range(2)]  # both by one cell
+    shell.cell, shell.execution = "two", "second"
+    other = waldiez.start(flow, "hi", llm="fake")
+    shell.cell = None  # a notebook that does not say which cell it is
+    unsaid = waldiez.start(flow, "hi", llm="fake")
+    await asyncio.sleep(0.05)
+    assert not any(running.done for running in [*first, other, unsaid])
+    shell.cell, shell.execution = "one", "third"
+    again = waldiez.start(flow, "hi", llm="fake")
+    for running in first:
+        with pytest.raises(StoppedError):
+            _ = await running
+    assert not any(running.done for running in [other, unsaid, again])
+    for running in [other, unsaid, again]:
+        running.stop()
+        with pytest.raises(StoppedError):
+            _ = await running
+
+
+@pytest.mark.parametrize(("version", "says"), [((7, 3, 0), True), ((7, 4, 0), False)])
+async def test_awaiting_a_run_that_waits_on_its_view_says_so_where_the_view_is_not_heard(
+    version: tuple[int, ...],
+    says: bool,  # noqa: FBT001  # a case's expectation
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    kernel = ModuleType("ipykernel")
+    monkeypatch.setattr(kernel, "version_info", version, raising=False)
+    monkeypatch.setitem(sys.modules, "ipykernel", kernel)
+    running = waldiez.start(with_editor(tmp_path), "hi", llm="fake")
+    awaiting = asyncio.ensure_future(_awaited(running))
+    async with asyncio.timeout(PATIENCE):
+        while running.widget.questions == []:  # noqa: ASYNC110  # nothing else says it asked
+            await asyncio.sleep(0.005)
+    assert (waldiez.widget.UNHEARD in capsys.readouterr().out) is says
+    running.stop()
+    with pytest.raises(StoppedError):
+        _ = await awaiting
