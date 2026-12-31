@@ -7,7 +7,7 @@ from collections.abc import AsyncIterator, Generator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, ClassVar, cast
 
 import pytest
 from wactorz import FunctionAgent
@@ -336,14 +336,25 @@ def deployed_as(raw: JsonObject, folder: Path) -> "Generator[ModuleType]":
 class Quiet(Published):
     """An agent that keeps what it logs, and whose person answers "fine"."""
 
+    last_asked: ClassVar[object] = None
+
     async def log(self, message: str, level: str = "info") -> None:
         """Keep it."""
         Published.sent.append((level, message))
 
     async def ask_operator(self, text: str, **asked: "JsonValue") -> str:
-        """The person's answer."""
+        """The person's answer; none in time, when there is a time."""
+        Quiet.last_asked = asked.pop("id")
         Published.sent.append((text, asked))
+        if asked["timeout"] is not None:
+            raise TimeoutError
         return "fine"
+
+    async def close_question(self, question_id: str, reason: str) -> bool:
+        """Keep that it was closed."""
+        assert question_id == Quiet.last_asked
+        Published.sent.append(("closed", reason))
+        return True
 
 
 def built(target: object, llm: object) -> FunctionAgent:
@@ -395,6 +406,16 @@ async def test_the_flow_is_an_agent_whose_models_and_people_are_reached_through_
     ]
     assert agent.metrics.llm_cost_usd > 0  # what its models cost is its own
     assert HOST.get() is None
+
+
+async def test_a_question_nobody_answered_in_time_is_closed(tmp_path: Path) -> None:
+    raw = doc({"transitions": [], "default": {"kind": "round_robin"}}, max_turns=2)
+    put(raw, "participants.critic", {**PERSON, "timeout_s": 5})
+    with deployed_as(raw, tmp_path / "out") as module:
+        agent = built(cast("object", module.ag2_test), Scripted(["v1"]))
+        gives = cast("JsonObject", await agent.call("a draft"))
+    assert obj(gives["error"])["reason"] == "Pat did not answer within 5s"
+    assert ("closed", "the run that asked this no longer waits for it") in Published.sent
 
 
 async def test_an_agent_asks_the_flows_other_models_and_needs_one_of_wactorzs_own(

@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from functools import partial
 from typing import Generic, Literal, TypeVar, cast
 
-from pydantic import ConfigDict, JsonValue, validate_call
+from pydantic import ConfigDict, JsonValue, TypeAdapter, validate_call
 from pydantic_core import to_jsonable_python
 from typing_extensions import override
 
@@ -196,18 +196,42 @@ class Step(Worker):
         return await call(self.function, render_object(self.args, names))
 
 
-async def call(function: Callable[..., object], arguments: Mapping[str, object]) -> JsonValue:
+async def call(function: Callable[..., object], given: Mapping[str, object]) -> JsonValue:
     """What ``function`` returns for its named arguments, held to its signature, as JSON."""
-    checked = validate_call(config=ConfigDict(arbitrary_types_allowed=True))(function)
+    checked = held_to_its_types(function)
     if inspect.iscoroutinefunction(function):
-        result = checked(**arguments)
+        result = checked(**given)
     else:
-        result = await in_a_thread(partial(checked, **arguments))
+        result = await in_a_thread(partial(checked, **given))
     if inspect.isawaitable(result):
         result = cast("object", await result)
-    returned = cast("JsonValue", to_jsonable_python(result))
-    _ = json.dumps(returned, allow_nan=False)  # NaN is not JSON
-    return returned
+    return in_json(result)
+
+
+def held_to_its_types(function: Callable[..., object]) -> Callable[..., object]:
+    """``function``, its arguments read as the types it says."""
+    return validate_call(config=ConfigDict(arbitrary_types_allowed=True))(function)
+
+
+def in_json(value: object) -> JsonValue:
+    """``value`` as JSON; raises ``ValueError`` for what is not, as NaN is not."""
+    given = cast("JsonValue", to_jsonable_python(value))
+    _ = json.dumps(given, allow_nan=False)
+    return given
+
+
+def described(function: Callable[..., object]) -> str:
+    """What a model is told of ``function``: the first lines of its docstring; "" with none."""
+    doc = inspect.getdoc(function)
+    return "" if doc is None else doc.partition("\n\n")[0].replace("\n", " ").strip()
+
+
+def arguments(function: Callable[..., object]) -> dict[str, object]:
+    """The JSON Schema of the arguments ``function`` takes."""
+    schema = cast("dict[str, object]", TypeAdapter(cast("type[object]", function)).json_schema())
+    for argument in cast("dict[str, dict[str, object]]", schema.get("properties", {})).values():
+        _ = argument.pop("title", None)
+    return schema
 
 
 async def in_a_thread(work: Callable[[], T]) -> T:
@@ -310,7 +334,11 @@ __all__ = [
     "Summary",
     "TurnFailedError",
     "Worker",
+    "arguments",
     "call",
+    "described",
+    "held_to_its_types",
     "in_a_thread",
+    "in_json",
     "read_json",
 ]

@@ -94,8 +94,9 @@ is up is no longer waited for, but goes on. Give what it calls a timeout of its 
 (`requests.get(url, timeout=30)`).
 
 A model may call tools in nine replies of a turn; one still calling them in its tenth, with
-no answer, fails the turn. An MCP server's result is its text, files' included; an image or
-another file that is not text is only named to the model.
+no answer, fails the turn. The calls of one reply are made one after the other, in its
+order, and none after one that hands off or finishes. An MCP server's result is its text,
+files' included; an image or another file that is not text is only named to the model.
 
 The names `handoff` and `finish` are the engine's own (see
 [Handoffs](flows.md#handoffs)), and a participant cannot be offered one name twice.

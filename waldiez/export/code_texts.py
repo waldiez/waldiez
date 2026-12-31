@@ -7,9 +7,10 @@ from dataclasses import dataclass
 
 from waldiez.engine.engines import EngineName
 from waldiez.flow import Flow
+from waldiez.flow.model import McpTool
 
 from .agents import Function, agent_names
-from .code import source
+from .code import literal, source
 from .copied import WORKFLOW
 from .texts import (
     FLOW_FILE,
@@ -83,6 +84,14 @@ WORDS: Mapping[EngineName, _Words] = {
 def run_text(flow: Flow, engine: EngineName) -> str:
     """``run.py``: the flow run once, with the folder's ``.env``."""
     on_wactorz = engine == "wactorz"
+    providers = dict.fromkeys(
+        "" if found is None or found[1].provider == "system" else found[1].provider
+        for found in (flow.model_for(ref) for _, ref in flow.model_refs())
+    )
+    keys = ", ".join(literal(provider) for provider in providers)
+    checked = (
+        f"    from workflow.keys import require\n\n    require({keys})\n" if keys != "" else ""
+    )
     imports = "import os\n" if on_wactorz else ""
     only_this = (
         '    _ = os.environ.setdefault("WACTORZ_ENV_FILE", "")  # no .env but this one\n'
@@ -104,7 +113,7 @@ from dotenv import load_dotenv
 if __name__ == "__main__":
     _ = load_dotenv(Path(__file__).resolve().with_name(".env"))
 {only_this}    # Only now: the environment is read as these are imported.
-    from flow import FLOW
+{checked}    from flow import FLOW
     from workflow.terminal import main
 
     main(FLOW)
@@ -227,6 +236,9 @@ wactorz also needs its MQTT broker (`MQTT_HOST`, `MQTT_PORT`): see wactorz's dep
 <https://docs.waldiez.io/wactorz/guide/deployment.html>. It reads this folder's `.env` when
 `WACTORZ_ENV_FILE=.env` is set too.
 
+wactorz imports it as `agent`, the name it has in every such folder: another flow exported so
+needs a wactorz of its own, or both `--agent`, below, whose modules are named for their agents.
+
 A run ends with the process. For runs that go on after a restart, that can be stepped and that
 the dashboard draws, export the flow as an agent that waldiez runs:
 `waldiez export {FLOW_FILE} --agent`."""
@@ -259,7 +271,15 @@ while "__interrupt__" in state:
 state["output"]
 ```
 
-What happens is told on its `custom` stream. A `timeout_s` does not run out while it is stopped."""
+What happens is told on its `custom` stream. A `timeout_s` does not run out while it is stopped.{
+        _GRAPHS_SERVERS if any(isinstance(t, McpTool) for t in flow.tools.values()) else ""
+    }"""
+
+
+#: What a graph does with MCP servers that a run does not, for a flow that has one.
+_GRAPHS_SERVERS = """
+Its MCP servers are connected to for each call, as it may go on in another process: one started by
+a command keeps nothing between calls. In `FLOW.run` each is connected to once."""
 
 
 #: What an agent of one's own needs to do all that the flow's do.

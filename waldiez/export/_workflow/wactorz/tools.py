@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 """What an agent may call: a function, or an MCP server's tools."""
 
-import inspect
 from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping, Sequence
-from contextlib import AsyncExitStack, asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager, nullcontext
 from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING, cast
 
-from pydantic import JsonValue, TypeAdapter, ValidationError
+from pydantic import JsonValue, ValidationError
 
-from waldiez.export._workflow.parts import call
+from waldiez.export._workflow.kept import KEPT
+from waldiez.export._workflow.parts import arguments, call, described
 from waldiez.export._workflow.wactorz.models import Spec
 
 if TYPE_CHECKING:
@@ -34,8 +34,7 @@ def tool(
     """``function`` as a tool; its own name, and the first lines of its docstring, by default."""
     called = cast("str", getattr(function, "__name__", "tool")) if name is None else name
     if description is None:
-        doc = inspect.getdoc(function)
-        first = "" if doc is None else doc.partition("\n\n")[0].replace("\n", " ").strip()
+        first = described(function)
         description = called if first == "" else first
     return Tool(function, called, description)
 
@@ -60,21 +59,13 @@ async def offered(tools: "Sequence[Tool | Server]") -> AsyncGenerator[dict[str, 
                 spec: Spec = {
                     "name": each.name,
                     "description": each.description,
-                    "parameters": _arguments(each.function),
+                    "parameters": arguments(each.function),
                 }
                 found[each.name] = Offered(each.name, spec, partial(call, each.function))
             else:
                 client = await held.enter_async_context(each.connected())
                 found |= await _of_server(each, client)
         yield found
-
-
-def _arguments(function: Callable[..., object]) -> dict[str, object]:
-    """The JSON Schema of the arguments ``function`` takes."""
-    schema = cast("dict[str, object]", TypeAdapter(cast("type[object]", function)).json_schema())
-    for argument in cast("dict[str, dict[str, object]]", schema.get("properties", {})).values():
-        _ = argument.pop("title", None)
-    return schema
 
 
 class MissingToolError(LookupError):
@@ -96,8 +87,11 @@ async def _of_server(server: "Server", client: "Client") -> dict[str, Offered]:
             raise MissingToolError(server.tool, name)
         about = listed[name].description
 
-        async def call_it(arguments: Mapping[str, object], name: str = name) -> JsonValue:
-            return returned(await client.call_tool(name, dict(arguments)))
+        async def call_it(given: Mapping[str, object], name: str = name) -> JsonValue:
+            # A run's connection is asked for again: one that was lost is made anew.
+            again = nullcontext(client) if KEPT.get() is None else server.connected()
+            async with again as now:
+                return returned(await now.call_tool(name, dict(given)))
 
         spec: Spec = {
             "name": name,

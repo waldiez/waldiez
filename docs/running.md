@@ -162,10 +162,19 @@ def next_in_write(turn: Turn) -> Next:
     return "writer"
 ```
 
-On wactorz the folder has `agent.py` too, the flow as an agent of wactorz; the README says
-how to start it. waldiez does not read changed code back, and exporting again with
-`--force` writes over it. A file of an earlier export that this one does not write (another
-engine's) is left, and named, for you to remove.
+`run.py` stops before anything runs when the key of one of the models is not set. An MCP
+server is connected to once in a run, as waldiez does; in a LangGraph graph of your own
+(`FLOW.graph()`), which may stop and go on elsewhere, once for each call, so one started by
+a command keeps nothing between them.
+
+A tool's file is imported there by its own name, so one named as a module of Python's or of
+a package the code needs (`calendar.py`, `openai.py`) is refused: rename it.
+
+On wactorz the folder has `agent.py` too, the flow as an agent of wactorz; the README says how
+to start it. Every such folder's is named `agent`, so one wactorz runs only one of them; an
+`--agent` folder's is named for its agent, and any number run together. waldiez does not read
+changed code back, and exporting again with `--force` writes over it. A file of an earlier
+export that this one does not write (another engine's) is left, and named, for you to remove.
 
 On LangGraph the agents are LangChain's (`create_agent`, so asked with
 `await writer.ainvoke({"messages": [...]})`), and the flow is a compiled graph too, `GRAPH`

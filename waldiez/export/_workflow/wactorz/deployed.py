@@ -8,6 +8,7 @@ import json
 import logging
 from datetime import UTC, datetime
 from typing import ClassVar, cast
+from uuid import uuid4
 
 from typing_extensions import override
 from wactorz import FunctionAgent
@@ -38,13 +39,19 @@ async def run_on(me: FunctionAgent, flow: Flow, payload: object) -> JsonObject:
             await me.log(f"{event['conversation']}, turn {event['turn']}: {event['speaker']}")
 
     async def ask(question: Question) -> str:
-        return await me.ask_operator(
-            question.text,
-            options=question.options,
-            timeout=question.timeout_s,
-            context=question.context,
-            free_text=question.options == (),
-        )
+        asked = uuid4().hex
+        try:
+            return await me.ask_operator(
+                question.text,
+                options=question.options,
+                timeout=question.timeout_s,
+                context=question.context,
+                id=asked,
+                free_text=question.options == (),
+            )
+        except BaseException:  # its time ran out, or the run was stopped
+            _ = await me.close_question(asked, "the run that asked this no longer waits for it")
+            raise
 
     token = HOST.set(me)
     try:

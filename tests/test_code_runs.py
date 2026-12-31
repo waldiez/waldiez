@@ -259,6 +259,15 @@ async def test_a_sub_conversation_returns_to_a_pick(code: Code, tmp_path: Path) 
     assert run.pickers["judge"].prompts != []
 
 
+async def test_participants_of_one_name_speak_as_natively(code: Code, tmp_path: Path) -> None:
+    raw = doc({"transitions": [], "default": {"kind": "round_robin"}}, max_turns=3)
+    put(raw, "participants.critic.name", "Writer")
+    lines: dict[str, list[Line]] = {"writer": ["v1", "v2"], "critic": ["ok"]}
+    run, events = await code.same_as_native(raw, tmp_path / "out", lines)
+    assert [speaker for speaker, _ in turns(events)] == ["writer", "critic", "writer"]
+    assert "Writer_" not in str(run.llms["writer"].calls[-1])
+
+
 # ── turns ─────────────────────────────────────────────────────────────────────
 
 

@@ -49,6 +49,7 @@ from waldiez.tools.beside import imports_package, module_beside, packages_needed
 from .code_folder import FRAMEWORKS, SERVER_FILE, code_files, refused, start_command
 from .copied import WORKFLOW
 from .errors import ExportError
+from .hidden import hides
 from .texts import (
     FLOW_FILE,
     RUN_SCRIPT,
@@ -148,6 +149,8 @@ def export(  # noqa: PLR0913  # each is one of the export's settings, given by n
     )
     files = {FLOW_FILE: made.text + "\n"}
     files |= code_files(made, chosen, origin, copies) if as_code else _agents_files(made, copies)
+    asked = _asked_for(files["requirements.txt"]) | (set[str]() if as_code else {"wactorz"})
+    _none_hidden(copies, asked)
     if folder is None:
         folder = Path(flow.agent.name)
     if folder.exists() and any(folder.iterdir()) and not force:
@@ -168,7 +171,6 @@ def export(  # noqa: PLR0913  # each is one of the export's settings, given by n
             for c in copies
             if imports_package(c, "waldiez")
         ]
-    asked = _asked_for(files["requirements.txt"]) | (set[str]() if as_code else {"wactorz"})
     warnings += _not_asked_for(origin, copies, asked)
     written += [c.name for c in copies]
     here = None if actors(flow) != [] else f"python {RUN_SCRIPT}"
@@ -263,6 +265,13 @@ def _tool_modules(flow: Flow, origin: Path, name: str, taken: tuple[str, ...]) -
         if copied.stem in taken:
             raise ExportError.taken(copied.stem, "a module its tools import")
     return copies
+
+
+def _none_hidden(copies: list[Path], asked: set[str]) -> None:
+    """Raise `ExportError` for a tool's module that hides one the folder's code imports."""
+    for copied in copies:
+        if hides(copied.stem, asked):
+            raise ExportError.tool_hides(copied.stem)
 
 
 def _asked_for(requirements: str) -> set[str]:

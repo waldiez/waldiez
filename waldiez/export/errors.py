@@ -26,6 +26,14 @@ class ExportError(ValueError):
         )
 
     @classmethod
+    def tool_hides(cls, name: str) -> "ExportError":
+        """A tool's module that would hide one the exported folder imports."""
+        return cls(
+            f"{name}.py, a module of its tools, would hide the {name!r} that Python or a package"
+            " the exported code needs has: rename the file, and the tool's `ref` with it"
+        )
+
+    @classmethod
     def taken(cls, name: str, where: str) -> "ExportError":
         """A module that would be written over by one of the folder's own."""
         return cls(f"{where}: a module named {name!r} would be the folder's own")

@@ -81,6 +81,8 @@ class Plan:
     #: Each participant, by its agent's id; and each id, by the participant.
     participants: dict[str, str] = field(default_factory=dict[str, str])
     ids: dict[str, str] = field(default_factory=dict[str, str])
+    #: Each agent's name in the flow, by its id: the hub may have it under another.
+    called: dict[str, str] = field(default_factory=dict[str, str])
     #: The agents that stand for sub-conversations and picks; the one for the picks.
     stand_ins: set[str] = field(default_factory=set[str])
     picker: str = ""
@@ -233,7 +235,7 @@ class Adapter(WorkflowAdapter):
     @override
     def default_view_policy(self, metadata: ChannelMetadata, participant_id: str) -> ViewPolicy:
         """The whole conversation: AG2's default view leaves out all but its last messages."""
-        return _OwnTurnsKept(NamedTranscript())
+        return _OwnTurnsKept(NamedTranscript(), self.plan.called)
 
 
 class NotOfferedError(ValueError):
@@ -267,8 +269,9 @@ class _OwnTurnsKept:
     the model is sent: a speaker would never see what it said.
     """
 
-    def __init__(self, inner: ViewPolicy) -> None:
+    def __init__(self, inner: ViewPolicy, called: Mapping[str, str]) -> None:
         self.inner: ViewPolicy = inner
+        self.called: Mapping[str, str] = called
         self.name: str = "own_turns_kept"
 
     async def project(
@@ -285,7 +288,7 @@ class _OwnTurnsKept:
             participant_id=participant_id,
             channel=channel,
             render_envelope=render_envelope,
-            name_for=name_for,
+            name_for=lambda aid: self.called.get(aid, name_for(aid)),
         )
         return [ModelResponse(e) if type(e) is ModelMessage else e for e in events]
 

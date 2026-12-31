@@ -8,8 +8,11 @@ import json
 import re
 import sys
 import threading
+from collections import deque
 from collections.abc import Awaitable, Callable
-from typing import NoReturn, Protocol
+from contextlib import suppress
+from typing import NoReturn, Protocol, TextIO
+from weakref import WeakKeyDictionary
 
 from .parts import JsonObject, Question, read_json
 from .replies import schema_problems
@@ -23,41 +26,68 @@ class NoInputError(EOFError):
         super().__init__("the input ended before the question was answered")
 
 
+class Lines:
+    """A stream's lines, each read once somebody asks for one, and kept if they have gone.
+
+    One for the stream, whoever asks: a question whose time ran out leaves a thread waiting
+    for a line, which the next question then has. Nothing is read ahead, so a program's own
+    ``input()`` between two runs has the lines typed for it.
+    """
+
+    def __init__(self, stream: TextIO) -> None:
+        """Nothing is read before the first is asked for."""
+        self._stream: TextIO = stream
+        self._lock: threading.Lock = threading.Lock()
+        self._kept: deque[str] = deque()
+        self._reading: bool = False
+        self._waiting: list[asyncio.Future[None]] = []
+
+    async def next(self) -> str:
+        """The next line; "" at the end of the stream, for every later ask too."""
+        while True:
+            with self._lock:
+                if len(self._kept) > 0:
+                    return self._kept[0] if self._kept[0] == "" else self._kept.popleft()
+                come: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+                self._waiting.append(come)
+                if not self._reading:
+                    self._reading = True
+                    # A daemon: one still waiting for a line does not hold the program.
+                    threading.Thread(target=self._read, daemon=True).start()
+            await come
+
+    def _read(self) -> None:
+        try:
+            line = self._stream.readline()
+        except (OSError, ValueError):  # closed under it: its end
+            line = ""
+        with self._lock:
+            self._kept.append(line)
+            self._reading = False
+            waiting, self._waiting = self._waiting, list[asyncio.Future[None]]()
+        for come in waiting:
+            with suppress(RuntimeError):  # its loop is closed: the line is kept
+                _ = come.get_loop().call_soon_threadsafe(_wake, come)
+
+
+def _wake(come: asyncio.Future[None]) -> None:
+    """Tell who waits that a line has come, unless their time ran out."""
+    if not come.done():
+        come.set_result(None)
+
+
+#: The lines of each stream read so far.
+_LINES: WeakKeyDictionary[TextIO, Lines] = WeakKeyDictionary[TextIO, Lines]()
+
+
 class Terminal:
     """Reads the lines typed, off the event loop: a question's time can run out meanwhile."""
-
-    def __init__(self) -> None:
-        """Nothing is read before the first question."""
-        self._lines: asyncio.Queue[str] = asyncio.Queue()
-        self._reading: bool = False
-
-    def _read(self, loop: asyncio.AbstractEventLoop) -> None:
-        for line in sys.stdin:
-            if not self._give(loop, line):
-                return
-        _ = self._give(loop, "")
-
-    def _give(self, loop: asyncio.AbstractEventLoop, line: str) -> bool:
-        """Hand ``line`` to the run; False once its loop is closed: the run is over."""
-        try:
-            _ = loop.call_soon_threadsafe(self._lines.put_nowait, line)
-        except RuntimeError:
-            return False
-        return True
 
     async def line(self, prompt: str) -> str:
         """The next line; "" at the end of the input."""
         _ = sys.stdout.write(prompt)
         _ = sys.stdout.flush()
-        if not self._reading:
-            self._reading = True
-            loop = asyncio.get_running_loop()
-            # A daemon: one still waiting for a line does not hold the program.
-            threading.Thread(target=self._read, args=(loop,), daemon=True).start()
-        line = await self._lines.get()
-        if line == "":
-            self._lines.put_nowait("")
-        return line
+        return await _LINES.setdefault(sys.stdin, Lines(sys.stdin)).next()
 
     async def ask(self, question: Question) -> str:
         """The words typed, or the option picked, by its number or its name."""
@@ -170,4 +200,4 @@ def main(flow: Runs) -> NoReturn:
     sys.exit(0 if done["outcome"] == "success" else 1)
 
 
-__all__ = ["NoInputError", "Terminal", "in_utf8", "main", "read_input", "show"]
+__all__ = ["Lines", "NoInputError", "Terminal", "in_utf8", "main", "read_input", "show"]

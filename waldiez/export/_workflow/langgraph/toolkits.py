@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 """An MCP server's tools, for a LangChain agent.
 
-They are listed once, when an agent's model is first asked. A call connects to the
-server: one started by a command is started each time, and keeps nothing between calls.
+They are listed once, when an agent's model is first asked. In a run of the flow the
+server is connected to once (`workflow.servers`); elsewhere, for each call.
 """
 
 from collections.abc import Awaitable, Callable
+from contextlib import nullcontext
 from typing import TYPE_CHECKING, cast
 
 from langchain.agents.middleware import AgentMiddleware, ModelRequest, ModelResponse
@@ -15,7 +16,7 @@ from langchain_core.tools import BaseTool, StructuredTool
 from langgraph.types import Command
 from typing_extensions import override
 
-from waldiez.export._workflow.langgraph.speaking import OF
+from waldiez.export._workflow.langgraph.speaking import OF, TURN
 from waldiez.export._workflow.servers import Server, returned
 from waldiez.export._workflow.templates import as_text
 
@@ -67,8 +68,12 @@ class Toolkit(AgentMiddleware[AgentState[object], None, object]):
         if called["name"] not in self._listed:
             return await handler(request)
         status = "success"
+        turn = TURN.get()
         try:
-            async with self.server.connected() as client:
+            async with (
+                nullcontext() if turn is None else turn.calling.turn_of(str(called["id"])),
+                self.server.connected() as client,
+            ):
                 arguments = cast("JsonObject", called["args"])
                 text = as_text(returned(await client.call_tool(called["name"], arguments)))
         except Exception as problem:  # noqa: BLE001  # whatever went wrong is the model's to read

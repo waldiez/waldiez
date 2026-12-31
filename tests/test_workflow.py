@@ -1,13 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """The package copied into exported code: AG2's models, MCP servers, the terminal, the printer."""
 
-import asyncio
 import importlib
 import io
 import re
 import sys
-import threading
-import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, Self, cast
 
@@ -297,49 +294,6 @@ async def test_a_person_answers_by_number_by_name_or_in_words(
     out = capsys.readouterr().out
     assert "  > Writer: v1\n  > more\nSay?\nYour answer: Your answer: " in out
     assert "Ok?\n  1. yes\n  2. no\nPick 1 to 2, or a name: " in out
-
-
-async def test_a_persons_time_runs_out_while_nothing_is_typed(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    class Silent:
-        def __iter__(self) -> "Silent":
-            return self
-
-        def __next__(self) -> str:
-            time.sleep(0.3)
-            raise StopIteration
-
-    monkeypatch.setattr(sys, "stdin", Silent())
-    with pytest.raises(TimeoutError):
-        _ = await Terminal().ask(Question("Say?", (), "", timeout_s=0.05))
-    await asyncio.sleep(0.4)  # the reader ends on this loop
-
-
-def test_lines_typed_after_the_run_has_ended_are_dropped(monkeypatch: pytest.MonkeyPatch) -> None:
-    class Late:
-        """A line now, then one after the run's loop is closed."""
-
-        def __init__(self) -> None:
-            self.lines: list[str] = ["a\n", "b\n"]
-
-        def __iter__(self) -> "Late":
-            return self
-
-        def __next__(self) -> str:
-            if self.lines == []:
-                raise StopIteration
-            if len(self.lines) == 1:
-                time.sleep(0.2)
-            return self.lines.pop(0)
-
-    broke: list[threading.ExceptHookArgs] = []
-    monkeypatch.setattr(threading, "excepthook", broke.append)
-    late = Late()
-    monkeypatch.setattr(sys, "stdin", late)
-    assert asyncio.run(Terminal().ask(Question("Say?", (), ""))) == "a"
-    time.sleep(0.4)  # the reader reads the late line, and ends
-    assert (late.lines, broke) == ([], [])
 
 
 async def test_events_are_shown(capsys: pytest.CaptureFixture[str]) -> None:

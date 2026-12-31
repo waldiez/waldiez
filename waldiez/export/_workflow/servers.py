@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 """The flow's MCP servers, and one's tool called by a step.
 
-A step connects to the server for each call: one started by a command is started each
-time, and keeps nothing between calls.
+A run connects to each once, and keeps it to its end. Outside a run, and in a LangGraph
+graph of one's own, which may stop and go on elsewhere, each call connects anew: a server
+started by a command is started each time, and keeps nothing between calls.
 """
 
+import asyncio
 import os
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
@@ -16,10 +18,13 @@ from mcp import Client, StdioServerParameters
 from mcp.types import CallToolResult, ContentBlock, TextContent
 from pydantic import JsonValue
 
+from .kept import KEPT
 from .parts import read_json
 
 #: Where a command is started: the flow's folder.
 FOLDER = Path(__file__).resolve().parent.parent
+#: How long a server has to answer, after a call that broke, before it is connected to again.
+ANSWERS_S = 5.0
 
 
 class ServerError(RuntimeError):
@@ -46,6 +51,24 @@ class Server:
 
     @asynccontextmanager
     async def connected(self) -> AsyncGenerator[Client]:
+        """A client of it: the run's, when one is going on, else connected meanwhile."""
+        kept = KEPT.get()
+        if kept is None:
+            async with self._connected() as client:
+                yield client
+            return
+        client = cast("Client", await kept.get(self, self._connected))
+        try:
+            yield client
+        except ServerError:  # what its tool says
+            raise
+        except Exception:
+            if not await _answers(client):
+                await kept.drop(self)
+            raise
+
+    @asynccontextmanager
+    async def _connected(self) -> AsyncGenerator[Client]:
         """A client of it, connected meanwhile. What goes wrong is raised as it is.
 
         The client itself raises it inside an ``ExceptionGroup``, even what is not its own.
@@ -75,6 +98,16 @@ class Server:
         [name] = cast("tuple[str]", self.include)
         async with self.connected() as client:
             return returned(await client.call_tool(name, arguments))
+
+
+async def _answers(client: Client) -> bool:
+    """Whether its server still answers, asked past the client's own cache."""
+    try:
+        async with asyncio.timeout(ANSWERS_S):
+            _ = await client.session.list_tools()
+    except Exception:  # noqa: BLE001  # whatever it raises, the server does not answer
+        return False
+    return True
 
 
 def _innermost(problem: Exception) -> Exception:

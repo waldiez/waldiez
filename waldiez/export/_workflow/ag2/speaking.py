@@ -5,6 +5,7 @@ The agent is AG2's own, and stays so: what a run adds to its turns (`InTurn`, an
 middleware) is added for that run.
 """
 
+import asyncio
 import json
 from collections.abc import Sequence
 from contextvars import ContextVar
@@ -20,6 +21,7 @@ from ag2.events import (
     ModelResponse,
     TextInput,
     ToolCallEvent,
+    ToolCallsEvent,
     ToolResultsEvent,
 )
 from ag2.middleware import BaseMiddleware
@@ -73,10 +75,23 @@ class Turn:
     """The turn being taken: what its templates see, and what it has done so far."""
 
     names: Names
+    #: Who it may be handed off to, and whether it may end the conversation.
+    handoffs: tuple[str, ...] = ()
+    finish: bool = False
     #: What the model said in its latest reply: what a turn that hands off says.
     said: str = ""
     #: The tools it called, by the flow's names for them.
     called: list[str] = field(default_factory=list[str])
+    #: Held by the tool being called: AG2 calls those of one reply all at once.
+    one_at_a_time: asyncio.Lock = field(default_factory=asyncio.Lock)
+
+    def until_exit(self, calls: Sequence[ToolCallEvent]) -> tuple[list[ToolCallEvent], bool]:
+        """``calls`` to the first that ends the turn, and whether one does: none is made after."""
+        for n, call in enumerate(calls, 1):
+            handed = call.name == "handoff" and call.serialized_arguments.get("to") in self.handoffs
+            if handed or (call.name == "finish" and self.finish):
+                return [*calls[:n]], True
+        return [*calls], False
 
 
 #: The turn being taken, for what AG2 calls during it (a prompt, a tool, a middleware).
@@ -130,10 +145,15 @@ class InTurn(BaseMiddleware):
     async def on_tool_execution(
         self, call_next: ToolExecution, event: ToolCallEvent, context: Context
     ) -> ToolResultType:
-        """A call of one of the agent's own tools, noted for `workflow.graph.Called`."""
-        if any(own.name == event.name for own in self.agent.tools):
-            TURN.get().called.append(event.name)
-        return await call_next(event, context)
+        """A call of one of the agent's own tools, noted for `workflow.graph.Called`.
+
+        Those of one reply are called one after the other, in its order.
+        """
+        turn = TURN.get()
+        async with turn.one_at_a_time:
+            if any(own.name == event.name for own in self.agent.tools):
+                turn.called.append(event.name)
+            return await call_next(event, context)
 
     @override
     async def on_llm_call(
@@ -148,10 +168,10 @@ class InTurn(BaseMiddleware):
             text = "" if response.content is None else response.content
             TURN.get().said = text
             if len(response.tool_calls) > 0:
-                called = {call.name for call in response.tool_calls.calls}
-                leaves = not called.isdisjoint({"handoff", "finish"})
+                calls, leaves = TURN.get().until_exit(response.tool_calls.calls)
                 if rounds + 1 >= MAX_TOOL_ROUNDS and not leaves:
                     raise TurnFailedError.still_calling(self.agent.name, MAX_TOOL_ROUNDS)
+                response.tool_calls = ToolCallsEvent(calls)
                 return response
             if schema is None:
                 return _saying(text, response)

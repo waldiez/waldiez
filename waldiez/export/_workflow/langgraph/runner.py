@@ -19,6 +19,7 @@ from langgraph.types import Command, interrupt
 from typing_extensions import override
 
 from waldiez.export._workflow import routing, runs
+from waldiez.export._workflow.kept import for_a_run
 from waldiez.export._workflow.langgraph.graphs import Compiled, Graph, Node, Told
 from waldiez.export._workflow.langgraph.speaking import Speaker
 from waldiez.export._workflow.langgraph.states import (
@@ -106,7 +107,8 @@ class Flow(runs.Flow[Model]):
         terminal), while the run waits: to have it stop for them instead, run its `graph`.
         """
         heard = Heard(listen, Terminal().ask if ask is None else ask)
-        gives = await self._whole().compile().ainvoke({"input": given}, context=heard)
+        async with for_a_run():
+            gives = await self._whole().compile().ainvoke({"input": given}, context=heard)
         return {"event": "done", **cast("JsonObject", gives)}
 
     def graph(
@@ -162,6 +164,8 @@ class Flow(runs.Flow[Model]):
         graph = self._graphs[talk.cid]
         live = Live(run, talk)
         state = await graph.ainvoke(changes(run, talk), {"recursion_limit": STEPS}, context=live)
+        # Taken up once it had ended, no node of it has run: what was said is only in its state.
+        read(cast("State", cast("object", state)), run, talk)
         return end_of(cast("JsonObject", state["ended"]))
 
     @override

@@ -27,6 +27,7 @@ from langgraph.types import Command
 from pydantic import JsonValue, TypeAdapter
 from typing_extensions import override
 
+from waldiez.export._workflow.langgraph.in_order import InOrder
 from waldiez.export._workflow.parts import Chooser, JsonObject, TurnFailedError
 from waldiez.export._workflow.replies import (
     MAX_TOOL_ROUNDS,
@@ -77,6 +78,8 @@ class Turn:
     exits: Mapping[str, Exit] = field(default_factory=dict[str, Exit])
     #: What it is asked besides its prompt, to pick a speaker: it calls no tool then.
     asked: str | None = None
+    #: The tools its latest reply calls.
+    calling: InOrder = field(default_factory=InOrder)
     #: What it came to, once `InTurn` has seen the reply that ends it.
     taken: Taken | None = None
 
@@ -174,18 +177,19 @@ class InTurn(AgentMiddleware[AgentState[object], None, object]):
         if turn is None:
             return await handler(request)
         called = request.tool_call
-        if called["name"] in turn.exits:
-            wrong = schema_problems(turn.exits[called["name"]].parameters, called["args"])
-            return _failed(called, "; ".join(wrong))
-        token = TURN.set(None)  # a tool may ask an agent of its own
-        try:
-            return await handler(request)
-        except GraphBubbleUp:  # LangGraph's own, such as a person being asked
-            raise
-        except Exception as problem:  # noqa: BLE001  # whatever went wrong is the model's to read
-            return _failed(called, f"{type(problem).__name__}: {problem}")
-        finally:
-            TURN.reset(token)
+        async with turn.calling.turn_of(str(called["id"])):
+            if called["name"] in turn.exits:
+                wrong = schema_problems(turn.exits[called["name"]].parameters, called["args"])
+                return _failed(called, "; ".join(wrong))
+            token = TURN.set(None)  # a tool may ask an agent of its own
+            try:
+                return await handler(request)
+            except GraphBubbleUp:  # LangGraph's own, such as a person being asked
+                raise
+            except Exception as problem:  # noqa: BLE001  # whatever went wrong is the model's to read
+                return _failed(called, f"{type(problem).__name__}: {problem}")
+            finally:
+                TURN.reset(token)
 
 
 def _failed(called: ToolCall, why: str) -> ToolMessage:
@@ -236,6 +240,7 @@ class _Reply:
             calls, left = self._until_exit(message), self._left([message])
             to_run = len(calls) - (left is not None)
             if to_run > 0 and _rounds(said) < MAX_TOOL_ROUNDS:
+                self._turn.calling.expect([str(call["id"]) for call in calls])
                 return ModelResponse([*extra, _saying(message, text, calls)])
             if left is None and to_run > 0:
                 raise TurnFailedError.still_calling(self._turn.who, MAX_TOOL_ROUNDS)
@@ -330,4 +335,4 @@ def _offered(each: Exit) -> BaseTool:
     return StructuredTool(name=each.name, description=each.description, args_schema=each.parameters)
 
 
-__all__ = ["OF", "Agent", "InTurn", "NoInTurnError", "Speaker"]
+__all__ = ["OF", "TURN", "Agent", "InTurn", "NoInTurnError", "Speaker"]

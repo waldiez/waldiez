@@ -16,6 +16,8 @@ from langchain_core.language_models import BaseChatModel
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from openai import DefaultAsyncHttpxClient
+
 NIM_URL = "https://integrate.api.nvidia.com/v1"
 OLLAMA_URL = "http://localhost:11434"
 #: What a Claude model may write in one reply, its thinking included, when the flow does not say.
@@ -74,9 +76,24 @@ def model(
             url = _set("OLLAMA_URL")
             own = (OLLAMA_URL if url is None else url).rstrip("/")
             given |= {"api_key": "ollama", "base_url": f"{own}/v1"}
+    if by == "openai":
+        given["http_async_client"] = _on_any_loop()
     settings = {key: value for key, value in given.items() if value is not None}
     made = cast("Callable[..., BaseChatModel]", init_chat_model)
     return made(named, model_provider=by, **settings)
+
+
+def _on_any_loop() -> "DefaultAsyncHttpxClient":
+    """What OpenAI's client asks through, keeping no connection open.
+
+    A connection is its event loop's: kept, it would break the next ``asyncio.run`` of a
+    program that runs the flow more than once.
+    """
+    # There if a model is asked so. Its limits are of whichever httpx it is built on.
+    from openai import DEFAULT_CONNECTION_LIMITS, DefaultAsyncHttpxClient  # noqa: PLC0415
+
+    none_kept = type(DEFAULT_CONNECTION_LIMITS)(max_keepalive_connections=0)
+    return DefaultAsyncHttpxClient(limits=none_kept)
 
 
 def _set(*variables: str) -> str | None:

@@ -200,8 +200,16 @@ class _Channel:
         return cid if name is None else name
 
     async def _join(self, client: HubClient, agent: Agent) -> str:
-        """``agent`` on the conversation's hub: its id. It takes a turn only when given one."""
+        """``agent`` on the conversation's hub: its id. It takes a turn only when given one.
+
+        The hub takes each name once, and a flow's may repeat: another of a name is
+        registered under one of its own, and still read by its name.
+        """
+        called = agent.name
+        while agent.name in {each.agent.name for each in self.clients.values()}:
+            agent.name += "_"
         joined = await client.register(agent, attach_plugin=False)
+        self.plan.called[joined.agent_id] = called
 
         async def handle(envelope: Envelope) -> None:
             if envelope.event_type.startswith("ag2.channel."):  # an invite, which AG2 answers
@@ -243,7 +251,7 @@ class _Channel:
         if pid is not None:
             await self.run.taken(self.talk, pid, packet.event_data[VALUE])
         elif packet.sender_id != self.plan.picker:
-            name = self.clients[packet.sender_id].agent.name
+            name = self.plan.called[packet.sender_id]
             self.talk.said.append(Said(turn_text(packet), name))
 
     async def _give(self, adapter: Adapter, aid: str, trigger: Envelope) -> None:
@@ -255,7 +263,8 @@ class _Channel:
         """
         part = self.conversation.participants[self.plan.participants[aid]]
         if isinstance(part, Speaker):
-            token = TURN.set(Turn(self.talk.names()))
+            to = self.plan.to(self.plan.participants[aid])
+            token = TURN.set(Turn(self.talk.names(), (*to,), finish=part.finish))
             task = asyncio.create_task(default_handler(trigger, self.clients[aid]))
             TURN.reset(token)
             self.given.add(task)

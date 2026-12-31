@@ -19,6 +19,7 @@ from typing import Generic, cast
 
 from pydantic import JsonValue
 
+from .kept import for_a_run
 from .parts import (
     Ask,
     Conversation,
@@ -73,7 +74,8 @@ class Flow(ABC, Generic[M]):
         terminal).
         """
         self.check(given)
-        return await Run(self, listen, Terminal().ask if ask is None else ask).go(given)
+        async with for_a_run():
+            return await Run(self, listen, Terminal().ask if ask is None else ask).go(given)
 
     def check(self, given: JsonObject) -> None:
         """Raise `InputError` for a ``given`` that does not match the ``input_schema``."""
