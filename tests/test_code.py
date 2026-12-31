@@ -158,7 +158,7 @@ def run_py(
     lines = f"LLM_PROVIDER=openai\nLLM_MODEL=m\nLLM_API_KEY=k\nOPENAI_URL={provider.url}\n"
     _ = (folder / ".env").write_text(lines, "utf-8")
     kept = {k: v for k, v in os.environ.items() if k in HOMES}
-    where = folder.parent / f"{folder.name}-where.txt"
+    where = folder.parent / f"{folder.name}-where-{time.monotonic_ns()}.txt"  # each run its own
     started = time.monotonic()
     try:
         return subprocess.run(  # noqa: S603  # this Python, on the folder just written

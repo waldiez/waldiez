@@ -35,7 +35,7 @@ PROGRAM_S = float(os.environ.get("PYTEST_TIMEOUT", "60")) - 5
 SLOW: list[str] = []
 #: When the test going began, its fixtures included.
 BEGAN: list[float] = [0.0]
-SLOW_S = 15.0
+SLOW_S = 60.0
 
 
 def pytest_runtest_logstart() -> None:

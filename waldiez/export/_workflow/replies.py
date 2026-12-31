@@ -4,9 +4,7 @@
 import json
 from typing import TYPE_CHECKING
 
-from jsonschema import Draft202012Validator
 from pydantic import JsonValue
-from referencing import Registry
 
 from .parts import JsonObject, TurnFailedError, read_json
 
@@ -58,6 +56,10 @@ def schema_problems(schema: JsonObject, value: JsonValue) -> list[str]:
 
 
 def _validator(schema: JsonObject) -> "Validator":
+    # Loaded once a flow has a schema: with all its formats installed, that is slow.
+    from jsonschema import Draft202012Validator  # noqa: PLC0415
+    from referencing import Registry  # noqa: PLC0415
+
     return Draft202012Validator(schema, registry=Registry())
 
 
