@@ -17,8 +17,8 @@ from ag2 import Agent
 
 from waldiez.engine.history import Labels, transcript
 from waldiez.engine.native import Asker, Completer, ModelResolver, Operator
-from waldiez.engine.native.picks import person_question, pick_system, picked
-from waldiez.engine.native.runtime import ask_actor, completer_for
+from waldiez.engine.native.picks import person_question, pick_again, pick_system, picked
+from waldiez.engine.native.runtime import REPLY_RETRIES, ask_actor, completer_for
 from waldiez.engine.native.support import UnsupportedTurnError
 from waldiez.engine.runtime import ChooseRequest, TurnFailedError
 from waldiez.engine.tools import Toolset
@@ -81,9 +81,15 @@ class Picker:
         completer, params = completer_for(self.flow, model_id, self.system, self.resolve)
         config = CompleterConfig(completer, params, meter)
         agent = Agent(PICKER, pick_system(prompts, request, labels), config=config)
-        reply = await agent.ask(transcript(request.history, labels))
-        body = reply.body
-        return picked("" if body is None or body == EMPTY else body, request.among)
+        pick, again = "", ""
+        for _ in range(1 + REPLY_RETRIES):
+            body = (await agent.ask(transcript(request.history, labels) + again)).body
+            text = "" if body is None or body == EMPTY else body
+            pick = picked(text, request.among, labels)
+            if pick in request.among:
+                break
+            again = pick_again(text, request.among)
+        return pick
 
     async def _person_pick(self, part: HumanParticipant, request: ChooseRequest) -> str:
         """A person's pick, among the candidates' names (an unknown answer is passed on)."""

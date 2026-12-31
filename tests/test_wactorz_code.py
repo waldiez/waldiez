@@ -22,6 +22,7 @@ from tests.test_ag2_actors import with_desk
 from tests.test_ag2_runs import picking
 from tests.test_mcp import kb_url
 from waldiez.export import export
+from waldiez.export._workflow.parts import TurnFailedError
 from waldiez.export._workflow.routing import Exit, Turn
 from waldiez.export._workflow.wactorz import deployed, models
 from waldiez.export._workflow.wactorz.agent import Agent
@@ -96,6 +97,14 @@ async def test_an_agent_calls_its_tools(model: Scripted) -> None:
     assert (wrong["is_error"], missing["is_error"]) == (True, True)
     assert str(wrong["content"]).startswith("the arguments do not fit: text: ")
     assert missing["content"] == "there is no tool 'nothing' here"
+
+
+@pytest.mark.parametrize("name", ["count", "nothing"], ids=["its-tool", "no-tool"])
+async def test_an_agent_that_only_calls_tools_fails_its_turn(model: Scripted, name: str) -> None:
+    calls: list[JsonValue] = [[name, {"text": "x"}]]
+    model.lines = [{"text": "still counting", "calls": calls}]
+    with pytest.raises(TurnFailedError, match=r"^Writer was still calling tools at its 10th reply"):
+        _ = await Agent("Writer", "Count.", Model(), [tool(count)]).ask("go")
 
 
 async def test_a_provider_may_have_nothing_to_send_back_before_the_results(

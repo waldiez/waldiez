@@ -48,7 +48,8 @@ class ToolError(Exception):
     @classmethod
     def not_json(cls, value: object) -> "ToolError":
         """The error for a return value that is not JSON."""
-        return cls(f"it returned a {type(value).__name__}, which is not JSON")
+        kind = type(value).__name__
+        return cls(f"it returned a {kind} that is not JSON (as bytes, NaN and Infinity are not)")
 
 
 class Toolset(Protocol):

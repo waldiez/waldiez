@@ -27,7 +27,7 @@ from langgraph.types import Command
 from pydantic import JsonValue, TypeAdapter
 from typing_extensions import override
 
-from waldiez.export._workflow.parts import Chooser, JsonObject
+from waldiez.export._workflow.parts import Chooser, JsonObject, TurnFailedError
 from waldiez.export._workflow.replies import (
     MAX_TOOL_ROUNDS,
     NO_REPLY,
@@ -237,6 +237,8 @@ class _Reply:
             to_run = len(calls) - (left is not None)
             if to_run > 0 and _rounds(said) < MAX_TOOL_ROUNDS:
                 return ModelResponse([*extra, _saying(message, text, calls)])
+            if left is None and to_run > 0:
+                raise TurnFailedError.still_calling(self._turn.who, MAX_TOOL_ROUNDS)
             if left is not None or self._schema is None:
                 return self._done(_saying(message, text, []), said, left, extra)
             value, problems = read_reply(self._schema, text)

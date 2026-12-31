@@ -132,6 +132,12 @@ class TurnFailedError(Exception):
         return cls(f"{who} did not answer{waited}")
 
     @classmethod
+    def still_calling(cls, who: str, rounds: int, cost_usd: float = 0.0) -> "TurnFailedError":
+        """A model that goes on calling tools, and never says anything."""
+        why = f"{who} was still calling tools at its {rounds}th reply, and gave no answer"
+        return cls(why, cost_usd=cost_usd)
+
+    @classmethod
     def actor_silent(cls, who: str, actor: str) -> "TurnFailedError":
         """An actor that did not answer in time."""
         return cls(f"{who}: {actor!r} did not answer in time")

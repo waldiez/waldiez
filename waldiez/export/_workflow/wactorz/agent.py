@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, cast
 
 from pydantic import JsonValue
 
-from waldiez.export._workflow.parts import JsonObject
+from waldiez.export._workflow.parts import JsonObject, TurnFailedError
 from waldiez.export._workflow.replies import (
     MAX_TOOL_ROUNDS,
     NO_REPLY,
@@ -79,7 +79,7 @@ class Agent:
         )
         retries = 0
         async with offered(self.tools) as own:
-            turn = _Asking(self.model, system, said, own, exits)
+            turn = _Asking(self, system, said, own, exits)
             while True:
                 text = await turn.reply()
                 if schema is None or turn.exit is not None:
@@ -99,13 +99,14 @@ class _Asking:
 
     def __init__(
         self,
-        model: Model,
+        agent: Agent,
         system: str,
         messages: list[Message],
         own: Mapping[str, Offered],
         exits: Sequence[Exit],
     ) -> None:
-        self._model: Model = model
+        self._who: str = agent.name
+        self._model: Model = agent.model
         self._system: str = system
         self._messages: list[Message] = messages
         self._own: Mapping[str, Offered] = own
@@ -132,19 +133,21 @@ class _Asking:
     async def reply(self) -> str:
         """What the model says, once it has no more tools to call."""
         text = ""
-        for _ in range(MAX_TOOL_ROUNDS):
+        for left in reversed(range(MAX_TOOL_ROUNDS)):
             reply = await self._model.reply(self._messages, self._system, self._specs)
             self._cost += cost(reply.usage)
             text = reply.content
             if reply.tool_calls == []:
-                break
+                return text
+            if left == 0 and all(call.name in self._own for call in reply.tool_calls):
+                break  # called, nobody would read what they return
             answers = [await self._answer(call) for call in reply.tool_calls if self.exit is None]
             if self.exit is not None:
-                break
+                return text
             if reply.assistant_message is not None:
                 self._messages.append(dict(reply.assistant_message))
             self._messages.extend(answers)
-        return text
+        raise TurnFailedError.still_calling(self._who, MAX_TOOL_ROUNDS)
 
     async def _answer(self, call: "ToolCall") -> Message:
         """The message that answers a tool's call: what it returned, or what went wrong."""

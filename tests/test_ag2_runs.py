@@ -230,6 +230,12 @@ async def test_a_pick_is_asked_as_natively(by: JsonObject, among: list[str] | No
     assert [e["speaker"] for e in run.said() if e["event"] == "turn"] == ["writer", "critic"]
 
 
+async def test_a_pick_that_names_no_one_is_asked_again_as_natively() -> None:
+    lines: dict[str, list[Line]] = {"writer": ["v1"], "critic": ["ok"]}
+    run, _ = await on_both(picking({"model": "judge"}), lines, {"judge": ["", "**Critic**"]})
+    assert [e["speaker"] for e in run.said() if e["event"] == "turn"] == ["writer", "critic"]
+
+
 async def test_a_pick_not_among_the_candidates_ends_the_conversation() -> None:
     _, outcome = await on_both(picking({"model": "judge"}), {"writer": ["v1"]}, {"judge": ["pat"]})
     assert outcome.failure is not None

@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import cast
 
 from mcp import Client, StdioServerParameters
-from mcp.types import CallToolResult, TextContent
+from mcp.types import CallToolResult, ContentBlock, TextContent
 from pydantic import JsonValue
 
 from .parts import read_json
@@ -84,14 +84,28 @@ def _innermost(problem: Exception) -> Exception:
     return problem
 
 
+def _told(block: ContentBlock) -> str:
+    """One part of a result, in words: what cannot be told so is named."""
+    if block.type == "text":
+        return block.text
+    if block.type == "resource_link":
+        return f"{block.name}: {block.uri}"
+    if block.type == "resource":
+        inside = block.resource
+        text = cast("str | None", getattr(inside, "text", None))
+        return f"(a file that is not text, not shown: {inside.uri})" if text is None else text
+    return f"(an {block.type}, not shown)"
+
+
 def returned(result: CallToolResult) -> JsonValue:
-    """What a tool returned: its text, read as JSON when it is, else its structure."""
-    texts = [block.text for block in result.content if isinstance(block, TextContent)]
-    text = "\n".join(texts)
+    """What a tool returned: what it says, read as JSON when it is, else its structure."""
+    text = "\n".join(_told(block) for block in result.content)
     if result.is_error:
         raise ServerError(text)
-    if texts == []:
-        return cast("JsonValue", cast("object", result.structured_content))
+    structured = cast("JsonValue", cast("object", result.structured_content))
+    says = any(isinstance(block, TextContent) for block in result.content)
+    if result.content == [] or (structured is not None and not says):
+        return structured
     try:
         return read_json(text)
     except ValueError:

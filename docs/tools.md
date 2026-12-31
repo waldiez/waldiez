@@ -87,7 +87,15 @@ def web_search(query: str, max_results: int = 5) -> list[dict[str, str]]:
 before a run (a tuple is a choice: any one of them). It only marks the function, which
 works the same without waldiez. Arguments are checked against the signature before the
 function runs; a sync function runs in a thread of its own. Whatever goes wrong in a call
-goes back to the model to read.
+goes back to the model to read, a result that is not JSON (bytes, `NaN`) included.
+
+Nothing can stop a function in a thread: one still running when its conversation's `timeout_s`
+is up is no longer waited for, but goes on. Give what it calls a timeout of its own
+(`requests.get(url, timeout=30)`).
+
+A model may call tools in nine replies of a turn; one still calling them in its tenth, with
+no answer, fails the turn. An MCP server's result is its text, files' included; an image or
+another file that is not text is only named to the model.
 
 The names `handoff` and `finish` are the engine's own (see
 [Handoffs](flows.md#handoffs)), and a participant cannot be offered one name twice.

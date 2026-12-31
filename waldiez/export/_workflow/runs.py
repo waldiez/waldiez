@@ -11,6 +11,7 @@ conversation) and one ``done``.
 
 import asyncio
 import random
+import re
 from abc import ABC, abstractmethod
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -33,7 +34,7 @@ from .parts import (
     TurnFailedError,
     Worker,
 )
-from .replies import schema_problems
+from .replies import REPLY_RETRIES, schema_problems
 from .templates import Names, as_text, render, render_object
 from .terminal import Terminal
 
@@ -373,8 +374,19 @@ class Run(Generic[M]):
             f"You pick who speaks next in this conversation. The candidates:\n{listed}",
             "Reply with the id of one candidate and nothing else.",
         ]
-        said = await self.flow.complete(model, "\n\n".join(prompts), talk.transcript())
-        return _read(said, among)
+        names = {pid: talk.conversation.participants[pid].known_as for pid in among}
+        pick, again = "", ""
+        for _ in range(1 + REPLY_RETRIES):
+            told = talk.transcript() + again
+            said = await self.flow.complete(model, "\n\n".join(prompts), told)
+            pick = _read(said, names)
+            if pick in among:
+                break
+            again = (
+                f"\n\nYou replied {said[:200]!r}, which does not say which one candidate you pick."
+                f" Reply with one of these ids and nothing else: {', '.join(among)}."
+            )
+        return pick
 
 
 def _listed(candidates: Mapping[str, Participant]) -> str:
@@ -385,11 +397,21 @@ def _listed(candidates: Mapping[str, Participant]) -> str:
     )
 
 
-def _read(text: str, among: Sequence[str]) -> str:
-    """The candidate a model named: its whole reply, else the first it mentions."""
-    reply = text.strip().strip("`'\".").strip()
-    words = {w.strip("`'\".,:;()") for w in reply.split()}
-    return next((pid for pid in among if pid == reply or pid in words), reply)
+def _read(text: str, names: Mapping[str, str]) -> str:
+    """The candidate a model named, by id or by name: its whole reply, or the only one in it."""
+    reply = text.strip()
+    if reply in names:
+        return reply
+    reply = reply.strip(" \n\t`'\"*_.,:;!?()[]{}<>#-")
+    whole = [p for p, name in names.items() if reply.casefold() in {p.casefold(), name.casefold()}]
+    if len(whole) == 1:
+        return whole[0]
+    said = [p for p, name in names.items() if _mentions(reply, p) or _mentions(reply, name)]
+    return said[0] if len(said) == 1 else reply
+
+
+def _mentions(reply: str, name: str) -> bool:
+    return re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", reply, re.IGNORECASE) is not None
 
 
 def handing_off(to: Mapping[str, Participant]) -> tuple[str, JsonObject]:

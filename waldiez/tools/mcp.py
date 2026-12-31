@@ -40,13 +40,14 @@ from pydantic import JsonValue
 from waldiez.engine.tools import ToolError, ToolSpec
 from waldiez.flow.values import strict_json
 
+from .calling import as_json
 from .servers import Server
 
 if TYPE_CHECKING:
     from mcp import Client
     from mcp.client import Transport
     from mcp.client._transport import TransportStreams
-    from mcp.types import CallToolResult, Tool
+    from mcp.types import CallToolResult, ContentBlock, Tool
 
 #: Opens a connection to a server for as long as the context lasts (an ``mcp.Client``).
 Connector = Callable[[], AbstractAsyncContextManager["Client"]]
@@ -282,7 +283,7 @@ class McpToolset:
         except Exception as problem:  # the model reads what went wrong
             self._doubted = True
             raise ToolError.raised(problem) from problem
-        return _value(result)
+        return returned(result)
 
     async def _answering(self) -> "Client":
         """The connection, made again if the server no longer answers on it; or a `ToolError`."""
@@ -359,16 +360,35 @@ async def _listed(client: "Client") -> list["Tool"]:
             return tools
 
 
-def _value(result: "CallToolResult") -> JsonValue:
-    """A call's result: its text (as JSON when it is), else its structured content."""
-    texts = [
-        cast("str", getattr(block, "text", "")) for block in result.content if block.type == "text"
-    ]
-    text = "\n".join(texts)
+def _says(result: "CallToolResult") -> bool:
+    """Whether any of it is text."""
+    return any(block.type == "text" for block in result.content)
+
+
+def _told(block: "ContentBlock") -> str:
+    """One part of a result, in words."""
+    if block.type == "text":
+        return block.text
+    if block.type == "resource_link":
+        return f"{block.name}: {block.uri}"
+    if block.type == "resource":
+        inside = block.resource
+        text = cast("str | None", getattr(inside, "text", None))
+        return f"(a file that is not text, not shown: {inside.uri})" if text is None else text
+    return f"(an {block.type}, not shown)"
+
+
+def returned(result: "CallToolResult") -> JsonValue:
+    """A call's result: what it says, as JSON when it is, else its structured content.
+
+    A file's text is what it says too; what cannot be told in words is named, not left out.
+    """
+    text = "\n".join(_told(block) for block in result.content)
     if result.is_error:
         raise ToolError(text if text != "" else "the tool failed")
-    if texts == []:
-        return cast("JsonValue", cast("object", result.structured_content))
+    structured = cast("object", result.structured_content)
+    if result.content == [] or (structured is not None and not _says(result)):
+        return as_json(structured)
     try:
         return strict_json(text)
     except ValueError:
@@ -383,4 +403,5 @@ __all__ = [
     "by_command",
     "by_server",
     "by_url",
+    "returned",
 ]

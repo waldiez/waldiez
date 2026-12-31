@@ -62,7 +62,7 @@ from waldiez.engine.native.runtime import (
 )
 from waldiez.engine.native.support import FINISH_OPTION, HAND_OFF_TO, own_options, person_options
 from waldiez.engine.runtime import TurnFailedError
-from waldiez.engine.tools import FINISH_TOOL, HANDOFF_TOOL, ToolSpec
+from waldiez.engine.tools import ENGINE_TOOL_NAMES, FINISH_TOOL, HANDOFF_TOOL, ToolSpec
 from waldiez.flow.model import HumanParticipant, JsonSchema
 from waldiez.flow.replies import NAMED_PROBLEMS, mismatch
 from waldiez.flow.templates import Names, as_text, render
@@ -233,8 +233,8 @@ class CompleterClient(LLMClient):
     ) -> tuple[str, list[ToolCallEvent]]:
         """One call of the model: its text, and the tool calls it made, as AG2's.
 
-        A call past the native engine's tool rounds (`MAX_TOOL_ROUNDS`) has its
-        calls left unmade, its text the turn's, as natively.
+        One still calling tools at the last of the native engine's rounds
+        (`MAX_TOOL_ROUNDS`) fails the turn, as natively, unless it leaves the turn.
         """
         config = self.config
         system = "\n\n".join(context.prompt)
@@ -252,8 +252,12 @@ class CompleterClient(LLMClient):
         config.meter.spent += usage_cost(reply.usage)
         config.seat.voice.said = reply.content
         rounds = sum(isinstance(m, ToolResultsEvent) for m in messages)
-        if len(reply.tool_calls) == 0 or rounds + 1 >= MAX_TOOL_ROUNDS:
+        if len(reply.tool_calls) == 0:
             return reply.content, []
+        if rounds + 1 >= MAX_TOOL_ROUNDS and ENGINE_TOOL_NAMES.isdisjoint(
+            call.name for call in reply.tool_calls
+        ):
+            raise TurnFailedError.still_calling(config.seat.who, MAX_TOOL_ROUNDS)
         calls = [
             ToolCallEvent(c.name, id=c.id, arguments=json.dumps(dict(c.arguments)))
             for c in reply.tool_calls

@@ -35,7 +35,7 @@ from waldiez.flow.replies import NAMED_PROBLEMS, mismatch, reply_problems
 from waldiez.flow.templates import Names, as_text, render, render_object
 from waldiez.flow.values import strict_json
 
-from .picks import person_question, pick_system, picked, said_last
+from .picks import person_question, pick_again, pick_system, picked, said_last
 from .ports import Asker, Completer, ModelResolver, Operator, Question, ToolCall, ToolMessage
 from .support import (
     FINISH_OPTION,
@@ -230,14 +230,16 @@ class NativeRuntime:
         turn = ask.turn
         cost = 0.0
         text = ""
-        for _ in range(MAX_TOOL_ROUNDS):
+        for left in reversed(range(MAX_TOOL_ROUNDS)):
             reply = await ask.completer.complete_with_tools(
                 messages, ask.tools, ask.system, **ask.params
             )
             cost += usage_cost(reply.usage)
             text = reply.content
             if len(reply.tool_calls) == 0:
-                break
+                return Reply(text=text, cost_usd=cost, tools=turn.called())
+            if left == 0 and all(call.name in turn.offered for call in reply.tool_calls):
+                break  # run, their results would be read by nobody
             results: list[ToolMessage] = []
             for call in reply.tool_calls:
                 tid = turn.offered.get(call.name)
@@ -257,7 +259,8 @@ class NativeRuntime:
             if reply.assistant_message is not None:
                 messages.append(dict(reply.assistant_message))
             messages.extend(results)
-        return Reply(text=text, cost_usd=cost, tools=turn.called())
+        who = self.labels.participants[turn.request.participant_id]
+        raise TurnFailedError.still_calling(who, MAX_TOOL_ROUNDS, cost)
 
     async def choose(self, request: ChooseRequest) -> Picked:
         """The next speaker, picked by a model or a participant (the core checks the pick)."""
@@ -282,10 +285,17 @@ class NativeRuntime:
         system = pick_system(prompts, request, self.labels)
         content = transcript(request.history, self.labels)
         completer, params = self.model(model_id)
-        text, usage = await completer.complete(
-            [{"role": "user", "content": content}], system, **params
-        )
-        return Picked(picked(text, request.among), usage_cost(usage))
+        cost, pick, again = 0.0, "", ""
+        for _ in range(1 + REPLY_RETRIES):
+            text, usage = await completer.complete(
+                [{"role": "user", "content": content + again}], system, **params
+            )
+            cost += usage_cost(usage)
+            pick = picked(text, request.among, self.labels)
+            if pick in request.among:
+                break
+            again = pick_again(text, request.among)
+        return Picked(pick, cost)
 
     async def _person_pick(self, part: HumanParticipant, request: ChooseRequest) -> str:
         """A person's pick, among the candidates' names (an unknown answer is passed on)."""

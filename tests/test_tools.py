@@ -156,7 +156,12 @@ async def test_what_goes_wrong_in_a_call_is_a_tool_error_for_the_model() -> None
         (FunctionTool.of(fails, "fails"), "fails", {"n": 1}, "ValueError: no 1"),
         (FunctionTool.of(leaves, "leaves"), "leaves", {}, "SystemExit: 3"),
         (FunctionTool.of(leaves_async, "leaves"), "leaves", {}, "SystemExit: no such file"),
-        (FunctionTool.of(opaque, "opaque"), "opaque", {}, "it returned a Thing, which is not JSON"),
+        (
+            FunctionTool.of(opaque, "opaque"),
+            "opaque",
+            {},
+            "it returned a Thing that is not JSON (as bytes, NaN and Infinity are not)",
+        ),
     ]
     for tool, name, args, why in cases:
         with pytest.raises(ToolError) as caught:

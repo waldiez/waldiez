@@ -4,8 +4,10 @@
 The words of a pick, shared by every engine, so a model or a person picking is
 asked the same on each: a model is told the candidates by id, with what it reads
 of each, and replies with one; a person is shown them by name. A pick is only
-read here: the engine checks that it is one of the candidates.
+read here: the engine checks that it is one of the candidates, a model's asked again first.
 """
+
+import re
 
 from waldiez.engine.history import Labels
 from waldiez.engine.runtime import ChooseRequest, Entry
@@ -20,6 +22,15 @@ WHO_NEXT = "Who speaks next?"
 PICK_CANDIDATES = "You pick who speaks next in this conversation. The candidates:\n"
 #: What a model that picks is told after the candidates.
 PICK_ONE = "\n\nReply with the id of one candidate and nothing else."
+#: What it is told when its reply is not one: its reply, and the ids.
+PICK_AGAIN = (
+    "\n\nYou replied {!r}, which does not say which one candidate you pick. Reply with one of"
+    " these ids and nothing else: {}."
+)
+#: How much of such a reply it is shown.
+MOST_SHOWN = 200
+#: What a model may write around an id: quotes, markdown, punctuation.
+_MARKS = " \n\t`'\"*_.,:;!?()[]{}<>#-"
 
 
 def candidates(request: ChooseRequest, labels: Labels, *, by_name: bool = False) -> str:
@@ -42,16 +53,30 @@ def pick_system(prompts: list[str], request: ChooseRequest, labels: Labels) -> s
     return "".join(f"{text}\n\n" for text in instructions) + listed
 
 
-def picked(text: str, among: tuple[str, ...]) -> str:
-    """The candidate a model named: its whole reply, else the first id it mentions."""
-    reply = text.strip().strip("`'\".").strip()
+def picked(text: str, among: tuple[str, ...], labels: Labels) -> str:
+    """The candidate a model named, by id or by name: its whole reply, or the only one in it.
+
+    Several named is no pick: which is meant cannot be told from their order.
+    """
+    reply = text.strip()
     if reply in among:
         return reply
-    words = {w.strip("`'\".,:;()") for w in reply.split()}
-    for pid in among:
-        if pid in words:
-            return pid
-    return reply
+    reply = reply.strip(_MARKS)
+    names = {pid: {pid, labels.participants[pid]} for pid in among}
+    whole = [p for p in among if reply.casefold() in {name.casefold() for name in names[p]}]
+    if len(whole) == 1:
+        return whole[0]
+    said = [p for p in among if any(_mentions(reply, name) for name in names[p])]
+    return said[0] if len(said) == 1 else reply
+
+
+def _mentions(reply: str, name: str) -> bool:
+    return re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", reply, re.IGNORECASE) is not None
+
+
+def pick_again(reply: str, among: tuple[str, ...]) -> str:
+    """What a model whose ``reply`` names no one candidate is told, after what it was asked."""
+    return PICK_AGAIN.format(reply[:MOST_SHOWN], ", ".join(among))
 
 
 def said_last(history: tuple[Entry, ...], labels: Labels) -> str:
@@ -74,11 +99,13 @@ def person_question(
 
 
 __all__ = [
+    "PICK_AGAIN",
     "PICK_CANDIDATES",
     "PICK_ONE",
     "WHO_NEXT",
     "candidates",
     "person_question",
+    "pick_again",
     "pick_system",
     "picked",
     "said_last",

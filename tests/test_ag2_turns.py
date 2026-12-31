@@ -113,10 +113,14 @@ async def test_a_model_that_keeps_calling_tools_is_stopped_at_the_native_rounds(
     lines: list[Line] = [{"text": "still looking", "calls": [["lookup", {"q": "x"}]]}]
     run = scripted(with_tool(CALLED_T), {"writer": lines})
     tool = Lookup()
-    _ = await run.engine({"t": tool}).run({"text": "bees"})
+    outcome = await run.engine({"t": tool}).run({"text": "bees"})
     assert len(run.llms["writer"].prompts) == MAX_TOOL_ROUNDS
     assert len(tool.called) == MAX_TOOL_ROUNDS - 1
-    assert turns(run.said()) == [("writer", "still looking")]
+    assert outcome.failure is not None
+    assert outcome.failure.reason.endswith(
+        "still calling tools at its 10th reply, and gave no answer"
+    )
+    assert turns(run.said()) == []
 
 
 async def test_a_tool_the_run_was_not_given_is_refused() -> None:

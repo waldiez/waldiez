@@ -8,13 +8,17 @@
 """
 
 import asyncio
+import contextvars
 import inspect
 import itertools
 import json
 import re
+import threading
 from abc import ABC, abstractmethod
 from collections.abc import Awaitable, Callable, Mapping, Sequence
+from contextlib import suppress
 from dataclasses import dataclass, field
+from functools import partial
 from typing import Generic, Literal, TypeVar, cast
 
 from pydantic import ConfigDict, JsonValue, validate_call
@@ -27,6 +31,7 @@ JsonObject = dict[str, JsonValue]
 Outcome = Literal["success", "failure"]
 #: A model, as the flow's framework has one.
 M = TypeVar("M")
+T = TypeVar("T")
 #: How deep arrays and objects in JSON from outside may be nested (`read_json`).
 MOST_NESTING = 256
 #: A JSON string, escapes and all: what may hold brackets that nest nothing.
@@ -51,6 +56,11 @@ class TurnFailedError(Exception):
         """A person who did not answer in time."""
         waited = "" if timeout_s is None else f" within {timeout_s:g}s"
         return cls(f"{who} did not answer{waited}")
+
+    @classmethod
+    def still_calling(cls, who: str, rounds: int) -> "TurnFailedError":
+        """A model that goes on calling tools, and never says anything."""
+        return cls(f"{who} was still calling tools at its {rounds}th reply, and gave no answer")
 
     @classmethod
     def bad_pick(cls, who: str, among: Sequence[str]) -> "TurnFailedError":
@@ -192,10 +202,48 @@ async def call(function: Callable[..., object], arguments: Mapping[str, object])
     if inspect.iscoroutinefunction(function):
         result = checked(**arguments)
     else:
-        result = await asyncio.to_thread(checked, **arguments)
+        result = await in_a_thread(partial(checked, **arguments))
     if inspect.isawaitable(result):
         result = cast("object", await result)
-    return cast("JsonValue", to_jsonable_python(result))
+    returned = cast("JsonValue", to_jsonable_python(result))
+    _ = json.dumps(returned, allow_nan=False)  # NaN is not JSON
+    return returned
+
+
+async def in_a_thread(work: Callable[[], T]) -> T:
+    """What ``work`` returns, done in a thread of its own, let go if it outlives the wait.
+
+    `asyncio.to_thread` takes one of a few, which functions that never return would use up.
+    """
+    loop = asyncio.get_running_loop()
+    done: asyncio.Future[Callable[[], T]] = loop.create_future()
+    context = contextvars.copy_context()
+
+    def tell(outcome: Callable[[], T]) -> None:
+        if not done.done():
+            done.set_result(outcome)
+
+    def run() -> None:
+        outcome = _outcome(context, work)
+        with suppress(RuntimeError):  # the loop has closed: nobody waits for it
+            _ = loop.call_soon_threadsafe(tell, outcome)
+
+    threading.Thread(target=run, daemon=True).start()
+    return (await done)()
+
+
+def _outcome(context: contextvars.Context, work: Callable[[], T]) -> Callable[[], T]:
+    """What ``work`` came to: called, it returns that, or raises it."""
+    try:
+        value = context.run(work)
+    except BaseException as problem:  # noqa: BLE001  # raised where it is waited for
+        failed = problem
+
+        def fail() -> T:
+            raise failed
+
+        return fail
+    return lambda: value
 
 
 # ── where ─────────────────────────────────────────────────────────────────────
@@ -263,5 +311,6 @@ __all__ = [
     "TurnFailedError",
     "Worker",
     "call",
+    "in_a_thread",
     "read_json",
 ]

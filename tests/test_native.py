@@ -145,7 +145,11 @@ def choose_request(by: ByModel | ByParticipant, prompt: str | None = None) -> Ch
         ("critic", "critic"),
         ("`writer`.", "writer"),
         ("I pick critic, clearly.", "critic"),
-        ("nobody", "nobody"),
+        ("**Critic**", "critic"),
+        ('{"id": "critic"}', "critic"),
+        ("_critic_", "critic"),
+        ("The CRITIC!", "critic"),
+        ("Not the writers' turn: critic", "critic"),
     ],
 )
 async def test_a_model_picks_and_the_core_checks(reply: str, picked: str) -> None:
@@ -158,6 +162,20 @@ async def test_a_model_picks_and_the_core_checks(reply: str, picked: str) -> Non
     assert system.startswith("About cats.\n\nYou pick who speaks next")
     assert "- critic: Reviews." in system
     assert messages == [{"role": "user", "content": "go"}]
+
+
+async def test_a_pick_of_no_one_or_of_several_is_asked_again() -> None:
+    completer = Recording(["critic, since writer already spoke", "nobody", "critic"])
+    runtime = NativeRuntime(review_flow(), completer)
+    request = choose_request(ByModel(model="default"), None)
+    assert await runtime.choose(request) == Picked("critic", 0.75)
+    asked = [messages[0]["content"] for messages, _, _ in completer.calls]
+    assert asked[0] == "go"
+    assert asked[1].startswith("go\n\nYou replied 'critic, since writer already spoke', which")
+    assert asked[2].endswith("Reply with one of these ids and nothing else: writer, critic.")
+    completer = Recording(["nobody"])
+    runtime = NativeRuntime(review_flow(), completer)
+    assert await runtime.choose(request) == Picked("nobody", 0.75)  # the core refuses it
 
 
 async def test_summaries_use_their_prompt_or_the_default() -> None:

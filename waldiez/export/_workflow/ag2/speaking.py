@@ -27,7 +27,7 @@ from ag2.middleware.base import AgentTurn, LLMCall, ToolExecution, ToolMiddlewar
 from typing_extensions import override
 
 from waldiez.export._workflow.ag2.graph import EMPTY
-from waldiez.export._workflow.parts import JsonObject, ModelSpeaker
+from waldiez.export._workflow.parts import JsonObject, ModelSpeaker, TurnFailedError
 from waldiez.export._workflow.replies import (
     MAX_TOOL_ROUNDS,
     NO_REPLY,
@@ -147,7 +147,11 @@ class InTurn(BaseMiddleware):
             response = await call_next(events, context)
             text = "" if response.content is None else response.content
             TURN.get().said = text
-            if len(response.tool_calls) > 0 and rounds + 1 < MAX_TOOL_ROUNDS:
+            if len(response.tool_calls) > 0:
+                called = {call.name for call in response.tool_calls.calls}
+                leaves = not called.isdisjoint({"handoff", "finish"})
+                if rounds + 1 >= MAX_TOOL_ROUNDS and not leaves:
+                    raise TurnFailedError.still_calling(self.agent.name, MAX_TOOL_ROUNDS)
                 return response
             if schema is None:
                 return _saying(text, response)

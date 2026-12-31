@@ -25,6 +25,7 @@ from waldiez.engine.native import (
     UnsupportedTurnError,
     unsupported,
 )
+from waldiez.engine.runtime import TurnFailedError
 from waldiez.flow.model import Flow, JsonObject
 from waldiez.tools import FunctionTool, ToolError, Toolset
 
@@ -214,12 +215,23 @@ async def test_a_handoff_without_handoffs_offered_is_no_tool() -> None:
     assert second[1]["content"] == "there is no tool 'handoff' here"
 
 
-async def test_a_model_that_keeps_calling_ends_its_turn_after_the_last_round() -> None:
-    flow = handoff_flow()
-    completer = Tooling([calling(("search", {}), text="still looking")])
-    reply = await NativeRuntime(flow, completer).speak(request(flow, "writer", ("critic",)))
-    assert len(completer.calls) == MAX_TOOL_ROUNDS
-    assert (reply.text, reply.handoff, reply.cost_usd) == ("still looking", None, 2.5)
+async def test_a_model_that_keeps_calling_fails_its_turn_at_the_last_round() -> None:
+    flow = tool_flow()
+    completer = Tooling([calling(("count", {"text": "x"}), text="still looking")])
+    runtime = NativeRuntime(flow, completer, tools=TOOLS)
+    with pytest.raises(TurnFailedError, match="was still calling tools at its 10th reply") as ended:
+        _ = await runtime.speak(request(flow, "writer", ("critic",)))
+    assert (len(completer.calls), ended.value.cost_usd) == (MAX_TOOL_ROUNDS, 2.5)
+    rounds = [calling(("count", {"text": "x"}))] * (MAX_TOOL_ROUNDS - 1)
+    leaves = Tooling([*rounds, calling((HANDOFF_TOOL, {"to": "critic"}))])
+    runtime = NativeRuntime(flow, leaves, tools=TOOLS)
+    reply = await runtime.speak(request(flow, "writer", ("critic",)))
+    assert reply.handoff == "critic"  # it may still leave the turn
+    wrong = Tooling([*rounds, calling((HANDOFF_TOOL, {"to": "nobody"}))])
+    with pytest.raises(TurnFailedError, match="was still calling tools"):
+        _ = await NativeRuntime(flow, wrong, tools=TOOLS).speak(
+            request(flow, "writer", ("critic",))
+        )
 
 
 # ── end to end ────────────────────────────────────────────────────────────────

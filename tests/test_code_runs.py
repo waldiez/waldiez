@@ -218,6 +218,20 @@ async def test_a_pick_is_asked_in_the_same_words(code: Code, tmp_path: Path, ori
     assert run.pickers["judge"].calls == native.pickers["judge"].calls
 
 
+@pytest.mark.parametrize(
+    "said", [["**Critic**"], ["the Critic!"], ["critic, not writer", "critic"], ["", "", "critic"]]
+)
+async def test_a_pick_is_read_as_the_engine_reads_it_or_asked_again(
+    code: Code, said: list[str], tmp_path: Path, origin: Path
+) -> None:
+    raw = _picking({"model": "judge"}, ["critic", "writer"])
+    lines: dict[str, list[Line]] = {"writer": ["v1"], "critic": ["ok"]}
+    _, events = await code.same_as_native(
+        raw, tmp_path / "out", lines, {"judge": said}, origin=origin
+    )
+    assert [speaker for speaker, _ in turns(events)] == ["writer", "critic"]
+
+
 async def test_a_pick_that_cannot_be_made_or_is_no_candidate(
     code: Code, tmp_path: Path, origin: Path
 ) -> None:
@@ -271,14 +285,17 @@ async def test_a_model_calls_the_flows_tools_and_is_routed_on_them(
 
 
 async def test_a_model_that_keeps_calling_tools_is_stopped(
-    code: Code, tmp_path: Path, origin: Path
+    code: Code, tmp_path: Path, origin: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    if code.engine == "ag2":  # its scripted models are the engine's, which has the limit too
+        monkeypatch.setattr("waldiez.engine.ag2.models.MAX_TOOL_ROUNDS", 2 * MAX_TOOL_ROUNDS)
     lines: list[Line] = [{"text": "still looking", "calls": [["t", {"q": "x"}]]}]
     run, events = await code.same_as_native(
         _with_tool(), tmp_path / "out", {"writer": lines}, origin=origin
     )
     assert len(run.llms["writer"].prompts) == MAX_TOOL_ROUNDS
-    assert turns(events) == [("writer", "still looking")]
+    assert turns(events) == []
+    assert "was still calling tools at its 10th reply" in str(events[-1]["reason"])
 
 
 @pytest.mark.parametrize("function", ["lookup", "later", "promised"])
