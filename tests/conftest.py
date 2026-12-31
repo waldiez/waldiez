@@ -25,6 +25,17 @@ CONFORMANCE = sorted((HERE / "conformance").glob("*.json"))
 #: runner), under pytest-timeout's limit.
 PATIENCE = 30.0
 
+#: What a program a test started and that took longer than `SLOW_S` was doing, told at the end.
+SLOW: list[str] = []
+SLOW_S = 15.0
+
+
+def pytest_terminal_summary(terminalreporter: pytest.TerminalReporter) -> None:
+    """Say which programs were slow, and where they were: a test that passed says nothing."""
+    for told in SLOW:
+        terminalreporter.section("slow program")
+        terminalreporter.write_line(told)
+
 
 class Published:
     """Put in front of an agent's class: records what it publishes instead of sending it."""

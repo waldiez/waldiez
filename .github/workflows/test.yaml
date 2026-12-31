@@ -71,8 +71,6 @@ jobs:
       - run: uv sync --locked --extra dev --extra e2e
       - run: bun install --frozen-lockfile
         working-directory: frontend
-      # Loaded for the first time they take a Mac close to a minute, a test's whole time: so not in one.
-      - run: uv run --no-sync python -c "import ag2.config, langchain_openai, langgraph.graph, openai, wactorz"
       - run: uv run --no-sync pytest --no-cov
       - run: make package-check
 

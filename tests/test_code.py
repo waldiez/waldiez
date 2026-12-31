@@ -8,6 +8,7 @@ import shlex
 import subprocess
 import sys
 import threading
+import time
 from collections.abc import Generator
 from dataclasses import dataclass, field, replace
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -22,7 +23,7 @@ from wactorz.config import CONFIG
 
 import waldiez
 from tests.ag2_scripted import scripted
-from tests.conftest import HERE, obj, put, read
+from tests.conftest import HERE, SLOW, SLOW_S, obj, put, read
 from tests.flow_code import CODE, Code
 from tests.test_ag2 import PERSON, doc
 from tests.test_agent import REVIEW
@@ -41,9 +42,20 @@ if TYPE_CHECKING:
 EXAMPLES = HERE.parent / "examples"
 #: Runs the script in its arguments as Python does, what the first names not installed.
 WITHOUT = """
-import runpy, sys
+import runpy, sys, threading, time, traceback
 from pathlib import Path
 
+def watch(path, main=threading.get_ident()):
+    # Where it is, now and then, for a run that is slow: close to a minute, once, on a Mac.
+    # A gap between two times is spent in a library's own code, which lets no other run.
+    started = time.monotonic()
+    while True:
+        time.sleep(5)
+        stack = "".join(traceback.format_stack(sys._current_frames()[main])[-12:])
+        with open(path, "a") as out:
+            out.write(f"after {time.monotonic() - started:.0f}s\\n{stack}")
+
+threading.Thread(target=watch, args=(sys.argv.pop(1),), daemon=True).start()
 missing = sys.argv[1].split(",")
 
 class Missing:
@@ -146,16 +158,33 @@ def run_py(
     lines = f"LLM_PROVIDER=openai\nLLM_MODEL=m\nLLM_API_KEY=k\nOPENAI_URL={provider.url}\n"
     _ = (folder / ".env").write_text(lines, "utf-8")
     kept = {k: v for k, v in os.environ.items() if k in HOMES}
-    return subprocess.run(  # noqa: S603  # this Python, on the folder just written
-        [sys.executable, "-c", WITHOUT, MISSING[engine], str(folder / "run.py"), *args],
-        capture_output=True,
-        encoding="utf-8",  # what run.py writes, wherever it writes to
-        input=typed,
-        env=kept,
-        cwd=folder.parent,
-        timeout=60,
-        check=False,
-    )
+    where = folder.parent / f"{folder.name}-where.txt"
+    started = time.monotonic()
+    try:
+        return subprocess.run(  # noqa: S603  # this Python, on the folder just written
+            [
+                sys.executable,
+                "-c",
+                WITHOUT,
+                str(where),
+                MISSING[engine],
+                str(folder / "run.py"),
+                *args,
+            ],
+            capture_output=True,
+            encoding="utf-8",  # what run.py writes, wherever it writes to
+            input=typed,
+            env=kept,
+            cwd=folder.parent,
+            timeout=55,  # before the test's own limit, so that where it was is said
+            check=False,
+        )
+    finally:
+        took = time.monotonic() - started
+        if took > SLOW_S:
+            # No file: the time went before Python started, or after it ended.
+            stacks = where.read_text("utf-8") if where.exists() else "(never seen running)"
+            SLOW.append(f"{engine}'s run.py took {took:.0f}s\n{stacks}")
 
 
 def test_the_folder_runs_with_no_waldiez(code: Code, tmp_path: Path, provider: Provider) -> None:
