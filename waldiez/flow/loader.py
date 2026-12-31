@@ -33,6 +33,8 @@ from .errors import FlowError, LegacyFlowError, Problem, UnsupportedSchemaError,
 from .model import Flow, JsonObject
 from .values import strict_json
 
+#: What pydantic calls its own limit on how deep a value may be; before 2.13, the second.
+PYDANTIC_TOO_DEEP = frozenset({"recursion_depth_exceeded", "recursion_loop"})
 #: The schema versions this waldiez reads.
 SUPPORTED_SCHEMAS: tuple[int, ...] = (1,)
 
@@ -132,7 +134,7 @@ def _shape(data: JsonValue) -> Flow:
     try:
         return Flow.model_validate(data)
     except ModelError as problem:
-        if any(e["type"] == "recursion_depth_exceeded" for e in problem.errors()):
+        if any(e["type"] in PYDANTIC_TOO_DEEP for e in problem.errors()):
             raise FlowError.too_deep() from None  # pydantic's own limit, met first on Windows
         # What the schema cannot say: that a package's requirement reads as one, say.
         raise FlowError(

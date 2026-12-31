@@ -120,15 +120,16 @@ def by_url(url: str, headers: Mapping[str, str] | None = None) -> Connector:
 
 def _with_headers(url: str, headers: dict[str, str]) -> "Transport":
     """Streamable HTTP through a client of our own, which is how the SDK takes headers."""
+    import httpx2  # noqa: PLC0415  # the SDK's own HTTP client
     from mcp.client.streamable_http import streamable_http_client  # noqa: PLC0415
-    from mcp.shared._httpx_utils import (  # noqa: PLC0415
-        create_mcp_http_client,
-    )
+
+    # The SDK's own limits: a server may hold a response open for minutes.
+    timeout = httpx2.Timeout(30.0, read=300.0)
 
     @asynccontextmanager
     async def transport() -> "AsyncGenerator[TransportStreams]":
         async with (
-            create_mcp_http_client(headers=headers) as http,
+            httpx2.AsyncClient(headers=headers, timeout=timeout) as http,
             streamable_http_client(url, http_client=http) as streams,
         ):
             yield streams
