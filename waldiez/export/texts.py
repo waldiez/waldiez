@@ -283,8 +283,9 @@ def input_argument(flow: Flow, *, docstring: bool = False) -> str:
 
 
 def in_docstring(text: str) -> str:
-    """``text`` as it can stand in a docstring: no quote or backslash to end or escape it."""
-    return text.replace("\\", "/").replace('"', "'")
+    """``text`` as it can stand in a docstring: nothing that ends it, or Python refuses."""
+    shown = "".join(c if c.isprintable() or c == "\n" else " " for c in text)
+    return shown.replace("\\", "/").replace('"', "'")
 
 
 def _names(names: list[str]) -> str:

@@ -13,12 +13,15 @@ from .code import INDENT, Made, Raw, source
 WACTORZ_VERSION = ">=0.8.3,<0.9"
 #: What the folder's own code imports besides it.
 IMPORTED = ("jsonschema>=4.23", "pydantic>=2.11")
-_TAKEN = {*keyword.kwlist, "wactorz", "run_on"}
+#: What the function's own code says, or `agent.py` imports.
+_TAKEN = {*keyword.kwlist, "wactorz", "run_on", "dict", "object", "str", "payload", "me"}
 
 
 def function_name(flow: Flow) -> str:
     """The name of the agent's function."""
     name = flow.agent.name.replace("-", "_")
+    if name[0].isdigit():  # no name in Python begins so
+        return f"run_{name}"
     return f"{name}_" if name in _TAKEN else name
 
 
@@ -27,7 +30,7 @@ def target(flow: Flow) -> str:
     if flow.agent.schedule is None:
         return function_name(flow)
     name = "".join(part.capitalize() for part in flow.agent.name.split("-"))
-    return f"{name}Agent"
+    return f"Flow{name}Agent" if name[0].isdigit() else f"{name}Agent"
 
 
 def wactorz_extras(flow: Flow) -> set[str]:

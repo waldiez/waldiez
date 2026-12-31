@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Code on wactorz: its agents with no flow, and the flow as an agent of wactorz."""
 
+import ast
 import asyncio
+import builtins
 import importlib
 from collections.abc import AsyncIterator, Generator
 from contextlib import contextmanager
@@ -512,3 +514,26 @@ async def test_a_schedule_whose_moment_has_passed_is_said_and_what_is_made_kept_
     assert [sent for sent in Published.sent if sent[0] == "papers"] == []
     requirements = (tmp_path / "cron" / "requirements.txt").read_text("utf-8")
     assert "wactorz[anthropic,cron]>=" in requirements
+
+
+@pytest.mark.parametrize("name", ["2nd-opinion", "dict", "class", "me", "review"])
+@pytest.mark.parametrize("timed", [False, True])
+def test_the_agent_s_file_is_python_whatever_the_agent_and_the_flow_are_called(
+    name: str,
+    timed: bool,  # noqa: FBT001  # a case's
+    tmp_path: Path,
+) -> None:
+    raw = doc(DONE)
+    put(raw, "name", 'a "flow"\u0000 of\u0007 mine\\')
+    put(raw, "agent.name", name)
+    if timed:
+        put(raw, "agent.schedule", {"type": "interval", "seconds": 60})
+    done = export(raw, tmp_path / "out", engine="wactorz")
+    read_ = {path.name: ast.parse(path.read_text("utf-8")) for path in done.folder.glob("*.py")}
+    made = {
+        node.name
+        for node in read_["agent.py"].body
+        if isinstance(node, ast.AsyncFunctionDef | ast.ClassDef)
+    }
+    assert made.isdisjoint([*dir(builtins), "payload", "me"])
+    assert done.run_command.split("agent:")[1].split()[0] in made
