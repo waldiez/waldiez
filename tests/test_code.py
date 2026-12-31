@@ -23,7 +23,7 @@ from wactorz.config import CONFIG
 
 import waldiez
 from tests.ag2_scripted import scripted
-from tests.conftest import HERE, SLOW, SLOW_S, obj, put, read
+from tests.conftest import BEGAN, HERE, SLOW, SLOW_S, obj, put, read
 from tests.flow_code import CODE, Code
 from tests.test_ag2 import PERSON, doc
 from tests.test_agent import REVIEW
@@ -180,11 +180,12 @@ def run_py(
             check=False,
         )
     finally:
-        took = time.monotonic() - started
-        if took > SLOW_S:
+        ended = time.monotonic()
+        if ended - BEGAN[0] > SLOW_S:
             # No file: the time went before Python started, or after it ended.
             stacks = where.read_text("utf-8") if where.exists() else "(never seen running)"
-            SLOW.append(f"{engine}'s run.py took {took:.0f}s\n{stacks}")
+            before, took = started - BEGAN[0], ended - started
+            SLOW.append(f"{engine}'s run.py took {took:.0f}s, {before:.0f}s into it\n{stacks}")
 
 
 def test_the_folder_runs_with_no_waldiez(code: Code, tmp_path: Path, provider: Provider) -> None:

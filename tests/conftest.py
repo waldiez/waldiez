@@ -7,6 +7,7 @@ list items by index), so a test reads as the change it makes to a file.
 
 import copy
 import json
+import time
 from pathlib import Path
 from typing import ClassVar, cast
 
@@ -25,9 +26,17 @@ CONFORMANCE = sorted((HERE / "conformance").glob("*.json"))
 #: runner), under pytest-timeout's limit.
 PATIENCE = 30.0
 
-#: What a program a test started and that took longer than `SLOW_S` was doing, told at the end.
+#: What a program a test started was doing, when it ended over `SLOW_S` into the test: told
+#: at the end.
 SLOW: list[str] = []
+#: When the test going began, its fixtures included.
+BEGAN: list[float] = [0.0]
 SLOW_S = 15.0
+
+
+def pytest_runtest_logstart() -> None:
+    """Time each test from before its fixtures, as its time limit does."""
+    BEGAN[0] = time.monotonic()
 
 
 def pytest_terminal_summary(terminalreporter: pytest.TerminalReporter) -> None:
