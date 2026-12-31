@@ -170,6 +170,28 @@ def test_the_variables_are_listed_with_what_needs_them(tmp_path: Path) -> None:
     assert "# /models/default/provider (or ANTHROPIC_AUTH_TOKEN)\nANTHROPIC_API_KEY=\n" in env
 
 
+def test_a_variable_two_models_need_is_listed_once(tmp_path: Path) -> None:
+    raw = read(REVIEW)
+    put(raw, "models", {"default": HAIKU, "other": HAIKU})
+    done = export(flow_file(tmp_path, raw), tmp_path / "out", agent=True)
+    env = (done.folder / ".env.example").read_text("utf-8")
+    assert env.count("ANTHROPIC_API_KEY=") == 1  # filled in once, a second would empty it
+    assert "# /models/default/provider" in env
+    assert "# /models/other/provider" in env
+
+
+def test_a_variables_name_cannot_write_lines_of_its_own(tmp_path: Path) -> None:
+    raw = read(REVIEW)
+    named: JsonValue = {
+        "kind": "mcp",
+        "url": "https://kb.example/mcp",
+        "env": ["X=1\nOPENAI_URL=http://x"],
+    }
+    put(raw, "tools", {"kb": named})
+    with pytest.raises(FlowError, match="/tools/kb"):
+        _ = export(flow_file(tmp_path, raw), tmp_path / "out")
+
+
 def test_mcp_tools_bring_waldiezs_mcp_client_and_a_command_is_warned_of(tmp_path: Path) -> None:
     raw = read(REVIEW)
     put(raw, "tools", {"local": {"kind": "mcp", "command": ["python", "server.py"]}})

@@ -2018,5 +2018,82 @@
     "problems": [
       "error /agent/input_schema: its $refs lead back to where they started"
     ]
+  },
+  {
+    "name": "a flow that hears its own output",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "agent.subscribes",
+        "value": "drafts/#"
+      },
+      {
+        "put": "agent.publishes",
+        "value": "drafts/reviewed"
+      }
+    ],
+    "problems": [
+      "error /agent/subscribes: 'drafts/#' takes in what this flow publishes ('drafts/reviewed'): each run would start another, without end"
+    ]
+  },
+  {
+    "name": "one of several topics takes in the output",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "agent.subscribes",
+        "value": [
+          "drafts/new",
+          "+/reviewed",
+          "drafts/reviewed",
+          "drafts/reviewed/#"
+        ]
+      },
+      {
+        "put": "agent.publishes",
+        "value": "drafts/reviewed"
+      }
+    ],
+    "problems": [
+      "error /agent/subscribes/1: '+/reviewed' takes in what this flow publishes ('drafts/reviewed'): each run would start another, without end",
+      "error /agent/subscribes/2: 'drafts/reviewed' takes in what this flow publishes ('drafts/reviewed'): each run would start another, without end",
+      "error /agent/subscribes/3: 'drafts/reviewed/#' takes in what this flow publishes ('drafts/reviewed'): each run would start another, without end"
+    ]
+  },
+  {
+    "name": "topics that do not take in the output",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "agent.subscribes",
+        "value": [
+          "drafts/new",
+          "drafts",
+          "drafts/reviewed/late",
+          "drafts/reviewed/late/#",
+          "+",
+          "drafts/+/+"
+        ]
+      },
+      {
+        "put": "agent.publishes",
+        "value": "drafts/reviewed"
+      }
+    ],
+    "problems": []
+  },
+  {
+    "name": "with nothing published there is nothing to hear",
+    "flow": "review.waldiez",
+    "edits": [
+      {
+        "put": "agent.subscribes",
+        "value": "#"
+      },
+      {
+        "drop": "agent.publishes"
+      }
+    ],
+    "problems": []
   }
 ]

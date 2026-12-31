@@ -18,8 +18,10 @@ from pydantic import JsonValue
 
 #: How deep arrays and objects may be nested: far more than a flow or a reply needs.
 MOST_NESTING = 256
-#: A JSON string, escapes and all: what may hold brackets that nest nothing.
-_STRING = re.compile(r'"[^"\\]*(?:\\.[^"\\]*)*"')
+#: A JSON string, escapes and all: what may hold brackets that nest nothing. One left open
+#: goes to the end, and nothing is read twice (`*+`): text cut short, as a tool's result or
+#: a log may be, would otherwise be read to its end again from every quote in it.
+_STRING = re.compile(r'"(?:[^"\\]++|\\.)*+"?', re.DOTALL)
 #: What opens or closes an array or an object.
 _BRACKET = re.compile(r"[\[\]{}]")
 

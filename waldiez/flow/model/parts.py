@@ -20,6 +20,7 @@ from .base import (
     ProviderName,
     ResponseSchema,
     Strict,
+    VariableName,
 )
 
 # ── models and tools ──────────────────────────────────────────────────────────
@@ -65,7 +66,7 @@ class McpTool(Strict):
     url: NonEmpty | None = None
     server: NonEmpty | None = None
     command: list[NonEmpty] | None = None
-    env: list[str] = Field(default_factory=list)
+    env: list[VariableName] = Field(default_factory=list)
     include: list[str] | None = None
 
 

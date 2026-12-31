@@ -306,7 +306,8 @@
             "env": {
               "type": "array",
               "items": {
-                "type": "string"
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
               },
               "description": "names of environment variables passed to `command` (export only)"
             },

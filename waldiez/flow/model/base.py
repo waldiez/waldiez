@@ -38,6 +38,8 @@ ModuleRef = Annotated[
     str, StringConstraints(pattern=r"^[A-Za-z_][A-Za-z0-9_.]*:[A-Za-z_][A-Za-z0-9_]*$")
 ]
 AvatarPart = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z_]{0,15}$")]
+#: An environment variable's name: written as it is into an export's ``.env.example``.
+VariableName = Annotated[str, StringConstraints(pattern=r"^[A-Za-z_][A-Za-z0-9_]*$")]
 #: A name, address or topic that means nothing when empty.
 NonEmpty = Annotated[str, StringConstraints(min_length=1)]
 

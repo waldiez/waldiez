@@ -163,12 +163,18 @@ def env_example(folder: Folder) -> str:
 
 
 def need_lines(needs: list[Need]) -> list[str]:
-    """Each variable a flow needs, after what needs it."""
-    lines: list[str] = []
+    """Each variable a flow needs, once, after all that need it.
+
+    Listed twice and filled in once, the empty line would win: a ``.env``'s last one does.
+    """
+    asking: dict[str, list[str]] = {}
     for need in needs:
         first, *others = need.variables
-        lines += ["", f"# {need.pointer}" + ("" if others == [] else f" (or {', '.join(others)})")]
-        lines.append(f"{first}=")
+        what = need.pointer + ("" if others == [] else f" (or {', '.join(others)})")
+        asking.setdefault(first, []).append(what)
+    lines: list[str] = []
+    for variable, asked in asking.items():
+        lines += ["", *(f"# {what}" for what in asked), f"{variable}="]
     return lines
 
 

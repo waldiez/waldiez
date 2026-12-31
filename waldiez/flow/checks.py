@@ -50,6 +50,7 @@ from .schedules import schedule_problems
 from .schemas import ref_problems
 from .templates import leaves, placeholders
 from .texts import bare
+from .topics import topic_problems
 
 #: The names a template may start with.
 ROOTS = ("input", "context", "last", "previous", "results", "result")
@@ -94,6 +95,7 @@ class _Checker:
         self.check_sequence()
         self.check_models()
         self.check_schedule()
+        self.problems += topic_problems(self.flow.agent)
         self.check_schemas()
         self.check_templates()
         self.check_unused()

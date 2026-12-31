@@ -17,6 +17,7 @@ import { own, sequence } from "./rules";
 import { scheduleProblems } from "./schedule";
 import { refProblems } from "./schemas";
 import { bare } from "./text";
+import { topicProblems } from "./topics";
 import type {
     AllAny,
     Condition,
@@ -58,6 +59,7 @@ class Checker {
         this.checkSequence();
         this.checkModels();
         this.checkSchedule();
+        this.problems.push(...topicProblems(this.flow.agent));
         this.checkSchemas();
         this.problems.push(...this.reach.templateProblems());
         this.checkUnused();
