@@ -84,7 +84,7 @@ async def test_an_actor_that_cannot_pick_fails_the_conversation() -> None:
 
 async def test_an_actor_needs_a_way_to_be_asked() -> None:
     run = scripted(with_desk(), LINES)
-    engine = Ag2Engine(run.flow, None, run.resolve, run.people)
+    engine = Ag2Engine(run.flow, NativeRuntime(run.flow, None, run.resolve, {}, run.people))
     with pytest.raises(UnsupportedTurnError, match="agent participants without a way to ask"):
         _ = await engine.run({"text": "bees"})
 
@@ -115,10 +115,10 @@ async def test_the_gardener_waters_through_its_greenhouse_as_natively(tmp_path: 
     )
     expected = await Engine(native.flow, runtime, native.listen).run(given)
     run = scripted(raw, lines)
-    asker = greenhouse(tmp_path / "ag2")
-    outcome = await Ag2Engine(run.flow, None, run.resolve, run.people, run.listen, asker=asker).run(
-        given
+    runtime = NativeRuntime(
+        run.flow, None, run.resolve, {}, run.people, greenhouse(tmp_path / "ag2")
     )
+    outcome = await Ag2Engine(run.flow, runtime, run.listen).run(given)
     assert run.said() == native.said()
     assert outcome.output == expected.output == {"text": orders[1]["say"]}
     told = [

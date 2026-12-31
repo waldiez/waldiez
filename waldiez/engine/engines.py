@@ -8,8 +8,7 @@ of those (options wactorz cannot show, models it was given no way to make) is
 refused on every engine (`unsupported_on`), and they run the rest; one whose
 extra is not installed is said to be missing it.
 
-The native engine and LangGraph's run on the routing core, which a host journals,
-resumes and steps (`on_core`, `core_engine`); AG2 passes and routes the turns itself.
+Each runs on the routing core, which a host journals, resumes and steps (`core_engine`).
 """
 
 import importlib.util
@@ -53,13 +52,12 @@ def unsupported_on(flow: Flow, engine: EngineName, *, other_models: bool = False
     return problems
 
 
-def on_core(engine: EngineName) -> bool:
-    """Whether ``engine`` runs on the routing core, so its runs can be journaled and stepped."""
-    return engine != "ag2"
-
-
 def core_engine(engine: EngineName) -> type[Engine]:
-    """The class that runs a flow on ``engine``, one `on_core`."""
+    """The class that runs a flow on ``engine``."""
+    if engine == "ag2":
+        from .ag2 import Ag2Engine  # noqa: PLC0415  # an extra, loaded when asked for
+
+        return Ag2Engine
     if engine == "langgraph":
         from .langgraph import LangGraphEngine  # noqa: PLC0415  # an extra, loaded when asked for
 
@@ -72,11 +70,6 @@ def refusal(engine: EngineName) -> str:
     return f"this flow needs what the {LABELS[engine]} engine does not run yet"
 
 
-def no_stepping(engine: EngineName) -> str:
-    """What is said of a run to be stepped on an engine that cannot hold one at its stops."""
-    return f"a run on the {LABELS[engine]} engine cannot be stepped yet"
-
-
 __all__ = [
     "DEFAULT_ENGINE",
     "ENGINES",
@@ -85,8 +78,6 @@ __all__ = [
     "EngineName",
     "core_engine",
     "engine_of",
-    "no_stepping",
-    "on_core",
     "refusal",
     "unsupported_on",
 ]

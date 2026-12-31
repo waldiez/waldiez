@@ -55,8 +55,8 @@ cron = ["wactorz[cron]>=0.8.3,<0.9"]
 # A run's live view in a notebook's cell (`waldiez.start`): a widget JupyterLab, Notebook,
 # VS Code's notebooks and Colab render alike.
 notebook = ["anywidget>=0.9,<1"]
-# The AG2 engine (`"engine": "ag2"`, or `--engine ag2`): a flow's conversations run by AG2's
-# own orchestration, its `ag2.network` workflow, in memory. 1.x only: 0.x is another API.
+# The AG2 engine (`"engine": "ag2"`, or `--engine ag2`): a flow's turns passed on by
+# AG2's own workflow (`ag2.network`), in memory. 1.x only: 0.x is another API.
 ag2 = ["ag2>=1.4.1,<1.5"]
 # The LangGraph engine (`"engine": "langgraph"`, or `--engine langgraph`): each conversation a
 # compiled `StateGraph`. These floors, wactorz's own, are the first releases whose SDKs do not

@@ -41,8 +41,6 @@ from waldiez.engine.engines import (
     EngineName,
     core_engine,
     engine_of,
-    no_stepping,
-    on_core,
     refusal,
     unsupported_on,
 )
@@ -72,11 +70,6 @@ class LocalRunError(ValueError):
             f"{', '.join(pids)}: an agent participant asks another wactorz actor, and none runs"
             " here; run the flow on wactorz (--wactorz) or export it"
         )
-
-    @classmethod
-    def no_stepping(cls, engine: EngineName) -> "LocalRunError":
-        """A run to be stepped on an engine that cannot hold one at its stops yet."""
-        return cls(no_stepping(engine))
 
     @classmethod
     def no_system_model(cls, provider: str, why: str = "it is none") -> "LocalRunError":
@@ -148,7 +141,6 @@ def prepare(  # noqa: PLR0913  # each is one of the run's settings, given by nam
     llm: str | None = None,
     model: str | None = None,
     engine: EngineName | None = None,
-    stepped: bool = False,
     keys: Mapping[str, str] | None = None,
 ) -> LocalRun:
     """The flow in the file ``source``, or the document ``source``, ready to run here.
@@ -157,8 +149,7 @@ def prepare(  # noqa: PLR0913  # each is one of the run's settings, given by nam
     by default the file's folder, or the working folder for a document.
     ``llm`` and ``model`` name the system's model (by default wactorz's
     ``LLM_PROVIDER`` and ``LLM_MODEL``). ``engine`` runs it in place of the flow's
-    own (`waldiez.engine.engines.engine_of`); a run to be ``stepped`` must be on
-    one that holds a run at its stops (`waldiez.engine.engines.on_core`).
+    own (`waldiez.engine.engines.engine_of`).
 
     ``keys`` are the run's own, by provider (``{"anthropic": "..."}``): its models
     are made with those alone, never with the environment's. A tool still reads its
@@ -171,8 +162,6 @@ def prepare(  # noqa: PLR0913  # each is one of the run's settings, given by nam
     loaded = load(source)
     flow = loaded.flow
     chosen = engine_of(flow, engine)
-    if stepped and not on_core(chosen):
-        raise LocalRunError.no_stepping(chosen)
     cannot = unsupported_on(flow, chosen, other_models=True)
     if cannot != []:
         raise FlowError(cannot, refusal(chosen))
@@ -235,11 +224,8 @@ async def run_local(
 
     Input that breaks ``agent.input_schema`` raises `InvalidInputError`, before
     anything starts. The flow's tools are opened for the run and closed after it,
-    and so are the connections its models hold. A run on an engine that cannot
-    be stepped yet, given a ``debugger``, raises `LocalRunError` before it starts.
+    and so are the connections its models hold. A ``debugger`` holds it at its stops.
     """
-    if debugger is not None and not on_core(run.engine):
-        raise LocalRunError.no_stepping(run.engine)
     try:
         return await _run(run, given, listener, operator, debugger)
     finally:
@@ -285,10 +271,6 @@ async def _run(
     system = answering_tools(run.system)
     try:
         await open_tools(flow, tools)
-        if run.engine == "ag2":
-            from waldiez.engine.ag2 import Ag2Engine  # noqa: PLC0415  # an extra, loaded when asked for
-
-            return await Ag2Engine(flow, system, resolved, operator, listener, tools).run(given)
         runtime = NativeRuntime(flow, system, resolve=resolved, tools=tools, operator=operator)
         rng = random.Random()  # noqa: S311  # routing, not secrets
         engine = core_engine(run.engine)(flow, runtime, listener, rng, debugger)

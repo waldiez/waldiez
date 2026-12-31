@@ -43,7 +43,7 @@ from typing import IO, cast
 from wactorz.client import Client, ClientError, Frame
 from wactorz.core.mqtt_tls import tls_enabled
 
-from waldiez.engine.engines import EngineName, engine_of, no_stepping, on_core
+from waldiez.engine.engines import EngineName
 from waldiez.export import export
 from waldiez.flow import Flow, load
 from waldiez.flow.model import JsonObject
@@ -115,11 +115,6 @@ class LaunchError(RuntimeError):
             " signed by: a wactorz started for one run would mint a CA of its own, which no"
             " broker trusts. Set MQTT_TLS_CA (with a shared broker folder, its ca.crt)"
         )
-
-    @classmethod
-    def unstepped(cls, engine: EngineName) -> "LaunchError":
-        """A run to be stepped on an engine that cannot hold one at its stops yet."""
-        return cls(no_stepping(engine))
 
     @classmethod
     def unknown_llm(cls, llm: str) -> "LaunchError":
@@ -249,8 +244,6 @@ class Launch:
     ready_s: float = READY_S
     #: The engine it is exported for, in place of the flow's own (`waldiez.export.export`).
     engine: EngineName | None = None
-    #: Whether the run is to be stepped, which only the native engine's can be.
-    stepped: bool = False
 
 
 @contextlib.asynccontextmanager
@@ -261,13 +254,9 @@ async def launched(
 
     ``source`` is a file or a document, whose module tools come from ``origin``
     (`waldiez.export.export`). Raises what `export` does for a flow it cannot
-    export, and `LaunchError` when wactorz does not start with the agent, or for
-    a run to be stepped on an engine that cannot be.
+    export, and `LaunchError` when wactorz does not start with the agent.
     """
     flow = load(source).flow
-    chosen = engine_of(flow, how.engine)
-    if how.stepped and not on_core(chosen):
-        raise LaunchError.unstepped(chosen)
     agent = flow.agent.name
     origin = _folder_of(source, origin)
     source = _on_its_own(flow)

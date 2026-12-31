@@ -7,19 +7,16 @@ from collections.abc import Callable, Mapping
 from typing import cast
 
 import pytest
-from pydantic import JsonValue
 
 from tests.ag2_scripted import CALL_COST, Line, Scripts, scripted
 from tests.conftest import put
 from tests.test_ag2 import doc, turns
 from tests.test_ag2_turns import CALLED_T, SCHEMA, Lookup, with_checker, with_tool
 from waldiez.engine import DoneEvent, Engine
-from waldiez.engine.ag2 import Ag2Engine
-from waldiez.engine.ag2.channel import TurnLostError, no_cap
 from waldiez.engine.journal import Journal, JournalRuntime, replay
 from waldiez.engine.langgraph import LangGraphEngine
 from waldiez.engine.native import NativeRuntime
-from waldiez.engine.tools import Toolset, ToolSpec
+from waldiez.engine.tools import Toolset
 from waldiez.flow.model import JsonObject
 from waldiez.tools import FunctionTool, ToolError
 
@@ -27,12 +24,11 @@ ENDS: JsonObject = {"transitions": [], "default": {"kind": "terminate", "reason"
 ROUND: JsonObject = {"transitions": [], "default": {"kind": "round_robin"}}
 
 #: An engine for these scripts, with these tools.
-Made = Callable[[Scripts, Mapping[str, Toolset]], Engine | Ag2Engine]
+Made = Callable[[Scripts, Mapping[str, Toolset]], Engine]
 
 
 def _langgraph(run: Scripts, tools: Mapping[str, Toolset]) -> Engine:
-    runtime = NativeRuntime(run.flow, None, run.resolve, tools, run.people)
-    return LangGraphEngine(run.flow, runtime, run.listen)
+    return LangGraphEngine(run.flow, run.runtime(tools), run.listen)
 
 
 @pytest.fixture(name="made", params=["native", "ag2", "langgraph"])
@@ -112,31 +108,6 @@ async def test_a_tool_whose_run_is_stopped_is_stopped() -> None:
     _ = task.cancel()
     with pytest.raises(asyncio.CancelledError):
         _ = await task
-
-
-class Lost:
-    """A tool that lets a cancellation out."""
-
-    @property
-    def specs(self) -> list[ToolSpec]:
-        """Its one function."""
-        return [{"name": "lost", "parameters": {"type": "object"}}]
-
-    async def call(self, name: str, arguments: Mapping[str, object]) -> JsonValue:
-        """Never return."""
-        raise asyncio.CancelledError(name, arguments)
-
-
-async def test_a_turn_ag2_loses_stops_the_run_rather_than_hang() -> None:
-    lines: list[Line] = [{"text": "", "calls": [["lost", {}]]}]
-    run = scripted(with_tool(ENDS), {"writer": lines})
-    async with asyncio.timeout(20):
-        with pytest.raises(TurnLostError, match="Writer's turn was cut off"):
-            _ = await run.engine({"t": Lost()}).run({"text": "x"})
-
-
-def test_an_inbox_on_ag2_holds_a_run_of_any_length() -> None:
-    assert no_cap().limits.inbox.max_pending == 0  # none, as AG2 reads it
 
 
 async def test_a_reply_asked_for_again_is_not_forgotten_when_a_tool_is_called(made: Made) -> None:

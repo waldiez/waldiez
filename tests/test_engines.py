@@ -10,13 +10,13 @@ import waldiez
 from tests.conftest import put, read
 from tests.test_agent import REVIEW
 from waldiez.engine import Engine
+from waldiez.engine.ag2 import Ag2Engine
 from waldiez.engine.engines import (
     ENGINES,
     LABELS,
     EngineName,
     core_engine,
     engine_of,
-    on_core,
     refusal,
     unsupported_on,
 )
@@ -41,9 +41,9 @@ def test_every_engine_runs_a_flow_that_asks_an_actor() -> None:
     assert refusal("ag2") == "this flow needs what the AG2 engine does not run yet"
 
 
-def test_the_engines_on_the_core_are_run_by_its_class_or_one_of_it() -> None:
-    assert [e for e in ENGINES if on_core(e)] == ["wactorz", "langgraph"]
+def test_each_engine_is_the_cores_or_one_of_it() -> None:
     assert core_engine("wactorz") is Engine
+    assert core_engine("ag2") is Ag2Engine
     assert core_engine("langgraph") is LangGraphEngine
 
 

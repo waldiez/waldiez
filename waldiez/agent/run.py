@@ -6,18 +6,15 @@ answers its core, the operator that asks its person, and its events on the
 agent's topic. What outlives the run (its record, the agent's tools and models,
 the tasks runs go in) is the agent's, which a run knows as its `RunHost`.
 
-A flow on LangGraph runs the same way, its engine being of the same core. One on
-the AG2 engine runs on it instead, with no journal: its runs are not resumed,
-replayed or stepped.
+A flow on AG2 or LangGraph runs the same way, its engine being of the same core.
 """
 
 import asyncio
-import itertools
 import logging
 import random
 from contextlib import AbstractAsyncContextManager, nullcontext
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Protocol, cast
+from typing import Protocol, cast
 
 from pydantic import JsonValue
 
@@ -37,14 +34,9 @@ from .runs import RunBook, fingerprint, readable, whole
 from .scripted import answering_tools, scripted
 from .slots import Slots
 
-if TYPE_CHECKING:
-    from waldiez.engine.ag2 import Ag2Engine
-
 logger = logging.getLogger(__name__)
 
 
-#: Why a run on AG2 that was going when its agent stopped is done.
-CUT_OFF = "the agent stopped during it, and a run on AG2 is not resumed"
 #: Why one of a flow that is no longer the agent's is.
 OTHER_FLOW = "the agent stopped during it, and its flow was changed before it started again"
 #: Why one that another flow asked for is.
@@ -120,8 +112,7 @@ class AgentRun:
     ``paused`` event, and told as done ``stopped`` if cancelled; it is never kept
     to resume, and a replay answers from its recording alone. So is a run stopped
     for good (told, and not kept), unlike one the agent stopping ended. Once it is
-    over, the questions it left open are closed. On AG2 its record is kept only
-    so that one cut off is told as stopped when the agent starts again (`cut_off`).
+    over, the questions it left open are closed.
     """
 
     agent: RunHost
@@ -169,32 +160,15 @@ class AgentRun:
         """Tell it as stopped, and why."""
         await self._tell_done(DoneEvent.stopped(why))
 
-    def _engine(self) -> "Engine | Ag2Engine":
+    def _engine(self) -> Engine:
         """The flow's engine, for this run."""
         rng = random.Random(whole(self.record.get("seed")))  # noqa: S311  # routing, not secrets
-        name = engine_of(self.agent.flow)
-        if name == "ag2":
-            return self._on_ag2(rng)
         debug = self.debug
         stepper = None if debug is None else debug.stepper
         if debug is not None:
             debug.stepper.on_pause = lambda snapshot: self._paused(debug, snapshot)
-        return core_engine(name)(
+        return core_engine(engine_of(self.agent.flow))(
             self.agent.flow, self._runtime(), self._publish_event, rng=rng, debugger=stepper
-        )
-
-    def _on_ag2(self, rng: random.Random) -> "Ag2Engine":
-        from waldiez.engine.ag2 import Ag2Engine  # noqa: PLC0415  # an extra, loaded when asked for
-
-        return Ag2Engine(
-            self.agent.flow,
-            answering_tools(self.agent.completer),
-            self._resolve,
-            RunOperator(self.agent, self.run_id, itertools.count(1).__next__),
-            self._publish_event,
-            self.agent.tools,
-            asker=self.agent.ask_actor,
-            rng=rng,
         )
 
     def _runtime(self) -> JournalRuntime:
@@ -283,7 +257,6 @@ def _how(outcome: FlowOutcome) -> str:
 
 __all__ = [
     "ASKED_AGAIN",
-    "CUT_OFF",
     "KILLED",
     "OTHER_FLOW",
     "UNREADABLE",

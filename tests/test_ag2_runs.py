@@ -11,15 +11,18 @@ from collections.abc import Awaitable, Callable, Mapping
 from typing import TYPE_CHECKING, cast
 
 import pytest
+from ag2.network import Hub
 from ag2.network.client import AgentClient
+from ag2.network.envelope import EV_PACKET, Envelope
 
 from tests.ag2_scripted import Line, Scripts, scripted
 from tests.clock import on_a_jumping_clock
-from tests.conftest import put
+from tests.conftest import obj, put
 from tests.test_ag2 import PERSON, doc
 from tests.test_ag2_turns import TOOL, Lookup
-from waldiez.engine.ag2 import Ag2Engine
+from waldiez.engine.ag2 import START, Ag2Engine
 from waldiez.engine.core import FlowOutcome
+from waldiez.engine.native import NativeRuntime
 from waldiez.engine.native.support import UnsupportedTurnError
 from waldiez.engine.tools import Toolset
 from waldiez.flow.model import JsonObject
@@ -106,10 +109,10 @@ async def test_a_sub_conversation_has_its_message_and_a_set_and_is_shown_as_its_
     raw = calling(then)
     put(raw, "conversations.c.routing.transitions.0.set", {"asked": "{last.speaker}"})
     run, outcome = await on_both(raw, {"writer": ["v1", "v2"], "critic": ["ok", "fine"]})
-    assert run.llms["critic"].calls[0][-1]["content"] == "[start]: about v1"  # AG2's label
+    assert run.llms["critic"].calls[0][-1]["content"] == "about v1"
     assert outcome.output != {}
     shown = str(run.llms["writer"].calls[-1])
-    assert "[Check]: ok" in shown  # the result, as AG2 shows the agent that stands for it
+    assert "ok" in shown  # the result, posted back
 
 
 async def test_a_failed_sub_conversation_fails_its_caller() -> None:
@@ -143,6 +146,7 @@ async def test_a_deadline_ends_its_conversation_and_the_sub_conversation_it_runs
     run, _ = await on_both(raw, {"writer": ["v1"], "critic": [{"text": "late", "wait": SLOW}]})
     ends = [(e["conversation"], e["reason"]) for e in run.said() if e["event"] == "end"]
     assert ends == [("d", "timeout"), ("c", "timeout")]
+    assert len(asyncio.all_tasks()) == 1  # nothing of AG2's is left running
 
 
 @on_a_jumping_clock
@@ -271,8 +275,9 @@ async def test_a_pick_that_cannot_be_made() -> None:
             .run({"text": "x"})
         )
     nobody = scripted(picking({"participant": "pat"}), {"writer": ["v1"]})
+    runtime = NativeRuntime(nobody.flow, None, nobody.resolve)
     with pytest.raises(UnsupportedTurnError):
-        _ = await Ag2Engine(nobody.flow, None, nobody.resolve).run({"text": "x"})
+        _ = await Ag2Engine(nobody.flow, runtime).run({"text": "x"})
 
 
 def losing_its_deadline(monkeypatch: pytest.MonkeyPatch) -> JsonObject:
@@ -327,3 +332,37 @@ async def test_a_conversation_has_no_time_limit_of_ag2s_own(
     raw = doc({"transitions": [], "default": {"kind": "round_robin"}}, max_turns=2)
     _ = await scripted(raw, {"writer": ["a"], "critic": ["b"]}).engine().run({"text": "bees"})
     assert opened == [None]
+
+
+async def test_each_turn_is_a_packet_of_its_speakers_that_ag2_passes_on(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    posted: list[tuple[str, JsonObject]] = []
+    closed: list[str] = []
+    sending, closing = AgentClient.send_envelope, Hub.close
+
+    async def noted(self: AgentClient, envelope: Envelope) -> str:
+        if envelope.event_type == EV_PACKET:
+            posted.append((self.passport.name, envelope.event_data))
+        return await sending(self, envelope)
+
+    async def left(self: Hub) -> None:
+        closed.extend(channel.close_reason for channel in await self.list_channels())
+        await closing(self)
+
+    monkeypatch.setattr(AgentClient, "send_envelope", noted)
+    monkeypatch.setattr(Hub, "close", left)
+    raw = calling({"kind": "terminate", "reason": "enough"})
+    put(raw, "conversations.c.start.speaker", "critic")
+    put(raw, "participants.critic.writes", "verdict")
+    _ = await scripted(raw, {"critic": ["ok"], "writer": ["v1"]}).engine().run({"text": "bees"})
+    said = [
+        (who, data["body"], obj(data["routing"])["kind"], obj(data["context_updates"])["set"])
+        for who, data in posted
+    ]
+    assert said == [
+        (START, "bees", "handoff", {}),
+        ("critic", "ok", "handoff", {"verdict": "ok"}),
+        ("writer", "v1", "finish", {"verdict": "ok"}),
+    ]
+    assert closed == ["enough"]

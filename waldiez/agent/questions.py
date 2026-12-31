@@ -71,8 +71,7 @@ class RunOperator:
     Each is named by the run and the step it is asked at (`question_id`). A
     resumed run replays to the same step and asks the same question, so wactorz
     finds it in the agent's question book and returns its answer, or waits for
-    it, rather than asking it again. A run with no journal (AG2's, never
-    resumed) counts its questions instead.
+    it, rather than asking it again.
     """
 
     agent: Asks

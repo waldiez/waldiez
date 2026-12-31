@@ -1,39 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The AG2 engine: routing as AG2's graph, people, ends, and what it runs."""
+"""The AG2 engine: routing, people, ends, and what it runs."""
 
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 import pytest
-from ag2.events import ModelMessage, ModelRequest, ModelResponse, TextInput, ToolCallsEvent
-from ag2.exceptions import FilesAPIUnsupportedError
 
 import waldiez
-from tests.ag2_scripted import Line, People, Scripted, scripted
+from tests.ag2_scripted import Line, scripted
 from tests.conftest import put
-from waldiez.engine.ag2.calls import ActorConfig, FunctionConfig
-from waldiez.engine.ag2.detours import DetourConfig
-from waldiez.engine.ag2.graph import EMPTY, ended
-from waldiez.engine.ag2.models import (
-    CompleterConfig,
-    Meter,
-    Now,
-    PersonConfig,
-    chat,
-)
+from waldiez.engine.ag2 import Ag2Engine
 from waldiez.engine.engines import unsupported_on
-from waldiez.engine.native import Question
+from waldiez.engine.native import NativeRuntime, Question
 from waldiez.engine.native.support import UnsupportedTurnError
-from waldiez.flow.model import (
-    AgentParticipant,
-    FunctionParticipant,
-    HumanParticipant,
-    JsonObject,
-)
+from waldiez.flow.model import JsonObject
 
 if TYPE_CHECKING:
     from pydantic import JsonValue
-
-    from waldiez.engine.tools import Toolset
 
 WRITER: JsonObject = {"kind": "llm", "name": "Writer", "prompt": "Write on {input.text}."}
 CRITIC: JsonObject = {"kind": "llm", "name": "Critic", "prompt": ["Critique", "{last.text}"]}
@@ -209,51 +191,12 @@ async def test_a_model_that_breaks_stops_the_run() -> None:
 
 
 async def test_a_person_needs_a_way_to_be_asked() -> None:
-    raw = doc({})
+    raw = doc({"transitions": [], "default": {"kind": "round_robin"}})
     put(raw, "participants.critic", PERSON)
-    run = scripted(raw, {})
-    engine = run.engine()
-    engine.operator = None
+    run = scripted(raw, {"writer": ["v1"]})
+    engine = Ag2Engine(run.flow, NativeRuntime(run.flow, None, run.resolve))
     with pytest.raises(UnsupportedTurnError, match="human participants"):
         _ = await engine.run({"text": "bees"})
-
-
-def test_messages_reach_the_model_one_per_turn() -> None:
-    messages = [
-        ModelRequest([TextInput("[Writer]: one")]),
-        ModelRequest([TextInput("[Pat]: two")]),
-        ModelResponse(ModelMessage("mine")),
-        ToolCallsEvent(),
-        ModelResponse(),
-    ]
-    assert chat(messages) == [
-        {"role": "user", "content": "[Writer]: one\n\n[Pat]: two"},
-        {"role": "assistant", "content": "mine"},
-    ]
-
-
-def test_the_configs_are_wactorzs_not_ag2s() -> None:
-    async def seeing() -> Now:
-        return Now({}, "", "")
-
-    model = CompleterConfig(Scripted([""]), {}, Meter())
-    pat = HumanParticipant(kind="human", name="Pat")
-    person = PersonConfig(pat, People({"pat": ["hi"]}, {}), seeing)
-    check = FunctionParticipant(kind="function", name="Check", tool="t")
-    function = FunctionConfig(check, cast("Toolset", object()), seeing)
-    desk = AgentParticipant(kind="agent", name="Desk", actor="desk")
-    actor = ActorConfig(desk, None, seeing)
-    for config in (model, person, function, actor, DetourConfig()):
-        assert (config.model, config.copy()) == (None, config)
-        with pytest.raises(NotImplementedError):
-            _ = config.provider
-        with pytest.raises(FilesAPIUnsupportedError):
-            config.create_files_client()
-
-
-def test_ag2s_own_turn_cap_is_the_conversations() -> None:
-    assert ended("max_turns").reason == "max_turns"
-    assert EMPTY == "\u200b"
 
 
 def test_all_a_flow_may_hold_runs_on_ag2() -> None:
@@ -308,9 +251,7 @@ async def test_a_named_participant_speaks_next_even_after_itself() -> None:
     engine.listener = None  # a run may be told to no one
     outcome = await engine.run({"text": "bees"})
     assert outcome.result == "two"
-    assert str(run.llms["critic"].calls[-1][-1]["content"]).endswith(
-        "two"
-    )  # on its own last message
+    assert run.llms["critic"].calls[-1][-2]["content"] == "one\n\ntwo"  # its own turns
     assert run.events == []
 
 
@@ -324,5 +265,5 @@ async def test_a_speaker_sees_every_message_its_own_earlier_turns_too() -> None:
     assert second[1]["content"] == "w0"  # its own first turn, as natively
     last = run.llms["writer"].calls[-1]
     said = [str(m["content"]) for m in last]
-    assert said[0] == "[start]: bees"  # the opening, however long ago
+    assert said[0] == "bees"  # the opening, however long ago
     assert said[1::2] == ["w0", "w1", "w2", "w3", "w4"]

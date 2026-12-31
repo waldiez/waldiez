@@ -207,7 +207,6 @@ class Session:
                 folder=self.folder,
                 llm=self.launch.llm,
                 model=self.launch.model,
-                stepped=asked.step,
             )
         except FlowError as refused:
             await self._refuse(str(refused), [str(p) for p in refused.problems])
@@ -275,7 +274,7 @@ class Session:
             await listen(event)
 
         following = Following(listen, self, paused if asked.step else None)
-        how = replace(self.launch, stepped=asked.step)
+        how = self.launch
         try:
             async with launched(asked.doc, how, origin=self.folder) as running:
                 try:

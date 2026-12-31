@@ -207,7 +207,7 @@ async def test_a_debug_run_past_the_limit_is_a_conflict(client: Client, agent: F
     _ = await client.post(f"{BASE}/debug/{(await body_of(first))['run']}/stop")
 
 
-async def test_a_flow_on_ag2_is_not_stepped() -> None:
+async def test_a_flow_on_ag2_is_stepped_too() -> None:
     raw = read(REVIEW)
     put(raw, "engine", "ag2")
     app = web.Application()
@@ -215,8 +215,9 @@ async def test_a_flow_on_ag2_is_not_stepped() -> None:
     setup(app)
     async with TestClient(TestServer(app)) as client:
         response = await client.post(f"{BASE}/debug", json={"input": DRAFT})
-        assert response.status == HTTPStatus.CONFLICT
-        assert "cannot be stepped yet" in str((await body_of(response))["error"])
+        assert response.status == HTTPStatus.CREATED
+        run = (await body_of(response))["run"]
+        assert (await client.post(f"{BASE}/debug/{run}/stop")).status == HTTPStatus.OK
 
 
 async def test_a_debug_run_is_one_of_the_runs_an_hour_allows(

@@ -165,16 +165,16 @@ class Scripts:
 
     def engine(self, tools: Mapping[str, Toolset] | None = None) -> Ag2Engine:
         """The AG2 engine on these scripts, with the flow's ``tools``."""
-        given: Mapping[str, Toolset] = {} if tools is None else tools
-        return Ag2Engine(
-            self.flow, None, self.resolve, self.people, self.listen, given, asker=self.actors
-        )
+        return Ag2Engine(self.flow, self.runtime(tools), self.listen)
 
     def native(self, tools: Mapping[str, Toolset] | None = None) -> Engine:
         """The native engine on these scripts, with the flow's ``tools``: to compare with."""
+        return Engine(self.flow, self.runtime(tools), self.listen)
+
+    def runtime(self, tools: Mapping[str, Toolset] | None = None) -> NativeRuntime:
+        """What answers either: these scripts, with the flow's ``tools``."""
         given: Mapping[str, Toolset] = {} if tools is None else tools
-        runtime = NativeRuntime(self.flow, None, self.resolve, given, self.people, self.actors)
-        return Engine(self.flow, runtime, self.listen)
+        return NativeRuntime(self.flow, None, self.resolve, given, self.people, self.actors)
 
     def said(self) -> list[JsonObject]:
         """The events as published, with no costs."""

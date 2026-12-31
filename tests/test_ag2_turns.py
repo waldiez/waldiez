@@ -265,7 +265,7 @@ async def test_a_function_calls_its_tool_and_its_value_is_kept_as_it_is() -> Non
 
 
 async def test_a_function_whose_tool_was_not_given_is_refused() -> None:
-    run = scripted(with_checker({"transitions": []}), {})
+    run = scripted(with_checker({"transitions": [], "default": {"kind": "round_robin"}}), {})
     with pytest.raises(UnsupportedTurnError, match="t"):
         _ = await run.engine().run({"text": "x"})
 

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Every conformance fixture runs through the routing core as the prototype ran it.
 
-So it does with LangGraph passing the turns, whose engine is of the same core.
+So it does with AG2 or LangGraph passing the turns, whose engines are of the same core.
 
 The fixtures were recorded from a prototype of the routing, before this engine; any
 engine must produce the same events, in the same order, and the same output,
@@ -18,6 +18,7 @@ import waldiez
 from tests.conftest import CONFORMANCE, node, obj, read
 from tests.scripted import from_fixture
 from waldiez.engine import Engine, SpeakRequest
+from waldiez.engine.ag2 import Ag2Engine
 from waldiez.engine.langgraph import LangGraphEngine
 from waldiez.flow.model import HumanParticipant, JsonObject, LlmParticipant
 from waldiez.flow.templates import as_text, render
@@ -27,7 +28,7 @@ def _stem(path: Path) -> str:
     return path.stem
 
 
-@pytest.mark.parametrize("kind", [Engine, LangGraphEngine])
+@pytest.mark.parametrize("kind", [Engine, Ag2Engine, LangGraphEngine])
 @pytest.mark.parametrize("path", CONFORMANCE, ids=_stem)
 async def test_fixture_runs_as_expected(path: Path, kind: type[Engine]) -> None:
     fixture = read(path)

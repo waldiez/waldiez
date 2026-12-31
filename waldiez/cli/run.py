@@ -119,13 +119,12 @@ def run(  # noqa: PLR0913, PLR0917  # each is one of the command's options, as t
             model,
             cwd=settings_folder(env_file),
             engine=engine,
-            stepped=step,
         )
         with telling(as_json=as_json) as tell:
             _there(flow, (given, schema), how, tell, step=step)
         return
     try:
-        prepared = prepare(flow, llm=llm, model=model, engine=engine, stepped=step)
+        prepared = prepare(flow, llm=llm, model=model, engine=engine)
     except (FlowError, LocalRunError) as refused:
         typer.echo(f"{flow}: cannot run: {refused}", err=True)
         raise typer.Exit(1) from None

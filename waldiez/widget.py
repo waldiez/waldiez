@@ -273,8 +273,8 @@ def start(  # noqa: PLR0913  # each is one of the run's settings, given by name 
     place (else they answer in the view). ``step`` holds the run at its every stop,
     until the view's Step or Go on is pressed (before ipykernel 7.4, leave the cell
     free: awaiting the run in it keeps the view from being heard). ``engine`` runs it
-    on that engine in place of the flow's own (``"ag2"``: on AG2, which is not stepped;
-    ``"langgraph"``: on LangGraph). What cannot run is refused here, before anything
+    on that engine in place of the flow's own (``"ag2"``: on AG2, ``"langgraph"``: on
+    LangGraph). What cannot run is refused here, before anything
     is shown: a flow that does not load, input that breaks its schema.
     Called from a notebook's cell (its event loop running).
     """
@@ -288,7 +288,6 @@ def start(  # noqa: PLR0913  # each is one of the run's settings, given by name 
         llm=llm,
         model=model,
         engine=engine,
-        stepped=step,
     )
     # It loaded, so it is a JSON object: the view draws it as its file has it.
     document = (

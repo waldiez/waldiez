@@ -23,7 +23,8 @@ Python generated first: in the terminal, in a notebook, or on wactorz as an agen
   needs no model or key.
 - **AG2, again, as an engine**: `waldiez run --engine ag2` (or `"engine": "ag2"` in the flow) runs
   the flow on AG2's own workflow, with `pip install "waldiez[ag2]"`, here or on wactorz, taking
-  the same route to the same output: [On AG2](docs/running.md#on-ag2).
+  the same route to the same output. It also runs step by step, and on wactorz its runs are
+  recorded and resumed after a restart: [On AG2](docs/running.md#on-ag2).
 - **LangGraph as an engine**: `--engine langgraph` (or `"engine": "langgraph"`) runs each
   conversation as a LangGraph `StateGraph`, with `pip install "waldiez[langgraph]"`. It also runs
   step by step, and on wactorz its runs are recorded and resumed after a restart, as on the

@@ -294,10 +294,8 @@ async def test_a_model_calls_the_flows_tools_and_is_routed_on_them(
 
 
 async def test_a_model_that_keeps_calling_tools_is_stopped(
-    code: Code, tmp_path: Path, origin: Path, monkeypatch: pytest.MonkeyPatch
+    code: Code, tmp_path: Path, origin: Path
 ) -> None:
-    if code.engine == "ag2":  # its scripted models are the engine's, which has the limit too
-        monkeypatch.setattr("waldiez.engine.ag2.models.MAX_TOOL_ROUNDS", 2 * MAX_TOOL_ROUNDS)
     lines: list[Line] = [{"text": "still looking", "calls": [["t", {"q": "x"}]]}]
     run, events = await code.same_as_native(
         _with_tool(), tmp_path / "out", {"writer": lines}, origin=origin

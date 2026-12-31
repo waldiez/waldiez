@@ -9,9 +9,9 @@ questions, and how long the flow stays. It may also run on [AG2](#on-ag2) or on
 | --- | --- | --- | --- |
 | Install | `waldiez` | `waldiez[ag2]` | `waldiez[langgraph]` |
 | In the terminal, a notebook or the editor | yes | yes | yes |
-| [Step by step](#step-by-step) | yes | no | yes |
+| [Step by step](#step-by-step) | yes | yes | yes |
 | [On wactorz](#on-wactorz) | yes | yes | yes |
-| On wactorz, recorded and resumed after a restart | yes | no | yes |
+| On wactorz, recorded and resumed after a restart | yes | yes | yes |
 | [As code](#as-code-export), with no waldiez | wactorz's | AG2's | LangGraph's |
 | `agent` participants | on wactorz | on wactorz, not as code | on wactorz, not as code |
 | Traced in LangSmith | no | no | with `LANGSMITH_TRACING` |
@@ -79,12 +79,13 @@ pip install "waldiez[ag2,llm]>=0.8.0a0"
 waldiez run examples/standup-comedians/standup-comedians.waldiez --engine ag2 --llm fake
 ```
 
-`--engine ag2` runs the flow on [AG2](https://docs.ag2.ai)'s own workflow, its turns
-routed by AG2's transition graph; a flow whose `engine` is `"ag2"` runs there without
-it, and `--engine wactorz` runs such a flow on the native engine. It takes the same
-route, ends the same way, and gives the same output as on the native engine, with the same
-models. What a model is shown of the conversation is AG2's own view of it: each turn under
-its speaker's name (`[critic]: …`), so a run costs a little more or less than natively.
+`--engine ag2` runs the flow on [AG2](https://docs.ag2.ai)'s own workflow; a
+flow whose `engine` is `"ag2"` runs there without it, and `--engine wactorz` runs such a flow on
+the native engine. Each participant is an agent on AG2's network, each conversation a workflow
+channel there, and each turn a packet its speaker posts, with who speaks next. waldiez makes the
+turns and says who speaks next, and AG2 passes them on. Everything else is as on the native
+engine: the route, what each model is shown, the output and the cost. So are `--step`, and on
+wactorz the recorded runs and those resumed after a restart.
 
 `waldiez export --engine ag2` writes the flow out [as AG2 code](#as-code-export), and
 `waldiez export --engine ag2 --agent` as an [agent for wactorz](#deploy-it-as-an-agent)
@@ -92,10 +93,8 @@ that runs the flow on AG2 (its `requirements.txt` asks for `waldiez[ag2]`).
 `waldiez run --wactorz --engine ag2` runs it there once. A flow with `agent` participants
 needs wactorz, as on the native engine.
 
-A run on AG2 is not held step by step (`--step`), and on wactorz it is neither recorded
-to replay nor resumed: one that was going when its agent stopped is told as stopped when
-the agent starts again, and the questions it asked are closed. Take the native engine,
-or LangGraph, for a flow whose person may answer days later.
+To have AG2's own agents take the turns, and its transition graph route them, export the flow as
+AG2 code.
 
 ### On LangGraph
 
@@ -351,7 +350,8 @@ than a few minutes still runs.
 ## How a run ends
 
 A run ends when its last conversation does: at a `terminate`, when no route is left, at
-`max_turns` or `timeout_s` (those are successes), or when something fails: a turn the
+`max_turns` or `timeout_s` (those are successes, unless the conversation says
+`"max_turns_outcome": "failure"`), or when something fails: a turn the
 model or a tool could not make, a reply that still does not match its `response_schema`
 once asked for again, a person who did not answer in time (a turn, or a pick of who speaks
 next), the run's `max_run_turns`

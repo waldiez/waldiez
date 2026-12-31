@@ -1,12 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The conformance fixtures on the AG2 engine: the same route, ends and output as natively.
+"""The conformance fixtures on the AG2 engine, their turns made by the native runtime.
 
-What each turn is shown is AG2's own (decisions.md → The AG2 engine), so a
-fixture's ``asked`` is held only for what is ours in it: the prompt an `llm`
-participant's turn is given, rendered on the same names. A fixture scripts a
-turn, not its calls: a structured reply that does not match is asked again on
-AG2, as natively, with the same prompt, and the asking that follows a model's
-JSON Schema (``REPLY_AS_JSON``) is the runtime's, not the participant's prompt.
+`tests.test_conformance` holds every engine to the whole of each fixture, its turns
+scripted; here the models and people are, so what is called and paid for is held too.
+A fixture scripts a turn, not its calls: a structured reply that does not match is asked
+for again, with the same prompt, and the asking that follows a model's JSON Schema
+(``REPLY_AS_JSON``) is the runtime's, not the participant's prompt.
 """
 
 from pathlib import Path

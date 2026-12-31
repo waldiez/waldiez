@@ -10,7 +10,7 @@ process of its own.
 import importlib
 import pkgutil
 import sys
-from collections.abc import Awaitable, Callable, Generator, Iterable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Generator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -19,21 +19,13 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 from ag2.config import ModelConfig
-from ag2.config.client import LLMClient
-from ag2.context import ConversationContext
-from ag2.events import BaseEvent, ModelResponse
-from ag2.response import ResponseProto
-from ag2.tools.schemas import ToolSchema
-from fast_depends.library.serializer import SerializerProto
 from pydantic import JsonValue
-from typing_extensions import override
 
+from tests.ag2_models import ScriptedConfig
 from tests.ag2_scripted import Line, Scripted, Scripts, scripted
 from tests.conftest import obj
 from tests.langchain_scripted import Chat
 from waldiez.engine import native
-from waldiez.engine.ag2.graph import EMPTY
-from waldiez.engine.ag2.models import CompleterClient, CompleterConfig, Meter
 from waldiez.engine.engines import EngineName
 from waldiez.export import _workflow, export
 from waldiez.export._workflow import beside
@@ -62,32 +54,6 @@ def modules(engine: EngineName) -> dict[str, ModuleType]:
     return found
 
 
-class AsProviders(CompleterConfig):
-    """A scripted model whose empty reply is nothing, as a provider's is (the engine marks it)."""
-
-    @override
-    def create(self) -> LLMClient:
-        """The client of its turns."""
-        return _AsProviders(self)
-
-
-class _AsProviders(CompleterClient):
-    @override
-    async def __call__(
-        self,
-        messages: Sequence[BaseEvent],
-        context: ConversationContext,
-        *,
-        tools: Iterable[ToolSchema],
-        response_schema: ResponseProto[object] | None,
-        serializer: SerializerProto,
-    ) -> ModelResponse:
-        response = await super().__call__(
-            messages, context, tools=tools, response_schema=response_schema, serializer=serializer
-        )
-        return ModelResponse() if response.content == EMPTY else response
-
-
 @contextmanager
 def imported(
     folder: Path, given: Mapping[str, Scripted], engine: EngineName = "ag2"
@@ -97,7 +63,7 @@ def imported(
     def model(_provider: str | None = None, name: str = "", **_params: float) -> ModelConfig | Chat:
         if engine == "langgraph":
             return Chat(script=given[name])
-        return AsProviders(given[name], {}, Meter())
+        return ScriptedConfig(given[name])
 
     def made(_provider: str, name: str) -> Scripted:
         return given[name]

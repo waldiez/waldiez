@@ -11,9 +11,6 @@ from tests.conftest import not_installed, put, read
 from tests.test_agent import REVIEW
 from tests.test_cli_run import SCRIPT
 from waldiez.cli import app
-from waldiez.engine import Event
-from waldiez.engine.debug import Stepper
-from waldiez.local import LocalRunError, prepare, run_local
 
 
 @pytest.fixture(autouse=True)
@@ -37,29 +34,24 @@ def on_ag2(tmp_path: Path, *, actor: bool = False) -> Path:
     return path
 
 
-def test_a_flow_runs_on_ag2_as_on_the_native_engine() -> None:
-    given = '{"id": "d1", "text": "hi"}'
-    native = cli("run", str(REVIEW), "--llm", "fake", "-i", given)
-    code, out, _err = cli("run", str(REVIEW), "--engine", "ag2", "--llm", "fake", "-i", given)
-    assert code == native[0] == 0
-    assert out.splitlines()[:5] == native[1].splitlines()[:5]
-    assert out.splitlines()[4] == "── review ended: approved (success)"
-
-
-def test_a_flow_runs_and_steps_on_langgraph_as_on_the_native_engine() -> None:
+@pytest.mark.parametrize("engine", ["ag2", "langgraph"])
+def test_a_flow_runs_and_steps_as_on_the_native_engine(engine: str) -> None:
     plain = ["--llm", "fake", "-i", "hi"]
     for args in (plain, [*plain, "--step"]):
         native = cli("run", str(REVIEW), *args)
-        assert cli("run", str(REVIEW), "--engine", "langgraph", *args) == native
+        assert cli("run", str(REVIEW), "--engine", engine, *args) == native
         assert native[0] == 0
 
 
-def test_the_flows_engine_runs_it_unless_another_is_asked_for(tmp_path: Path) -> None:
+def test_the_flows_engine_runs_it_unless_another_is_asked_for(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     flow = str(on_ag2(tmp_path))
     given = '{"id": "d1", "text": "hi"}'
-    code, _out, err = cli("run", flow, "--step", "--llm", "fake", "-i", given)
+    monkeypatch.setattr("importlib.util.find_spec", not_installed)
+    code, _out, err = cli("run", flow, "--llm", "fake", "-i", given)
     assert code == 1  # the flow's own: AG2
-    assert "a run on the AG2 engine cannot be stepped yet" in err
+    assert "the AG2 engine needs its extra" in err
     code, _out, err = cli("run", flow, "--engine", "wactorz", "--llm", "fake", "-i", given)
     assert code == 0, err
 
@@ -70,28 +62,6 @@ def test_a_flow_that_asks_an_actor_runs_here_on_no_engine(tmp_path: Path) -> Non
         code, _out, err = cli("run", flow, "--engine", chosen, "--llm", "fake", "-i", "hi")
         assert code == 1
         assert "an agent participant asks another wactorz actor, and none runs here" in err
-
-
-def test_a_run_on_ag2_is_not_stepped() -> None:
-    code, _out, err = cli("run", str(REVIEW), "--engine", "ag2", "--step", "--llm", "fake")
-    assert code == 1
-    assert "a run on the AG2 engine cannot be stepped yet" in err
-
-
-async def heard(_event: Event) -> None:
-    """Nothing is told: the run is refused first."""
-
-
-async def test_a_run_on_ag2_given_a_debugger_is_refused() -> None:
-    prepared = prepare(REVIEW, llm="fake", engine="ag2")
-    with pytest.raises(LocalRunError, match="cannot be stepped yet"):
-        _ = await run_local(prepared, {"text": "hi"}, listener=heard, debugger=Stepper())
-
-
-def test_a_run_on_ag2_on_wactorz_is_not_stepped() -> None:
-    code, _out, err = cli("run", str(REVIEW), "--wactorz", "--engine", "ag2", "--step", "-i", "hi")
-    assert code == 1  # before any wactorz is started
-    assert "cannot run on wactorz: a run on the AG2 engine cannot be stepped yet" in err
 
 
 def test_validate_says_what_its_engine_cannot_run(

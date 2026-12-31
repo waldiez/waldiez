@@ -27,11 +27,8 @@ its run and step (`question_id`), so wactorz returns its answer, or waits for
 it, rather than asking it again. A resumed run publishes its output when the flow
 has ``agent.publishes``; whoever sent a task for it is no longer waiting.
 
-A flow whose ``engine`` is AG2 runs on it (`waldiez.engine.ag2`, with its extra
-installed), the same way but for what needs a journal: a run going when the
-agent stops is told as stopped when it starts again, never resumed, and its
-questions are closed; none is recorded to replay, and debug runs are refused
-(`NoSteppingError`).
+A flow whose ``engine`` is AG2 or LangGraph runs on it, with its extra installed,
+the same way.
 
 A flow with a ``schedule`` also runs on a timer of its own (`RunTimer`), the same
 however it is deployed: each tick is a run on ``agent.schedule_input``, its
@@ -70,7 +67,6 @@ from waldiez.engine.debug import Stepper, breakpoint_of
 from waldiez.engine.engines import (
     EngineName,
     engine_of,
-    on_core,
     refusal,
     unsupported_on,
 )
@@ -98,7 +94,6 @@ from .errors import (
     HearsItselfError,
     InvalidInputError,
     NoModelError,
-    NoSteppingError,
     NoWordsError,
     RunBudgetError,
     StartingError,
@@ -106,7 +101,7 @@ from .errors import (
 )
 from .other_models import built_models
 from .questions import close_questions, run_of
-from .run import CUT_OFF, KILLED, AgentRun, cut_off, not_resumed
+from .run import KILLED, AgentRun, cut_off, not_resumed
 from .runs import FORM, RunBook, fingerprint, flow_input, message_input, too_deep
 from .seal import Seal
 from .slots import RunBudget, Slots
@@ -210,8 +205,6 @@ class FlowAgent(FunctionAgent):
         self.flow: Flow = loaded
         #: The engine that runs it.
         self.engine: EngineName = engine
-        #: Whether its runs keep a journal: to resume, record, replay and step them.
-        self.journals: bool = on_core(engine)
         #: The flow's tools by id, ready to call.
         self.tools: dict[str, Toolset] = resolve(loaded, folder=type(self).FOLDER)
         #: The system's model as this agent meters it, or None without one.
@@ -250,7 +243,7 @@ class FlowAgent(FunctionAgent):
         self.book: RunBook = RunBook(
             self.recall,
             self.persist,
-            self.RECORDED if self.journals else 0,
+            self.RECORDED,
             None if policy is None else Seal(self.name, os.environ, state),
         )
         #: Whether it has started: its tools are open, and what it kept is resumed.
@@ -292,11 +285,7 @@ class FlowAgent(FunctionAgent):
         kept = self.runs()  # read before it listens: a message's run is not one to resume
         debugged = self.book.held()
         await super().on_start()
-        if self.journals:
-            _ = await self.resume_runs(kept)
-        else:
-            for run_id, record in kept.items():
-                await cut_off(self, run_id, record.get("events"), CUT_OFF)
+        _ = await self.resume_runs(kept)
         for run_id, events in debugged.items():
             await cut_off(self, run_id, events, KILLED)
         # What a run dropped just now asked, and one that ended as the agent went down.
@@ -347,7 +336,7 @@ class FlowAgent(FunctionAgent):
     async def _answer_now(self, msg: "Message") -> None:
         """A task, noting whether another flow asked for it: that one asks again after a restart."""
         asker = None if self._registry is None else self._registry.get(msg.sender_id)
-        token = _ASKS_AGAIN.set(isinstance(asker, FlowAgent) and asker.journals)
+        token = _ASKS_AGAIN.set(isinstance(asker, FlowAgent))
         try:
             await super()._answer_now(msg)
         finally:
@@ -472,12 +461,10 @@ class FlowAgent(FunctionAgent):
         input and every answer, with no model calls). Breakpoints are checked
         against the flow (`waldiez.engine.debug.breakpoint_of`) before it starts.
         With as many debug runs going as the agent allows, it is refused
-        (`DebugLimitError`), and so is one on an engine that cannot hold it
-        (`NoSteppingError`), or asked for before the agent has started (`StartingError`).
+        (`DebugLimitError`), and so is one asked for before the agent has started
+        (`StartingError`).
         """
         self._check_ready()
-        if not self.journals:
-            raise NoSteppingError(self.name, self.engine)
         if self.debug_runs.full:
             raise DebugLimitError(self.name, self.debug_runs.limit)
         points = [breakpoint_of(b, self.flow) for b in breakpoints]
