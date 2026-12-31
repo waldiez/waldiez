@@ -4,6 +4,7 @@
 export * from "./checks";
 export * from "./drawable";
 export * from "./expressions";
+export * from "./json";
 export * from "./needs";
 export * from "./parse";
 export * from "./references";

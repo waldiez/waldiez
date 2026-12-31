@@ -199,6 +199,7 @@ test("with no flow running, the tab says how to make one; with nothing to judge 
 test.each([
     ["[1]", "a.waldiez is not a JSON object, so not a flow to edit"],
     ["{", "a.waldiez is not JSON, so not a flow to edit"],
+    ["[1e999]", "a.waldiez is not opened: 1e999 is a number too large to be kept as it is here"],
 ])("%s is no flow to open", (text, said) => {
     expect(docOf("a.waldiez", text)).toBe(said);
     expect(docOf("a.waldiez", "{}")).toEqual({});

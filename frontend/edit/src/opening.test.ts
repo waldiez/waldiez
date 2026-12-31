@@ -88,6 +88,14 @@ test("a dropped file that is no flow, or cannot be read, says so", async () => {
     expect(await openDropped(reading("{}"), [], folder)).toBe("flows cannot be read");
 });
 
+test("a file with a number that saving would change is not opened", async () => {
+    const problem =
+        "a.waldiez is not opened: 9007199254740993 is a number too large to be kept as it is here";
+    const text = '{"seed": 9007199254740993}';
+    expect(await openFile(reading(text), ["a.waldiez"], "a.waldiez")).toMatchObject({ problem });
+    expect(await openDropped(reading("{}"), [], new File([text], "a.waldiez"))).toBe(problem);
+});
+
 test("what is not the server's refusal is said as something gone wrong", () => {
     expect(said(new Error("boom"))).toBe("something went wrong: Error: boom");
 });

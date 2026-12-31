@@ -8,7 +8,7 @@
  * condition that was there), so a slip of the select loses little, and undo
  * brings back the rest.
  */
-import type { Expression, Id, JsonObject, JsonValue } from "../flow";
+import { readJson, type Expression, type Id, type JsonObject, type JsonValue } from "../flow";
 import { isObject } from "./doc";
 import type { Words } from "./names";
 
@@ -123,10 +123,10 @@ export function newTransition(ids: readonly Id[]): JsonObject {
     };
 }
 
-/** A context value as it is typed: JSON when it reads as JSON, else the text itself. */
+/** A context value as it is typed: JSON when it reads as JSON (`readJson`), else the text itself. */
 export function valueOfText(text: string): JsonValue {
     try {
-        return JSON.parse(text) as JsonValue;
+        return readJson(text) as JsonValue;
     } catch {
         return text;
     }

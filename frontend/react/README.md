@@ -40,13 +40,16 @@ told apart and refused with a word about it.
 ## Edit a flow
 
 ```tsx
-import { Editor } from "@waldiez/react";
+import { Editor, readJson } from "@waldiez/react";
 
-root.render(<Editor doc={JSON.parse(text)} onChange={doc => save(JSON.stringify(doc, null, 2))} />);
+root.render(<Editor doc={readJson(text)} onChange={doc => save(JSON.stringify(doc, null, 2))} />);
 ```
 
 `onChange` is given the whole document at each change, undo included. The editor lists the
 problems it finds in it; a file that is no flow yet is opened all the same, and says why.
+`readJson` is `JSON.parse`, but for a number JavaScript cannot keep (past 2^53): it throws,
+where the file would be saved with another. `onUnread` says whether JSON is typed in a box
+that does not read yet, which the document does not have.
 
 Its second argument says whether more may be typed in the same field, as part of the same step to
 undo. It is told again, with `false`, once the field is left.

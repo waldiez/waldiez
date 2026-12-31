@@ -46,6 +46,8 @@ export function EditApp({ api }: EditAppProps): ReactElement {
     const [failure, setFailure] = useState<string>();
     const [shown, setShown] = useState<Shown>();
     const [dirty, setDirty] = useState(false);
+    // Text typed in the editor that does not read yet, so is not in the flow, nor saved with it.
+    const [unread, setUnread] = useState(false);
     const [status, setStatus] = useState("");
     // What to do once the reader agrees to leave changes not saved.
     const [leaving, setLeaving] = useState<{ readonly then: () => void }>();
@@ -68,6 +70,7 @@ export function EditApp({ api }: EditAppProps): ReactElement {
         currentRef.current = doc;
         overRef.current = "version" in opened ? opened.version : null;
         setDirty(false);
+        setUnread(false);
         setStatus("");
         setChangedOutside(false);
         setShown(before => ({ ...opened, openings: (before?.openings ?? 0) + 1 }));
@@ -144,11 +147,11 @@ export function EditApp({ api }: EditAppProps): ReactElement {
     );
 
     useSaveKey(save);
-    useLeaveGuard(dirty);
+    const unsaved = useLeaveGuard(dirty, unread);
     useFilesOnReturn(api, setFolder);
 
     const guarded = (then: () => void): void => {
-        if (dirty) {
+        if (unsaved) {
             setLeaving({ then });
         } else {
             then();
@@ -199,7 +202,7 @@ export function EditApp({ api }: EditAppProps): ReactElement {
                 folder={folder}
                 shown={shown}
                 canSave={savable(shown, dirty)}
-                status={statusOf(status, dirty)}
+                status={statusOf(status, dirty, unread)}
                 onOpen={name => {
                     guarded(() => {
                         void openFile(api, folder.files, name).then(show);
@@ -250,18 +253,16 @@ export function EditApp({ api }: EditAppProps): ReactElement {
                 />
             )}
             <div className="wz-edit-stage" hidden={trial !== undefined}>
-                <Stage shown={shown} host={host} onOpen={show} onChange={onChange} />
+                <Stage shown={shown} host={host} onOpen={show} onChange={onChange} onUnread={setUnread} />
             </div>
         </main>
     );
 }
 
 /** What the bar says: what last happened, until the next change; else whether there are changes to save. */
-function statusOf(status: string, dirty: boolean): string {
-    if (status !== "") {
-        return status;
-    }
-    return dirty ? "Changes not saved" : "";
+function statusOf(status: string, dirty: boolean, unread: boolean): string {
+    const now = status !== "" ? status : dirty ? "Changes not saved" : "";
+    return unread ? [now, "JSON typed that does not read is not saved"].filter(Boolean).join(" · ") : now;
 }
 
 /** Whether there is something to save: changes, or a flow not written yet. */
@@ -423,11 +424,13 @@ function Stage({
     host,
     onOpen,
     onChange,
+    onUnread,
 }: {
     readonly shown: Shown | undefined;
     readonly host: EditorHost;
     readonly onOpen: (opened: Opened) => void;
     readonly onChange: (doc: JsonObject) => void;
+    readonly onUnread: (unread: boolean) => void;
 }): ReactElement {
     if (shown === undefined) {
         return (
@@ -441,7 +444,9 @@ function Stage({
     if (!("doc" in shown)) {
         return <p className="wz-edit-empty">{shown.problem}</p>;
     }
-    return <Editor key={shown.openings} doc={shown.doc} host={host} onChange={onChange} />;
+    return (
+        <Editor key={shown.openings} doc={shown.doc} host={host} onChange={onChange} onUnread={onUnread} />
+    );
 }
 
 /** ``state`` with ``name`` among its files, sorted, once. */
@@ -487,9 +492,10 @@ function useFilesOnReturn(
 }
 
 /** While there are changes not saved, closing or reloading the page asks first. */
-function useLeaveGuard(dirty: boolean): void {
+function useLeaveGuard(dirty: boolean, unread: boolean): boolean {
+    const unsaved = dirty || unread;
     useEffect(() => {
-        if (!dirty) {
+        if (!unsaved) {
             return undefined;
         }
         const leaving = (event: BeforeUnloadEvent): void => {
@@ -499,5 +505,6 @@ function useLeaveGuard(dirty: boolean): void {
         return () => {
             window.removeEventListener("beforeunload", leaving);
         };
-    }, [dirty]);
+    }, [unsaved]);
+    return unsaved;
 }

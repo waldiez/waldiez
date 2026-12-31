@@ -24,7 +24,7 @@ function List({ told }: { readonly told: (readonly string[])[] }): ReactElement 
     );
 }
 
-test("a list: typed and added with Enter or the button, trimmed, once; taken out with ×", async () => {
+test("a list: typed and added with Enter or the button, trimmed, once; added by leaving the box; taken out with ×", async () => {
     const told: (readonly string[])[] = [];
     render(<List told={told} />);
     const box = screen.getByLabelText("Topics");
@@ -38,9 +38,10 @@ test("a list: typed and added with Enter or the button, trimmed, once; taken out
     expect(told).toEqual([
         ["a", "b"],
         ["a", "b", "c"],
-        ["b", "c"],
+        ["a", "b", "c", "x"],
+        ["b", "c", "x"],
     ]);
-    expect((box as HTMLInputElement).value).toBe("x");
+    expect((box as HTMLInputElement).value).toBe("");
     expect(screen.getByText("Some.")).toBeTruthy();
 });
 
@@ -80,6 +81,8 @@ test("JSON: put when it reads as an object, said why when not, emptied to nothin
     fireEvent.change(box, { target: { value: '{"a": 2' } });
     expect(screen.getByText(/^Not JSON yet: /u)).toBeTruthy();
     expect(box.value).toBe('{"a": 2');
+    fireEvent.change(box, { target: { value: '{"a": 1e999}' } });
+    expect(screen.getByText("Not kept: 1e999 is a number too large to be kept as it is here.")).toBeTruthy();
     fireEvent.change(box, { target: { value: "[1]" } });
     expect(screen.getByText(/^Not an object/u)).toBeTruthy();
     fireEvent.change(box, { target: { value: '{"a":2}' } });

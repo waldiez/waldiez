@@ -235,12 +235,16 @@ def test_flow_error_without_errors_says_its_summary() -> None:
     assert str(FlowError([])) == "invalid flow"
 
 
-@pytest.mark.parametrize("constant", ["NaN", "Infinity", "-Infinity"])
+@pytest.mark.parametrize("constant", ["NaN", "Infinity", "-Infinity", "1e999", "-1e999"])
 def test_non_json_numbers_are_refused(review: JsonObject, constant: str) -> None:
     text = json.dumps(review).replace('"max_turns": 6', f'"max_turns": {constant}')
     assert constant in text
     with pytest.raises(FlowError, match=f"not JSON: {constant} is not a JSON value"):
         _ = waldiez.load(text)
+
+
+def test_a_number_is_read_as_it_is_written() -> None:
+    assert strict_json("[1.5, -2e3, 9007199254740993]") == [1.5, -2000.0, 9007199254740993]
 
 
 def test_a_whole_float_is_an_avatar_number_and_a_bool_is_not(review: JsonObject) -> None:

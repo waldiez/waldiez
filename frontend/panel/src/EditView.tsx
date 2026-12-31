@@ -13,7 +13,9 @@ import {
     blankFlow,
     downloadExport,
     Editor,
+    NumberError,
     readCatalog,
+    readJson,
     useFileDrop,
     type ColorScheme,
     type DataPathPolicy,
@@ -187,9 +189,11 @@ function policyOf(
 export function docOf(name: string, text: string): JsonObject | string {
     let parsed: unknown;
     try {
-        parsed = JSON.parse(text);
-    } catch {
-        return `${name} is not JSON, so not a flow to edit`;
+        parsed = readJson(text);
+    } catch (error: unknown) {
+        return error instanceof NumberError
+            ? `${name} is not opened: ${error.message}`
+            : `${name} is not JSON, so not a flow to edit`;
     }
     return isObject(parsed) ? (parsed as JsonObject) : `${name} is not a JSON object, so not a flow to edit`;
 }

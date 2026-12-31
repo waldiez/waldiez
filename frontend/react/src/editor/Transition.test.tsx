@@ -7,7 +7,8 @@ import userEvent from "@testing-library/user-event";
 import { defined, example, put as edit, type Json } from "../../../testing/flows";
 import { parseFlow, type Flow, type JsonObject, type JsonValue } from "../flow";
 import type { Changed } from "./changes";
-import { getIn, type Path } from "./doc";
+import { getIn, setIn, type Path } from "./doc";
+import { Editor } from "./Editor";
 import type { Selection } from "./selection";
 import { TransitionFields } from "./Transition";
 
@@ -175,9 +176,32 @@ test("a context value is typed as JSON, or as text", () => {
     ]);
 });
 
-test("a context condition without a key shows it empty", () => {
-    const { box } = when({ kind: "context_equals", value: 1 });
+test("a context value stays as it is typed until its field is left", async () => {
+    const at = [...DESK_WHEN];
+    const flow = doc("support.waldiez");
+    render(<Editor doc={setIn(flow, at, { kind: "context_equals", key: "outage", value: true })} />);
+    fireEvent.click(screen.getByRole("group", { name: /^Conversation desk/iu }));
+    fireEvent.click(defined(screen.getAllByRole("button", { name: /^Transition /u })[0]));
+    const box = screen.getByRole("group", { name: "When" });
+    const value = within(box).getByLabelText<HTMLInputElement>("Value");
+    for (const [typed, left] of [
+        ["1.05", "1.05"],
+        ["1.0", "1"],
+        ['"5"', '"5"'],
+        ["9007199254740993", "9007199254740993"],
+    ] as const) {
+        await userEvent.clear(value);
+        await userEvent.type(value, typed);
+        expect(value.value).toBe(typed);
+        fireEvent.blur(value);
+        expect(value.value).toBe(left);
+    }
+});
+
+test("a context condition without a key or a value shows them empty", () => {
+    const { box } = when({ kind: "context_equals" });
     expect(within(box).getByLabelText<HTMLInputElement>("Key").value).toBe("");
+    expect(within(box).getByLabelText<HTMLInputElement>("Value").value).toBe("");
 });
 
 test("all and any hold conditions, added and removed", async () => {

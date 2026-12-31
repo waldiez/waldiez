@@ -3,14 +3,16 @@
  */
 /**
  * Fields for values that are not one line of text: a list of strings (topics,
- * packages), each taken out with ×, a new one typed and added; and a JSON
+ * packages), each taken out with ×, a new one typed and added (by leaving the
+ * box, too); and a JSON
  * object (a schema, an output template), edited as text and put only when it
  * reads as an object, so a half-typed one never reaches the document.
  */
 import { useId, useState, type ReactElement } from "react";
 
-import type { JsonObject, JsonValue } from "../flow";
+import { NumberError, readJson, type JsonObject, type JsonValue } from "../flow";
 import { isObject, type Path } from "./doc";
+import { shown, useDraft } from "./drafts";
 import type { Put } from "./fields";
 import { fieldMarks, invalid, Said, useProblemsAt } from "./marks";
 
@@ -76,6 +78,7 @@ export function ListField({
                     onChange={event => {
                         setTyped(event.target.value);
                     }}
+                    onBlur={add}
                     onKeyDown={event => {
                         if (event.key === "Enter") {
                             event.preventDefault();
@@ -104,11 +107,6 @@ export interface JsonFieldProps {
     readonly hint?: string;
 }
 
-/** ``value`` as the box shows it: indented JSON, or nothing. */
-function shown(value: JsonValue | undefined): string {
-    return value === undefined ? "" : JSON.stringify(value, null, 2);
-}
-
 /** What the box's text is: an object, nothing, or why it is neither. */
 function read(text: string): { readonly value: JsonObject | undefined } | { readonly wrong: string } {
     if (text.trim() === "") {
@@ -116,9 +114,10 @@ function read(text: string): { readonly value: JsonObject | undefined } | { read
     }
     let value: JsonValue;
     try {
-        value = JSON.parse(text) as JsonValue;
+        value = readJson(text) as JsonValue;
     } catch (error) {
-        return { wrong: `Not JSON yet: ${(error as Error).message}` };
+        const { message } = error as SyntaxError;
+        return { wrong: error instanceof NumberError ? `Not kept: ${message}.` : `Not JSON yet: ${message}` };
     }
     return isObject(value) ? { value } : { wrong: "Not an object: it is written {…}." };
 }
@@ -126,7 +125,8 @@ function read(text: string): { readonly value: JsonObject | undefined } | { read
 /**
  * The text typed is kept while it is what was last put (or, when it does not
  * read, while the document still holds what it held then); a change from
- * elsewhere (undo) shows the document's value again.
+ * elsewhere (undo) shows the document's value again. One that does not read is
+ * kept in the editor's drafts (`DraftsAtFields`) when something else is picked.
  */
 export function JsonField({
     label,
@@ -139,9 +139,7 @@ export function JsonField({
 }: JsonFieldProps): ReactElement {
     const id = useId();
     const now = shown(value);
-    const [draft, setDraft] = useState<{ readonly text: string; readonly over: string } | undefined>(
-        undefined,
-    );
+    const [draft, keep] = useDraft(path);
     const text = draft?.over === now ? draft.text : now;
     const reading = read(text);
     const problems = useProblemsAt(path);
@@ -161,15 +159,15 @@ export function JsonField({
                     const next = read(typed);
                     if ("value" in next) {
                         put(path, next.value);
-                        setDraft({ text: typed, over: shown(next.value) });
+                        keep(path, { text: typed, over: shown(next.value), read: true });
                     } else {
-                        setDraft({ text: typed, over: now });
+                        keep(path, { text: typed, over: now, read: false });
                     }
                 }}
                 onBlur={() => {
                     settle();
                     if ("value" in reading) {
-                        setDraft(undefined);
+                        keep(path, undefined);
                     }
                 }}
             />

@@ -28,6 +28,7 @@ import type { Path } from "./doc";
 import { DownloadButton } from "./DownloadButton";
 import { useJudging, type EditorHost } from "./host";
 import { CatalogAtFields } from "./catalog";
+import { DraftsAtFields, useDrafts } from "./drafts";
 import { ExportButton } from "./ExportButton";
 import { dropped, readDragged } from "./dragged";
 import { useFocusOnPick } from "./focus";
@@ -69,9 +70,11 @@ export interface EditorProps {
      * told again, with false, once the field is left.
      */
     readonly onChange?: ((doc: JsonObject, typing: boolean) => void) | undefined;
+    /** Told whether a JSON box holds text that does not read yet, so is not in the document: leaving loses it. */
+    readonly onUnread?: ((unread: boolean) => void) | undefined;
 }
 
-export function Editor({ doc, colorMode = "system", host, onChange }: EditorProps): ReactElement {
+export function Editor({ doc, colorMode = "system", host, onChange, onUnread }: EditorProps): ReactElement {
     const [state, dispatch] = useReducer(editorReducer, doc, opened);
     const { selection, flow } = state;
     const { loaded, refused, judgedBy } = useJudging(state, host);
@@ -79,6 +82,7 @@ export function Editor({ doc, colorMode = "system", host, onChange }: EditorProp
     const current = state.doc;
     const history = useHistory(state, dispatch, host);
     useDocument(state, dispatch, doc, onChange);
+    const drafts = useDrafts(current, onUnread);
     const put = useCallback((path: Path, value: JsonValue | undefined) => {
         dispatch({ type: "edit", path, value });
     }, []);
@@ -240,16 +244,18 @@ export function Editor({ doc, colorMode = "system", host, onChange }: EditorProp
                 </div>
                 <ProblemsAtFields value={state.problems}>
                     <CatalogAtFields value={catalog}>
-                        <Inspector
-                            doc={state.doc}
-                            flow={flow}
-                            selection={selection}
-                            change={change}
-                            put={put}
-                            settle={settle}
-                            settleWith={settleWith}
-                            select={select}
-                        />
+                        <DraftsAtFields value={drafts}>
+                            <Inspector
+                                doc={state.doc}
+                                flow={flow}
+                                selection={selection}
+                                change={change}
+                                put={put}
+                                settle={settle}
+                                settleWith={settleWith}
+                                select={select}
+                            />
+                        </DraftsAtFields>
                     </CatalogAtFields>
                 </ProblemsAtFields>
             </div>

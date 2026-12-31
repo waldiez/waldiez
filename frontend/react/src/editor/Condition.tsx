@@ -7,7 +7,7 @@
  * holds one. The labels are there for whoever reads by them, not shown: the
  * row reads as a sentence ("the turn says DONE").
  */
-import type { ReactElement } from "react";
+import { useState, type ReactElement } from "react";
 
 import type { JsonValue } from "../flow";
 import type { Path } from "./doc";
@@ -124,9 +124,16 @@ function ToolFields(props: RuleProps): ReactElement {
     return pick(props, "tool", "Tool", props.scope.tools);
 }
 
+/**
+ * The text typed is kept while the document holds what it says: `1.0` or
+ * `"5"` is not rewritten as it is typed, only once the field is left.
+ */
 function ContextFields(props: RuleProps): ReactElement {
     const { value, put, settle } = props;
     const key = fieldOf(value, "key");
+    const held = fieldOf(value, "value");
+    const now = JSON.stringify(held ?? null);
+    const [draft, setDraft] = useState<{ readonly text: string; readonly over: string }>();
     return (
         <>
             <TextField
@@ -141,12 +148,18 @@ function ContextFields(props: RuleProps): ReactElement {
             <TextField
                 label="Value"
                 path={at(props, "value")}
-                value={textOfValue(fieldOf(value, "value"))}
-                put={(path, text) => {
+                value={draft?.over === now ? draft.text : textOfValue(held)}
+                put={(path, typed) => {
                     // A required field: what it puts is always the text typed.
-                    put(path, valueOfText(text as string));
+                    const text = typed as string;
+                    const next = valueOfText(text);
+                    setDraft({ text, over: JSON.stringify(next) });
+                    put(path, next);
                 }}
-                settle={settle}
+                settle={() => {
+                    setDraft(undefined);
+                    settle();
+                }}
                 placeholder="value"
                 required
             />

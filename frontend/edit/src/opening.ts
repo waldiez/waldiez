@@ -6,7 +6,7 @@
  * a file named but not written yet, started as a new flow; a new flow, named
  * for what the reader calls it; or a file from elsewhere, dropped on the page.
  */
-import { blankFlow, fileName, type JsonObject } from "@waldiez/react";
+import { blankFlow, fileName, NumberError, readJson, type JsonObject } from "@waldiez/react";
 
 import { ApiError, type Api, type FileRead } from "./api";
 
@@ -27,9 +27,9 @@ export async function openFile(api: Api, files: readonly string[], name: string)
     } catch (error: unknown) {
         return { name, written: true, problem: said(error) };
     }
-    const doc = objectOf(read.text);
-    return doc === undefined
-        ? { name, written: true, problem: notAFlow(name) }
+    const doc = objectOf(name, read.text);
+    return typeof doc === "string"
+        ? { name, written: true, problem: doc }
         : { name, written: true, doc, version: read.version };
 }
 
@@ -51,9 +51,9 @@ export async function openDropped(api: Api, files: readonly string[], file: File
     } catch {
         return `${file.name} cannot be read`; // a folder, or a file gone since
     }
-    const doc = objectOf(text);
-    if (doc === undefined) {
-        return notAFlow(file.name);
+    const doc = objectOf(file.name, text);
+    if (typeof doc === "string") {
+        return doc;
     }
     if (files.includes(file.name)) {
         const there = await openFile(api, files, file.name);
@@ -75,21 +75,18 @@ function freeName(files: readonly string[], base: string): string {
     return name;
 }
 
-function notAFlow(name: string): string {
-    return `${name} is not a JSON object, so not a flow to edit`;
-}
-
-/** The text as JSON, when it is an object. */
-function objectOf(text: string): JsonObject | undefined {
+/** The text of the file ``name`` as JSON, or why it is no object to edit (one that saving would change included). */
+function objectOf(name: string, text: string): JsonObject | string {
+    const notAFlow = `${name} is not a JSON object, so not a flow to edit`;
     let data: unknown;
     try {
-        data = JSON.parse(text);
-    } catch {
-        return undefined;
+        data = readJson(text);
+    } catch (error: unknown) {
+        return error instanceof NumberError ? `${name} is not opened: ${error.message}` : notAFlow;
     }
     return typeof data === "object" && data !== null && !Array.isArray(data)
         ? (data as JsonObject)
-        : undefined;
+        : notAFlow;
 }
 
 /** What went wrong, in words for the reader. */

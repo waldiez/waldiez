@@ -15,6 +15,7 @@
 import { Validator, type OutputUnit, type Schema } from "@cfworker/json-schema";
 
 import schema from "../../../../waldiez/flow/schema/flow-1.json";
+import { readJson, whyNotRead } from "./json";
 import type { Problem } from "./problems";
 import { inWords } from "./wording";
 import type { Flow } from "./types";
@@ -104,14 +105,14 @@ function noSchema(data: object): Parsed {
 export function parseFlowText(text: string): Parsed {
     let data: unknown;
     try {
-        data = JSON.parse(text);
+        data = readJson(text);
     } catch (error: unknown) {
-        // JSON.parse throws a SyntaxError for text that is not JSON, and nothing
+        // It throws a SyntaxError for text that is not JSON, and nothing
         // else for a string; anything else is not this function's to explain.
         if (!(error instanceof SyntaxError)) {
             throw error;
         }
-        return refused("", `not JSON: ${error.message}`);
+        return refused("", whyNotRead(error));
     }
     return parseFlow(data);
 }

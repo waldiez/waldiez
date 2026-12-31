@@ -6,7 +6,7 @@
  * from the examples the page ships. Whatever it comes from, it is read as a
  * file would be, and either is a flow or says what is wrong with it.
  */
-import { checkFlow, parseFlowText, type Flow, type JsonObject, type Problem } from "@waldiez/react";
+import { checkFlow, parseFlowText, readJson, type Flow, type JsonObject, type Problem } from "@waldiez/react";
 
 import incident from "../../../tests/flows/incident.waldiez?raw";
 import review from "../../../tests/flows/review.waldiez?raw";
@@ -40,7 +40,7 @@ export function openText(text: string, source: string): Opened {
               ok: true,
               flow: parsed.flow,
               // A flow is a JSON object: read again as one, the editor's to change.
-              doc: JSON.parse(text) as JsonObject,
+              doc: readJson(text) as JsonObject,
               source,
               problems: checkFlow(parsed.flow),
           }

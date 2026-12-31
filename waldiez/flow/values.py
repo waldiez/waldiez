@@ -11,6 +11,7 @@ before anything is read.
 
 import itertools
 import json
+import math
 import re
 from typing import cast
 
@@ -46,7 +47,7 @@ def strict_json(text: str) -> JsonValue:
     """``text`` read as JSON; raises ``ValueError`` (`NotJsonError`, `TooDeepError` among them)."""
     if _deepest(text) > MOST_NESTING:
         raise TooDeepError
-    return cast("JsonValue", json.loads(text, parse_constant=_not_json))
+    return cast("JsonValue", json.loads(text, parse_constant=_not_json, parse_float=_finite))
 
 
 def _deepest(text: str) -> int:
@@ -58,6 +59,14 @@ def _deepest(text: str) -> int:
 
 def _not_json(constant: str) -> JsonValue:
     raise NotJsonError(constant)
+
+
+def _finite(written: str) -> float:
+    """The number ``written``; too large for a float, it would be an infinity, not JSON."""
+    value = float(written)
+    if math.isinf(value):
+        raise NotJsonError(written)
+    return value
 
 
 __all__ = ["MOST_NESTING", "NotJsonError", "TooDeepError", "strict_json"]
