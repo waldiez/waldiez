@@ -156,13 +156,25 @@ include = [
   "/CHANGELOG.md",
 ]
 # The built files below: `uv build` makes the wheel from the sdist, so they must be in both.
-artifacts = ["waldiez/ext/panel.js", "waldiez/widget.js", "waldiez/edit/static/**"]
+artifacts = [
+  "waldiez/ext/panel.js",
+  "waldiez/ext/panel.licenses.txt",
+  "waldiez/widget.js",
+  "waldiez/widget.licenses.txt",
+  "waldiez/edit/static/**",
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["waldiez"]
 # The dashboard tab's script and waldiez edit's page are built from frontend/panel and
 # frontend/edit (`make build`), not kept in git.
-artifacts = ["waldiez/ext/panel.js", "waldiez/widget.js", "waldiez/edit/static/**"]
+artifacts = [
+  "waldiez/ext/panel.js",
+  "waldiez/ext/panel.licenses.txt",
+  "waldiez/widget.js",
+  "waldiez/widget.licenses.txt",
+  "waldiez/edit/static/**",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -260,6 +272,7 @@ layers = [
     "waldiez.tools",
     "waldiez.engine",
     "waldiez.flow",
+    "waldiez.settings",
 ]
 
 [[tool.importlinter.contracts]]

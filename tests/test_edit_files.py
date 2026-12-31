@@ -146,3 +146,22 @@ def test_a_write_over_a_version_is_refused_once_the_file_changed(tmp_path: Path)
 def test_a_file_is_read_as_it_is_its_version_of_its_bytes(tmp_path: Path) -> None:
     _ = (tmp_path / "a.waldiez").write_bytes(b'{\r\n"id": "a"}')
     assert Folder(tmp_path).read("a.waldiez") == '{\r\n"id": "a"}'
+
+
+def test_a_file_is_written_as_its_version_says_whatever_the_system_ends_lines_with(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = os.fdopen
+
+    def windows(handle: int, mode: str, encoding: str | None = None) -> object:
+        """As a file opened for text is on Windows, where a line ends in two characters."""
+        if "b" in mode:
+            return real(handle, mode)
+        return real(handle, mode, encoding=encoding, newline="\r\n")
+
+    monkeypatch.setattr(os, "fdopen", windows)
+    folder = Folder(tmp_path)
+    text = '{\n  "id": "a"\n}\n'
+    folder.write("a.waldiez", text)
+    folder.write("a.waldiez", text, over=version_of(text.encode()))  # not "changed elsewhere"
+    assert (tmp_path / "a.waldiez").read_bytes() == text.encode()

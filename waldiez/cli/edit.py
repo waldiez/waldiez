@@ -7,7 +7,8 @@ unless ``--no-browser`` says otherwise.
 
 import asyncio
 import errno
-import webbrowser
+import subprocess
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated
@@ -24,6 +25,7 @@ from waldiez.edit import (
     start,
 )
 from waldiez.launch import Launch
+from waldiez.settings import GIVEN, left_out
 
 from .app import EnvFile, ModelName, Provider, app, examples, settings_environ, settings_folder
 
@@ -69,6 +71,13 @@ def edit(  # noqa: PLR0913, PLR0917  # each is one of the command's options, as 
     'waldiez run' and 'waldiez run --wactorz' do. Ctrl-C stops it.
     """
     environ = settings_environ(env_file)
+    if env_file is None:
+        for name in left_out(environ):
+            typer.echo(
+                f"waldiez edit: {name} in .env is not used, as it starts programs:"
+                " --env-file .env takes it",
+                err=True,
+            )
     launch = Launch(environ, llm, model, cwd=settings_folder(env_file))
     try:
         editing = editing_of(
@@ -77,7 +86,7 @@ def edit(  # noqa: PLR0913, PLR0917  # each is one of the command's options, as 
     except FolderError as refused:
         typer.echo(f"waldiez edit: {refused}", err=True)
         raise typer.Exit(1) from None
-    opener: Callable[[str], object] = _say if no_browser or in_container else webbrowser.open
+    opener: Callable[[str], object] = _say if no_browser or in_container else open_page
     host = EVERY_INTERFACE if in_container else HOST
     try:
         asyncio.run(serve(editing, port, opener, host))
@@ -100,6 +109,20 @@ async def serve(
         _ = await asyncio.Event().wait()
     finally:
         await started.runner.cleanup()
+
+
+def open_page(url: str) -> None:
+    """Open ``url`` in the browser, by the environment as it was given to this command.
+
+    By a process of its own, since what opens it obeys variables (``BROWSER``) that the
+    ``.env`` of the folder being edited may have set in this one's.
+    """
+    _ = subprocess.Popen(  # noqa: S603  # Python's own, on our address
+        [sys.executable, "-I", "-m", "webbrowser", url],
+        env=dict(GIVEN),
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+    )
 
 
 def _listen_refused(refused: OSError, port: int) -> str:

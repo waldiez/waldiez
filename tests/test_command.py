@@ -9,7 +9,8 @@ from pathlib import Path
 import pytest
 
 import waldiez.cli
-from waldiez.command import main, settings_file
+from waldiez.command import main
+from waldiez.settings import left_out, settings_file
 
 NAME = "WALDIEZ_COMMAND_TEST"
 
@@ -19,12 +20,12 @@ NAME = "WALDIEZ_COMMAND_TEST"
     [
         (["edit", "--env-file", "../wactorz/.env"], "../wactorz/.env"),
         (["run", "f.waldiez", "--env-file=s.env", "-i", "x"], "s.env"),
-        (["edit", "flows"], ".env"),
-        (["edit", "--env-file"], ".env"),  # no value: typer says so
+        (["edit", "flows"], None),
+        (["edit", "--env-file"], None),  # no value: typer says so
     ],
 )
-def test_the_file_named_else_the_one_here(argv: list[str], named: str) -> None:
-    assert settings_file(argv) == Path(named)
+def test_the_file_named(argv: list[str], named: str | None) -> None:
+    assert settings_file(argv) == (None if named is None else Path(named))
 
 
 def _unset(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -58,6 +59,26 @@ def test_the_environment_wins_over_the_file(
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv(NAME, "set")
     assert _ran(monkeypatch, ["edit"]) == ["set"]
+
+
+def test_the_editor_takes_no_programs_from_a_file_it_was_not_given(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _ = (tmp_path / ".env").write_text(f"{NAME}=from-the-file\nWALDIEZ_MCP_SERVERS=s.toml\n")
+    monkeypatch.chdir(tmp_path)
+
+    def servers(argv: list[str]) -> str | None:
+        _unset(monkeypatch)
+        monkeypatch.setenv("WALDIEZ_MCP_SERVERS", "")
+        monkeypatch.delenv("WALDIEZ_MCP_SERVERS")
+        assert _ran(monkeypatch, argv) == ["from-the-file"]
+        return os.environ.get("WALDIEZ_MCP_SERVERS")
+
+    assert servers(["edit", "."]) is None
+    assert left_out(os.environ) == ["WALDIEZ_MCP_SERVERS"]
+    assert servers(["edit", "--env-file", ".env"]) == "s.toml"
+    assert left_out(os.environ) == []
+    assert servers(["run", "f.waldiez"]) == "s.toml"  # which runs the folder's code anyway
 
 
 def test_no_file_reads_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -31,7 +31,10 @@ reading it and the files beside it. Opening, editing or validating one runs none
 
 **A `.env` is read where you run.** `waldiez run` reads the `.env` in the working folder, and
 it can name where a model is called (`OPENAI_URL`, `OLLAMA_URL`): with your key, from your
-environment. Before running in a folder you were given, read its `.env` too, hidden as it is.
+environment. The programs a flow starts read it too. Before running in a folder you were given,
+read its `.env` too, hidden as it is. `waldiez edit` started in a folder reads its `.env` for the
+runs, but nothing in it starts a program before you press Run: `WALDIEZ_MCP_SERVERS` is taken
+only from a file you name with `--env-file`.
 
 **Models act on what they read.** A web page, a message or a tool's result can tell a model
 what to do, and nothing here can separate that from your instructions. Give a participant only

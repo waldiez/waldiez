@@ -6,10 +6,10 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
-from dotenv import dotenv_values
 
 from waldiez._version import __version__
 from waldiez.engine.engines import EngineName
+from waldiez.settings import read
 
 
 def examples(*commands: str) -> str:
@@ -107,9 +107,8 @@ def settings_folder(env_file: Path | None) -> Path | None:
 
 def settings_environ(env_file: Path | None) -> dict[str, str]:
     """The environment, over the settings in ``env_file`` (or ./.env, if there is one)."""
-    path = env_file if env_file is not None else Path(".env")
-    read = dotenv_values(path) if path.is_file() else {}
-    return {**{k: v for k, v in read.items() if v is not None}, **os.environ}
+    # What ./.env may not set is in the environment already where a command takes it.
+    return {**read(env_file, whole=False), **os.environ}
 
 
 __all__ = [

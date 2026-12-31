@@ -137,8 +137,9 @@ class Folder:
         target = path.resolve()  # in the folder (`path` checks), through any link
         handle, temporary = tempfile.mkstemp(dir=self.root, prefix=".waldiez-", suffix=".tmp")
         try:
-            with os.fdopen(handle, "w", encoding="utf-8") as out:
-                _ = out.write(text)
+            # The bytes the page's version is of: as text, Windows would write other line ends.
+            with os.fdopen(handle, "wb") as out:
+                _ = out.write(text.encode("utf-8"))
             Path(temporary).chmod(_mode_of(target))
             if new:
                 # Linked in only if nothing took the name since: a link never replaces.

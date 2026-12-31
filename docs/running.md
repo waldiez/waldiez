@@ -56,7 +56,8 @@ waldiez run examples/onboarding/onboarding.waldiez --llm fake
   with their options listed.
 - `--json` prints each event as a line of JSON instead, as a flow agent publishes them.
 - `--env-file` names the `.env` to read (by default, one in the working folder; no other
-  is looked for).
+  is looked for). `waldiez edit` takes `WALDIEZ_MCP_SERVERS` only from a file named so, as it
+  starts programs.
 - Module tools are imported from the flow's folder.
 
 ### Step by step
@@ -228,8 +229,9 @@ On wactorz, a flow is an agent: it starts a run for each message on the topics i
 `subscribes` to, publishes each run's output, takes tasks, and is listed, followed and
 answered on the dashboard. A run that was going when its agent stopped, or that waits on a
 person, goes on when the agent starts again (unless its flow was changed): turns already
-taken are not taken again, and the person is not asked twice. There are three ways to get
-a flow there.
+taken are not taken again, and the person is not asked twice. The turn it was in the middle of
+is taken again from its beginning, the tools it had called included. There are three ways to
+get a flow there.
 
 ### Try it: `--wactorz`
 

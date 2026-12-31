@@ -16,27 +16,12 @@ import os
 import sys
 from pathlib import Path
 
-from dotenv import load_dotenv
-
-#: The option naming the settings file (`waldiez.cli.app.EnvFile`).
-ENV_FILE = "--env-file"
-
-
-def settings_file(argv: list[str]) -> Path:
-    """The settings file ``argv`` names, else ./.env (`waldiez.cli.app.settings_environ`)."""
-    for index, arg in enumerate(argv):
-        if arg == ENV_FILE and index + 1 < len(argv):
-            return Path(argv[index + 1])
-        if arg.startswith(f"{ENV_FILE}="):
-            return Path(arg.removeprefix(f"{ENV_FILE}="))
-    return Path(".env")
+from waldiez.settings import ENV_FILE, put
 
 
 def main() -> None:
     """Run the command line, its settings file in the environment first."""
-    path = settings_file(sys.argv[1:])
-    if path.is_file():
-        _ = load_dotenv(path, override=False)
+    put(sys.argv[1:], os.environ)
     # Else wactorz looks for a .env of its own, upwards from where it is installed: one in a
     # project's virtual environment would take that project's keys, wherever this is run.
     _ = os.environ.setdefault("WACTORZ_ENV_FILE", "")
@@ -66,4 +51,4 @@ def run_exported(flow: Path, argv: list[str] | None = None) -> None:
     main()
 
 
-__all__ = ["ENV_FILE", "main", "run_exported", "settings_file"]
+__all__ = ["main", "run_exported"]

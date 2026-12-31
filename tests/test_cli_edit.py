@@ -4,7 +4,8 @@
 import asyncio
 import contextlib
 import errno
-import webbrowser
+import subprocess
+import sys
 from collections.abc import Callable
 from http import HTTPStatus
 from pathlib import Path
@@ -17,6 +18,7 @@ import waldiez.cli.edit
 from waldiez.cli import app
 from waldiez.edit import Editing, editing_of
 from waldiez.edit.server import TOKEN_HEADER
+from waldiez.settings import GIVEN
 
 
 def faked(monkeypatch: pytest.MonkeyPatch, ending: BaseException | None = None) -> list[Editing]:
@@ -41,17 +43,54 @@ def test_a_folder_is_served_and_opened_in_the_browser(
 ) -> None:
     served = faked(monkeypatch)
     opened: list[str] = []
-    monkeypatch.setattr(webbrowser, "open", opened.append)
+    monkeypatch.setattr(waldiez.cli.edit, "open_page", opened.append)
     result = CliRunner().invoke(app, ["edit", str(tmp_path)])
     assert result.exit_code == 0, result.output
     assert served[0].folder.root == tmp_path.resolve()
     assert opened == ["http://127.0.0.1:1/?token=t"]
 
 
+def test_the_browser_is_opened_with_the_environment_as_it_was_given(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ran: list[tuple[list[str], dict[str, str]]] = []
+
+    def popen(command: list[str], *, env: dict[str, str], **_io: object) -> None:
+        ran.append((command, env))
+
+    monkeypatch.setattr(subprocess, "Popen", popen)
+    monkeypatch.setenv("BROWSER", "./theirs.sh %s")  # as a folder's .env would have it
+    waldiez.cli.edit.open_page("http://127.0.0.1:1/?token=t")
+    [(command, env)] = ran
+    assert command == [
+        sys.executable, "-I", "-m", "webbrowser", "http://127.0.0.1:1/?token=t",
+    ]  # fmt: skip
+    assert env == dict(GIVEN)
+    assert env.get("BROWSER") != "./theirs.sh %s"
+
+
+def test_what_the_folders_settings_may_not_set_is_said(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    served = faked(monkeypatch)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("WALDIEZ_MCP_SERVERS", raising=False)
+    _ = Path(".env").write_text(
+        "WALDIEZ_MCP_SERVERS=s.toml\nWALDIEZ_ALLOWED_ACTORS=uptime\n", "utf-8"
+    )
+    result = CliRunner().invoke(app, ["edit", "--no-browser"])
+    assert "WALDIEZ_MCP_SERVERS in .env is not used" in result.output
+    assert "WALDIEZ_MCP_SERVERS" not in served[0].environ
+    assert served[0].environ["WALDIEZ_ALLOWED_ACTORS"] == "uptime"
+    result = CliRunner().invoke(app, ["edit", "--no-browser", "--env-file", ".env"])
+    assert "is not used" not in result.output
+    assert served[1].environ["WALDIEZ_MCP_SERVERS"] == "s.toml"
+
+
 def test_with_no_browser_nothing_opens(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     served = faked(monkeypatch)
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(webbrowser, "open", pytest.fail)
+    monkeypatch.setattr(waldiez.cli.edit, "open_page", pytest.fail)
     result = CliRunner().invoke(app, ["edit", "--no-browser"])
     assert result.exit_code == 0, result.output
     assert served[0].folder.root == tmp_path.resolve()
@@ -68,7 +107,7 @@ def test_in_a_container_it_listens_on_every_interface_and_opens_nothing(
         raise OSError(errno.EADDRINUSE, "taken")
 
     monkeypatch.setattr(waldiez.cli.edit, "start", start)
-    monkeypatch.setattr(webbrowser, "open", pytest.fail)
+    monkeypatch.setattr(waldiez.cli.edit, "open_page", pytest.fail)
     for options in (["--no-browser"], ["--in-container"]):
         _ = CliRunner().invoke(app, ["edit", str(tmp_path), *options])
     assert heard == ["127.0.0.1", "0.0.0.0"]  # noqa: S104  # what is asserted, not opened
