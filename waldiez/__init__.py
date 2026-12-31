@@ -30,6 +30,8 @@ _ON_USE = {
     "run": "waldiez.notebook",
     "start": "waldiez.widget",
 }
+#: Those that run a flow in this process, on the settings of the working folder.
+_RUNS_HERE = ("run", "start")
 
 
 def __getattr__(name: str) -> object:
@@ -38,6 +40,10 @@ def __getattr__(name: str) -> object:
     if module is None:
         msg = f"module 'waldiez' has no attribute {name!r}"
         raise AttributeError(msg)
+    if name in _RUNS_HERE:
+        from .settings import put_here  # noqa: PLC0415  # before wactorz reads its own
+
+        put_here()
     value = cast("object", getattr(importlib.import_module(module), name))
     globals()[name] = value
     return value

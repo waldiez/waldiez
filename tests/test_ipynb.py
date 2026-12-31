@@ -74,6 +74,19 @@ def test_a_flow_that_asks_wactorz_agents_is_run_by_the_command(tmp_path: Path) -
     assert sources(notebook_of(flow, "r.waldiez"))[1].endswith("--wactorz {shlex.quote(flow)}")
 
 
+def test_a_flow_that_asks_an_agent_and_a_person_is_run_in_a_terminal(tmp_path: Path) -> None:
+    doc = read(REVIEW)
+    put(doc, "participants.critic", {"kind": "agent", "name": "Critic", "actor": "style-critic"})
+    put(doc, "participants.boss", {"kind": "human", "name": "Boss"})
+    put(doc, "agent.input_schema", {"type": "string", "examples": ["It's a draft"]})
+    (about,) = sources(notebook_of(load(flow_of(doc, tmp_path)).flow, "my flow.waldiez"))
+    given = "'It'\"'\"'s a draft'"
+    assert about.endswith(f"```sh\nwaldiez run --wactorz 'my flow.waldiez' -i {given}\n```")
+    drop(doc, "agent.input_schema")
+    (about,) = sources(notebook_of(load(flow_of(doc, tmp_path)).flow, "f.waldiez"))
+    assert about.endswith("waldiez run --wactorz f.waldiez\n```")
+
+
 def test_with_no_example_the_flow_is_started_on_nothing(tmp_path: Path) -> None:
     doc = read(REVIEW)
     drop(doc, "description")

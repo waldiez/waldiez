@@ -70,7 +70,8 @@ class FlowWidget(anywidget.AnyWidget):
     _esm = SCRIPT if SCRIPT.exists() else UNBUILT
     #: The flow's document, as its file holds it.
     flow = traitlets.Dict().tag(sync=True)
-    #: The run's events, as a flow agent publishes them (``run`` and ``seq`` in each).
+    #: The run's events, as a flow agent publishes them (``run`` and ``seq`` in each): not all
+    #: of them until it ends, as each is sent as a message too (`LiveView.tell`).
     events = traitlets.List(traitlets.Dict()).tag(sync=True)
     #: When each run began, and ended, in milliseconds since the epoch, by run id.
     times = traitlets.Dict().tag(sync=True)
@@ -84,8 +85,10 @@ class FlowWidget(anywidget.AnyWidget):
 class LiveView:
     """Feeds a `FlowWidget` one run: its events told, a person asked, its steps and Stop heard.
 
-    What the view shows is kept here and handed to the widget whole on each
-    change, as a synced trait is sent whole.
+    A synced trait is sent whole on each change, so a run's events go one by one, as
+    messages (``{"type": "event", "event": ...}``), and all of them now and then
+    (`_whole`), and when a view that has not heard them all asks. Each message from a view is
+    answered ``{"type": "heard"}``: one that is not was sent to a kernel that is gone, or busy.
     """
 
     widget: FlowWidget
@@ -95,6 +98,8 @@ class LiveView:
     stop: "asyncio.Task[FlowOutcome] | None" = None
     #: Holds the run at its stops until the view says, when it is stepped.
     stepper: Stepper | None = None
+    #: The loop the run goes on.
+    loop: asyncio.AbstractEventLoop = field(default_factory=asyncio.get_running_loop)
     _events: list[JsonObject] = field(default_factory=list[JsonObject])
     _began: float | None = None
     #: The questions open, by id, each with what answers it.
@@ -118,8 +123,13 @@ class LiveView:
 
     def tell(self, event: JsonObject) -> None:
         """Add ``event`` to the view's events, numbered in the run, and time the run by it."""
-        self._events.append({"run": self.run, "seq": len(self._events) + 1, **event})
-        self.widget.events = list(self._events)
+        told: JsonObject = {"run": self.run, "seq": len(self._events) + 1, **event}
+        self._events.append(told)
+        count = len(self._events)
+        if event.get("event") == "done" or count & (count - 1) == 0:
+            self._whole()  # at each doubling: no more, together, than twice the events
+        else:
+            self.widget.send({"type": "event", "event": told})  # pyright: ignore[reportUnknownMemberType]  # as below
         now = time.time() * 1000
         if self._began is None:
             self._began = now
@@ -127,6 +137,10 @@ class LiveView:
         if event.get("event") == "done":
             times["ended"] = now
         self.widget.times = {self.run: times}
+
+    def _whole(self) -> None:
+        """All the events so far, to every view."""
+        self.widget.events = list(self._events)
 
     async def ask(self, question: Question, /) -> str:
         """Ask in the view: the answer picked or typed there (`TimeoutError` past ``timeout_s``)."""
@@ -152,10 +166,21 @@ class LiveView:
         self.widget.questions = [asked for asked, _answered in self._asked.values()]
 
     def _heard(self, _widget: object, content: object, _buffers: object) -> None:
-        """A message from the view: an answer to an open question, a step, or Stop."""
+        """A message from the view, taken on the run's loop.
+
+        ipykernel 7.4 hands them over in a thread of its own, so that one is heard while a
+        cell runs: what the run waits on is not to be touched there, and would not wake it.
+        """
+        _ = self.loop.call_soon_threadsafe(self._take, content)
+
+    def _take(self, content: object) -> None:
+        """An answer to an open question, a step, Stop, or a view asking for the events."""
         said = cast("JsonObject", content) if isinstance(content, dict) else {}
         kind = said.get("type")
-        if kind == "answer":
+        self.widget.send({"type": "heard"})  # pyright: ignore[reportUnknownMemberType]  # as above
+        if kind == "events":
+            self._whole()
+        elif kind == "answer":
             open_ = self._asked.get(str(said.get("id")))
             answer = said.get("answer")
             if open_ is not None and not open_[1].done() and isinstance(answer, str):
@@ -199,6 +224,10 @@ class Running:
             raise
         finally:
             self.widget.unobserve(waits, "questions")
+            if (
+                self.done
+            ):  # told again as this cell's: a notebook run with no browser keeps only that
+                self.widget.send_state(["events", "times", "questions"])  # pyright: ignore[reportUnknownMemberType]  # as above
 
     def stop(self) -> None:
         """Stop the run, as the view's Stop does."""

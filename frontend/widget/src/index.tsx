@@ -19,7 +19,13 @@ export const HEIGHT = "560px";
 function render({ model, el }: { readonly model: WidgetModel; readonly el: HTMLElement }): () => void {
     const view = document.createElement("div");
     view.className = "wz-widget";
-    Object.assign(view.style, { height: HEIGHT, resize: "vertical", overflow: "hidden", display: "flex" });
+    Object.assign(view.style, {
+        height: HEIGHT,
+        resize: "vertical",
+        overflow: "hidden",
+        display: "flex",
+        flexDirection: "column",
+    });
     el.append(view);
     const app = createRoot(view);
     app.render(

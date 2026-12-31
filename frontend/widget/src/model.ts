@@ -10,8 +10,8 @@ import { useCallback, useSyncExternalStore } from "react";
 
 export interface WidgetModel {
     get(name: string): unknown;
-    on(event: string, callback: () => void): void;
-    off(event: string, callback: () => void): void;
+    on(event: string, callback: (...told: unknown[]) => void): void;
+    off(event: string, callback: (...told: unknown[]) => void): void;
     send(content: Readonly<Record<string, unknown>>): void;
 }
 

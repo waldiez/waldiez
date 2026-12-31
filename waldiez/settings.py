@@ -11,6 +11,7 @@ Nothing here imports wactorz, which reads its settings as it is imported.
 """
 
 import os
+import sys
 from collections.abc import Mapping, MutableMapping
 from pathlib import Path
 
@@ -20,6 +21,8 @@ from dotenv import dotenv_values
 ENV_FILE = "--env-file"
 #: The settings file read when none is named.
 HERE = Path(".env")
+#: What names the file wactorz reads by itself: set, and empty, it reads none.
+WACTORZ_ENV_FILE = "WACTORZ_ENV_FILE"
 #: What names programs the editor starts by itself: the MCP servers it lists the tools of.
 LEFT_OUT = frozenset({"WALDIEZ_MCP_SERVERS"})
 #: The environment as this process was given it, with no settings file in it.
@@ -59,4 +62,26 @@ def put(argv: list[str], environ: MutableMapping[str, str]) -> None:
         _ = environ.setdefault(name, value)
 
 
-__all__ = ["ENV_FILE", "GIVEN", "HERE", "LEFT_OUT", "left_out", "put", "read", "settings_file"]
+def put_here() -> None:
+    """Put `HERE`'s settings in the environment for a run in a notebook or a script, as the command.
+
+    wactorz would else look for a ``.env`` of its own: in every folder above, or beside where it
+    is installed, whose keys are another project's. Nothing is read once wactorz has read its own.
+    """
+    if "wactorz.config" not in sys.modules:
+        put([], os.environ)
+        _ = os.environ.setdefault(WACTORZ_ENV_FILE, "")
+
+
+__all__ = [
+    "ENV_FILE",
+    "GIVEN",
+    "HERE",
+    "LEFT_OUT",
+    "WACTORZ_ENV_FILE",
+    "left_out",
+    "put",
+    "put_here",
+    "read",
+    "settings_file",
+]

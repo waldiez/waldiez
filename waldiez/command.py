@@ -16,7 +16,7 @@ import os
 import sys
 from pathlib import Path
 
-from waldiez.settings import ENV_FILE, put
+from waldiez.settings import ENV_FILE, WACTORZ_ENV_FILE, put
 
 
 def main() -> None:
@@ -24,7 +24,7 @@ def main() -> None:
     put(sys.argv[1:], os.environ)
     # Else wactorz looks for a .env of its own, upwards from where it is installed: one in a
     # project's virtual environment would take that project's keys, wherever this is run.
-    _ = os.environ.setdefault("WACTORZ_ENV_FILE", "")
+    _ = os.environ.setdefault(WACTORZ_ENV_FILE, "")
     # Only now: importing the commands imports wactorz, which reads its settings then.
     from waldiez.cli import main as command  # noqa: PLC0415
     from waldiez.export._workflow.terminal import in_utf8  # noqa: PLC0415

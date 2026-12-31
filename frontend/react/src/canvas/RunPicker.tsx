@@ -39,6 +39,9 @@ export function RunPicker({ runs, selected, onSelect }: RunPickerProps): ReactEl
                     );
                 })}
             </select>
+            {runs.unfollowed.size === 0 ? null : (
+                <span className="wz-picker-more">{`and ${String(runs.unfollowed.size)} more going, not shown`}</span>
+            )}
         </div>
     );
 }

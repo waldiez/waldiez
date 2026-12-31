@@ -5,17 +5,19 @@ Not the flow as code: the notebook runs the ``.waldiez`` beside it with
 `waldiez.start`, which draws the run live in the cell, then awaits how it ended.
 Its input is the first of the flow's ``input_schema`` ``examples``, if it gives
 one. A flow that asks wactorz agents cannot run in the notebook's process: its
-notebook runs it with ``waldiez run --wactorz``. The same flow gives the same
+notebook runs it with ``waldiez run --wactorz``, or, when it asks a person too, says
+how to in a terminal. The same flow gives the same
 notebook, byte for byte (`notebook_text`): cell ids are fixed, nothing records
 when it was made, so a notebook kept beside its flow can be checked current.
 """
 
 import json
+import shlex
 from typing import Final
 
 from pydantic import JsonValue
 
-from waldiez.flow.model import AgentParticipant, Flow, JsonObject
+from waldiez.flow.model import AgentParticipant, Flow, HumanParticipant, JsonObject
 
 #: The notebook format written (nbformat 4.5: the first with cell ids).
 NBFORMAT: Final = (4, 5)
@@ -91,6 +93,12 @@ def _on_wactorz(flow: Flow, file_name: str, actors: list[str]) -> list[JsonValue
             " wactorz's settings name (`LLM_PROVIDER`, `LLM_MODEL`, `LLM_API_KEY`)."
         ),
     ]
+    if any(isinstance(part, HumanParticipant) for part in flow.participants.values()):
+        # What a cell starts with `!` is given nothing typed: it would wait for ever.
+        typed = f"waldiez run --wactorz {shlex.quote(file_name)}"
+        typed += "" if given is None else f" -i {shlex.quote(text)}"
+        about += ["", "It asks a person too, who cannot answer it in a cell. Run it in a terminal:"]
+        return [_markdown("about", "\n".join([*about, "", "```sh", typed, "```"]))]
     return [_markdown("about", "\n".join(about)), _code("run", "\n".join([*lines, command]))]
 
 

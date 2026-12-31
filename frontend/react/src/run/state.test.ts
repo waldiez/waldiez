@@ -182,6 +182,16 @@ test("past the limit, runs that have ended go first, and each keeps its number",
     expect(runs.started).toBe(MAX_RUNS + 2);
 });
 
+test("a run let go while going is not taken for a new one, until it ends", () => {
+    const ids = Array.from({ length: MAX_RUNS + 1 }, (_, i) => `r${String(i)}`);
+    const full = play(ids.map(id => turn(id, "review", 1, "writer")));
+    expect([...full.unfollowed]).toEqual(["r0"]);
+    expect(follow(full, turn("r0", "review", 2, "writer"))).toBe(full);
+    const over = follow(full, done("r0", "success"));
+    expect(over.unfollowed.size).toBe(0);
+    expect(over.order).toEqual(full.order);
+});
+
 test("a sub-conversation run again starts its count again", () => {
     const run = play([
         turn("r1", "inner", 1, "a"),

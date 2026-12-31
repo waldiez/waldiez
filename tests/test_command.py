@@ -3,14 +3,16 @@
 
 import io
 import os
+import subprocess
 import sys
 from pathlib import Path
+from types import ModuleType
 
 import pytest
 
 import waldiez.cli
 from waldiez.command import main
-from waldiez.settings import left_out, settings_file
+from waldiez.settings import left_out, put_here, settings_file
 
 NAME = "WALDIEZ_COMMAND_TEST"
 
@@ -99,6 +101,47 @@ def test_no_settings_file_but_those_is_looked_for(
     monkeypatch.setenv("WACTORZ_ENV_FILE", "mine.env")
     _ = _ran(monkeypatch, ["edit"])
     assert os.environ["WACTORZ_ENV_FILE"] == "mine.env"
+
+
+def test_a_script_reads_the_working_folders_settings_and_none_above(tmp_path: Path) -> None:
+    folder = tmp_path / "flows"
+    folder.mkdir()
+    _ = (tmp_path / ".env").write_text("LLM_API_KEY=not-this-flows\n", "utf-8")
+    _ = (folder / ".env").write_text("LLM_MODEL=the-folders\n", "utf-8")
+    script = folder / "script.py"
+    lines = [
+        "import waldiez",
+        "_ = waldiez.run",
+        "from wactorz.config import CONFIG",
+        "print(CONFIG.llm_model, repr(CONFIG.llm_api_key))",
+    ]
+    _ = script.write_text("\n".join(lines), "utf-8")
+    names = ("LLM_MODEL", "LLM_API_KEY", "WACTORZ_ENV_FILE")
+    environ = {k: v for k, v in os.environ.items() if k not in names}
+    ran = subprocess.run(  # noqa: S603  # this Python, on a script written here
+        [sys.executable, str(script)],
+        cwd=folder,
+        env=environ,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert ran.stdout.split() == ["the-folders", "''"]
+
+
+def test_settings_wactorz_has_read_are_left_as_they_are(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    _ = (tmp_path / ".env").write_text(f"{NAME}=late\n", "utf-8")
+    _unset(monkeypatch)
+    monkeypatch.setenv("WACTORZ_ENV_FILE", "")
+    monkeypatch.setitem(sys.modules, "wactorz.config", ModuleType("wactorz.config"))
+    put_here()
+    assert NAME not in os.environ
+    monkeypatch.delitem(sys.modules, "wactorz.config")
+    put_here()
+    assert os.environ.pop(NAME) == "late"
 
 
 def test_the_terminal_is_utf_8_whatever_the_code_page(monkeypatch: pytest.MonkeyPatch) -> None:

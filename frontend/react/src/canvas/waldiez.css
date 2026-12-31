@@ -657,6 +657,10 @@
   margin-left: auto;
 }
 
+.waldiez .wz-picker-more {
+  color: var(--wz-dim);
+}
+
 .waldiez .wz-picker select {
   font: inherit;
   color: inherit;

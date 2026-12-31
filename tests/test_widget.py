@@ -4,6 +4,7 @@
 import asyncio
 import json
 import sys
+import threading
 from pathlib import Path
 from types import ModuleType
 from typing import TYPE_CHECKING, Protocol, cast, final
@@ -17,6 +18,7 @@ from tests.conftest import PATIENCE, read
 from tests.test_agent import REVIEW
 from tests.test_cli_run import SCRIPT, with_editor
 from waldiez.agent import InvalidInputError
+from waldiez.engine.debug import Stepper
 from waldiez.engine.native import Question
 from waldiez.local import LocalRunError
 from waldiez.widget import FlowWidget, LiveView, Running, StoppedError
@@ -39,14 +41,19 @@ class Comm(Protocol):
     def handle_msg(self, msg: dict[str, object]) -> None: ...
 
 
-def said(widget: FlowWidget, content: object) -> None:
-    """``content`` sent from the view, as the kernel hands a widget its message."""
+async def said(widget: FlowWidget, *contents: object) -> None:
+    """``contents`` sent from the view, as ipykernel hands a widget them: in another thread."""
+    comm = cast("Comm", widget.comm)
     buffers: list[bytes] = []
-    message: dict[str, object] = {
-        "content": {"data": {"method": "custom", "content": content}},
-        "buffers": buffers,
-    }
-    cast("Comm", widget.comm).handle_msg(message)
+    data = [{"method": "custom", "content": content} for content in contents]
+    messages: list[dict[str, object]] = [{"content": {"data": d}, "buffers": buffers} for d in data]
+
+    def handed_over() -> None:
+        for message in messages:
+            comm.handle_msg(message)
+
+    await asyncio.to_thread(handed_over)
+    await asyncio.sleep(0)
 
 
 async def until(done: "asyncio.Future[object] | Running") -> None:
@@ -84,16 +91,48 @@ async def test_a_person_answers_in_the_view(tmp_path: Path) -> None:
         "writer: Clean draft, done.",
     )
     assert asked["run"] == widget.events[0]["run"]
-    said(widget, {"type": "answer", "id": "nobody", "answer": "x"})  # no such question
-    said(widget, {"type": "answer", "id": asked["id"], "answer": 7})  # not words
-    said(widget, {"type": "nothing"})
-    said(widget, "?")  # not an object
+    await said(widget, {"type": "answer", "id": "nobody", "answer": "x"})  # no such question
+    await said(widget, {"type": "answer", "id": asked["id"], "answer": 7})  # not words
+    await said(widget, {"type": "nothing"})
+    await said(widget, "?")  # not an object
     assert not running.done
-    said(widget, {"type": "answer", "id": asked["id"], "answer": "APPROVED"})
-    said(widget, {"type": "answer", "id": asked["id"], "answer": "again"})  # answered once
+    await said(widget, {"type": "answer", "id": asked["id"], "answer": "APPROVED"})
+    await said(widget, {"type": "answer", "id": asked["id"], "answer": "again"})  # answered once
     outcome = await running
     assert outcome.failure is None
     assert widget.questions == []
+
+
+async def test_events_go_one_by_one_and_whole_now_and_then(monkeypatch: pytest.MonkeyPatch) -> None:
+    sent: list[JsonObject] = []
+
+    def send(_widget: FlowWidget, content: "JsonObject") -> None:
+        sent.append(content)
+
+    monkeypatch.setattr(FlowWidget, "send", send)
+    view = LiveView(FlowWidget(flow={}))
+    whole: list[int] = []
+    for n in range(1, 11):
+        view.tell({"event": "done" if n == 10 else "turn"})  # noqa: PLR2004  # the last
+        told = len(cast("list[JsonObject]", view.widget.events))
+        whole += [n] if told == n else []
+    assert whole == [1, 2, 4, 8, 10]
+    assert [cast("JsonObject", s["event"])["seq"] for s in sent] == [3, 5, 6, 7, 9]
+    await said(view.widget, {"type": "nothing"})
+    assert sent[-1] == {"type": "heard"}  # whatever it was: the kernel is there
+
+
+async def test_the_cell_awaiting_a_run_is_told_it_whole(monkeypatch: pytest.MonkeyPatch) -> None:
+    told: list[object] = []
+
+    def send_state(_widget: FlowWidget, key: object = None) -> None:
+        told.append(key)
+
+    running = waldiez.start(REVIEW, "hi", llm="fake")
+    await until(running)
+    monkeypatch.setattr(FlowWidget, "send_state", send_state)
+    _ = await running
+    assert told == [["events", "times", "questions"]]
 
 
 async def test_ask_answers_in_the_person_s_place(tmp_path: Path) -> None:
@@ -113,7 +152,7 @@ async def test_stop_from_the_view_or_the_handle_says_stopped(tmp_path: Path) -> 
         running = waldiez.start(flow, "hi", llm="fake")
         await asyncio.sleep(0.05)  # waiting on the editor
         if stop == "view":
-            said(running.widget, {"type": "stop", "run": "any"})
+            await said(running.widget, {"type": "stop", "run": "any"})
         else:
             running.stop()
         with pytest.raises(StoppedError, match="the run was stopped"):
@@ -184,17 +223,18 @@ async def test_a_question_that_times_out_leaves_the_view() -> None:
     with pytest.raises(TimeoutError):
         _ = await view.ask(Question("Why?", (), "", timeout_s=0.01))
     assert view.widget.questions == []
-    said(view.widget, {"type": "stop"})  # nothing to stop yet: nothing happens
+    await said(view.widget, {"type": "stop"})  # nothing to stop yet: nothing happens
 
 
 async def held(running: Running, pauses: int) -> None:
     """Until the run has been held ``pauses`` times."""
     async with asyncio.timeout(PATIENCE):
-        while paused_in(running) < pauses:  # noqa: ASYNC110  # nothing else says it is held
+        while await paused_in(running) < pauses:  # noqa: ASYNC110  # nothing else says it is held
             await asyncio.sleep(0.005)
 
 
-def paused_in(running: Running) -> int:
+async def paused_in(running: Running) -> int:
+    await said(running.widget, {"type": "events"})  # all so far, not only those handed over whole
     events: list[JsonObject] = running.widget.events
     return sum(e["event"] == "paused" for e in events)
 
@@ -206,31 +246,45 @@ async def test_a_run_is_stepped_from_the_view() -> None:
     first: JsonObject = running.widget.events[0]
     assert (first["event"], first["seq"]) == ("paused", 1)
     assert cast("JsonObject", first["stop"])["kind"] == "start"
-    said(running.widget, {"type": "nothing"})  # no action: still held
+    await said(running.widget, {"type": "nothing"})  # no action: still held
     await asyncio.sleep(0.02)
-    assert paused_in(running) == 1
-    said(running.widget, {"type": "step"})
+    assert await paused_in(running) == 1
+    await said(running.widget, {"type": "step"})
     await held(running, 2)
-    said(running.widget, {"type": "go"})
-    said(running.widget, {"type": "pause"})  # before it got anywhere: held at the next stop
+    # Paused before it got anywhere: held at the next stop.
+    await said(running.widget, {"type": "go"}, {"type": "pause"})
     await held(running, 3)
-    said(running.widget, {"type": "go"})
-    before = paused_in(running)
+    await said(running.widget, {"type": "go"})
+    before = await paused_in(running)
     assert (await running).failure is None
-    assert paused_in(running) == before  # told to go: not held again
+    assert await paused_in(running) == before  # told to go: not held again
+
+
+async def test_what_the_view_says_is_done_on_the_runs_own_thread(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    told: list[tuple[str, bool]] = []
+
+    def tell(_stepper: Stepper, action: str) -> None:
+        told.append((action, threading.current_thread() is threading.main_thread()))
+
+    monkeypatch.setattr(Stepper, "tell", tell)
+    view = LiveView(FlowWidget(flow={}), stepper=Stepper())
+    await said(view.widget, {"type": "step"})
+    assert told == [("step", True)]
 
 
 async def test_a_held_run_is_stopped_and_one_not_stepped_is_never_held() -> None:
     running = waldiez.start(REVIEW, "hi", llm="fake", step=True)
     await held(running, 1)
-    said(running.widget, {"type": "stop"})
+    await said(running.widget, {"type": "stop"})
     with pytest.raises(StoppedError):
         _ = await running
     plain = waldiez.start(REVIEW, "hi", llm="fake")
-    said(plain.widget, {"type": "pause"})
+    await said(plain.widget, {"type": "pause"})
     assert (await plain).failure is None
     assert not plain.widget.stepped
-    assert paused_in(plain) == 0
+    assert await paused_in(plain) == 0
 
 
 @final

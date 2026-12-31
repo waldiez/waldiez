@@ -7,7 +7,9 @@
  * `follow` is a pure reducer: the state after one more event. A flow agent with
  * `concurrency` above 1 runs several inputs at once, so the state holds each
  * run apart, newest last, and keeps at most `MAX_RUNS`: past that, the oldest
- * that has ended goes first, and a running one only when none has ended. Each
+ * that has ended goes first, and a running one only when none has ended: what
+ * that one does from then on is not followed (`unfollowed`), as half of it would be
+ * told as a run of its own. Each
  * run keeps the number it was given when it started. An event numbered
  * no later than the last its run took (`seq`) was delivered twice, and changes
  * nothing.
@@ -95,29 +97,52 @@ export interface Runs {
     readonly byId: ReadonlyMap<string, Run>;
     /** How many runs have started, kept or not: the number the latest was given. */
     readonly started: number;
+    /** The runs going that are followed no more, there being `MAX_RUNS` newer ones. */
+    readonly unfollowed: ReadonlySet<string>;
 }
 
-export const NO_RUNS: Runs = { order: [], byId: new Map(), started: 0 };
+export const NO_RUNS: Runs = { order: [], byId: new Map(), started: 0, unfollowed: new Set() };
 
 /** The runs after ``event``. */
 export function follow(runs: Runs, event: RunEvent): Runs {
+    if (runs.unfollowed.has(event.run)) {
+        return event.event === "done" ? { ...runs, unfollowed: without(runs.unfollowed, event.run) } : runs;
+    }
     const known = runs.byId.get(event.run);
-    if (known?.seq !== undefined && event.seq !== undefined && event.seq <= known.seq) {
-        return runs; // delivered twice
+    if (isRepeated(known, event)) {
+        return runs;
     }
     const started = known === undefined ? runs.started + 1 : runs.started;
     const run = known ?? begun(event, started);
     const taken = withEvent(goneOn(run), event);
     const next = event.seq === undefined ? taken : { ...taken, seq: event.seq };
     const byId = new Map(runs.byId).set(event.run, next);
-    const all = known === undefined ? [...runs.order, event.run] : runs.order;
-    const ended = all.filter(id => byId.get(id)?.ended !== undefined);
-    const running = all.filter(id => byId.get(id)?.ended === undefined);
-    const gone = new Set([...ended, ...running].slice(0, Math.max(0, all.length - MAX_RUNS)));
-    for (const id of gone) {
-        byId.delete(id);
-    }
-    return { order: all.filter(id => !gone.has(id)), byId, started };
+    const order = known === undefined ? [...runs.order, event.run] : runs.order;
+    return order.length > MAX_RUNS
+        ? fewer({ ...runs, order, byId, started })
+        : { ...runs, order, byId, started };
+}
+
+/** Whether ``run`` took this event, or a later one, before: it was delivered twice. */
+function isRepeated(run: Run | undefined, event: RunEvent): boolean {
+    return run?.seq !== undefined && event.seq !== undefined && event.seq <= run.seq;
+}
+
+/** ``runs`` with no more than are kept: the oldest ended go first, then the oldest going. */
+function fewer({ order, byId, started, unfollowed }: Runs): Runs {
+    const isGoing = (id: string): boolean => byId.get(id)?.ended === undefined;
+    const ended = order.filter(id => !isGoing(id));
+    const gone = new Set([...ended, ...order.filter(isGoing)].slice(0, order.length - MAX_RUNS));
+    return {
+        order: order.filter(id => !gone.has(id)),
+        byId: new Map([...byId].filter(([id]) => !gone.has(id))),
+        started,
+        unfollowed: new Set([...unfollowed, ...[...gone].filter(isGoing)]),
+    };
+}
+
+function without(ids: ReadonlySet<string>, id: string): ReadonlySet<string> {
+    return new Set([...ids].filter(each => each !== id));
 }
 
 /** A run none of whose events was heard before ``event``. */
