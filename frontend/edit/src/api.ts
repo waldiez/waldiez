@@ -161,7 +161,8 @@ function openRuns(url: string, socket: SocketMaker, listener: RunListener): RunL
         try {
             message = JSON.parse(event.data);
         } catch {
-            return; // the server sends JSON only: anything else is not from it
+            // The server sends JSON only. What it said is lost, and the run shown may miss a turn.
+            message = { type: "error", message: "the server said something that is not JSON" };
         }
         listener.heard(message);
     });

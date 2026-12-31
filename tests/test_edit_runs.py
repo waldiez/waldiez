@@ -508,3 +508,29 @@ async def test_a_wactorz_that_cannot_start_is_refused_with_why(tmp_path: Path) -
 def test_input_nested_too_deep_is_the_text() -> None:
     deep = '{"text": ' + "[" * 300 + "]" * 300 + "}"
     assert given_input(deep) == {"text": deep}
+
+
+async def test_a_second_stop_does_not_cut_the_first_ones_closing_short(
+    client: Client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    closing, closed = asyncio.Event(), asyncio.Event()
+
+    async def closes(*_args: object, **_kept: object) -> None:
+        try:
+            _ = await asyncio.Event().wait()
+        finally:
+            _ = closing.set()
+            await asyncio.sleep(0.05)  # as a server that takes its time to leave
+            _ = closed.set()
+
+    monkeypatch.setattr("waldiez.edit.runs.run_local", closes)
+    ws = await socket(client)
+    await ws.send_json({"type": "run", "doc": read(REVIEW), "input": "hi"})
+    await asyncio.sleep(0.05)
+    await ws.send_json({"type": "stop"})
+    _ = await asyncio.wait_for(closing.wait(), 5)
+    await ws.send_json({"type": "stop"})
+    told = events(await until(ws, "event", "done"))
+    assert told[-1]["outcome"] == "stopped"
+    assert closed.is_set()
+    _ = await ws.close()

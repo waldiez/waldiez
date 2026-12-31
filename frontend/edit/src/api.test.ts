@@ -153,7 +153,10 @@ test("the run socket sends once open, tells what it hears, and when it is gone",
     socket.say('{"type":"asked","id":"q"}');
     socket.say("not json");
     socket.say(new Blob(["binary"]));
-    expect(heard).toEqual([{ type: "asked", id: "q" }]);
+    expect(heard).toEqual([
+        { type: "asked", id: "q" },
+        { type: "error", message: "the server said something that is not JSON" },
+    ]);
     socket.dispatchEvent(new Event("close"));
     expect(gone).toBe(1);
     link.close();

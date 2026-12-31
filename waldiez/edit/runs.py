@@ -298,7 +298,8 @@ class Session:
             waiting.set_result(answer)
 
     def _stop(self) -> None:
-        if self.running is not None:
+        # Once: a second would cut short the closing of its tools, and leave one running.
+        if self.running is not None and self.running.cancelling() == 0:
             _ = self.running.cancel()
 
     async def _refuse(self, message: str, problems: list[str] | None = None) -> None:
