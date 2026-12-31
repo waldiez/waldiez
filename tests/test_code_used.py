@@ -35,7 +35,7 @@ from waldiez.export._workflow.langgraph.tools import tool
 from waldiez.export._workflow.parts import Question
 from waldiez.export._workflow.terminal import NoInputError, Terminal
 from waldiez.export.errors import ExportError
-from waldiez.export.hidden import hides
+from waldiez.export.hidden import hides, providers
 
 if TYPE_CHECKING:
     from langchain_core.tools import BaseTool
@@ -216,6 +216,20 @@ def test_a_tools_file_that_would_hide_a_module_the_code_needs_is_refused(
         with pytest.raises(ExportError, match=f"{name}.py, a module of its tools, would hide"):
             _ = export(raw, tmp_path / "out", origin=origin, engine=code.engine, agent=as_agent)
     assert not (tmp_path / "out").exists()
+
+
+def test_the_packages_installed_are_read_again_only_once_one_is_added(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(sys, "path", [*sys.path, str(tmp_path), str(tmp_path / "gone")])
+    assert providers() is providers()
+    assert "fresh" not in providers()
+    added = tmp_path / "fresh_pack-1.0.dist-info"
+    added.mkdir()
+    _ = (added / "METADATA").write_text("Metadata-Version: 2.1\nName: fresh-pack\nVersion: 1.0\n")
+    _ = (added / "top_level.txt").write_text("fresh\n")
+    os.utime(tmp_path, ns=(1, 1))  # a disk may keep times too coarse to tell the two apart
+    assert providers()["fresh"] == ["fresh-pack"]
 
 
 def test_a_name_hides_what_python_or_a_needed_package_has() -> None:

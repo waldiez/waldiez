@@ -22,7 +22,6 @@ folder is a project of its own: exported again from its ``flow.waldiez``, into i
 is brought up to date.
 """
 
-import importlib.metadata
 import importlib.util
 import keyword
 import shutil
@@ -49,7 +48,7 @@ from waldiez.tools.beside import imports_package, module_beside, packages_needed
 from .code_folder import FRAMEWORKS, SERVER_FILE, code_files, refused, start_command
 from .copied import WORKFLOW
 from .errors import ExportError
-from .hidden import hides
+from .hidden import hides, providers
 from .texts import (
     FLOW_FILE,
     RUN_SCRIPT,
@@ -294,7 +293,7 @@ def _not_asked_for(origin: Path, copies: list[Path], asked: set[str]) -> list[st
     needed = [(module.name, name) for module in copies for name in packages_needed(origin, module)]
     if needed == []:
         return []
-    installed = importlib.metadata.packages_distributions()
+    installed = providers()
     found: list[str] = []
     for module, name in needed:
         packages = {canonicalize_name(package) for package in installed.get(name, [])}

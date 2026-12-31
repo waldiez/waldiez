@@ -8,9 +8,37 @@ imports would find that file in place of Python's ``calendar``.
 
 import importlib.metadata
 import sys
+from collections.abc import Callable, Mapping
+from functools import lru_cache
+from pathlib import Path
 
 from packaging.requirements import Requirement
 from packaging.utils import NormalizedName, canonicalize_name
+
+#: Which packages give each module that can be imported.
+Providers = Mapping[str, list[str]]
+
+
+def providers() -> Providers:
+    """The packages installed here by the modules they give, read again once one is installed.
+
+    Reading them opens files of every package there is: most of an export's time.
+    """
+    state = tuple((folder, _changed(Path(folder))) for folder in sys.path)
+    return _read(state, importlib.metadata.packages_distributions)
+
+
+@lru_cache(maxsize=1)
+def _read(_state: tuple[tuple[str, int], ...], reader: Callable[[], Providers]) -> Providers:
+    return reader()
+
+
+def _changed(folder: Path) -> int:
+    """When ``folder``, one packages are imported from, was last changed; 0 if it is not there."""
+    try:
+        return folder.stat().st_mtime_ns
+    except OSError:
+        return 0
 
 
 def hides(module: str, required: set[str]) -> bool:
@@ -20,7 +48,7 @@ def hides(module: str, required: set[str]) -> bool:
     """
     if module in sys.stdlib_module_names:
         return True
-    providing = importlib.metadata.packages_distributions().get(module, [])
+    providing = providers().get(module, [])
     if providing == []:
         return False
     return not _all_of(required).isdisjoint(canonicalize_name(name) for name in providing)
@@ -43,4 +71,4 @@ def _all_of(required: set[str]) -> set[NormalizedName]:
     return found
 
 
-__all__ = ["hides"]
+__all__ = ["hides", "providers"]
