@@ -19,6 +19,8 @@ export interface Running {
     readonly start: (doc: JsonObject, input: string, where: Where, step: boolean) => void;
     readonly answer: (id: string, answer: string) => void;
     readonly stop: () => void;
+    /** Forgets the runs so far: they are of another flow. One going is stopped. */
+    readonly clear: () => void;
     /** Steps the run going, when it was started to be stepped. */
     readonly stepping: Stepping;
 }
@@ -43,6 +45,9 @@ export function useRunning(open: (listener: RunListener) => RunLink, lostWhy: st
         }
         const made = open({
             heard: message => {
+                if (linkRef.current !== made) {
+                    return; // closed: what it said last is of runs forgotten
+                }
                 const now = Date.now();
                 setState(before => heard(before, message, now));
                 const did = reached(message);
@@ -51,6 +56,9 @@ export function useRunning(open: (listener: RunListener) => RunLink, lostWhy: st
                 }
             },
             lost: () => {
+                if (linkRef.current !== made) {
+                    return;
+                }
                 linkRef.current = undefined;
                 const now = Date.now();
                 setState(before => lost(before, now, lostWhy));
@@ -82,6 +90,12 @@ export function useRunning(open: (listener: RunListener) => RunLink, lostWhy: st
     const stop = useCallback(() => {
         link().send({ type: "stop" });
     }, [link]);
+    const clear = useCallback(() => {
+        linkRef.current?.close();
+        linkRef.current = undefined;
+        settle(false);
+        setState(NOTHING_RUN);
+    }, [settle]);
     const stepping = useMemo((): Stepping => {
         const tell = (type: "step" | "go" | "pause") => async (): Promise<boolean> =>
             new Promise(resolve => {
@@ -96,5 +110,5 @@ export function useRunning(open: (listener: RunListener) => RunLink, lostWhy: st
             onPause: tell("pause"),
         };
     }, [link, settle, state]);
-    return { state, start, answer, stop, stepping };
+    return { state, start, answer, stop, clear, stepping };
 }

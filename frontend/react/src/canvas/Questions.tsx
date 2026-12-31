@@ -32,16 +32,24 @@ export interface QuestionsProps {
     readonly questions: readonly Asked[] | undefined;
     /** Told each answer; with none, the questions are not shown (nothing could answer them). */
     readonly onAnswer: ((id: string, answer: string) => void) | undefined;
+    /** Whose they are, when not the run's on show: said over them, and none takes the focus. */
+    readonly from?: string;
 }
 
-export function Questions({ questions, onAnswer }: QuestionsProps): ReactElement | null {
+export function Questions({ questions, onAnswer, from }: QuestionsProps): ReactElement | null {
     if (onAnswer === undefined || questions === undefined || questions.length === 0) {
         return null;
     }
     return (
         <div className="wz-questions">
+            {from === undefined ? null : <p className="wz-questions-from">{from}</p>}
             {questions.map((question, index) => (
-                <Question key={question.id} question={question} onAnswer={onAnswer} first={index === 0} />
+                <Question
+                    key={question.id}
+                    question={question}
+                    onAnswer={onAnswer}
+                    first={index === 0 && from === undefined}
+                />
             ))}
         </div>
     );

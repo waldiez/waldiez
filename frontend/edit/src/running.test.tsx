@@ -284,3 +284,37 @@ test("Step through starts a run held at its stops, stepped from the panel over i
     });
     expect(screen.queryByRole("region", { name: "Stepping" })).toBeNull();
 });
+
+/** Whether closing the page now would ask first. */
+function asksOnClosing(): boolean {
+    const closing = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(closing);
+    return closing.defaultPrevented;
+}
+
+test("closing the page or opening another flow asks first while a run goes; the next flow has none of its runs", async () => {
+    const server = new Server(review);
+    const user = await opened(server);
+    expect(asksOnClosing()).toBe(false);
+    await user.click(screen.getByRole("button", { name: "Start" }));
+    server.say(event({ event: "turn", turn: 1, speaker: "writer", text: "A draft.", cost_usd: 0 }, 1));
+    expect(asksOnClosing()).toBe(true);
+    const another = async (): Promise<void> => {
+        await user.type(screen.getByRole("textbox", { name: "New flow's name" }), "Other");
+        await user.click(screen.getByRole("button", { name: "New" }));
+    };
+    await another();
+    expect(screen.getByRole("alert").textContent).toContain(
+        "Its run is still going, and stops if you leave.",
+    );
+    await user.click(screen.getByRole("button", { name: "Stay" }));
+    expect(server.closed).toBe(0);
+    await another();
+    await user.click(screen.getByRole("button", { name: "Stop the run" }));
+    expect(server.closed).toBe(1);
+    server.say(event({ event: "turn", turn: 2, speaker: "writer", text: "Late.", cost_usd: 0 }, 2));
+    server.lose(); // the closed link's last words change nothing
+    expect(screen.queryByText("Late.")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(asksOnClosing()).toBe(false);
+});

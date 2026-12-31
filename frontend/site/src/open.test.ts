@@ -15,6 +15,14 @@ test("text that is not a flow says what is wrong, and where it came from", () =>
     expect(openText("{}", "empty.waldiez")).toMatchObject({ ok: false, source: "empty.waldiez" });
 });
 
+test("a flow not finished yet opens, to go on with; what is no object, or a 0.7 file, does not", () => {
+    const doc = { schema: 1, name: "Half done", conversations: {} };
+    expect(openText(JSON.stringify(doc), "half.waldiez")).toEqual({ ok: true, doc, source: "half.waldiez" });
+    for (const text of ["[1]", "null", "3", "{", '{"type": "flow", "data": {}}']) {
+        expect(openText(text, "x").ok, text).toBe(false);
+    }
+});
+
 test("a file is read by its name", async () => {
     const file = new File([exampleText("review.waldiez")], "review.waldiez");
     expect(await openFile(file)).toMatchObject({ ok: true, source: "review.waldiez" });

@@ -82,6 +82,8 @@ export interface Run {
     readonly pauses?: number;
     /** How the run ended, once its `done` came. */
     readonly ended?: RunEnding;
+    /** Whether its start was not seen: the first event of it heard was not its first. */
+    readonly joined?: true;
     /** The number of the latest event it took, when its events are numbered. */
     readonly seq?: number;
 }
@@ -104,7 +106,7 @@ export function follow(runs: Runs, event: RunEvent): Runs {
         return runs; // delivered twice
     }
     const started = known === undefined ? runs.started + 1 : runs.started;
-    const run = known ?? { id: event.run, number: started, turns: [], cost: 0, conversations: new Map() };
+    const run = known ?? begun(event, started);
     const taken = withEvent(goneOn(run), event);
     const next = event.seq === undefined ? taken : { ...taken, seq: event.seq };
     const byId = new Map(runs.byId).set(event.run, next);
@@ -116,6 +118,12 @@ export function follow(runs: Runs, event: RunEvent): Runs {
         byId.delete(id);
     }
     return { order: all.filter(id => !gone.has(id)), byId, started };
+}
+
+/** A run none of whose events was heard before ``event``. */
+function begun({ run: id, seq }: RunEvent, number: number): Run {
+    const run: Run = { id, number, turns: [], cost: 0, conversations: new Map() };
+    return seq === undefined || seq === 1 ? run : { ...run, joined: true };
 }
 
 /** The run's latest turn, if it has taken one. */

@@ -46,12 +46,14 @@ function Side({
     readonly onPick: (run: string) => void;
     readonly stepping: Stepping | undefined;
 }): ReactElement | null {
-    // A run not kept here (begun before the page was opened) is answered with the one shown.
-    const asked = questions.filter(q => q.run === undefined || q.run === run?.id || !runs.byId.has(q.run));
+    const asked = questions.filter(q => q.run === undefined || q.run === run?.id);
+    // Those of runs not seen here (begun before the page was opened), said to be so.
+    const unseen = questions.filter(q => q.run !== undefined && q.run !== run?.id && !runs.byId.has(q.run));
     const waiting = onAnswer === undefined ? [] : elsewhere(runs, questions, run);
     const shown = (
         <>
             <Questions questions={asked} onAnswer={onAnswer} />
+            <Questions questions={unseen} onAnswer={onAnswer} from={UNSEEN} />
             {waiting.length === 0 ? null : (
                 <p className="wz-waiting-elsewhere">
                     Also waiting for an answer:{" "}
@@ -144,6 +146,14 @@ function elsewhere(runs: Runs, questions: readonly Asked[], shown: Run | undefin
     });
 }
 
+/** Said over the questions of runs whose turns the page has not. */
+const UNSEEN = "From a run begun before this page was opened:";
+
+/** The run to follow when none is picked: the newest whose start was seen, if one was. */
+function newest(runs: Runs): string | undefined {
+    return runs.order.findLast(id => runs.byId.get(id)?.joined !== true) ?? runs.order.at(-1);
+}
+
 /** No run asks anything. */
 const NO_QUESTIONS: readonly Asked[] = [];
 
@@ -170,6 +180,8 @@ export interface FlowViewProps {
      * while it goes, if `can` says so. Where a held run is shows either way.
      */
     readonly stepping?: Stepping;
+    /** A run to show, as if the reader had picked it, each time it is another: the one just started. */
+    readonly show?: string | undefined;
 }
 
 export function FlowView({
@@ -182,6 +194,7 @@ export function FlowView({
     times,
     stop: latestStop,
     stepping: latestStepping,
+    show,
 }: FlowViewProps): ReactElement {
     // What a run tells can resize the canvas (its turns beside it, the bar above it). The
     // canvas hears of a new size while the browser lays the page out, and React then draws
@@ -192,8 +205,13 @@ export function FlowView({
     const stop = useDeferredValue(latestStop);
     const stepping = useDeferredValue(latestStepping);
     // The run the reader picked; while none is, the view follows the newest.
-    const [picked, setPicked] = useState<string | undefined>(undefined);
-    const followed = picked !== undefined && runs.byId.has(picked) ? picked : runs.order.at(-1);
+    const [picked, setPicked] = useState<string | undefined>(show);
+    const [asked, setAsked] = useState(show);
+    if (show !== asked) {
+        setAsked(show);
+        setPicked(show);
+    }
+    const followed = picked !== undefined && runs.byId.has(picked) ? picked : newest(runs);
     const run = followed === undefined ? undefined : runs.byId.get(followed);
     return (
         <div className="waldiez" data-color-mode={colorMode}>

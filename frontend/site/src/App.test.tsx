@@ -52,7 +52,7 @@ test("a picked file opens, and one that is not a flow says why", async () => {
     expect(
         await screen.findByRole("heading", { name: "old.waldiez is not a flow this page can draw" }),
     ).toBeDefined();
-    expect(screen.getByText("/")).toBeDefined();
+    expect(screen.getByText(/open it with waldiez 0\.7/)).toBeDefined();
 });
 
 test("a flow with problems lists each where it is", async () => {
@@ -60,8 +60,8 @@ test("a flow with problems lists each where it is", async () => {
     render(<App search="" />);
     const broken = exampleText("review.waldiez").replace('"max_turns": 6', '"max_turns": 0');
     await user.upload(screen.getByLabelText("Open a file…"), file(broken, "broken.waldiez"));
-    expect(await screen.findByText("/conversations/review/max_turns")).toBeDefined();
-    expect(screen.getByText(/is below the least, 1/)).toBeDefined();
+    const list = await screen.findByRole("region", { name: "Problems" });
+    expect(list.textContent).toContain("is below the least, 1");
 });
 
 test("a choice that is no example opens nothing", () => {

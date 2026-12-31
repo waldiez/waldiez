@@ -6,7 +6,8 @@
  * New, and Save (or Ctrl+S) back into the folder; an empty folder offers
  * examples to start from. A file dropped on the page
  * opens too, as a copy the folder has once saved. Leaving a flow with changes
- * not saved, for another or a new one, asks first; so does closing the page.
+ * not saved, or a run going (it would stop), for another or a new one, asks
+ * first; so does closing the page.
  * A flow runner's refusals are judged by this machine's `WALDIEZ_*` settings.
  * Run runs the flow as the editor has it, here (`waldiez/edit/runs.py`), and
  * shows the run live in the editor's place until the reader goes back to it.
@@ -63,18 +64,24 @@ export function EditApp({ api }: EditAppProps): ReactElement {
     // A save refused: the file was changed outside the page since it was opened.
     const [changedOutside, setChangedOutside] = useState(false);
 
-    const show = useCallback((opened: Opened) => {
-        const doc = "doc" in opened ? opened.doc : undefined;
-        // What changes are measured from; a new flow untouched has none to lose (Save still writes it).
-        savedRef.current = doc;
-        currentRef.current = doc;
-        overRef.current = "version" in opened ? opened.version : null;
-        setDirty(false);
-        setUnread(false);
-        setStatus("");
-        setChangedOutside(false);
-        setShown(before => ({ ...opened, openings: (before?.openings ?? 0) + 1 }));
-    }, []);
+    const { clear } = running;
+    const show = useCallback(
+        (opened: Opened) => {
+            clear(); // its runs are another flow's
+            setTrial(undefined);
+            const doc = "doc" in opened ? opened.doc : undefined;
+            // What changes are measured from; a new flow untouched has none to lose (Save still writes it).
+            savedRef.current = doc;
+            currentRef.current = doc;
+            overRef.current = "version" in opened ? opened.version : null;
+            setDirty(false);
+            setUnread(false);
+            setStatus("");
+            setChangedOutside(false);
+            setShown(before => ({ ...opened, openings: (before?.openings ?? 0) + 1 }));
+        },
+        [clear],
+    );
 
     useEffect(() => {
         // An answer that comes after the page has let go of it (React's strict mode asks twice) is dropped.
@@ -147,11 +154,11 @@ export function EditApp({ api }: EditAppProps): ReactElement {
     );
 
     useSaveKey(save);
-    const unsaved = useLeaveGuard(dirty, unread);
+    const { unsaved, asksFirst } = useLeaveGuard(dirty, unread, running.state.going);
     useFilesOnReturn(api, setFolder);
 
     const guarded = (then: () => void): void => {
-        if (unsaved) {
+        if (asksFirst) {
             setLeaving({ then });
         } else {
             then();
@@ -227,6 +234,8 @@ export function EditApp({ api }: EditAppProps): ReactElement {
             {leaving !== undefined && (
                 <Leaving
                     name={shown?.name}
+                    unsaved={unsaved}
+                    going={running.state.going}
                     onLeave={() => {
                         setLeaving(undefined);
                         leaving.then();
@@ -315,21 +324,29 @@ function ChangedOutside({
 
 function Leaving({
     name,
+    unsaved,
+    going,
     onLeave,
     onStay,
 }: {
     readonly name: string | undefined;
+    readonly unsaved: boolean;
+    /** Whether a run of it is going, which stops when it is left. */
+    readonly going: boolean;
     readonly onLeave: () => void;
     readonly onStay: () => void;
 }): ReactElement {
     return (
         <div className="wz-edit-leaving" role="alert">
-            <span>{name} has changes not saved.</span>
+            <span>
+                {unsaved ? <>{name} has changes not saved.</> : null}
+                {going ? " Its run is still going, and stops if you leave." : null}
+            </span>
             <button type="button" onClick={onLeave}>
-                Discard them
+                {unsaved ? "Discard them" : "Stop the run"}
             </button>
             <button type="button" onClick={onStay}>
-                Keep editing
+                {unsaved ? "Keep editing" : "Stay"}
             </button>
         </div>
     );
@@ -491,11 +508,16 @@ function useFilesOnReturn(
     }, [api, setFolder]);
 }
 
-/** While there are changes not saved, closing or reloading the page asks first. */
-function useLeaveGuard(dirty: boolean, unread: boolean): boolean {
+/** While there are changes not saved, or a run is going (it would stop), closing or reloading asks first. */
+function useLeaveGuard(
+    dirty: boolean,
+    unread: boolean,
+    going: boolean,
+): { readonly unsaved: boolean; readonly asksFirst: boolean } {
     const unsaved = dirty || unread;
+    const asksFirst = unsaved || going;
     useEffect(() => {
-        if (!unsaved) {
+        if (!asksFirst) {
             return undefined;
         }
         const leaving = (event: BeforeUnloadEvent): void => {
@@ -505,6 +527,6 @@ function useLeaveGuard(dirty: boolean, unread: boolean): boolean {
         return () => {
             window.removeEventListener("beforeunload", leaving);
         };
-    }, [unsaved]);
-    return unsaved;
+    }, [asksFirst]);
+    return { unsaved, asksFirst };
 }

@@ -98,6 +98,7 @@ export function RunView({
                     runs={state.runs}
                     times={state.times}
                     questions={state.questions}
+                    show={state.runs.order.at(-1)}
                     onAnswer={onAnswer}
                     stepping={stepping}
                 />

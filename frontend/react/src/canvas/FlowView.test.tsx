@@ -537,12 +537,13 @@ test("the run shown has its questions by its turns; another run that asks is a c
     const questions = [
         asked("q1", "first-run", "Old?"),
         asked("q2", "second-run", "New?"),
-        asked("q3", "gone-run", "Gone?"), // a run not kept: answered with the one shown
+        asked("q3", "gone-run", "Gone?"), // a run not kept: said to be another's
     ];
     render(<FlowView flow={REVIEW} runs={runs} questions={questions} onAnswer={() => undefined} />);
     const turns = (): HTMLElement => screen.getByRole("region", { name: "Turns" });
     expect(within(turns()).getByRole("form", { name: "New?" })).toBeDefined();
     expect(within(turns()).getByRole("form", { name: "Gone?" })).toBeDefined();
+    expect(within(turns()).getByText("From a run begun before this page was opened:")).toBeDefined();
     expect(screen.queryByRole("form", { name: "Old?" })).toBeNull();
     await user.click(within(turns()).getByRole("button", { name: "run #1" }));
     expect(within(turns()).getByRole("form", { name: "Old?" })).toBeDefined();

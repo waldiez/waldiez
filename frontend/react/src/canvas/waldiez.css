@@ -1839,6 +1839,12 @@
   border-bottom: 1px solid var(--wz-line);
 }
 
+.waldiez .wz-questions-from {
+  margin: 0;
+  padding: 8px 12px 0;
+  color: var(--wz-dim);
+}
+
 .waldiez .wz-question {
   padding: 10px 14px;
 }

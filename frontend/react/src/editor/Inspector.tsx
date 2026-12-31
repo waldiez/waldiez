@@ -63,7 +63,8 @@ export interface InspectorProps {
 
 export function Inspector(props: InspectorProps): ReactElement {
     return (
-        <aside className="wz-inspector" aria-label="Inspector">
+        // Takes the focus when what had it is gone (`useFocusKept`), so the editor's keys go on.
+        <aside className="wz-inspector" aria-label="Inspector" tabIndex={-1}>
             <Shown {...props} />
         </aside>
     );

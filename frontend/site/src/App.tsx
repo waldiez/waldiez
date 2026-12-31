@@ -172,9 +172,7 @@ function Shown({ page, theme }: { readonly page: OpenedPage; readonly theme: Col
             <h2 id="problems">{opened.source} is not a flow this page can draw</h2>
             <ul>
                 {opened.problems.map(problem => (
-                    <li key={`${problem.pointer}\n${problem.message}`}>
-                        <code>{problem.pointer === "" ? "/" : problem.pointer}</code> {problem.message}
-                    </li>
+                    <li key={problem.message}>{problem.message}</li>
                 ))}
             </ul>
         </section>

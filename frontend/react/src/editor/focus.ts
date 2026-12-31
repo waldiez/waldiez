@@ -7,7 +7,7 @@
  * prompt's line is said at the prompt). Each field says its pointer in
  * `data-at`.
  */
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type FocusEvent, type RefObject } from "react";
 
 /** Focuses, inside ``root``, the field at ``pointer`` or the nearest one above it; whether one was. */
 export function focusField(root: HTMLElement | null, pointer: string): boolean {
@@ -47,4 +47,34 @@ export function useFocusOnPick<T extends HTMLElement>(): readonly [
         setAsked({ pointer });
     }, []);
     return [rootRef, ask] as const;
+}
+
+/** What a view tells of its focus. */
+export interface FocusTold {
+    readonly onFocus: (event: FocusEvent) => void;
+    readonly onBlur: () => void;
+}
+
+/**
+ * Keeps the keyboard in the editor. What has the focus may go as it is used (Delete, with the
+ * thing deleted; a member picked, with the list it was in), and the page would then have it,
+ * where the editor's keys are not heard: the inspector inside ``root`` takes it instead.
+ */
+export function useFocusKept(root: RefObject<HTMLElement | null>): FocusTold {
+    const heldRef = useRef<Element>(undefined);
+    useEffect(() => {
+        const held = heldRef.current;
+        const active = document.activeElement;
+        if (held?.isConnected === false && (active === null || active === document.body)) {
+            root.current?.querySelector<HTMLElement>(".wz-inspector")?.focus({ preventScroll: true });
+        }
+    });
+    const onFocus = useCallback((event: FocusEvent) => {
+        heldRef.current = event.target;
+    }, []);
+    // Left by the reader: React tells no blur of what it takes away itself.
+    const onBlur = useCallback(() => {
+        heldRef.current = undefined;
+    }, []);
+    return { onFocus, onBlur };
 }

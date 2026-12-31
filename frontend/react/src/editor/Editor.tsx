@@ -31,7 +31,7 @@ import { CatalogAtFields } from "./catalog";
 import { DraftsAtFields, useDrafts } from "./drafts";
 import { ExportButton } from "./ExportButton";
 import { dropped, readDragged } from "./dragged";
-import { useFocusOnPick } from "./focus";
+import { useFocusKept, useFocusOnPick } from "./focus";
 import { Inspector } from "./Inspector";
 import { Notice, type Said } from "./Notice";
 import { Unplaced } from "./Unplaced";
@@ -149,6 +149,7 @@ export function Editor({ doc, colorMode = "system", host, onChange, onUnread }: 
     );
     const place = useCallback((pointer: string) => placeWords(current, pointer), [current]);
     const [fieldsRef, focusAt] = useFocusOnPick<HTMLDivElement>();
+    const focusTold = useFocusKept(fieldsRef);
     const onProblem = useCallback(
         (problem: Problem) => {
             select(selectionOfPointer(problem.pointer));
@@ -174,7 +175,7 @@ export function Editor({ doc, colorMode = "system", host, onChange, onUnread }: 
     return (
         // The keys are the toolbar's buttons' too; this only listens for them, for those who type.
         // eslint-disable-next-line jsx-a11y/no-static-element-interactions
-        <div className="waldiez wz-editor" data-color-mode={colorMode} onKeyDown={onKeyDown}>
+        <div className="waldiez wz-editor" data-color-mode={colorMode} onKeyDown={onKeyDown} {...focusTold}>
             <Styles />
             <header className="wz-bar">
                 <h2 className="wz-title">{flow?.name ?? "Untitled flow"}</h2>
